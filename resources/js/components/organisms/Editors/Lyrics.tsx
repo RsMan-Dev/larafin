@@ -1,5 +1,5 @@
 import { Show, createResource, createSignal } from 'solid-js';
-import { Browse_emptyListAudioByItemIdRemoteSearchLyrics } from '../../../api/apis/Browse';
+import { Music_remoteLyrics } from '../../../api/apis/Music';
 import { Music_destroy, Music_lyrics, Music_store } from '../../../api/apis/Music';
 import { message } from '../../../lib/errors';
 import Alert from '../../atoms/Alert';
@@ -53,7 +53,7 @@ export default function Lyrics(props: EditorProps) {
                     class="primary"
                     data-nav
                     disabled={busy()}
-                    onClick={() => void run(async () => setFound((await Browse_emptyListAudioByItemIdRemoteSearchLyrics({ path: { itemId: id } })).length), false)}
+                    onClick={() => void run(async () => setFound((await Music_remoteLyrics({ path: { itemId: id } })).length), false)}
                 >
                     {t('common.search')}
                 </button>

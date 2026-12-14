@@ -1,5 +1,6 @@
 import { createMemo, createResource, For, lazy, type ComponentProps, type JSX } from 'solid-js';
-import { Items_latestUsersByUserId, Items_resumeUsersByUserIdItems, Items_userViewsUsersByUserIdViews } from '../../../api/apis/Items';
+import { Items_userViewsUsersByUserIdViews } from '../../../api/apis/Items';
+import { Latest_latestUsersByUserId, Latest_resumeUsersByUserIdItems } from '../../../api/apis/Latest';
 import { Shows_nextUp } from '../../../api/apis/Shows';
 import { FIELDS, IMAGE_QUERY, userId } from '../../../lib/api';
 import Row from '../../molecules/Row';
@@ -14,7 +15,7 @@ const LiveTvSection = lazy(() => import('../LiveTv/HomeSection'));
 const DEFAULT_SECTIONS = ['smallLibraryTiles', 'resume', 'resumeaudio', 'resumebook', 'livetv', 'nextup', 'latestmedia'];
 
 const LIST = { fields: FIELDS, ...IMAGE_QUERY, enableTotalRecordCount: false };
-const resume = (mediaTypes: string) => () => Items_resumeUsersByUserIdItems({ path: { userId: userId() }, query: { ...LIST, limit: 12, recursive: true, mediaTypes } });
+const resume = (mediaTypes: string) => () => Latest_resumeUsersByUserIdItems({ path: { userId: userId() }, query: { ...LIST, limit: 12, recursive: true, mediaTypes } });
 
 /** The plain home shelves, keyed by their home section setting. */
 const SHELVES: Record<string, ComponentProps<typeof Shelf>> = {
@@ -61,7 +62,7 @@ export default function Feed(props: { sent?: FeedSent }) {
                                   href={`/web/libraries/${view.Id}`}
                                   shape={view.CollectionType === 'music' ? 'square' : 'portrait'}
                                   load={() =>
-                                      Items_latestUsersByUserId({
+                                      Latest_latestUsersByUserId({
                                           path: { userId: userId() },
                                           query: { parentId: view.Id, limit: 16, fields: FIELDS, ...IMAGE_QUERY, isPlayed: config()?.HidePlayedInLatest ? false : undefined },
                                       })

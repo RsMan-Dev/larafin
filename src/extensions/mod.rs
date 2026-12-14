@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::models::ExtensionValue;
 
-pub use host::{Caller, EventKind, Request as HostRequest, Server};
+pub use host::{Caller, EventKind, PlaybackDecision, Request as HostRequest, Server};
 
 /// The contract version this host speaks; a manifest naming another is not loaded.
 pub const API: u32 = 1;

@@ -542,6 +542,7 @@ export default function Player(props: PlayerProps) {
                 <div class="spinner pointer-events-none absolute left-1/2 top-1/2 -ml-8 -mt-8 h-16 w-16 rounded-full border-4 border-white/30 border-t-white" role="status" aria-label={t('common.loading')} />
             </Show>
             <Osd
+                video={() => video}
                 title={title()}
                 endsAt={endsAtNow()}
                 visible={visible()}

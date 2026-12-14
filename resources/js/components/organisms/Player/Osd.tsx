@@ -31,6 +31,8 @@ export default function Osd(props: {
     live?: boolean;
     chapters: { name: string; ratio: number }[];
     itemId: string;
+    /** The playing element, for the `player.controls` extensions. */
+    video: () => HTMLVideoElement | undefined;
     trick: TrickInfo | null;
     remaining: boolean;
     onToggleRemaining: () => void;
@@ -320,6 +322,7 @@ export default function Osd(props: {
                             <Icon name="picture_in_picture_alt" />
                         </button>
                     )}
+                    <Slot name="player.controls" class="contents" ctx={{ itemId: props.itemId, video: props.video }} />
                     <button
                         type="button"
                         data-nav

@@ -3,7 +3,7 @@
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from 'api-client';
 
 import { client } from '../api-client.gen';
-import type { MusicByIdAlbumsData, MusicByIdAlbumsResponses, MusicByIdArtistsData, MusicByIdArtistsResponses, MusicByIdData, MusicByIdResponses, MusicByIdSongsData, MusicByIdSongsResponses, MusicByPlaylistData, MusicByPlaylistResponses, MusicByQueryData, MusicByQueryResponses, MusicDestroyData, MusicDestroyResponses, MusicGenreByQueryData, MusicGenreByQueryResponses, MusicGenreData, MusicGenreResponses, MusicLyricsData, MusicLyricsResponses, MusicNoProviderData, MusicNoProviderProvidersData, MusicNoProviderProvidersResponses, MusicNoProviderResponses, MusicStoreData, MusicStoreResponses } from '../types.gen';
+import type { MusicByIdAlbumsData, MusicByIdAlbumsResponses, MusicByIdArtistsData, MusicByIdArtistsResponses, MusicByIdData, MusicByIdResponses, MusicByIdSongsData, MusicByIdSongsResponses, MusicByPlaylistData, MusicByPlaylistResponses, MusicByQueryData, MusicByQueryResponses, MusicDestroyData, MusicDestroyResponses, MusicGenreByQueryData, MusicGenreByQueryResponses, MusicGenreData, MusicGenreResponses, MusicLyricsData, MusicLyricsResponses, MusicNoProviderData, MusicNoProviderProvidersData, MusicNoProviderProvidersResponses, MusicNoProviderResponses, MusicRemoteLyricsData, MusicRemoteLyricsResponses, MusicStoreData, MusicStoreResponses } from '../types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -38,5 +38,6 @@ export const Music_store = <ThrowOnError extends boolean = false>(options: Optio
         ...options.headers
     }
 });
+export const Music_remoteLyrics = <ThrowOnError extends boolean = false>(options: Options<MusicRemoteLyricsData, ThrowOnError>): RequestResult<MusicRemoteLyricsResponses, unknown, ThrowOnError> => (options.client ?? client).get<MusicRemoteLyricsResponses, unknown, ThrowOnError>({ url: '/Audio/{itemId}/RemoteSearch/Lyrics', ...options });
 export const Music_noProvider = <ThrowOnError extends boolean = false>(options: Options<MusicNoProviderData, ThrowOnError>): RequestResult<MusicNoProviderResponses, unknown, ThrowOnError> => (options.client ?? client).post<MusicNoProviderResponses, unknown, ThrowOnError>({ url: '/Audio/{itemId}/RemoteSearch/Lyrics/{lyricId}', ...options });
 export const Music_noProviderProviders = <ThrowOnError extends boolean = false>(options: Options<MusicNoProviderProvidersData, ThrowOnError>): RequestResult<MusicNoProviderProvidersResponses, unknown, ThrowOnError> => (options.client ?? client).get<MusicNoProviderProvidersResponses, unknown, ThrowOnError>({ url: '/Providers/Lyrics/{lyricId}', ...options });

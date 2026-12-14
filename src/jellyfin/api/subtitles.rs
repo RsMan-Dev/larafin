@@ -7,6 +7,7 @@ use crate::openapi::UseApi;
 use laravel::prelude::*;
 use laravel::storage;
 use crate::jellyfin::{media, resources};
+use crate::extensions::{self, calls};
 use crate::models::{Item, MediaStream, User};
 use crate::policies::AdminPolicy;
 
@@ -37,14 +38,19 @@ pub async fn upload(Authenticated(user): Authenticated<User>, Params(id): Params
         return Err(laravel::abort(400));
     }
     let bytes = base64::engine::general_purpose::STANDARD.decode(input.data.trim()).ok().or_abort(400)?;
+    keep(&mut item, input.language, format, input.is_forced, input.is_hearing_impaired, bytes).await?;
+    Ok(NoContent)
+}
+
+/// Stores a subtitle file beside the item's other added tracks and lists it as an external stream.
+async fn keep(item: &mut Item, language: String, format: String, forced: bool, hearing_impaired: bool, bytes: Vec<u8>) -> laravel::Result<()> {
     let mut media = item.media_data().cloned().unwrap_or_default();
     let index = media.streams.iter().filter_map(|s| s.index).max().map_or(0, |i| i + 1);
     let path = format!("subtitles/uploaded/{}-{index}.{format}", item.id.simple());
     storage::disk("local")?.put(&path, bytes).await?;
-    media.streams.push(MediaStream { index: Some(index), kind: "Subtitle".into(), codec: Some(format), language: Some(input.language),
-        is_forced: input.is_forced, is_hearing_impaired: Some(input.is_hearing_impaired), is_external: true, uploaded: true, path: Some(path), ..Default::default() });
-    item.save_media(media).await?;
-    Ok(NoContent)
+    media.streams.push(MediaStream { index: Some(index), kind: "Subtitle".into(), codec: Some(format), language: Some(language),
+        is_forced: forced, is_hearing_impaired: Some(hearing_impaired), is_external: true, uploaded: true, path: Some(path), ..Default::default() });
+    item.save_media(media).await
 }
 
 /// `DELETE /videos/{id}/subtitles/{index}`: only tracks added here; files beside the video are the library's.
@@ -81,20 +87,63 @@ async fn video(user: &User, id: &str) -> laravel::Result<Item> {
     matches!(item.kind.as_str(), "Movie" | "Episode" | "Video" | "MusicVideo" | "Trailer").then_some(item).or_abort(404)
 }
 
-/// `GET /items/{id}/remote_search/subtitles/{language}`: no subtitle provider ships with Jellyfin, so nothing is found.
-pub async fn search_remote(Authenticated(user): Authenticated<User>, Params((id, _)): Params<(String, String)>) -> laravel::Result<Json<Vec<String>>> {
-    video(&user, &id).await?;
-    Ok(Json(vec![]))
+/// Jellyfin's `RemoteSubtitleInfo`.
+#[derive(serde::Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "PascalCase")]
+pub struct RemoteSubtitle {
+    #[serde(rename = "ThreeLetterISOLanguageName")]
+    language: String,
+    id: String,
+    provider_name: String,
+    name: String,
+    format: String,
+    hearing_impaired: bool,
+    forced: bool,
 }
 
-/// `POST /items/{id}/remote_search/subtitles/{subtitle}`: Jellyfin logs the missing provider and answers 204.
-pub async fn download_remote(Authenticated(user): Authenticated<User>, Params((id, _)): Params<(String, String)>) -> laravel::Result<NoContent> {
-    video(&user, &id).await?;
+/// An extension's subtitle id, with the extension it came from, as one opaque path segment.
+fn remote_id(extension: &str, id: &str) -> String {
+    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(format!("{extension}\n{id}"))
+}
+
+fn parse_remote_id(id: &str) -> Option<(String, String)> {
+    let text = String::from_utf8(base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(id).ok()?).ok()?;
+    text.split_once('\n').map(|(e, i)| (e.to_owned(), i.to_owned()))
+}
+
+/// `GET /items/{id}/remote_search/subtitles/{language}`: what the extensions with the `subtitles` hook find.
+pub async fn search_remote(Authenticated(user): Authenticated<User>, Params((id, language)): Params<(String, String)>) -> laravel::Result<Json<Vec<RemoteSubtitle>>> {
+    let item = video(&user, &id).await?;
+    let found = calls::search_subtitles(&item, &language).await?;
+    Ok(Json(found.into_iter().map(|(extension, s)| RemoteSubtitle {
+        id: remote_id(&extension, &s.id), provider_name: extensions::get(&extension).map_or(extension, |e| e.manifest.name.clone()),
+        name: s.name, format: s.format, language: s.language, hearing_impaired: s.hearing_impaired, forced: false,
+    }).collect()))
+}
+
+/// `POST /items/{id}/remote_search/subtitles/{subtitle}`: downloads the file and adds it as an external track.
+pub async fn download_remote(Authenticated(user): Authenticated<User>, Params((id, subtitle)): Params<(String, String)>) -> laravel::Result<NoContent> {
+    let mut item = video(&user, &id).await?;
+    let (extension, id) = parse_remote_id(&subtitle).or_abort(404)?;
+    let file = calls::fetch_subtitle(&extension, &id).await.or_abort(404)?;
+    keep(&mut item, file.language, file.format.to_ascii_lowercase(), false, false, file.data).await?;
     Ok(NoContent)
 }
 
-/// `GET /providers/subtitles/subtitles/{subtitle}`: no provider can serve the id.
-pub async fn remote_file(Authenticated(user): Authenticated<User>) -> laravel::Result<NoContent> {
+/// `GET /providers/subtitles/subtitles/{subtitle}`: the file itself, without adding it.
+pub async fn remote_file(Authenticated(user): Authenticated<User>, Params(subtitle): Params<String>) -> laravel::Result<UseApi<Response, media::Text>> {
     user.authorize(AdminPolicy::manage_subtitles, ()).await?;
-    Err(laravel::abort(404))
+    let (extension, id) = parse_remote_id(&subtitle).or_abort(404)?;
+    let file = calls::fetch_subtitle(&extension, &id).await.or_abort(404)?;
+    Ok(file.data.with_header("content-type", "text/plain; charset=utf-8").into())
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_remote_id_reads_back() {
+        let id = super::remote_id("opensubtitles", "12_34\nx");
+        assert_eq!(super::parse_remote_id(&id), Some(("opensubtitles".into(), "12_34\nx".into())));
+        assert_eq!(super::parse_remote_id("@@"), None);
+    }
 }

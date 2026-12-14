@@ -1,6 +1,6 @@
 //! Playback: the media source a client starts from, the file itself, and the position reports.
 
-use crate::extensions::{EventKind, calls};
+use crate::extensions::{EventKind, PlaybackDecision, calls};
 use std::collections::HashMap;
 
 use laravel::http::NoContent;
@@ -140,6 +140,11 @@ pub async fn info_for(item: Option<Item>, user: User, choice: StreamChoice, inpu
     let play_session_id = laravel::str::random(32);
     // As Jellyfin's MediaInfoHelper: no sources, and NotAllowed, for a user without playback.
     if !user.policy.as_ref().is_none_or(|p| p.enable_media_playback) {
+        return Ok(Json(PlaybackInfo { media_sources: Vec::new(), play_session_id, error_code: Some("NotAllowed") }));
+    }
+    // shortcut: a `redirect` decision plays as `allow`, until an extension needs to serve the stream from elsewhere.
+    if let PlaybackDecision::Deny(reason) = calls::playback_start(item.id, user.id).await {
+        tracing::info!(user = %user.id, item = %item.id, "playback refused: {reason}");
         return Ok(Json(PlaybackInfo { media_sources: Vec::new(), play_session_id, error_code: Some("NotAllowed") }));
     }
     let legacy = crate::jellyfin::api::dashboard::legacy_authorization().await?;

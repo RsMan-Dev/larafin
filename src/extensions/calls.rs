@@ -7,7 +7,7 @@ use std::time::Duration;
 use laravel::str::Uuid;
 use serde::Serialize;
 
-use super::host::{Event, EventKind, Request, Response, kind_name, replace_segments};
+use super::host::{Event, EventKind, PlaybackDecision, Request, Response, SubtitleFile, SubtitleInfo, kind_name, replace_segments};
 use super::{Caller, Extension};
 use crate::models::{Document, Item};
 
@@ -160,4 +160,71 @@ pub async fn detect_segments(item: &Item) -> laravel::Result<usize> {
 
 pub fn segment_kind_name(kind: super::host::SegmentKind) -> &'static str {
     kind_name(kind)
+}
+
+/// Per extension: a subtitle provider answers from the network.
+const SUBTITLE_BUDGET: Duration = Duration::from_secs(20);
+/// On the path of every `PlaybackInfo`.
+const PLAYBACK_BUDGET: Duration = Duration::from_secs(3);
+
+/// `subtitles`: every extension's matches for the item in `language` (ISO 639-2), tagged with the extension's id.
+pub async fn search_subtitles(item: &Item, language: &str) -> laravel::Result<Vec<(String, SubtitleInfo)>> {
+    let providers = super::with_hook("subtitles");
+    if providers.is_empty() {
+        return Ok(Vec::new());
+    }
+    let sent = serde_json::to_string(&brief(item).await?)?;
+    let mut found = Vec::new();
+    for extension in providers {
+        let Some(server) = &extension.server else { continue };
+        let answer = async {
+            let (mut store, bindings) = server.instance(&extension, Caller::default(), Some(SUBTITLE_BUDGET)).await?;
+            bindings.larafin_extension_hooks().call_search_subtitles(&mut store, &sent, language).await
+        };
+        match within(SUBTITLE_BUDGET, answer).await {
+            Ok(Ok(list)) => found.extend(list.into_iter().map(|s| (extension.manifest.id.clone(), s))),
+            Ok(Err(error)) => failed(&extension, "subtitles", error),
+            Err(error) => failed(&extension, "subtitles", format!("{error:#}")),
+        }
+    }
+    Ok(found)
+}
+
+/// `subtitles`: the file behind an id `search_subtitles` gave; `None` when the extension is gone or failed.
+pub async fn fetch_subtitle(extension: &str, id: &str) -> Option<SubtitleFile> {
+    let extension = super::get(extension).filter(|e| e.has("subtitles"))?;
+    let server = extension.server.as_ref()?;
+    let answer = async {
+        let (mut store, bindings) = server.instance(&extension, Caller::default(), Some(SUBTITLE_BUDGET)).await?;
+        bindings.larafin_extension_hooks().call_fetch_subtitle(&mut store, id).await
+    };
+    match within(SUBTITLE_BUDGET, answer).await {
+        Ok(Ok(file)) => Some(file),
+        Ok(Err(error)) => {
+            failed(&extension, "subtitles", error);
+            None
+        }
+        Err(error) => {
+            failed(&extension, "subtitles", format!("{error:#}"));
+            None
+        }
+    }
+}
+
+/// `playback`: the first extension that refuses or redirects decides; one that fails or runs late lets the stream start.
+pub async fn playback_start(item: Uuid, user: Uuid) -> PlaybackDecision {
+    let (item, user) = (item.simple().to_string(), user.simple().to_string());
+    for extension in super::with_hook("playback") {
+        let Some(server) = &extension.server else { continue };
+        let answer = async {
+            let (mut store, bindings) = server.instance(&extension, Caller::default(), Some(PLAYBACK_BUDGET)).await?;
+            bindings.larafin_extension_hooks().call_playback_start(&mut store, &item, &user).await
+        };
+        match within(PLAYBACK_BUDGET, answer).await {
+            Ok(PlaybackDecision::Allow) => {}
+            Ok(decision) => return decision,
+            Err(error) => failed(&extension, "playback", format!("{error:#}")),
+        }
+    }
+    PlaybackDecision::Allow
 }

@@ -96,12 +96,12 @@ export type User = {
     Id: string;
     Name: string;
     Policy: UserPolicy;
-    Configuration: UserConfiguration;
     ServerId: string;
     HasPassword: boolean;
     HasConfiguredPassword: boolean;
     LastLoginDate?: string | null;
     LastActivityDate?: string | null;
+    Configuration: UserConfiguration;
     EnableAutoLogin: boolean;
     HasConfiguredEasyPassword: boolean;
     PrimaryImageTag?: string | null;
@@ -188,19 +188,6 @@ export type UserConfiguration = {
     EnableNextEpisodeAutoPlay?: boolean;
     AudioLanguagePreference?: string | null;
     CastReceiverId?: string | null;
-};
-
-/**
- * A picture at `path` on `disk`; `modified` (epoch seconds) changes with the file, so clients cache it by its tag.
- */
-export type Image = {
-    type: string;
-    disk: string;
-    path: string;
-    blurhash?: string | null;
-    width?: number | null;
-    height?: number | null;
-    modified?: number | null;
 };
 
 export type Credentials = {
@@ -336,6 +323,30 @@ export type Output = {
     framerate?: number | null;
     enableSubtitlesInManifest?: boolean | null;
     enableAdaptiveBitrateStreaming?: boolean | null;
+    /**
+     * The ranges the client shows per codec ("SDR,HDR10,HLG"), as Jellyfin's clients name them; none sent allows every range.
+     */
+    'hevc-rangetype'?: string | null;
+    'av1-rangetype'?: string | null;
+    'vp9-rangetype'?: string | null;
+    /**
+     * The codec limits a device profile set (`h264-profile=high,main`, `hevc-level=153`): a source above them is encoded.
+     */
+    'h264-profile'?: string | null;
+    'hevc-profile'?: string | null;
+    'av1-profile'?: string | null;
+    'h264-level'?: string | null;
+    'hevc-level'?: string | null;
+    'av1-level'?: string | null;
+    'h264-videobitdepth'?: string | null;
+    'hevc-videobitdepth'?: string | null;
+    'av1-videobitdepth'?: string | null;
+    /**
+     * `{codec}-deinterlace=true`: the client shows no interlaced frames, such a source is encoded.
+     */
+    'h264-deinterlace'?: string | null;
+    'hevc-deinterlace'?: string | null;
+    deInterlace?: boolean | null;
     /**
      * The play session the URL names: its transcoded runs are kept and stopped by it.
      */
@@ -807,7 +818,7 @@ export type Item = BaseItem & {
     PlayAccess?: string | null;
     EnableMediaSourceDisplay?: boolean | null;
     LockData?: boolean | null;
-    LockedFields?: Array<unknown> | null;
+    LockedFields?: Array<string> | null;
     RemoteTrailers?: Array<Trailer> | null;
     Etag?: string | null;
     IsFolder: boolean;
@@ -817,22 +828,22 @@ export type Item = BaseItem & {
     OriginalLanguage?: string | null;
     Genres?: Array<string> | null;
     GenreItems?: Array<NameRef> | null;
-    Tags?: Array<string> | null;
+    Tags?: Array<Text> | null;
     Studios?: Array<NameRef> | null;
     ProviderIds?: {
-        [key: string]: string;
+        [key: string]: Text;
     } | null;
-    ParentId?: string | null;
+    ParentId?: String | null;
     SeriesName?: string | null;
     SeriesStudio?: string | null;
-    SeasonId?: string | null;
+    SeasonId?: String | null;
     SeasonName?: string | null;
     SeriesPrimaryImageTag?: string | null;
-    ParentBackdropItemId?: string | null;
+    ParentBackdropItemId?: String | null;
     ParentBackdropImageTags?: Array<string> | null;
-    ParentLogoItemId?: string | null;
+    ParentLogoItemId?: String | null;
     ParentLogoImageTag?: string | null;
-    ParentThumbItemId?: string | null;
+    ParentThumbItemId?: String | null;
     ParentThumbImageTag?: string | null;
     Path?: string | null;
     HasLyrics?: boolean | null;
@@ -863,7 +874,7 @@ export type Item = BaseItem & {
     Chapters?: Array<ChapterJson> | null;
     PartCount?: number | null;
     CanDownload?: boolean | null;
-    DisplayPreferencesId?: string | null;
+    DisplayPreferencesId?: String | null;
     LocalTrailerCount?: number | null;
     SpecialFeatureCount?: number | null;
     ExternalUrls?: Array<ExternalUrl> | null;
@@ -879,7 +890,7 @@ export type Item = BaseItem & {
     AlbumArtists?: Array<ArtistRef> | null;
     AlbumArtist?: string | null;
     Album?: string | null;
-    AlbumId?: string | null;
+    AlbumId?: String | null;
     AlbumPrimaryImageTag?: string | null;
 };
 
@@ -889,15 +900,26 @@ export type Item = BaseItem & {
 export type Trailer = {
     Url: string;
     Name?: string | null;
+    /**
+     * The trailer's ISO 639-1 language as TMDB states it; unset for the NFO trailer.
+     */
+    Language?: string | null;
 };
 
 /**
  * A name with its id, as `NameId` writes it.
  */
 export type NameRef = {
-    Name: string;
-    Id: string;
+    Name: Text;
+    Id: String;
 };
+
+/**
+ * A string read from JSON: borrowed from the stored text unless it holds an escape, which makes it owned.
+ */
+export type Text = string;
+
+export type String = string;
 
 export type PersonRef = {
     Name: string;
@@ -911,7 +933,7 @@ export type PersonRef = {
  * The fields Jellyfin's `BaseItemDto` gives every item; each schema that extends it names its `Type`s through `Kinds`.
  */
 export type BaseItem = {
-    Id: string;
+    Id: String;
     Name: string;
     ServerId: string;
     Type: string;
@@ -924,7 +946,7 @@ export type BaseItem = {
     BackdropImageTags?: Array<string> | null;
     ImageBlurHashes: {
         [key: string]: {
-            [key: string]: string;
+            [key: string]: Text;
         };
     };
     UserData?: UserDataResource | null;
@@ -1084,6 +1106,7 @@ export type ChapterJson = {
     Name?: string | null;
     StartPositionTicks: number;
     ImageDateModified: string;
+    ImageTag?: string | null;
 };
 
 export type ExternalUrl = {
@@ -1720,6 +1743,7 @@ export type ItemQuery = {
     studioIds?: string | null;
     isFavorite?: boolean | null;
     isPlayed?: boolean | null;
+    isLocked?: boolean | null;
     filters?: string | null;
     recursive?: boolean;
     sortBy?: string | null;
@@ -1744,6 +1768,14 @@ export type ItemQuery = {
     excludeItemIds?: string | null;
     isMovie?: boolean | null;
     isSeries?: boolean | null;
+    isMissing?: boolean | null;
+    locationTypes?: string | null;
+    isHd?: boolean | null;
+    is4K?: boolean | null;
+    minWidth?: number | null;
+    minHeight?: number | null;
+    maxWidth?: number | null;
+    maxHeight?: number | null;
 };
 
 /**
@@ -1816,6 +1848,19 @@ export type Counts = {
     EpisodeCount: number;
     BoxSetCount: number;
     ItemCount: number;
+};
+
+/**
+ * Jellyfin's `RemoteSubtitleInfo`.
+ */
+export type RemoteSubtitle = {
+    ThreeLetterISOLanguageName: string;
+    Id: string;
+    ProviderName: string;
+    Name: string;
+    Format: string;
+    HearingImpaired: boolean;
+    Forced: boolean;
 };
 
 export type ContentType = {
@@ -1988,11 +2033,23 @@ export type ItemInput = {
     ProviderIds?: {
         [key: string]: string;
     } | null;
+    LockData?: boolean | null;
+    LockedFields?: Array<string> | null;
+    People?: Array<PersonInput> | null;
 };
 
 export type NameGuidPair = {
     Name?: string | null;
     Id?: string | null;
+};
+
+/**
+ * A person of the editor's list: Jellyfin's `UpdatePeople` keeps only the name, role and kind.
+ */
+export type PersonInput = {
+    Name?: string | null;
+    Role?: string | null;
+    Type?: string | null;
 };
 
 export type EditorOptions = {
@@ -2277,11 +2334,22 @@ export type TranscodingProfile = {
      * Jellyfin defaults this to true, so a missing key must not mean false.
      */
     EnableAudioVbrEncoding?: boolean;
-    MinSegments?: string;
+    /**
+     * A string for jellyfin-web (`'2'`), a number for other clients.
+     */
+    MinSegments?: Count | null;
     SegmentLength?: number;
     Conditions?: Array<ProfileCondition>;
+    /**
+     * The audio the profile is only for (jellyfin-web keeps FLAC and Opus to two channels).
+     */
     ApplyConditions?: Array<ProfileCondition>;
 };
+
+/**
+ * A count a client sends as a string (jellyfin-web) or as a number (the SDKs).
+ */
+export type Count = string;
 
 export type ProfileCondition = {
     Condition?: string;
@@ -2319,6 +2387,7 @@ export type SubtitleProfile = {
 export type PlaybackInfo = {
     MediaSources: Array<MediaSourceJson>;
     PlaySessionId: string;
+    ErrorCode?: string | null;
 };
 
 export type OpenStream = {
@@ -2375,6 +2444,10 @@ export type Target = {
 export type TunerType = {
     Name: string;
     Id: string;
+};
+
+export type DiscoverQuery = {
+    newDevicesOnly?: boolean;
 };
 
 export type DefaultListingProvider = {
@@ -3084,6 +3157,15 @@ export type LyricQuery = {
     fileName?: string | null;
 };
 
+/**
+ * Jellyfin's `RemoteLyricInfoDto`, for the API's shape only.
+ */
+export type RemoteLyrics = {
+    Id: string;
+    ProviderName: string;
+    Lyrics: Lyrics;
+};
+
 export type UserDataInput = {
     IsFavorite?: boolean | null;
     Played?: boolean | null;
@@ -3099,8 +3181,6 @@ export type UserWritable = {
     IsAdmin: boolean;
     IsDisabled: boolean;
     Policy: UserPolicy;
-    Configuration: UserConfiguration;
-    Image?: Image | null;
     LastLoginAt?: string | null;
     LastActivityAt?: string | null;
     CreatedAt: string;
@@ -3110,6 +3190,7 @@ export type UserWritable = {
     HasConfiguredPassword: boolean;
     LastLoginDate?: string | null;
     LastActivityDate?: string | null;
+    Configuration: UserConfiguration;
     EnableAutoLogin: boolean;
     HasConfiguredEasyPassword: boolean;
     PrimaryImageTag?: string | null;
@@ -3206,7 +3287,7 @@ export type ItemWritable = BaseItem & {
     PlayAccess?: string | null;
     EnableMediaSourceDisplay?: boolean | null;
     LockData?: boolean | null;
-    LockedFields?: Array<unknown> | null;
+    LockedFields?: Array<string> | null;
     RemoteTrailers?: Array<Trailer> | null;
     Etag?: string | null;
     IsFolder: boolean;
@@ -3216,22 +3297,22 @@ export type ItemWritable = BaseItem & {
     OriginalLanguage?: string | null;
     Genres?: Array<string> | null;
     GenreItems?: Array<NameRef> | null;
-    Tags?: Array<string> | null;
+    Tags?: Array<Text> | null;
     Studios?: Array<NameRef> | null;
     ProviderIds?: {
-        [key: string]: string;
+        [key: string]: Text;
     } | null;
-    ParentId?: string | null;
+    ParentId?: String | null;
     SeriesName?: string | null;
     SeriesStudio?: string | null;
-    SeasonId?: string | null;
+    SeasonId?: String | null;
     SeasonName?: string | null;
     SeriesPrimaryImageTag?: string | null;
-    ParentBackdropItemId?: string | null;
+    ParentBackdropItemId?: String | null;
     ParentBackdropImageTags?: Array<string> | null;
-    ParentLogoItemId?: string | null;
+    ParentLogoItemId?: String | null;
     ParentLogoImageTag?: string | null;
-    ParentThumbItemId?: string | null;
+    ParentThumbItemId?: String | null;
     ParentThumbImageTag?: string | null;
     Path?: string | null;
     HasLyrics?: boolean | null;
@@ -3262,7 +3343,7 @@ export type ItemWritable = BaseItem & {
     Chapters?: Array<ChapterJson> | null;
     PartCount?: number | null;
     CanDownload?: boolean | null;
-    DisplayPreferencesId?: string | null;
+    DisplayPreferencesId?: String | null;
     LocalTrailerCount?: number | null;
     SpecialFeatureCount?: number | null;
     ExternalUrls?: Array<ExternalUrl> | null;
@@ -3278,7 +3359,7 @@ export type ItemWritable = BaseItem & {
     AlbumArtists?: Array<ArtistRef> | null;
     AlbumArtist?: string | null;
     Album?: string | null;
-    AlbumId?: string | null;
+    AlbumId?: String | null;
     AlbumPrimaryImageTag?: string | null;
 };
 
@@ -4759,6 +4840,30 @@ export type LiveTvSegmentData = {
         framerate?: number | null;
         enableSubtitlesInManifest?: boolean | null;
         enableAdaptiveBitrateStreaming?: boolean | null;
+        /**
+         * The ranges the client shows per codec ("SDR,HDR10,HLG"), as Jellyfin's clients name them; none sent allows every range.
+         */
+        'hevc-rangetype'?: string | null;
+        'av1-rangetype'?: string | null;
+        'vp9-rangetype'?: string | null;
+        /**
+         * The codec limits a device profile set (`h264-profile=high,main`, `hevc-level=153`): a source above them is encoded.
+         */
+        'h264-profile'?: string | null;
+        'hevc-profile'?: string | null;
+        'av1-profile'?: string | null;
+        'h264-level'?: string | null;
+        'hevc-level'?: string | null;
+        'av1-level'?: string | null;
+        'h264-videobitdepth'?: string | null;
+        'hevc-videobitdepth'?: string | null;
+        'av1-videobitdepth'?: string | null;
+        /**
+         * `{codec}-deinterlace=true`: the client shows no interlaced frames, such a source is encoded.
+         */
+        'h264-deinterlace'?: string | null;
+        'hevc-deinterlace'?: string | null;
+        deInterlace?: boolean | null;
         /**
          * The play session the URL names: its transcoded runs are kept and stopped by it.
          */
@@ -6550,6 +6655,7 @@ export type ItemsIndexData = {
         studioIds?: string | null;
         isFavorite?: boolean | null;
         isPlayed?: boolean | null;
+        isLocked?: boolean | null;
         filters?: string | null;
         recursive?: boolean;
         sortBy?: string | null;
@@ -6574,6 +6680,14 @@ export type ItemsIndexData = {
         excludeItemIds?: string | null;
         isMovie?: boolean | null;
         isSeries?: boolean | null;
+        isMissing?: boolean | null;
+        locationTypes?: string | null;
+        isHd?: boolean | null;
+        is4K?: boolean | null;
+        minWidth?: number | null;
+        minHeight?: number | null;
+        maxWidth?: number | null;
+        maxHeight?: number | null;
         fields?: string;
         enableImages?: boolean | null;
         imageTypeLimit?: number | null;
@@ -6607,6 +6721,7 @@ export type BrowseCountsData = {
         studioIds?: string | null;
         isFavorite?: boolean | null;
         isPlayed?: boolean | null;
+        isLocked?: boolean | null;
         filters?: string | null;
         recursive?: boolean;
         sortBy?: string | null;
@@ -6631,6 +6746,14 @@ export type BrowseCountsData = {
         excludeItemIds?: string | null;
         isMovie?: boolean | null;
         isSeries?: boolean | null;
+        isMissing?: boolean | null;
+        locationTypes?: string | null;
+        isHd?: boolean | null;
+        is4K?: boolean | null;
+        minWidth?: number | null;
+        minHeight?: number | null;
+        maxWidth?: number | null;
+        maxHeight?: number | null;
     };
     url: '/Items/Counts';
 };
@@ -6665,7 +6788,7 @@ export type BrowseEmptyListData = {
 };
 
 export type BrowseEmptyListResponses = {
-    200: Array<unknown>;
+    200: Array<string>;
 };
 
 export type BrowseEmptyListResponse = BrowseEmptyListResponses[keyof BrowseEmptyListResponses];
@@ -6733,7 +6856,7 @@ export type SubtitlesSearchRemoteData = {
 };
 
 export type SubtitlesSearchRemoteResponses = {
-    200: Array<string>;
+    200: Array<RemoteSubtitle>;
 };
 
 export type SubtitlesSearchRemoteResponse = SubtitlesSearchRemoteResponses[keyof SubtitlesSearchRemoteResponses];
@@ -6768,9 +6891,9 @@ export type SubtitlesRemoteFileData = {
 
 export type SubtitlesRemoteFileResponses = {
     /**
-     * No Content
+     * Success
      */
-    204: void;
+    200: string;
 };
 
 export type SubtitlesRemoteFileResponse = SubtitlesRemoteFileResponses[keyof SubtitlesRemoteFileResponses];
@@ -6834,6 +6957,7 @@ export type ItemsIndexUsersByUserIdData = {
         studioIds?: string | null;
         isFavorite?: boolean | null;
         isPlayed?: boolean | null;
+        isLocked?: boolean | null;
         filters?: string | null;
         recursive?: boolean;
         sortBy?: string | null;
@@ -6858,6 +6982,14 @@ export type ItemsIndexUsersByUserIdData = {
         excludeItemIds?: string | null;
         isMovie?: boolean | null;
         isSeries?: boolean | null;
+        isMissing?: boolean | null;
+        locationTypes?: string | null;
+        isHd?: boolean | null;
+        is4K?: boolean | null;
+        minWidth?: number | null;
+        minHeight?: number | null;
+        maxWidth?: number | null;
+        maxHeight?: number | null;
         fields?: string;
         enableImages?: boolean | null;
         imageTypeLimit?: number | null;
@@ -6877,7 +7009,7 @@ export type ItemsIndexUsersByUserIdResponses = {
 
 export type ItemsIndexUsersByUserIdResponse = ItemsIndexUsersByUserIdResponses[keyof ItemsIndexUsersByUserIdResponses];
 
-export type ItemsLatestData = {
+export type LatestLatestData = {
     body?: never;
     path?: never;
     query?: {
@@ -6891,6 +7023,7 @@ export type ItemsLatestData = {
         studioIds?: string | null;
         isFavorite?: boolean | null;
         isPlayed?: boolean | null;
+        isLocked?: boolean | null;
         filters?: string | null;
         recursive?: boolean;
         sortBy?: string | null;
@@ -6915,6 +7048,14 @@ export type ItemsLatestData = {
         excludeItemIds?: string | null;
         isMovie?: boolean | null;
         isSeries?: boolean | null;
+        isMissing?: boolean | null;
+        locationTypes?: string | null;
+        isHd?: boolean | null;
+        is4K?: boolean | null;
+        minWidth?: number | null;
+        minHeight?: number | null;
+        maxWidth?: number | null;
+        maxHeight?: number | null;
         fields?: string;
         enableImages?: boolean | null;
         imageTypeLimit?: number | null;
@@ -6925,13 +7066,13 @@ export type ItemsLatestData = {
     url: '/Items/Latest';
 };
 
-export type ItemsLatestResponses = {
+export type LatestLatestResponses = {
     200: Array<Item>;
 };
 
-export type ItemsLatestResponse = ItemsLatestResponses[keyof ItemsLatestResponses];
+export type LatestLatestResponse = LatestLatestResponses[keyof LatestLatestResponses];
 
-export type ItemsLatestUsersByUserIdData = {
+export type LatestLatestUsersByUserIdData = {
     body?: never;
     path: {
         userId: string;
@@ -6947,6 +7088,7 @@ export type ItemsLatestUsersByUserIdData = {
         studioIds?: string | null;
         isFavorite?: boolean | null;
         isPlayed?: boolean | null;
+        isLocked?: boolean | null;
         filters?: string | null;
         recursive?: boolean;
         sortBy?: string | null;
@@ -6971,6 +7113,14 @@ export type ItemsLatestUsersByUserIdData = {
         excludeItemIds?: string | null;
         isMovie?: boolean | null;
         isSeries?: boolean | null;
+        isMissing?: boolean | null;
+        locationTypes?: string | null;
+        isHd?: boolean | null;
+        is4K?: boolean | null;
+        minWidth?: number | null;
+        minHeight?: number | null;
+        maxWidth?: number | null;
+        maxHeight?: number | null;
         fields?: string;
         enableImages?: boolean | null;
         imageTypeLimit?: number | null;
@@ -6981,11 +7131,11 @@ export type ItemsLatestUsersByUserIdData = {
     url: '/Users/{userId}/Items/Latest';
 };
 
-export type ItemsLatestUsersByUserIdResponses = {
+export type LatestLatestUsersByUserIdResponses = {
     200: Array<Item>;
 };
 
-export type ItemsLatestUsersByUserIdResponse = ItemsLatestUsersByUserIdResponses[keyof ItemsLatestUsersByUserIdResponses];
+export type LatestLatestUsersByUserIdResponse = LatestLatestUsersByUserIdResponses[keyof LatestLatestUsersByUserIdResponses];
 
 export type BrowseGenresData = {
     body?: never;
@@ -7001,6 +7151,7 @@ export type BrowseGenresData = {
         studioIds?: string | null;
         isFavorite?: boolean | null;
         isPlayed?: boolean | null;
+        isLocked?: boolean | null;
         filters?: string | null;
         recursive?: boolean;
         sortBy?: string | null;
@@ -7025,6 +7176,14 @@ export type BrowseGenresData = {
         excludeItemIds?: string | null;
         isMovie?: boolean | null;
         isSeries?: boolean | null;
+        isMissing?: boolean | null;
+        locationTypes?: string | null;
+        isHd?: boolean | null;
+        is4K?: boolean | null;
+        minWidth?: number | null;
+        minHeight?: number | null;
+        maxWidth?: number | null;
+        maxHeight?: number | null;
         fields?: string;
         enableImages?: boolean | null;
         imageTypeLimit?: number | null;
@@ -7060,6 +7219,7 @@ export type BrowseGenreData = {
         studioIds?: string | null;
         isFavorite?: boolean | null;
         isPlayed?: boolean | null;
+        isLocked?: boolean | null;
         filters?: string | null;
         recursive?: boolean;
         sortBy?: string | null;
@@ -7084,6 +7244,14 @@ export type BrowseGenreData = {
         excludeItemIds?: string | null;
         isMovie?: boolean | null;
         isSeries?: boolean | null;
+        isMissing?: boolean | null;
+        locationTypes?: string | null;
+        isHd?: boolean | null;
+        is4K?: boolean | null;
+        minWidth?: number | null;
+        minHeight?: number | null;
+        maxWidth?: number | null;
+        maxHeight?: number | null;
     };
     url: '/Genres/{genreName}';
 };
@@ -7111,6 +7279,7 @@ export type BrowseMusicGenresData = {
         studioIds?: string | null;
         isFavorite?: boolean | null;
         isPlayed?: boolean | null;
+        isLocked?: boolean | null;
         filters?: string | null;
         recursive?: boolean;
         sortBy?: string | null;
@@ -7135,6 +7304,14 @@ export type BrowseMusicGenresData = {
         excludeItemIds?: string | null;
         isMovie?: boolean | null;
         isSeries?: boolean | null;
+        isMissing?: boolean | null;
+        locationTypes?: string | null;
+        isHd?: boolean | null;
+        is4K?: boolean | null;
+        minWidth?: number | null;
+        minHeight?: number | null;
+        maxWidth?: number | null;
+        maxHeight?: number | null;
         fields?: string;
         enableImages?: boolean | null;
         imageTypeLimit?: number | null;
@@ -7170,6 +7347,7 @@ export type BrowseMusicGenreData = {
         studioIds?: string | null;
         isFavorite?: boolean | null;
         isPlayed?: boolean | null;
+        isLocked?: boolean | null;
         filters?: string | null;
         recursive?: boolean;
         sortBy?: string | null;
@@ -7194,6 +7372,14 @@ export type BrowseMusicGenreData = {
         excludeItemIds?: string | null;
         isMovie?: boolean | null;
         isSeries?: boolean | null;
+        isMissing?: boolean | null;
+        locationTypes?: string | null;
+        isHd?: boolean | null;
+        is4K?: boolean | null;
+        minWidth?: number | null;
+        minHeight?: number | null;
+        maxWidth?: number | null;
+        maxHeight?: number | null;
     };
     url: '/MusicGenres/{genreName}';
 };
@@ -7221,6 +7407,7 @@ export type BrowseArtistsData = {
         studioIds?: string | null;
         isFavorite?: boolean | null;
         isPlayed?: boolean | null;
+        isLocked?: boolean | null;
         filters?: string | null;
         recursive?: boolean;
         sortBy?: string | null;
@@ -7245,6 +7432,14 @@ export type BrowseArtistsData = {
         excludeItemIds?: string | null;
         isMovie?: boolean | null;
         isSeries?: boolean | null;
+        isMissing?: boolean | null;
+        locationTypes?: string | null;
+        isHd?: boolean | null;
+        is4K?: boolean | null;
+        minWidth?: number | null;
+        minHeight?: number | null;
+        maxWidth?: number | null;
+        maxHeight?: number | null;
         fields?: string;
         enableImages?: boolean | null;
         imageTypeLimit?: number | null;
@@ -7278,6 +7473,7 @@ export type BrowseAlbumArtistsData = {
         studioIds?: string | null;
         isFavorite?: boolean | null;
         isPlayed?: boolean | null;
+        isLocked?: boolean | null;
         filters?: string | null;
         recursive?: boolean;
         sortBy?: string | null;
@@ -7302,6 +7498,14 @@ export type BrowseAlbumArtistsData = {
         excludeItemIds?: string | null;
         isMovie?: boolean | null;
         isSeries?: boolean | null;
+        isMissing?: boolean | null;
+        locationTypes?: string | null;
+        isHd?: boolean | null;
+        is4K?: boolean | null;
+        minWidth?: number | null;
+        minHeight?: number | null;
+        maxWidth?: number | null;
+        maxHeight?: number | null;
         fields?: string;
         enableImages?: boolean | null;
         imageTypeLimit?: number | null;
@@ -7406,6 +7610,7 @@ export type BrowseStudiosData = {
         studioIds?: string | null;
         isFavorite?: boolean | null;
         isPlayed?: boolean | null;
+        isLocked?: boolean | null;
         filters?: string | null;
         recursive?: boolean;
         sortBy?: string | null;
@@ -7430,6 +7635,14 @@ export type BrowseStudiosData = {
         excludeItemIds?: string | null;
         isMovie?: boolean | null;
         isSeries?: boolean | null;
+        isMissing?: boolean | null;
+        locationTypes?: string | null;
+        isHd?: boolean | null;
+        is4K?: boolean | null;
+        minWidth?: number | null;
+        minHeight?: number | null;
+        maxWidth?: number | null;
+        maxHeight?: number | null;
         fields?: string;
         enableImages?: boolean | null;
         imageTypeLimit?: number | null;
@@ -7465,6 +7678,7 @@ export type BrowseStudioData = {
         studioIds?: string | null;
         isFavorite?: boolean | null;
         isPlayed?: boolean | null;
+        isLocked?: boolean | null;
         filters?: string | null;
         recursive?: boolean;
         sortBy?: string | null;
@@ -7489,6 +7703,14 @@ export type BrowseStudioData = {
         excludeItemIds?: string | null;
         isMovie?: boolean | null;
         isSeries?: boolean | null;
+        isMissing?: boolean | null;
+        locationTypes?: string | null;
+        isHd?: boolean | null;
+        is4K?: boolean | null;
+        minWidth?: number | null;
+        minHeight?: number | null;
+        maxWidth?: number | null;
+        maxHeight?: number | null;
     };
     url: '/Studios/{name}';
 };
@@ -7516,6 +7738,7 @@ export type BrowseHintsData = {
         studioIds?: string | null;
         isFavorite?: boolean | null;
         isPlayed?: boolean | null;
+        isLocked?: boolean | null;
         filters?: string | null;
         recursive?: boolean;
         sortBy?: string | null;
@@ -7540,6 +7763,14 @@ export type BrowseHintsData = {
         excludeItemIds?: string | null;
         isMovie?: boolean | null;
         isSeries?: boolean | null;
+        isMissing?: boolean | null;
+        locationTypes?: string | null;
+        isHd?: boolean | null;
+        is4K?: boolean | null;
+        minWidth?: number | null;
+        minHeight?: number | null;
+        maxWidth?: number | null;
+        maxHeight?: number | null;
     };
     url: '/Search/Hints';
 };
@@ -7564,6 +7795,7 @@ export type BrowseFiltersData = {
         studioIds?: string | null;
         isFavorite?: boolean | null;
         isPlayed?: boolean | null;
+        isLocked?: boolean | null;
         filters?: string | null;
         recursive?: boolean;
         sortBy?: string | null;
@@ -7588,6 +7820,14 @@ export type BrowseFiltersData = {
         excludeItemIds?: string | null;
         isMovie?: boolean | null;
         isSeries?: boolean | null;
+        isMissing?: boolean | null;
+        locationTypes?: string | null;
+        isHd?: boolean | null;
+        is4K?: boolean | null;
+        minWidth?: number | null;
+        minHeight?: number | null;
+        maxWidth?: number | null;
+        maxHeight?: number | null;
     };
     url: '/Items/Filters';
 };
@@ -8169,6 +8409,7 @@ export type ExtrasFilters2Data = {
         studioIds?: string | null;
         isFavorite?: boolean | null;
         isPlayed?: boolean | null;
+        isLocked?: boolean | null;
         filters?: string | null;
         recursive?: boolean;
         sortBy?: string | null;
@@ -8193,6 +8434,14 @@ export type ExtrasFilters2Data = {
         excludeItemIds?: string | null;
         isMovie?: boolean | null;
         isSeries?: boolean | null;
+        isMissing?: boolean | null;
+        locationTypes?: string | null;
+        isHd?: boolean | null;
+        is4K?: boolean | null;
+        minWidth?: number | null;
+        minHeight?: number | null;
+        maxWidth?: number | null;
+        maxHeight?: number | null;
     };
     url: '/Items/Filters2';
 };
@@ -8405,6 +8654,7 @@ export type ItemsTrailersData = {
         studioIds?: string | null;
         isFavorite?: boolean | null;
         isPlayed?: boolean | null;
+        isLocked?: boolean | null;
         filters?: string | null;
         recursive?: boolean;
         sortBy?: string | null;
@@ -8429,6 +8679,14 @@ export type ItemsTrailersData = {
         excludeItemIds?: string | null;
         isMovie?: boolean | null;
         isSeries?: boolean | null;
+        isMissing?: boolean | null;
+        locationTypes?: string | null;
+        isHd?: boolean | null;
+        is4K?: boolean | null;
+        minWidth?: number | null;
+        minHeight?: number | null;
+        maxWidth?: number | null;
+        maxHeight?: number | null;
         fields?: string;
         enableImages?: boolean | null;
         imageTypeLimit?: number | null;
@@ -8462,6 +8720,7 @@ export type ExtrasYearsData = {
         studioIds?: string | null;
         isFavorite?: boolean | null;
         isPlayed?: boolean | null;
+        isLocked?: boolean | null;
         filters?: string | null;
         recursive?: boolean;
         sortBy?: string | null;
@@ -8486,6 +8745,14 @@ export type ExtrasYearsData = {
         excludeItemIds?: string | null;
         isMovie?: boolean | null;
         isSeries?: boolean | null;
+        isMissing?: boolean | null;
+        locationTypes?: string | null;
+        isHd?: boolean | null;
+        is4K?: boolean | null;
+        minWidth?: number | null;
+        minHeight?: number | null;
+        maxWidth?: number | null;
+        maxHeight?: number | null;
     };
     url: '/Years';
 };
@@ -8515,6 +8782,7 @@ export type ExtrasYearData = {
         studioIds?: string | null;
         isFavorite?: boolean | null;
         isPlayed?: boolean | null;
+        isLocked?: boolean | null;
         filters?: string | null;
         recursive?: boolean;
         sortBy?: string | null;
@@ -8539,6 +8807,14 @@ export type ExtrasYearData = {
         excludeItemIds?: string | null;
         isMovie?: boolean | null;
         isSeries?: boolean | null;
+        isMissing?: boolean | null;
+        locationTypes?: string | null;
+        isHd?: boolean | null;
+        is4K?: boolean | null;
+        minWidth?: number | null;
+        minHeight?: number | null;
+        maxWidth?: number | null;
+        maxHeight?: number | null;
     };
     url: '/Years/{year}';
 };
@@ -8720,7 +8996,7 @@ export type ItemsShowForUserResponses = {
 
 export type ItemsShowForUserResponse = ItemsShowForUserResponses[keyof ItemsShowForUserResponses];
 
-export type ItemsResumeData = {
+export type LatestResumeData = {
     body?: never;
     path?: never;
     query?: {
@@ -8734,6 +9010,7 @@ export type ItemsResumeData = {
         studioIds?: string | null;
         isFavorite?: boolean | null;
         isPlayed?: boolean | null;
+        isLocked?: boolean | null;
         filters?: string | null;
         recursive?: boolean;
         sortBy?: string | null;
@@ -8758,6 +9035,14 @@ export type ItemsResumeData = {
         excludeItemIds?: string | null;
         isMovie?: boolean | null;
         isSeries?: boolean | null;
+        isMissing?: boolean | null;
+        locationTypes?: string | null;
+        isHd?: boolean | null;
+        is4K?: boolean | null;
+        minWidth?: number | null;
+        minHeight?: number | null;
+        maxWidth?: number | null;
+        maxHeight?: number | null;
         fields?: string;
         enableImages?: boolean | null;
         imageTypeLimit?: number | null;
@@ -8768,14 +9053,14 @@ export type ItemsResumeData = {
     url: '/UserItems/Resume';
 };
 
-export type ItemsResumeResponses = {
+export type LatestResumeResponses = {
     /**
      * Jellyfin's paged list: `{Items, TotalRecordCount, StartIndex}`.
      */
     200: ItemPage;
 };
 
-export type ItemsResumeResponse = ItemsResumeResponses[keyof ItemsResumeResponses];
+export type LatestResumeResponse = LatestResumeResponses[keyof LatestResumeResponses];
 
 export type LiveTvPlaybackInfoData = {
     body?: never;
@@ -8937,7 +9222,9 @@ export type LiveTvTunerTypesResponse = LiveTvTunerTypesResponses[keyof LiveTvTun
 export type LiveTvDiscoverData = {
     body?: never;
     path?: never;
-    query?: never;
+    query?: {
+        newDevicesOnly?: boolean;
+    };
     url: '/LiveTv/Tuners/Discover';
 };
 
@@ -8950,7 +9237,9 @@ export type LiveTvDiscoverResponse = LiveTvDiscoverResponses[keyof LiveTvDiscove
 export type LiveTvDiscoverDiscvoverData = {
     body?: never;
     path?: never;
-    query?: never;
+    query?: {
+        newDevicesOnly?: boolean;
+    };
     url: '/LiveTv/Tuners/Discvover';
 };
 
@@ -9675,6 +9964,30 @@ export type PlaybackPlaylistData = {
         enableSubtitlesInManifest?: boolean | null;
         enableAdaptiveBitrateStreaming?: boolean | null;
         /**
+         * The ranges the client shows per codec ("SDR,HDR10,HLG"), as Jellyfin's clients name them; none sent allows every range.
+         */
+        'hevc-rangetype'?: string | null;
+        'av1-rangetype'?: string | null;
+        'vp9-rangetype'?: string | null;
+        /**
+         * The codec limits a device profile set (`h264-profile=high,main`, `hevc-level=153`): a source above them is encoded.
+         */
+        'h264-profile'?: string | null;
+        'hevc-profile'?: string | null;
+        'av1-profile'?: string | null;
+        'h264-level'?: string | null;
+        'hevc-level'?: string | null;
+        'av1-level'?: string | null;
+        'h264-videobitdepth'?: string | null;
+        'hevc-videobitdepth'?: string | null;
+        'av1-videobitdepth'?: string | null;
+        /**
+         * `{codec}-deinterlace=true`: the client shows no interlaced frames, such a source is encoded.
+         */
+        'h264-deinterlace'?: string | null;
+        'hevc-deinterlace'?: string | null;
+        deInterlace?: boolean | null;
+        /**
          * The play session the URL names: its transcoded runs are kept and stopped by it.
          */
         playSessionId?: string | null;
@@ -9722,6 +10035,30 @@ export type PlaybackPlaylistMainM3U8Data = {
         framerate?: number | null;
         enableSubtitlesInManifest?: boolean | null;
         enableAdaptiveBitrateStreaming?: boolean | null;
+        /**
+         * The ranges the client shows per codec ("SDR,HDR10,HLG"), as Jellyfin's clients name them; none sent allows every range.
+         */
+        'hevc-rangetype'?: string | null;
+        'av1-rangetype'?: string | null;
+        'vp9-rangetype'?: string | null;
+        /**
+         * The codec limits a device profile set (`h264-profile=high,main`, `hevc-level=153`): a source above them is encoded.
+         */
+        'h264-profile'?: string | null;
+        'hevc-profile'?: string | null;
+        'av1-profile'?: string | null;
+        'h264-level'?: string | null;
+        'hevc-level'?: string | null;
+        'av1-level'?: string | null;
+        'h264-videobitdepth'?: string | null;
+        'hevc-videobitdepth'?: string | null;
+        'av1-videobitdepth'?: string | null;
+        /**
+         * `{codec}-deinterlace=true`: the client shows no interlaced frames, such a source is encoded.
+         */
+        'h264-deinterlace'?: string | null;
+        'hevc-deinterlace'?: string | null;
+        deInterlace?: boolean | null;
         /**
          * The play session the URL names: its transcoded runs are kept and stopped by it.
          */
@@ -9791,6 +10128,30 @@ export type LiveTvPlaylistData = {
         enableSubtitlesInManifest?: boolean | null;
         enableAdaptiveBitrateStreaming?: boolean | null;
         /**
+         * The ranges the client shows per codec ("SDR,HDR10,HLG"), as Jellyfin's clients name them; none sent allows every range.
+         */
+        'hevc-rangetype'?: string | null;
+        'av1-rangetype'?: string | null;
+        'vp9-rangetype'?: string | null;
+        /**
+         * The codec limits a device profile set (`h264-profile=high,main`, `hevc-level=153`): a source above them is encoded.
+         */
+        'h264-profile'?: string | null;
+        'hevc-profile'?: string | null;
+        'av1-profile'?: string | null;
+        'h264-level'?: string | null;
+        'hevc-level'?: string | null;
+        'av1-level'?: string | null;
+        'h264-videobitdepth'?: string | null;
+        'hevc-videobitdepth'?: string | null;
+        'av1-videobitdepth'?: string | null;
+        /**
+         * `{codec}-deinterlace=true`: the client shows no interlaced frames, such a source is encoded.
+         */
+        'h264-deinterlace'?: string | null;
+        'hevc-deinterlace'?: string | null;
+        deInterlace?: boolean | null;
+        /**
          * The play session the URL names: its transcoded runs are kept and stopped by it.
          */
         playSessionId?: string | null;
@@ -9838,6 +10199,30 @@ export type LiveTvPlaylistMainM3U8Data = {
         framerate?: number | null;
         enableSubtitlesInManifest?: boolean | null;
         enableAdaptiveBitrateStreaming?: boolean | null;
+        /**
+         * The ranges the client shows per codec ("SDR,HDR10,HLG"), as Jellyfin's clients name them; none sent allows every range.
+         */
+        'hevc-rangetype'?: string | null;
+        'av1-rangetype'?: string | null;
+        'vp9-rangetype'?: string | null;
+        /**
+         * The codec limits a device profile set (`h264-profile=high,main`, `hevc-level=153`): a source above them is encoded.
+         */
+        'h264-profile'?: string | null;
+        'hevc-profile'?: string | null;
+        'av1-profile'?: string | null;
+        'h264-level'?: string | null;
+        'hevc-level'?: string | null;
+        'av1-level'?: string | null;
+        'h264-videobitdepth'?: string | null;
+        'hevc-videobitdepth'?: string | null;
+        'av1-videobitdepth'?: string | null;
+        /**
+         * `{codec}-deinterlace=true`: the client shows no interlaced frames, such a source is encoded.
+         */
+        'h264-deinterlace'?: string | null;
+        'hevc-deinterlace'?: string | null;
+        deInterlace?: boolean | null;
         /**
          * The play session the URL names: its transcoded runs are kept and stopped by it.
          */
@@ -9889,6 +10274,30 @@ export type LiveTvSegmentHls1Data = {
         enableSubtitlesInManifest?: boolean | null;
         enableAdaptiveBitrateStreaming?: boolean | null;
         /**
+         * The ranges the client shows per codec ("SDR,HDR10,HLG"), as Jellyfin's clients name them; none sent allows every range.
+         */
+        'hevc-rangetype'?: string | null;
+        'av1-rangetype'?: string | null;
+        'vp9-rangetype'?: string | null;
+        /**
+         * The codec limits a device profile set (`h264-profile=high,main`, `hevc-level=153`): a source above them is encoded.
+         */
+        'h264-profile'?: string | null;
+        'hevc-profile'?: string | null;
+        'av1-profile'?: string | null;
+        'h264-level'?: string | null;
+        'hevc-level'?: string | null;
+        'av1-level'?: string | null;
+        'h264-videobitdepth'?: string | null;
+        'hevc-videobitdepth'?: string | null;
+        'av1-videobitdepth'?: string | null;
+        /**
+         * `{codec}-deinterlace=true`: the client shows no interlaced frames, such a source is encoded.
+         */
+        'h264-deinterlace'?: string | null;
+        'hevc-deinterlace'?: string | null;
+        deInterlace?: boolean | null;
+        /**
          * The play session the URL names: its transcoded runs are kept and stopped by it.
          */
         playSessionId?: string | null;
@@ -9936,6 +10345,30 @@ export type LiveTvPlaylistLiveM3U8Data = {
         framerate?: number | null;
         enableSubtitlesInManifest?: boolean | null;
         enableAdaptiveBitrateStreaming?: boolean | null;
+        /**
+         * The ranges the client shows per codec ("SDR,HDR10,HLG"), as Jellyfin's clients name them; none sent allows every range.
+         */
+        'hevc-rangetype'?: string | null;
+        'av1-rangetype'?: string | null;
+        'vp9-rangetype'?: string | null;
+        /**
+         * The codec limits a device profile set (`h264-profile=high,main`, `hevc-level=153`): a source above them is encoded.
+         */
+        'h264-profile'?: string | null;
+        'hevc-profile'?: string | null;
+        'av1-profile'?: string | null;
+        'h264-level'?: string | null;
+        'hevc-level'?: string | null;
+        'av1-level'?: string | null;
+        'h264-videobitdepth'?: string | null;
+        'hevc-videobitdepth'?: string | null;
+        'av1-videobitdepth'?: string | null;
+        /**
+         * `{codec}-deinterlace=true`: the client shows no interlaced frames, such a source is encoded.
+         */
+        'h264-deinterlace'?: string | null;
+        'hevc-deinterlace'?: string | null;
+        deInterlace?: boolean | null;
         /**
          * The play session the URL names: its transcoded runs are kept and stopped by it.
          */
@@ -9985,6 +10418,30 @@ export type PlaybackLegacyPlaylistData = {
         framerate?: number | null;
         enableSubtitlesInManifest?: boolean | null;
         enableAdaptiveBitrateStreaming?: boolean | null;
+        /**
+         * The ranges the client shows per codec ("SDR,HDR10,HLG"), as Jellyfin's clients name them; none sent allows every range.
+         */
+        'hevc-rangetype'?: string | null;
+        'av1-rangetype'?: string | null;
+        'vp9-rangetype'?: string | null;
+        /**
+         * The codec limits a device profile set (`h264-profile=high,main`, `hevc-level=153`): a source above them is encoded.
+         */
+        'h264-profile'?: string | null;
+        'hevc-profile'?: string | null;
+        'av1-profile'?: string | null;
+        'h264-level'?: string | null;
+        'hevc-level'?: string | null;
+        'av1-level'?: string | null;
+        'h264-videobitdepth'?: string | null;
+        'hevc-videobitdepth'?: string | null;
+        'av1-videobitdepth'?: string | null;
+        /**
+         * `{codec}-deinterlace=true`: the client shows no interlaced frames, such a source is encoded.
+         */
+        'h264-deinterlace'?: string | null;
+        'hevc-deinterlace'?: string | null;
+        deInterlace?: boolean | null;
         /**
          * The play session the URL names: its transcoded runs are kept and stopped by it.
          */
@@ -10839,7 +11296,7 @@ export type PlaybackPingResponses = {
 
 export type PlaybackPingResponse = PlaybackPingResponses[keyof PlaybackPingResponses];
 
-export type ItemsResumeUsersByUserIdItemsData = {
+export type LatestResumeUsersByUserIdItemsData = {
     body?: never;
     path: {
         userId: string;
@@ -10855,6 +11312,7 @@ export type ItemsResumeUsersByUserIdItemsData = {
         studioIds?: string | null;
         isFavorite?: boolean | null;
         isPlayed?: boolean | null;
+        isLocked?: boolean | null;
         filters?: string | null;
         recursive?: boolean;
         sortBy?: string | null;
@@ -10879,6 +11337,14 @@ export type ItemsResumeUsersByUserIdItemsData = {
         excludeItemIds?: string | null;
         isMovie?: boolean | null;
         isSeries?: boolean | null;
+        isMissing?: boolean | null;
+        locationTypes?: string | null;
+        isHd?: boolean | null;
+        is4K?: boolean | null;
+        minWidth?: number | null;
+        minHeight?: number | null;
+        maxWidth?: number | null;
+        maxHeight?: number | null;
         fields?: string;
         enableImages?: boolean | null;
         imageTypeLimit?: number | null;
@@ -10889,14 +11355,14 @@ export type ItemsResumeUsersByUserIdItemsData = {
     url: '/Users/{userId}/Items/Resume';
 };
 
-export type ItemsResumeUsersByUserIdItemsResponses = {
+export type LatestResumeUsersByUserIdItemsResponses = {
     /**
      * Jellyfin's paged list: `{Items, TotalRecordCount, StartIndex}`.
      */
     200: ItemPage;
 };
 
-export type ItemsResumeUsersByUserIdItemsResponse = ItemsResumeUsersByUserIdItemsResponses[keyof ItemsResumeUsersByUserIdItemsResponses];
+export type LatestResumeUsersByUserIdItemsResponse = LatestResumeUsersByUserIdItemsResponses[keyof LatestResumeUsersByUserIdItemsResponses];
 
 export type CollectionsStoreData = {
     body?: never;
@@ -11435,7 +11901,7 @@ export type MusicStoreResponses = {
 
 export type MusicStoreResponse = MusicStoreResponses[keyof MusicStoreResponses];
 
-export type BrowseEmptyListAudioByItemIdRemoteSearchLyricsData = {
+export type MusicRemoteLyricsData = {
     body?: never;
     path: {
         itemId: string;
@@ -11444,11 +11910,11 @@ export type BrowseEmptyListAudioByItemIdRemoteSearchLyricsData = {
     url: '/Audio/{itemId}/RemoteSearch/Lyrics';
 };
 
-export type BrowseEmptyListAudioByItemIdRemoteSearchLyricsResponses = {
-    200: Array<unknown>;
+export type MusicRemoteLyricsResponses = {
+    200: Array<RemoteLyrics>;
 };
 
-export type BrowseEmptyListAudioByItemIdRemoteSearchLyricsResponse = BrowseEmptyListAudioByItemIdRemoteSearchLyricsResponses[keyof BrowseEmptyListAudioByItemIdRemoteSearchLyricsResponses];
+export type MusicRemoteLyricsResponse = MusicRemoteLyricsResponses[keyof MusicRemoteLyricsResponses];
 
 export type MusicNoProviderData = {
     body?: never;
