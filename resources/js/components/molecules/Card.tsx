@@ -236,7 +236,7 @@ export default function Card(props: {
                         </div>
                     )}
                     {!!look() && !look()!.title && !!image() && (
-                        <div class="absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-black/80 to-transparent px-2 pt-8 pb-2 text-center font-bold text-white">
+                        <div class="absolute inset-x-0 bottom-0 truncate fade fade-up px-2 pt-8 pb-2 text-center font-bold text-white">
                             {name()}
                         </div>
                     )}

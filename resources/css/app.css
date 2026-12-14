@@ -11,6 +11,7 @@
 @import './atoms/check.css';
 @import './atoms/chip.css';
 @import './atoms/empty.css';
+@import './atoms/fade.css';
 @import './atoms/field.css';
 /* After field.css: a switch overrides its checkbox size and background. */
 @import './atoms/switch.css';

@@ -1,0 +1,27 @@
+/* Colour fading to transparent through a dithered mask: the filter adds a fine noise to the gradient's opacity, so the eye,
+   keen on dark tones, sees no bands. The colour is --fade; the element must be positioned. */
+.fade {
+    isolation: isolate;
+}
+.fade::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: -1;
+    pointer-events: none;
+    background: var(--fade, rgba(0, 0, 0, 0.8));
+    -webkit-mask: url('../../images/fade.svg') 0 0 / 100% 100%;
+    mask: url('../../images/fade.svg') 0 0 / 100% 100%;
+}
+/* Opaque at the bottom. */
+.fade-up::before {
+    transform: scaleY(-1);
+}
+/* An image opaque on its upper half, fading out below. */
+.fade-half {
+    -webkit-mask: url('../../images/fade-half.svg') 0 0 / 100% 100%;
+    mask: url('../../images/fade-half.svg') 0 0 / 100% 100%;
+}

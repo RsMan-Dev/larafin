@@ -24,7 +24,7 @@ export default function Bar(props: { title: string; onClose: () => void; childre
 
     return (
         <header
-            class={`fixed inset-x-0 top-0 z-10 flex items-center space-x-3 bg-gradient-to-b from-black/80 to-transparent px-3 pt-3 pb-10 transition-opacity ${visible() ? '' : 'invisible opacity-0'}`}
+            class={`fixed inset-x-0 top-0 z-10 flex items-center space-x-3 fade px-3 pt-3 pb-10 transition-opacity ${visible() ? '' : 'invisible opacity-0'}`}
         >
             <button
                 type="button"

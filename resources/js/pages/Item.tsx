@@ -97,8 +97,7 @@ function Detail(props: { id: string; sent?: Sent }) {
                                     src={src()}
                                     alt=""
                                     onError={() => setBroken(true)}
-                                    class="anim-backdrop absolute left-[-3.3vw] top-0 h-[59vh] w-[calc(100%+6.6vw)] max-w-none object-cover"
-                                    style={{ 'mask-image': 'linear-gradient(to bottom, #000 50%, transparent)' }}
+                                    class="anim-backdrop fade-half absolute left-[-3.3vw] top-0 h-[59vh] w-[calc(100%+6.6vw)] max-w-none object-cover"
                                 />
                             )}
                         </Show>

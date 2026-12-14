@@ -86,7 +86,7 @@ export default function Osd(props: {
         <div
             class={`pointer-events-none absolute inset-0 flex flex-col justify-between transition-opacity ${props.visible ? '' : 'invisible opacity-0'}`}
         >
-            <div class="pointer-events-auto flex items-center space-x-3 bg-gradient-to-b from-black/80 to-transparent px-3 pt-3 pb-10" data-top>
+            <div class="pointer-events-auto relative flex items-center space-x-3 fade px-3 pt-3 pb-10" data-top>
                 <button type="button" data-nav aria-label={t('common.back')} class="icon big" onClick={props.onBack}>
                     <Icon name="arrow_back" />
                 </button>
@@ -94,7 +94,7 @@ export default function Osd(props: {
                 {props.record}
                 <Show when={props.endsAt}>{(end) => <p class="shrink-0 text-sm text-soft">{end()}</p>}</Show>
             </div>
-            <div class="pointer-events-auto space-y-1 bg-gradient-to-t from-black/85 to-transparent px-3 pt-10 pb-3">
+            <div class="pointer-events-auto space-y-1 relative fade fade-up px-3 pt-10 pb-3">
                 <div class="flex items-center space-x-3 text-sm">
                     <span class="w-14 text-right tabular-nums">{clock(shown())}</span>
                     <div

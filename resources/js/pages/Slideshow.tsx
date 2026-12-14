@@ -69,7 +69,7 @@ export default function Slideshow(props: { id: string }) {
                 render={(id) => <img src={photoUrl(id, width)} alt="" class="max-h-full max-w-full object-contain" />}
                 controls={!idle()}
             />
-            <div class={`absolute inset-x-0 top-0 flex items-center justify-end space-x-2 bg-gradient-to-b from-black/80 to-transparent px-3 pt-3 pb-10 transition-opacity ${hidden()}`}>
+            <div class={`absolute inset-x-0 top-0 flex items-center justify-end space-x-2 fade px-3 pt-3 pb-10 transition-opacity ${hidden()}`}>
                 <button type="button" data-nav aria-label={playing() ? t('player.controls.pause') : t('player.controls.play')} class="icon h-12 w-12" onClick={togglePlay}>
                     <Icon name={playing() ? 'pause' : 'play_arrow'} />
                 </button>
