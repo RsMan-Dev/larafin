@@ -10,6 +10,8 @@ use serde::Deserialize;
 const SAME: u32 = 8;
 const DARK: u8 = 32;
 const RATE: f64 = 1.0;
+/// Frames a shared stretch may skip over.
+const GAP: usize = 3;
 
 #[derive(Deserialize)]
 #[serde(default)]
@@ -40,40 +42,38 @@ struct Episode {
     run_time_ticks: Option<i64>,
 }
 
-/// In seconds of each of the two episodes.
+/// In seconds of the first episode.
 #[derive(Debug, PartialEq)]
 struct Shared {
     a: (f64, f64),
-    b: (f64, f64),
 }
 
-/// The longest run where `a[i]` matches `b[i + shift]`, with at least `min` frames that are not dark
-/// (black frames match everywhere).
+/// The longest stretch where `a[i]` matches `b[i + shift]` or the frame after it (the two episodes sample a moving picture
+/// up to a second apart), holes of up to `GAP` frames allowed (fast cuts match only some of their frames), with at least
+/// `min / 2` matches that are not dark (black frames match everywhere).
 fn shared(a: &[Frame], b: &[Frame], min: usize) -> Option<Shared> {
     let mut best: Option<(usize, usize, isize)> = None;
     let n = a.len() as isize;
     let m = b.len() as isize;
+    let matches = |i: isize, j: isize| j >= 0 && j < m && (a[i as usize].hash ^ b[j as usize].hash).count_ones() <= SAME;
     for shift in -(n - 1)..m {
-        let (mut start, mut lit) = (None, 0);
+        let (mut start, mut last, mut lit) = (None, 0usize, 0usize);
         for i in 0..=n {
-            let j = i + shift;
-            let same = i < n && j >= 0 && j < m && (a[i as usize].hash ^ b[j as usize].hash).count_ones() <= SAME;
-            if same {
-                start.get_or_insert(i);
-                lit += usize::from(a[i as usize].luma > DARK);
-            } else if let Some(s) = start.take() {
-                let len = (i - s) as usize;
-                if lit >= min && best.is_none_or(|(_, l, _)| len > l) {
-                    best = Some((s as usize, len, shift));
+            if let Some(s) = start.filter(|_| i == n || i as usize - last > GAP + 1) {
+                if lit >= min / 2 && last + 1 - s >= min && best.is_none_or(|(_, l, _)| last + 1 - s > l) {
+                    best = Some((s, last + 1 - s, shift));
                 }
-                lit = 0;
+                (start, lit) = (None, 0);
+            }
+            if i < n && (matches(i, i + shift) || matches(i, i + shift + 1)) {
+                start.get_or_insert(i as usize);
+                last = i as usize;
+                lit += usize::from(a[i as usize].luma > DARK);
             }
         }
     }
-    let (s, len, shift) = best?;
-    let at = |frames: &[Frame], i: usize| frames[i].seconds;
-    let j = (s as isize + shift) as usize;
-    Some(Shared { a: (at(a, s), at(a, s + len - 1) + 1.0 / RATE), b: (at(b, j), at(b, j + len - 1) + 1.0 / RATE) })
+    let (s, len, _) = best?;
+    Some(Shared { a: (a[s].seconds, a[s + len - 1].seconds + 1.0 / RATE) })
 }
 
 /// The earliest dark frame from which 85 % of the rest is dark, if that stretch lasts 20 seconds.
@@ -171,7 +171,19 @@ mod tests {
         let a: Vec<u64> = [vec![1, 2, 3], intro.clone(), vec![5, 6]].concat();
         let b: Vec<u64> = [vec![u64::MAX; 8], intro, vec![0xFF00]].concat();
         let found = shared(&frames(&a, 100), &frames(&b, 100), 15).unwrap();
-        assert_eq!(found, Shared { a: (3.0, 23.0), b: (8.0, 28.0) });
+        assert_eq!(found, Shared { a: (3.0, 23.0) });
+    }
+
+    #[test]
+    fn an_opening_with_holes_is_found() {
+        let intro: Vec<u64> = (0..30).map(|i| 0x9E37_79B9_7F4A_7C15u64.rotate_left(i * 7)).collect();
+        let a: Vec<u64> = [vec![1, 2, 3], intro.clone(), vec![5, 6]].concat();
+        let mut b: Vec<u64> = [vec![u64::MAX; 8], intro, vec![0xFF00]].concat();
+        for hole in [12, 13, 20] {
+            b[hole] = 0x5555_5555_5555_5555 ^ hole as u64;
+        }
+        let found = shared(&frames(&a, 100), &frames(&b, 100), 15).unwrap();
+        assert_eq!(found.a, (3.0, 33.0));
     }
 
     #[test]
