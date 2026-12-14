@@ -23,8 +23,16 @@ async fn an_idle_extension_is_not_reloaded_but_an_edited_one_is(_app: Applicatio
     assert!(Arc::ptr_eq(&loaded, &extensions::get("hello").unwrap()), "reading its own files reloaded it");
 
     std::fs::write(extensions::dir().join("hello/client.js"), "export default () => {}").unwrap();
-    tokio::time::sleep(Duration::from_millis(1500)).await;
-    let reloaded = extensions::get("hello").unwrap();
-    assert!(!Arc::ptr_eq(&loaded, &reloaded) && reloaded.client, "an edit is picked up");
+    // a loaded CI machine compiles the component again slowly: wait for the reload, not a fixed delay
+    let reloaded = tokio::time::timeout(Duration::from_secs(20), async {
+        loop {
+            let now = extensions::get("hello").unwrap();
+            if !Arc::ptr_eq(&loaded, &now) && now.client {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    });
+    assert!(reloaded.await.is_ok(), "an edit is picked up");
     Ok(())
 }
