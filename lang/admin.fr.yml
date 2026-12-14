@@ -1,3 +1,5 @@
+automatic: Automatique
+unlimited: Illimité
 activity:
   title: Activité
   all: Tout
@@ -95,15 +97,25 @@ general:
   serverName: Nom du serveur
   uiLanguage: Langue de l’interface
   quickConnect: Autoriser la connexion rapide
+  quickConnectHelp: "Permet de se connecter sur un autre appareil avec un code court affiché sur celui-ci."
   metadataLanguage: Langue de métadonnées préférée
+  metadataLanguageHelp: "Langue privilégiée pour les titres et résumés récupérés en ligne."
   metadataCountry: Pays/Région des métadonnées
+  metadataCountryHelp: "Pays utilisé pour les classifications d'âge et les dates de sortie."
   cachePath: Dossier du cache
+  cachePathHelp: "Dossier où le serveur conserve ses fichiers de cache."
   metadataPath: Dossier des métadonnées
+  metadataPathHelp: "Dossier où sont stockées les métadonnées et images téléchargées."
   scanConcurrency: Analyses de bibliothèque en parallèle
+  scanConcurrencyHelp: "Nombre maximum de bibliothèques analysées en même temps. Vide : le serveur choisit."
   refreshConcurrency: Actualisations de métadonnées en parallèle
+  refreshConcurrencyHelp: "Nombre maximum de rafraîchissements de métadonnées lancés en même temps. Vide : le serveur choisit."
   imageConcurrency: Encodages d’image en parallèle
+  imageConcurrencyHelp: "Nombre maximum d'encodages d'images autorisés en parallèle. Laisser vide pour une limite selon les cœurs du processeur."
   loginDisclaimer: Avertissement sur la page de connexion
+  loginDisclaimerHelp: "Texte affiché sur la page de connexion, sous le formulaire."
   customCss: CSS personnalisé
+  customCssHelp: "CSS ajouté à toutes les pages de l'interface web."
   theme: Thème de l’interface web
   classic: Classique
 keys:
@@ -131,12 +143,38 @@ libraries:
   folderView: Afficher une vue par dossiers pour montrer les dossiers multimédias en intégralité
   specials: Afficher les épisodes spéciaux avec leur saison de diffusion
   groupMovies: Grouper les films en collections
+  groupMoviesHelp: "Dans les listes de films, les films d'une même collection s'affichent comme un seul élément groupé."
   groupShows: Grouper les séries dans les collections
   externalSuggestions: Activer le contenu externe dans les suggestions
+  externalSuggestionsHelp: "Permet aux bandes-annonces et aux programmes de Live TV d'apparaître dans les suggestions."
   chapterDuration: Intervalle entre deux chapitres factices en secondes (0 = désactivé)
   chapterResolution: Résolution des chapitres factices
+  chapterResolutionHelp: "Hauteur des images de chapitres : MatchSource, P144, P240, P360, P480, P720, P1080, P1440 ou P2160."
   country: Pays/Région
   metadataLanguage: Langue de métadonnées préférée
+libraryOptions:
+  enablePhotosHelp: "Affiche les photos trouvées dans cette bibliothèque."
+  realtimeMonitorHelp: "Détecte les changements de fichiers au fil de l'eau, sans attendre un scan."
+  saveLocalHelp: "Écrit les fichiers NFO à côté des médias pour que d'autres outils puissent les lire."
+  internetProvidersHelp: "Récupère les métadonnées auprès des fournisseurs en ligne. Désactivé : seules les métadonnées locales sont utilisées."
+  embeddedTitlesHelp: "Utilise les titres stockés dans les fichiers médias."
+  chapterImagesHelp: "Crée une image pour chaque chapitre des médias."
+  chapterImagesScanHelp: "Crée les images de chapitres pendant le scan, plutôt qu'au premier besoin."
+  trickplayHelp: "Génère les vignettes d'aperçu affichées lors de la recherche dans une vidéo."
+  trickplayScanHelp: "Les génère pendant le scan, plutôt qu'au premier besoin."
+  trickplaySaveHelp: "Stocke les images trickplay à côté des fichiers médias."
+  subtitlesSaveHelp: "Stocke les sous-titres téléchargés à côté des fichiers médias."
+  lyricsSaveHelp: "Stocke les paroles à côté des fichiers audio."
+  skipEmbeddedSubsHelp: "Ne télécharge pas de sous-titres externes si le média en contient déjà d'intégrés."
+  skipAudioMatchHelp: "Ne télécharge pas de sous-titres si la piste audio est déjà dans la langue préférée."
+  perfectMatchHelp: "N'accepte que les sous-titres qui correspondent exactement au média."
+  preferArtistsHelp: "Lit les artistes dans les balises non standard de certains fichiers audio."
+  groupSeriesHelp: "Regroupe les séries dont les épisodes sont répartis dans plusieurs dossiers."
+  embeddedEpisodesHelp: "Lit les titres et descriptions des épisodes dans les fichiers médias."
+  preferredLanguageHelp: "Langue utilisée en premier pour les titres et résumés."
+  countryCodeHelp: "Pays utilisé pour les classifications d'âge et les dates de sortie."
+  embeddedSubsHelp: "Types de sous-titres intégrés aux médias utilisables : texte, image ou aucun."
+  seasonZeroHelp: "Nom affiché pour la saison des spéciaux (saison 0)."
 liveTv:
   title: Live TV
   tuners: Tuners
@@ -177,6 +215,12 @@ metadataManager:
   subtitles: Sous-titres
   expand: Déplier
   collapse: Replier
+nfo:
+  userIdHelp: "Utilisateur dont les données de lecture sont écrites dans les fichiers NFO."
+  releaseDateHelp: "Format des dates de sortie écrites dans les fichiers NFO, par ex. yyyy-MM-dd."
+  imagePathsHelp: "Écrit les chemins des images dans les fichiers NFO."
+  pathSubstitutionHelp: "Réécrit les chemins des médias avec les substitutions de chemins configurées sur le serveur."
+  extraThumbsHelp: "Les images extrafanart sont aussi enregistrées en extrathumbs, pour la compatibilité avec les thèmes Kodi."
 networking:
   title: Réseau
   sections:
@@ -186,25 +230,43 @@ networking:
     remote: Accès distant
     filter: Filtre IP
   baseUrl: Adresse de base du serveur
+  baseUrlHelp: "Préfixe de chemin si le serveur est derrière un reverse proxy, par ex. /jellyfin. Vide : racine du site."
   localHttpPort: Port HTTP local
+  localHttpPortHelp: "Port sur lequel le serveur écoute en HTTP sur cette machine."
   localHttpsPort: Port HTTPS local
+  localHttpsPortHelp: "Port sur lequel le serveur écoute en HTTPS sur cette machine."
   publicHttpPort: Port HTTP public
+  publicHttpPortHelp: "Port utilisé par les clients pour joindre le serveur, tel que configuré sur le routeur ou le proxy."
   publicHttpsPort: Port HTTPS public
+  publicHttpsPortHelp: "Port utilisé par les clients en HTTPS, tel que configuré sur le routeur ou le proxy."
   enableHttps: Activer HTTPS
+  enableHttpsHelp: "Sert aussi le HTTPS. Nécessite un certificat."
   requireHttps: Exiger HTTPS
+  requireHttpsHelp: "Redirige les requêtes HTTP vers HTTPS."
   enableIpv4: Activer IPv4
   enableIpv6: Activer IPv6
   enableUpnp: Activer la redirection de port UPnP
+  enableUpnpHelp: "Demande au routeur d'ouvrir les ports automatiquement (UPnP)."
   autoDiscovery: Activer la détection automatique sur le réseau local
+  autoDiscoveryHelp: "Répond aux requêtes de découverte des clients du réseau local."
   remoteAccess: Autoriser les connexions à distance
+  remoteAccessHelp: "Désactivé : seules les connexions du réseau local sont acceptées."
   localSubnets: Sous-réseaux du réseau local
+  localSubnetsHelp: "Sous-réseaux considérés comme locaux, séparés par des virgules, par ex. 192.168.1.0/24."
   localAddresses: Adresses du réseau local
+  localAddressesHelp: "Adresses de ce serveur sur le réseau local, séparées par des virgules."
   knownProxies: Proxys connus
+  knownProxiesHelp: "Proxys dont les en-têtes de transfert sont considérés comme fiables, séparés par des virgules."
   publishedByRequest: Publier l’adresse du serveur selon la requête
+  publishedByRequestHelp: "Annonce l'adresse du serveur que le client a utilisée pour le joindre."
   publishedBySubnet: Adresses publiées par sous-réseau
+  publishedBySubnetHelp: "Une paire sous-réseau=adresse par entrée, séparées par des virgules, par ex. 192.168.1.0/24=serveur.local."
   ignoreVirtual: Ignorer les interfaces virtuelles
+  ignoreVirtualHelp: "Ignore les interfaces virtuelles, comme Docker ou les VPN, lors de la détection des adresses."
   virtualNames: Noms des interfaces virtuelles
+  virtualNamesHelp: "Noms d'interfaces à traiter comme virtuelles, séparés par des virgules."
   ipFilter: Adresses IP filtrées (séparées par des virgules)
+  ipFilterHelp: "Adresses ou sous-réseaux, par ex. 10.0.0.0/8."
   ipFilterBlock: Bloquer les adresses listées (au lieu de les autoriser)
 playback:
   title: Lecture
@@ -219,32 +281,56 @@ playback:
     streaming: Streaming
     trickplay: Trickplay
   hardwareAcceleration: Accélération matérielle
+  hardwareAccelerationHelp: "Moteur matériel utilisé pour le transcodage. Ne choisir que celui que la machine possède."
   noAcceleration: Aucune
   enableHardwareEncoding: Activer l’encodage matériel
+  enableHardwareEncodingHelp: "Encode la vidéo sur le matériel choisi ci-dessus."
   threadCount: Nombre de threads d’encodage (-1 = automatique)
+  threadCountHelp: "Threads utilisés par FFmpeg. Vide : choisi par le serveur."
   encoderPreset: Préréglage de l’encodeur
+  encoderPresetHelp: "Compromis vitesse / taille : un préréglage plus lent donne un fichier plus petit à qualité égale, par ex. veryfast ou medium."
   h264Crf: CRF H.264
+  h264CrfHelp: "Plus la valeur est basse, meilleure est la qualité et plus le fichier est gros. Plage courante : 18 à 28."
   h265Crf: CRF H.265
+  h265CrfHelp: "Plus la valeur est basse, meilleure est la qualité et plus le fichier est gros."
   allowHevc: Autoriser l’encodage HEVC
+  allowHevcHelp: "Autorise la sortie HEVC (H.265) pour les clients qui la demandent. Utile seulement si le matériel la supporte."
   allowAv1: Autoriser l’encodage AV1
+  allowAv1Help: "Autorise la sortie AV1. Utile seulement si le matériel la supporte."
   tonemapping: Activer le tone mapping
+  tonemappingHelp: "Convertit la vidéo HDR en SDR pendant le transcodage."
   subtitleExtraction: Activer l’extraction des sous-titres
+  subtitleExtractionHelp: "Extrait les sous-titres intégrés pour les servir à part."
   throttling: Activer la limitation du transcodage
+  throttlingHelp: "Met le transcodage en pause quand le client a assez de données d'avance."
   throttleDelay: Délai de limitation en secondes
+  throttleDelayHelp: "Avance, en secondes, que le transcodage peut garder sur la lecture avant de ralentir."
   segmentDeletion: Supprimer les segments anciens
+  segmentDeletionHelp: "Supprime les segments déjà lus pour libérer de l'espace disque."
   segmentKeep: Durée de conservation des segments en secondes
+  segmentKeepHelp: "Durée, en secondes, pendant laquelle les segments lus sont gardés avant suppression."
   tempPath: Dossier temporaire du transcodage
+  tempPathHelp: "Dossier des fichiers temporaires de transcodage. Il doit avoir assez d'espace libre."
   minResumePct: Pourcentage minimal pour enregistrer la reprise
+  minResumePctHelp: "Une lecture en dessous de ce pourcentage n'est pas enregistrée comme point de reprise."
   maxResumePct: Pourcentage maximal pour enregistrer la reprise
+  maxResumePctHelp: "Au-delà de ce pourcentage, le média est compté comme vu et aucun point de reprise n'est enregistré."
   minResumeDuration: Durée minimale pour enregistrer la reprise en secondes
+  minResumeDurationHelp: "Les médias plus courts ne gardent aucun point de reprise."
   remoteBitrate: Débit maximal pour les clients distants en bit/s (0 = aucune limite)
+  remoteBitrateHelp: "S'applique aux connexions distantes seulement, pour économiser la bande passante."
   trickHwAcceleration: Accélération matérielle pour la génération
+  trickHwAccelerationHelp: "Décode avec le matériel choisi pour le transcodage lors de la génération des images trickplay."
   trickHwEncoding: Encodage matériel pour la génération
+  trickHwEncodingHelp: "Encode les images trickplay avec le matériel choisi pour le transcodage."
   keyFramesOnly: Extraire uniquement les images clés
+  keyFramesOnlyHelp: "Ne lit que les images clés : génération plus rapide, positions moins précises."
   scanBehavior: Comportement pendant l’analyse
+  scanBehaviorHelp: "Bloquant : le scan attend la fin de la génération trickplay. Non bloquant : elle se fait en arrière-plan."
   nonBlocking: Non bloquant
   blocking: Bloquant
   processPriority: Priorité du processus
+  processPriorityHelp: "Priorité CPU des processus de génération. Une priorité basse laisse plus de place à la lecture."
   priorityIdle: Inactive
   priorityBelowNormal: Inférieure à la normale
   priorityNormal: Normale
@@ -252,11 +338,15 @@ playback:
   priorityHigh: Haute
   interval: Intervalle entre deux images en millisecondes
   widths: Largeurs des images (séparées par des virgules)
+  widthsHelp: "Largeurs en pixels générées pour chaque résolution trickplay, par ex. 320, 480."
   tileWidth: Images par ligne de la mosaïque
   tileHeight: Lignes de la mosaïque
   qscale: Qualité FFmpeg
+  qscaleHelp: "Échelle de qualité FFmpeg des images : plus la valeur est basse, meilleure est la qualité."
   jpegQuality: Qualité JPEG
+  jpegQualityHelp: "Qualité JPEG des images, de 1 (la plus faible) à 100 (la plus forte)."
   processThreads: Threads de génération
+  processThreadsHelp: "Threads utilisés par processus de génération. Plus de threads va plus vite mais charge davantage le processeur."
 user:
   title: Utilisateur
   newTitle: Nouvel utilisateur

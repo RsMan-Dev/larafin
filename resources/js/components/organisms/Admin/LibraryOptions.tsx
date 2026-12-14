@@ -13,40 +13,40 @@ import Alert from '../../atoms/Alert';
 const KINDS = new Set(['tvshows']);
 const FIELDS = (kind: string, lang: [string, string][], country: [string, string][]): Field[] => [
     { key: 'Enabled', label: t('adminui.libraryOptions.enabled'), kind: 'bool' },
-    { key: 'EnablePhotos', label: t('adminui.libraryOptions.enablePhotos'), kind: 'bool' },
-    { key: 'EnableRealtimeMonitor', label: t('adminui.libraryOptions.realtimeMonitor'), kind: 'bool' },
-    { key: 'SaveLocalMetadata', label: t('adminui.libraryOptions.saveLocal'), kind: 'bool' },
-    { key: 'EnableInternetProviders', label: t('adminui.libraryOptions.internetProviders'), kind: 'bool' },
+    { key: 'EnablePhotos', label: t('adminui.libraryOptions.enablePhotos'), hint: t('admin.libraryOptions.enablePhotosHelp'), kind: 'bool' },
+    { key: 'EnableRealtimeMonitor', label: t('adminui.libraryOptions.realtimeMonitor'), hint: t('admin.libraryOptions.realtimeMonitorHelp'), kind: 'bool' },
+    { key: 'SaveLocalMetadata', label: t('adminui.libraryOptions.saveLocal'), hint: t('admin.libraryOptions.saveLocalHelp'), kind: 'bool' },
+    { key: 'EnableInternetProviders', label: t('adminui.libraryOptions.internetProviders'), hint: t('admin.libraryOptions.internetProvidersHelp'), kind: 'bool' },
     { key: 'AutomaticallyAddToCollection', label: t('adminui.libraryOptions.addToCollection'), kind: 'bool' },
-    { key: 'EnableEmbeddedTitles', label: t('adminui.libraryOptions.embeddedTitles'), kind: 'bool' },
-    { key: 'EnableChapterImageExtraction', label: t('adminui.libraryOptions.chapterImages'), kind: 'bool' },
-    { key: 'ExtractChapterImagesDuringLibraryScan', label: t('adminui.libraryOptions.chapterImagesScan'), kind: 'bool' },
-    { key: 'EnableTrickplayImageExtraction', label: t('adminui.libraryOptions.trickplay'), kind: 'bool' },
-    { key: 'ExtractTrickplayImagesDuringLibraryScan', label: t('adminui.libraryOptions.trickplayScan'), kind: 'bool' },
-    { key: 'SaveTrickplayWithMedia', label: t('adminui.libraryOptions.trickplaySave'), kind: 'bool' },
-    { key: 'SaveSubtitlesWithMedia', label: t('adminui.libraryOptions.subtitlesSave'), kind: 'bool' },
-    { key: 'SaveLyricsWithMedia', label: t('adminui.libraryOptions.lyricsSave'), kind: 'bool' },
-    { key: 'SkipSubtitlesIfEmbeddedSubtitlesPresent', label: t('adminui.libraryOptions.skipEmbeddedSubs'), kind: 'bool' },
-    { key: 'SkipSubtitlesIfAudioTrackMatches', label: t('adminui.libraryOptions.skipAudioMatch'), kind: 'bool' },
-    { key: 'RequirePerfectSubtitleMatch', label: t('adminui.libraryOptions.perfectMatch'), kind: 'bool' },
-    { key: 'PreferNonstandardArtistsTag', label: t('adminui.libraryOptions.preferArtists'), kind: 'bool' },
+    { key: 'EnableEmbeddedTitles', label: t('adminui.libraryOptions.embeddedTitles'), hint: t('admin.libraryOptions.embeddedTitlesHelp'), kind: 'bool' },
+    { key: 'EnableChapterImageExtraction', label: t('adminui.libraryOptions.chapterImages'), hint: t('admin.libraryOptions.chapterImagesHelp'), kind: 'bool' },
+    { key: 'ExtractChapterImagesDuringLibraryScan', label: t('adminui.libraryOptions.chapterImagesScan'), hint: t('admin.libraryOptions.chapterImagesScanHelp'), kind: 'bool' },
+    { key: 'EnableTrickplayImageExtraction', label: t('adminui.libraryOptions.trickplay'), hint: t('admin.libraryOptions.trickplayHelp'), kind: 'bool' },
+    { key: 'ExtractTrickplayImagesDuringLibraryScan', label: t('adminui.libraryOptions.trickplayScan'), hint: t('admin.libraryOptions.trickplayScanHelp'), kind: 'bool' },
+    { key: 'SaveTrickplayWithMedia', label: t('adminui.libraryOptions.trickplaySave'), hint: t('admin.libraryOptions.trickplaySaveHelp'), kind: 'bool' },
+    { key: 'SaveSubtitlesWithMedia', label: t('adminui.libraryOptions.subtitlesSave'), hint: t('admin.libraryOptions.subtitlesSaveHelp'), kind: 'bool' },
+    { key: 'SaveLyricsWithMedia', label: t('adminui.libraryOptions.lyricsSave'), hint: t('admin.libraryOptions.lyricsSaveHelp'), kind: 'bool' },
+    { key: 'SkipSubtitlesIfEmbeddedSubtitlesPresent', label: t('adminui.libraryOptions.skipEmbeddedSubs'), hint: t('admin.libraryOptions.skipEmbeddedSubsHelp'), kind: 'bool' },
+    { key: 'SkipSubtitlesIfAudioTrackMatches', label: t('adminui.libraryOptions.skipAudioMatch'), hint: t('admin.libraryOptions.skipAudioMatchHelp'), kind: 'bool' },
+    { key: 'RequirePerfectSubtitleMatch', label: t('adminui.libraryOptions.perfectMatch'), hint: t('admin.libraryOptions.perfectMatchHelp'), kind: 'bool' },
+    { key: 'PreferNonstandardArtistsTag', label: t('adminui.libraryOptions.preferArtists'), hint: t('admin.libraryOptions.preferArtistsHelp'), kind: 'bool' },
     ...(KINDS.has(kind)
         ? ([
-              { key: 'EnableAutomaticSeriesGrouping', label: t('adminui.libraryOptions.groupSeries'), kind: 'bool' },
-              { key: 'EnableEmbeddedEpisodeInfos', label: t('adminui.libraryOptions.embeddedEpisodes'), kind: 'bool' },
+              { key: 'EnableAutomaticSeriesGrouping', label: t('adminui.libraryOptions.groupSeries'), hint: t('admin.libraryOptions.groupSeriesHelp'), kind: 'bool' },
+              { key: 'EnableEmbeddedEpisodeInfos', label: t('adminui.libraryOptions.embeddedEpisodes'), hint: t('admin.libraryOptions.embeddedEpisodesHelp'), kind: 'bool' },
           ] as Field[])
         : []),
-    { key: 'PreferredMetadataLanguage', label: t('adminui.libraryOptions.preferredLanguage'), kind: 'select', options: [['', t('adminui.libraryOptions.default')], ...lang] },
-    { key: 'MetadataCountryCode', label: t('adminui.libraryOptions.countryCode'), kind: 'select', options: [['', t('adminui.libraryOptions.default')], ...country] },
+    { key: 'PreferredMetadataLanguage', label: t('adminui.libraryOptions.preferredLanguage'), hint: t('admin.libraryOptions.preferredLanguageHelp'), kind: 'select', options: [['', t('adminui.libraryOptions.default')], ...lang] },
+    { key: 'MetadataCountryCode', label: t('adminui.libraryOptions.countryCode'), hint: t('admin.libraryOptions.countryCodeHelp'), kind: 'select', options: [['', t('adminui.libraryOptions.default')], ...country] },
     { key: 'AutomaticRefreshIntervalDays', label: t('adminui.libraryOptions.refreshDays'), kind: 'number' },
     {
         key: 'AllowEmbeddedSubtitles',
-        label: t('adminui.libraryOptions.embeddedSubs'),
+        label: t('adminui.libraryOptions.embeddedSubs'), hint: t('admin.libraryOptions.embeddedSubsHelp'),
         kind: 'select',
         options: [['AllowAll', t('adminui.libraryOptions.allowAll')], ['AllowText', t('adminui.libraryOptions.allowText')], ['AllowImage', t('adminui.libraryOptions.allowImage')], ['AllowNone', t('common.none')]],
     },
     ...(KINDS.has(kind)
-        ? ([{ key: 'SeasonZeroDisplayName', label: t('adminui.libraryOptions.seasonZero'), kind: 'text', wide: true }] as Field[])
+        ? ([{ key: 'SeasonZeroDisplayName', label: t('adminui.libraryOptions.seasonZero'), hint: t('admin.libraryOptions.seasonZeroHelp'), kind: 'text', wide: true }] as Field[])
         : []),
 ];
 

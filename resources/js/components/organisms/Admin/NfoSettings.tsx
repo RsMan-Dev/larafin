@@ -6,11 +6,11 @@ import { t } from '../../../lib/i18n';
 import ConfigForm, { type Field, loaded } from './ConfigForm';
 
 const fields = (users: User[]): Field[] => [
-    { key: 'UserId', label: t('adminui.nfo.userId'), kind: 'select', options: [['', t('common.none')], ...users.map((u): [string, string] => [u.Id, u.Name])] },
-    { key: 'ReleaseDateFormat', label: t('adminui.nfo.releaseDate'), kind: 'text' },
-    { key: 'SaveImagePathsInNfo', label: t('adminui.nfo.imagePaths'), kind: 'bool' },
-    { key: 'EnablePathSubstitution', label: t('adminui.nfo.pathSubstitution'), kind: 'bool' },
-    { key: 'EnableExtraThumbsDuplication', label: t('adminui.nfo.extraThumbs'), kind: 'bool' },
+    { key: 'UserId', label: t('adminui.nfo.userId'), hint: t('admin.nfo.userIdHelp'), kind: 'select', options: [['', t('common.none')], ...users.map((u): [string, string] => [u.Id, u.Name])] },
+    { key: 'ReleaseDateFormat', label: t('adminui.nfo.releaseDate'), hint: t('admin.nfo.releaseDateHelp'), kind: 'text' },
+    { key: 'SaveImagePathsInNfo', label: t('adminui.nfo.imagePaths'), hint: t('admin.nfo.imagePathsHelp'), kind: 'bool' },
+    { key: 'EnablePathSubstitution', label: t('adminui.nfo.pathSubstitution'), hint: t('admin.nfo.pathSubstitutionHelp'), kind: 'bool' },
+    { key: 'EnableExtraThumbsDuplication', label: t('adminui.nfo.extraThumbs'), hint: t('admin.nfo.extraThumbsHelp'), kind: 'bool' },
 ];
 
 /** The Kodi/NFO settings of the server. */

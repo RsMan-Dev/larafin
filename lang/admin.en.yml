@@ -1,3 +1,5 @@
+automatic: Automatic
+unlimited: Unlimited
 activity:
   title: Activity
   all: All
@@ -95,15 +97,25 @@ general:
   serverName: Server name
   uiLanguage: Interface language
   quickConnect: Allow Quick Connect
+  quickConnectHelp: "Lets users sign in on another device with a short code shown on this one."
   metadataLanguage: Preferred metadata language
+  metadataLanguageHelp: "Language preferred for titles and summaries fetched online."
   metadataCountry: Metadata country/region
+  metadataCountryHelp: "Country used for parental ratings and release dates."
   cachePath: Cache directory
+  cachePathHelp: "Folder where the server keeps its cache files."
   metadataPath: Metadata directory
+  metadataPathHelp: "Folder where downloaded metadata and images are stored."
   scanConcurrency: Parallel library scans
+  scanConcurrencyHelp: "Maximum number of libraries scanned at the same time. Empty: the server chooses."
   refreshConcurrency: Parallel metadata refreshes
+  refreshConcurrencyHelp: "Maximum number of metadata refreshes running at the same time. Empty: the server chooses."
   imageConcurrency: Parallel image encodings
+  imageConcurrencyHelp: "Maximum number of image encodings allowed in parallel. Leave empty to limit according to the processor cores."
   loginDisclaimer: Login page disclaimer
+  loginDisclaimerHelp: "Text shown on the login page, under the form."
   customCss: Custom CSS
+  customCssHelp: "CSS added to every page of the web interface."
   theme: Web interface theme
   classic: Classic
 keys:
@@ -131,12 +143,38 @@ libraries:
   folderView: Show a folder view to display media folders in their entirety
   specials: Display specials within seasons they aired in
   groupMovies: Group movies into collections
+  groupMoviesHelp: "In movie lists, movies of one collection show as a single grouped item."
   groupShows: Group shows into collections
   externalSuggestions: Enable external content in suggestions
+  externalSuggestionsHelp: "Lets trailers and live TV programs appear in suggestions."
   chapterDuration: Interval between two dummy chapters in seconds (0 = disabled)
   chapterResolution: Dummy chapter resolution
+  chapterResolutionHelp: "Height of the chapter images: MatchSource, P144, P240, P360, P480, P720, P1080, P1440 or P2160."
   country: Country/region
   metadataLanguage: Preferred metadata language
+libraryOptions:
+  enablePhotosHelp: "Shows the photos found in this library."
+  realtimeMonitorHelp: "Detects file changes as they happen, instead of waiting for a scan."
+  saveLocalHelp: "Writes NFO files next to the media so that other tools can read them."
+  internetProvidersHelp: "Fetches metadata from online providers. Off: only local metadata is used."
+  embeddedTitlesHelp: "Uses the titles stored inside the media files."
+  chapterImagesHelp: "Creates an image for each chapter of the media."
+  chapterImagesScanHelp: "Creates chapter images during the scan, instead of when first needed."
+  trickplayHelp: "Generates the preview thumbnails shown when seeking in a video."
+  trickplayScanHelp: "Generates them during the scan, instead of when first needed."
+  trickplaySaveHelp: "Stores trickplay images next to the media files."
+  subtitlesSaveHelp: "Stores downloaded subtitles next to the media files."
+  lyricsSaveHelp: "Stores lyrics next to the audio files."
+  skipEmbeddedSubsHelp: "Does not download external subtitles when the media already has embedded ones."
+  skipAudioMatchHelp: "Does not download subtitles when the audio track is already in the preferred language."
+  perfectMatchHelp: "Only accepts subtitles that match the media exactly."
+  preferArtistsHelp: "Reads artists from the non-standard tags used by some audio files."
+  groupSeriesHelp: "Groups series whose episodes are spread across several folders."
+  embeddedEpisodesHelp: "Reads episode titles and descriptions from the media files."
+  preferredLanguageHelp: "Language used first for titles and summaries."
+  countryCodeHelp: "Country used for parental ratings and release dates."
+  embeddedSubsHelp: "Which kinds of subtitles embedded in the media may be used: text, image or none."
+  seasonZeroHelp: "Name shown for the season of specials (season 0)."
 liveTv:
   title: Live TV
   tuners: Tuners
@@ -177,6 +215,12 @@ metadataManager:
   subtitles: Subtitles
   expand: Expand
   collapse: Collapse
+nfo:
+  userIdHelp: "User whose watch data is written to the NFO files."
+  releaseDateHelp: "Format of the release dates written to the NFO files, e.g. yyyy-MM-dd."
+  imagePathsHelp: "Writes the paths of the images into the NFO files."
+  pathSubstitutionHelp: "Rewrites media paths with the path substitutions configured on the server."
+  extraThumbsHelp: "Extrafanart images are also saved as extrathumbs, for Kodi skin compatibility."
 networking:
   title: Networking
   sections:
@@ -186,25 +230,43 @@ networking:
     remote: Remote access
     filter: IP filter
   baseUrl: Base URL
+  baseUrlHelp: "Path prefix when the server sits behind a reverse proxy, e.g. /jellyfin. Empty: site root."
   localHttpPort: Internal HTTP port number
+  localHttpPortHelp: "Port the server listens on for HTTP on this machine."
   localHttpsPort: Internal HTTPS port number
+  localHttpsPortHelp: "Port the server listens on for HTTPS on this machine."
   publicHttpPort: Public HTTP port number
+  publicHttpPortHelp: "Port clients use to reach the server, as set on the router or the proxy."
   publicHttpsPort: Public HTTPS port number
+  publicHttpsPortHelp: "Port clients use over HTTPS, as set on the router or the proxy."
   enableHttps: Enable HTTPS
+  enableHttpsHelp: "Also serves HTTPS. Requires a certificate."
   requireHttps: Require HTTPS
+  requireHttpsHelp: "Redirects HTTP requests to HTTPS."
   enableIpv4: Enable IPv4
   enableIpv6: Enable IPv6
   enableUpnp: Enable automatic port mapping
+  enableUpnpHelp: "Asks the router to open the ports automatically (UPnP)."
   autoDiscovery: Enable automatic discovery on the local network
+  autoDiscoveryHelp: "Answers discovery requests from clients on the local network."
   remoteAccess: Allow remote connections
+  remoteAccessHelp: "Off: only connections from the local network are accepted."
   localSubnets: LAN subnets
+  localSubnetsHelp: "Subnets considered local, comma-separated, e.g. 192.168.1.0/24."
   localAddresses: LAN addresses
+  localAddressesHelp: "Addresses of this server on the local network, comma-separated."
   knownProxies: Known proxies
+  knownProxiesHelp: "Proxies whose forwarded headers are trusted, comma-separated."
   publishedByRequest: Publish the server address based on the request
+  publishedByRequestHelp: "Announces the server address that the client used to reach it."
   publishedBySubnet: Published addresses by subnet
+  publishedBySubnetHelp: "One subnet=address pair per entry, comma-separated, e.g. 192.168.1.0/24=server.local."
   ignoreVirtual: Ignore virtual interfaces
+  ignoreVirtualHelp: "Skips virtual interfaces, such as Docker or VPN adapters, when detecting addresses."
   virtualNames: Virtual interface names
+  virtualNamesHelp: "Interface names to treat as virtual, comma-separated."
   ipFilter: Filtered IP addresses (comma-separated)
+  ipFilterHelp: "Single addresses or subnets, e.g. 10.0.0.0/8."
   ipFilterBlock: Block the listed addresses (instead of allowing them)
 playback:
   title: Playback
@@ -219,32 +281,56 @@ playback:
     streaming: Streaming
     trickplay: Trickplay
   hardwareAcceleration: Hardware acceleration
+  hardwareAccelerationHelp: "Hardware engine used for transcoding. Choose only one the machine actually has."
   noAcceleration: None
   enableHardwareEncoding: Enable hardware encoding
-  threadCount: Number of encoding threads (-1 = auto)
+  enableHardwareEncodingHelp: "Encodes video on the hardware selected above."
+  threadCount: Number of encoding threads
+  threadCountHelp: "Threads used by FFmpeg. Empty: chosen by the server."
   encoderPreset: Encoder preset
+  encoderPresetHelp: "Speed versus size: slower presets give smaller files at the same quality, e.g. veryfast or medium."
   h264Crf: CRF H.264
+  h264CrfHelp: "Lower values give better quality and bigger files. Typical range: 18 to 28."
   h265Crf: CRF H.265
+  h265CrfHelp: "Lower values give better quality and bigger files."
   allowHevc: Allow HEVC encoding
+  allowHevcHelp: "Allows HEVC (H.265) output for clients that ask for it. Useful only if the hardware supports it."
   allowAv1: Allow AV1 encoding
+  allowAv1Help: "Allows AV1 output. Useful only if the hardware supports it."
   tonemapping: Enable tone mapping
+  tonemappingHelp: "Converts HDR video to SDR while transcoding."
   subtitleExtraction: Enable subtitle extraction
+  subtitleExtractionHelp: "Extracts embedded subtitles so they can be served separately."
   throttling: Enable transcoding throttling
+  throttlingHelp: "Pauses transcoding once the client has enough data ahead of playback."
   throttleDelay: Throttle delay in seconds
+  throttleDelayHelp: "How far ahead of playback, in seconds, transcoding may run before it slows down."
   segmentDeletion: Delete old segments
+  segmentDeletionHelp: "Deletes segments already played to free disk space."
   segmentKeep: Segment retention in seconds
+  segmentKeepHelp: "How long, in seconds, played segments are kept before deletion."
   tempPath: Transcoding temporary path
+  tempPathHelp: "Folder for transcoding temporary files. It needs enough free space."
   minResumePct: Minimum percentage to record resume
+  minResumePctHelp: "Playback below this percentage is not saved as a resume point."
   maxResumePct: Maximum percentage to record resume
+  maxResumePctHelp: "Beyond this percentage the item counts as watched and no resume point is saved."
   minResumeDuration: Minimum duration to record resume, in seconds
-  remoteBitrate: Maximum bitrate for remote clients, in bit/s (0 = no limit)
+  minResumeDurationHelp: "Shorter media keep no resume point."
+  remoteBitrate: Maximum bitrate for remote clients, in bit/s
+  remoteBitrateHelp: "Applies to remote connections only, to save bandwidth."
   trickHwAcceleration: Hardware acceleration for generation
+  trickHwAccelerationHelp: "Decodes with the hardware selected for transcoding when generating trickplay images."
   trickHwEncoding: Hardware encoding for generation
+  trickHwEncodingHelp: "Encodes trickplay images with the hardware selected for transcoding."
   keyFramesOnly: Extract key frames only
+  keyFramesOnlyHelp: "Reads key frames only: faster generation, less precise positions."
   scanBehavior: Behavior during library scan
+  scanBehaviorHelp: "Blocking: the library scan waits for trickplay generation to finish. Non-blocking: it runs in the background."
   nonBlocking: Non-blocking
   blocking: Blocking
   processPriority: Process priority
+  processPriorityHelp: "CPU priority of the generation processes. Lower priorities leave more room for playback."
   priorityIdle: Idle
   priorityBelowNormal: Below normal
   priorityNormal: Normal
@@ -252,11 +338,15 @@ playback:
   priorityHigh: High
   interval: Interval between two images, in milliseconds
   widths: Image widths (comma-separated)
+  widthsHelp: "Widths in pixels generated for each trickplay resolution, e.g. 320, 480."
   tileWidth: Images per row of the mosaic
   tileHeight: Rows of the mosaic
   qscale: FFmpeg quality
+  qscaleHelp: "FFmpeg quality scale of the images: lower is better."
   jpegQuality: JPEG quality
+  jpegQualityHelp: "JPEG quality of the images, from 1 (lowest) to 100 (highest)."
   processThreads: Generation threads
+  processThreadsHelp: "Threads used per generation process. More threads are faster but load the CPU more."
 user:
   title: User
   newTitle: New user

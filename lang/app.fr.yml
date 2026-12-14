@@ -8,6 +8,7 @@ shell:
   menu: Menu
   search: Recherche
   preferences: Préférences
+  account: Compte
   dashboard: Tableau de bord
   users: Utilisateurs
   libraries: Bibliothèques

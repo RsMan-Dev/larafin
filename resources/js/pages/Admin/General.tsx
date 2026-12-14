@@ -9,22 +9,22 @@ import { locales } from '../../components/organisms/Admin/locales';
 
 const SERVER = (locale: ReturnType<typeof locales>): Field[] => [
     { key: 'ServerName', label: t('admin.general.serverName'), kind: 'text', wide: true },
-    { key: 'QuickConnectAvailable', label: t('admin.general.quickConnect'), kind: 'bool' },
+    { key: 'QuickConnectAvailable', label: t('admin.general.quickConnect'), hint: t('admin.general.quickConnectHelp'), kind: 'bool' },
     { key: '', label: t('admin.general.sections.languages'), kind: 'section' },
     { key: 'UICulture', label: t('admin.general.uiLanguage'), kind: 'select', options: locale.ui() },
-    { key: 'PreferredMetadataLanguage', label: t('admin.general.metadataLanguage'), kind: 'select', options: locale.language() },
-    { key: 'MetadataCountryCode', label: t('admin.general.metadataCountry'), kind: 'select', options: locale.country(), wide: true },
+    { key: 'PreferredMetadataLanguage', label: t('admin.general.metadataLanguage'), hint: t('admin.general.metadataLanguageHelp'), kind: 'select', options: locale.language() },
+    { key: 'MetadataCountryCode', label: t('admin.general.metadataCountry'), hint: t('admin.general.metadataCountryHelp'), kind: 'select', options: locale.country(), wide: true },
     { key: '', label: t('admin.general.sections.paths'), kind: 'section' },
-    { key: 'CachePath', label: t('admin.general.cachePath'), kind: 'text', wide: true },
-    { key: 'MetadataPath', label: t('admin.general.metadataPath'), kind: 'text', wide: true },
+    { key: 'CachePath', label: t('admin.general.cachePath'), hint: t('admin.general.cachePathHelp'), kind: 'text', wide: true },
+    { key: 'MetadataPath', label: t('admin.general.metadataPath'), hint: t('admin.general.metadataPathHelp'), kind: 'text', wide: true },
     { key: '', label: t('admin.general.sections.performance'), kind: 'section' },
-    { key: 'LibraryScanFanoutConcurrency', label: t('admin.general.scanConcurrency'), kind: 'number' },
-    { key: 'LibraryMetadataRefreshConcurrency', label: t('admin.general.refreshConcurrency'), kind: 'number' },
-    { key: 'ParallelImageEncodingLimit', label: t('admin.general.imageConcurrency'), kind: 'number', wide: true },
+    { key: 'LibraryScanFanoutConcurrency', label: t('admin.general.scanConcurrency'), hint: t('admin.general.scanConcurrencyHelp'), kind: 'number', empty: 0, placeholder: t('admin.automatic') },
+    { key: 'LibraryMetadataRefreshConcurrency', label: t('admin.general.refreshConcurrency'), hint: t('admin.general.refreshConcurrencyHelp'), kind: 'number', empty: 0, placeholder: t('admin.automatic') },
+    { key: 'ParallelImageEncodingLimit', label: t('admin.general.imageConcurrency'), hint: t('admin.general.imageConcurrencyHelp'), kind: 'number', empty: 0, placeholder: t('admin.automatic'), wide: true },
 ];
 const BRANDING = (): Field[] => [
-    { key: 'LoginDisclaimer', label: t('admin.general.loginDisclaimer'), kind: 'area' },
-    { key: 'CustomCss', label: t('admin.general.customCss'), kind: 'area' },
+    { key: 'LoginDisclaimer', label: t('admin.general.loginDisclaimer'), hint: t('admin.general.loginDisclaimerHelp'), kind: 'area' },
+    { key: 'CustomCss', label: t('admin.general.customCss'), hint: t('admin.general.customCssHelp'), kind: 'area' },
 ];
 
 const THEME = (): Field[] => [

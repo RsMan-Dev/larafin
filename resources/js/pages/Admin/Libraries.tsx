@@ -22,13 +22,13 @@ const TABS = (): [Tab, string][] => [
 const DISPLAY = (): Field[] => [
     { key: 'EnableFolderView', label: t('admin.libraries.folderView'), kind: 'bool' },
     { key: 'DisplaySpecialsWithinSeasons', label: t('admin.libraries.specials'), kind: 'bool' },
-    { key: 'EnableGroupingMoviesIntoCollections', label: t('admin.libraries.groupMovies'), kind: 'bool' },
+    { key: 'EnableGroupingMoviesIntoCollections', label: t('admin.libraries.groupMovies'), hint: t('admin.libraries.groupMoviesHelp'), kind: 'bool' },
     { key: 'EnableGroupingShowsIntoCollections', label: t('admin.libraries.groupShows'), kind: 'bool' },
-    { key: 'EnableExternalContentInSuggestions', label: t('admin.libraries.externalSuggestions'), kind: 'bool' },
+    { key: 'EnableExternalContentInSuggestions', label: t('admin.libraries.externalSuggestions'), hint: t('admin.libraries.externalSuggestionsHelp'), kind: 'bool' },
 ];
 const CHAPTERS = (): Field[] => [
     { key: 'DummyChapterDuration', label: t('admin.libraries.chapterDuration'), kind: 'number' },
-    { key: 'ChapterImageResolution', label: t('admin.libraries.chapterResolution'), kind: 'text' },
+    { key: 'ChapterImageResolution', label: t('admin.libraries.chapterResolution'), hint: t('admin.libraries.chapterResolutionHelp'), kind: 'text' },
 ];
 
 /** Libraries: the virtual folders, then the display, metadata and NFO settings of the server. */
@@ -77,8 +77,8 @@ export default function Libraries() {
                         value={loaded(system)}
                         error={system.error ?? locale.error()}
                         fields={[
-                            { key: 'PreferredMetadataLanguage', label: t('admin.libraries.metadataLanguage'), kind: 'select', options: locale.language() },
-                            { key: 'MetadataCountryCode', label: t('admin.libraries.country'), kind: 'select', options: locale.country() },
+                            { key: 'PreferredMetadataLanguage', label: t('admin.libraries.metadataLanguage'), hint: t('admin.general.metadataLanguageHelp'), kind: 'select', options: locale.language() },
+                            { key: 'MetadataCountryCode', label: t('admin.libraries.country'), hint: t('admin.general.metadataCountryHelp'), kind: 'select', options: locale.country() },
                             ...CHAPTERS(),
                         ]}
                         save={(d) => Dashboard_update({ body: d })}

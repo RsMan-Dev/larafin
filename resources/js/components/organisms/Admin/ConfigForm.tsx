@@ -12,6 +12,10 @@ export type Field = {
     kind?: 'bool' | 'number' | 'text' | 'area' | 'list' | 'nums' | 'select' | 'section';
     options?: [string, string][];
     wide?: boolean;
+    hint?: string;
+    /** The number that means "automatic" or "unlimited": shown empty with `placeholder`, sent back when the field is cleared. */
+    empty?: number;
+    placeholder?: string;
 };
 
 type Props = {
@@ -85,7 +89,7 @@ function Fields(props: Props & { value: Obj }) {
         const kind = f.kind ?? 'text';
         if (kind === 'bool') {
             return (
-                <CheckField label={f.label} checked={!!v()} onChange={(c) => set(f.key, c)} />
+                <CheckField label={f.label} help={f.hint} checked={!!v()} onChange={(c) => set(f.key, c)} />
             );
         }
         const field =
@@ -98,7 +102,14 @@ function Fields(props: Props & { value: Obj }) {
             ) : kind === 'area' ? (
                 <textarea class="w-full min-w-0" data-nav rows={4} value={v() ?? ''} onInput={(e) => set(f.key, e.currentTarget.value)} />
             ) : kind === 'number' ? (
-                <input type="number" class="w-full min-w-0" data-nav value={v() ?? ''} onChange={(e) => set(f.key, Number(e.currentTarget.value))} />
+                <input
+                    type="number"
+                    class="w-full min-w-0"
+                    data-nav
+                    placeholder={f.placeholder}
+                    value={v() == null || v() === f.empty ? '' : v()}
+                    onChange={(e) => set(f.key, e.currentTarget.value === '' ? (f.empty ?? null) : Number(e.currentTarget.value))}
+                />
             ) : kind === 'list' || kind === 'nums' ? (
                 <input class="w-full min-w-0" data-nav value={(v() ?? []).join(', ')} onChange={(e) => set(f.key, e.currentTarget.value.split(',').map((s) => s.trim()).filter(Boolean).map((s) => (kind === 'nums' ? Number(s) : s)))} />
             ) : (
@@ -108,6 +119,9 @@ function Fields(props: Props & { value: Obj }) {
             <label class={f.wide || kind === 'area' || kind === 'list' || kind === 'nums' ? 'form-field wide' : 'form-field'}>
                 {f.label}
                 {field}
+                <Show when={f.hint}>
+                    <small>{f.hint}</small>
+                </Show>
             </label>
         );
     };
