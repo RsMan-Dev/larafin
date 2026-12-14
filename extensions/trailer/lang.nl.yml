@@ -1,6 +1,6 @@
 manifest:
   name: "Trailers op de kaarten"
-  description: "Speelt de YouTube-trailer af in een kaart zolang de focus of de aanwijzer erop blijft, in een groot paneel boven de kaart, zoals op Netflix."
+  description: "Speelt eerst de lokale trailers van de titel af, daarna de YouTube-trailer, in een kaart zolang de focus of de aanwijzer erop blijft, in een groot paneel boven de kaart, zoals op Netflix."
   settings:
     delay:
       label: "Wachttijd voor de trailer (ms)"

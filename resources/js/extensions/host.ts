@@ -1,7 +1,7 @@
 import * as core from 'solid-js';
 import * as web from 'solid-js/web';
 import * as store from 'solid-js/store';
-import { authorization } from '../lib/api';
+import { authorization, authToken } from '../lib/api';
 import { Link, router } from '../lib/inertia';
 import Card from '../components/molecules/Card';
 import Row from '../components/molecules/Row';
@@ -48,6 +48,8 @@ function hostFor(id: string, texts: { t: (key: string, params?: Params) => strin
         fetch: (path: string, init?: RequestInit) => fetch(`/extensions/${id}/api${path}`, { ...init, headers: headers(init) }),
         /** Jellyfin's API as the signed-in user. */
         api: (path: string, init?: RequestInit) => fetch(path, { ...init, headers: headers(init) }),
+        /** A URL the browser loads itself (video, image), with the signed-in user's token as `ApiKey`. */
+        url: (path: string) => `${path}${path.includes('?') ? '&' : '?'}ApiKey=${encodeURIComponent(authToken())}`,
         /** Its settings, those of kind `secret` left out. */
         settings: () => fetch(`/extensions/${id}/settings`, { headers: headers() }).then((r) => (r.ok ? r.json() : {})),
         /** This screen's device profile, as the player sends it with `PlaybackInfo`: Jellyfin then answers how each item would play here. */

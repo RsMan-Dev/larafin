@@ -1,6 +1,6 @@
 manifest:
   name: "Tráileres en las tarjetas"
-  description: "Reproduce el tráiler de YouTube en una tarjeta mientras el foco o el puntero esté sobre ella, en un gran panel encima de la tarjeta, como en Netflix."
+  description: "Reproduce primero los tráileres locales del título y luego el de YouTube, en una tarjeta mientras el foco o el puntero esté sobre ella, en un gran panel encima de la tarjeta, como en Netflix."
   settings:
     delay:
       label: "Retardo antes del tráiler (ms)"

@@ -1,6 +1,6 @@
 manifest:
   name: "카드 위 예고편"
-  description: "포커스나 포인터가 카드 위에 있는 동안 카드 위의 큰 패널에서 YouTube 예고편을 재생합니다. Netflix처럼 동작합니다."
+  description: "포커스나 포인터가 카드 위에 있는 동안 카드 위의 큰 패널에서 먼저 작품의 로컬 예고편을, 다음으로 YouTube 예고편을 재생합니다. Netflix처럼 동작합니다."
   settings:
     delay:
       label: "예고편 재생 전 지연(ms)"

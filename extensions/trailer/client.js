@@ -5,10 +5,15 @@ const cache = new Map();
 let active = null; // stops the trailer playing now
 let conf = { delay: 0, sound: true };
 
-/** The YouTube trailers of an item, already sorted by language on the server. Cached by id; a dead one leaves the list. */
+/** The trailers of an item: its local files first (`local:<Id>`), then its YouTube ones, already sorted by language on the server. Cached by id; a dead one leaves the list. */
 function trailer(host, id) {
     if (!cache.has(id)) {
-        const key = host
+        const local = host
+            .api(`/Items/${id}/LocalTrailers`)
+            .then((r) => (r.ok ? r.json() : []))
+            .then((items) => items.map((t) => `local:${t.Id}`))
+            .catch((error) => (console.error('trailer', error), []));
+        const youtube = host
             .api(`/Items?Ids=${id}&Fields=RemoteTrailers&EnableImages=false`)
             .then((r) => (r.ok ? r.json() : { Items: [] }))
             .then((body) => {
@@ -16,6 +21,7 @@ function trailer(host, id) {
                 return found.map((t) => KEY.exec(t.Url || '')).filter(Boolean).map((hit) => hit[1]);
             })
             .catch((error) => (console.error('trailer', error), []));
+        const key = Promise.all([local, youtube]).then(([own, remote]) => [...own, ...remote]);
         cache.set(id, key);
     }
     return cache.get(id);
@@ -147,13 +153,18 @@ async function local(host, media, key, still) {
     const blob = await answer.blob().catch(() => null);
     if (!blob || !still()) return null;
     const url = URL.createObjectURL(blob);
+    const video = playVideo(media, url);
+    return () => (video.remove(), URL.revokeObjectURL(url));
+}
+
+/** A video playing in the card at once, as the server or a blob gives it; sound needs a gesture on the page, else muted. */
+function playVideo(media, src) {
     const video = document.createElement('video');
-    Object.assign(video, { src: url, loop: true, muted: !conf.sound, playsInline: true, className: 'trailer-video' });
+    Object.assign(video, { src, loop: true, muted: !conf.sound, playsInline: true, className: 'trailer-video' });
     video.addEventListener('playing', () => (media.classList.remove('trailer-wait'), video.classList.add('on')), { once: true });
     media.append(video);
-    // Sound needs a gesture on the page first: without one the trailer plays muted.
     video.play().catch(() => ((video.muted = true), video.play().catch(() => {})));
-    return () => (video.remove(), URL.revokeObjectURL(url));
+    return video;
 }
 
 export default function (host) {
@@ -197,6 +208,12 @@ export default function (host) {
                 const attempt = () => {
                     const wanted = key;
                     const still = () => key === wanted && live;
+                    if (wanted.startsWith('local:')) {
+                        const video = playVideo(media, host.url(`/Videos/${wanted.slice(6)}/stream?static=true`));
+                        drop = () => video.remove();
+                        video.addEventListener('error', () => still() && ((drop = null), video.remove(), fail()), { once: true });
+                        return;
+                    }
                     local(host, media, key, still).then((got) => {
                         if (typeof got === 'function') return still() ? ((drop = got), player && player.key && (park(), (target = media))) : got();
                         if (!still()) return;

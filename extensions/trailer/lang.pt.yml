@@ -1,6 +1,6 @@
 manifest:
   name: "Trailers nos cartões"
-  description: "Reproduz o trailer do YouTube dentro de um cartão enquanto o foco ou o ponteiro permanece sobre ele, em um painel grande sobre o cartão, como na Netflix."
+  description: "Reproduz primeiro os trailers locais do título e depois o trailer do YouTube, dentro de um cartão enquanto o foco ou o ponteiro permanece sobre ele, em um painel grande sobre o cartão, como na Netflix."
   settings:
     delay:
       label: "Atraso antes do trailer (ms)"

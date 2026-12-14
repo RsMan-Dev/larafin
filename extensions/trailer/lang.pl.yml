@@ -1,6 +1,6 @@
 manifest:
   name: "Zwiastuny na kartach"
-  description: "Odtwarza zwiastun z YouTube na karcie, dopóki fokus lub wskaźnik pozostaje na niej, w dużym panelu nad kartą, jak na Netflix."
+  description: "Odtwarza najpierw lokalne zwiastuny tytułu, potem zwiastun z YouTube, na karcie, dopóki fokus lub wskaźnik pozostaje na niej, w dużym panelu nad kartą, jak na Netflix."
   settings:
     delay:
       label: "Opóźnienie przed zwiastunem (ms)"

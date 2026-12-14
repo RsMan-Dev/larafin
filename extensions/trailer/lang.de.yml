@@ -1,6 +1,6 @@
 manifest:
   name: "Trailer auf den Karten"
-  description: "Spielt den YouTube-Trailer in einer Karte ab, solange Fokus oder Zeiger darauf bleiben, in einer großen Fläche über der Karte, wie bei Netflix."
+  description: "Spielt zuerst die lokalen Trailer des Titels ab, dann den YouTube-Trailer, in einer Karte, solange Fokus oder Zeiger darauf bleiben, in einer großen Fläche über der Karte, wie bei Netflix."
   settings:
     delay:
       label: "Verzögerung vor dem Trailer (ms)"

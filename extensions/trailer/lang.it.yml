@@ -1,6 +1,6 @@
 manifest:
   name: "Trailer sulle schede"
-  description: "Riproduce il trailer YouTube in una scheda finché il focus o il puntatore resta sopra, in un grande pannello sopra la scheda, come su Netflix."
+  description: "Riproduce prima i trailer locali del titolo, poi il trailer YouTube, in una scheda finché il focus o il puntatore resta sopra, in un grande pannello sopra la scheda, come su Netflix."
   settings:
     delay:
       label: "Ritardo prima del trailer (ms)"

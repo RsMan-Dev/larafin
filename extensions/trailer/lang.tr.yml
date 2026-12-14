@@ -1,6 +1,6 @@
 manifest:
   name: "Kartlarda fragmanlar"
-  description: "Odak veya imleç bir kartta kaldığı sürece, kartın üzerinde açılan büyük bir panelde YouTube fragmanını oynatır, Netflix'teki gibi."
+  description: "Önce başlığın yerel fragmanlarını, sonra YouTube fragmanını oynatır; odak veya imleç bir kartta kaldığı sürece, kartın üzerinde açılan büyük bir panelde, Netflix'teki gibi."
   settings:
     delay:
       label: "Fragmandan önceki gecikme (ms)"
