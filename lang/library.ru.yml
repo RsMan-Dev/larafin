@@ -1,0 +1,188 @@
+browse:
+  range: "{from}–{to} из {total}"
+  playAll: Воспроизвести все
+  shuffle: Перемешать
+  sort: Сортировка
+  filters: Фильтры
+  alphabet: Алфавит
+  genresCount:
+    one: "{count} жанр"
+    few: "{count} жанра"
+    many: "{count} жанров"
+    other: "{count} жанра"
+sort:
+  name: Название
+  communityRating: Оценка зрителей
+  criticRating: Оценка критиков
+  dateAdded: Дата добавления
+  datePlayed: Дата просмотра
+  officialRating: Возрастной рейтинг
+  playCount: Количество просмотров
+  premiereDate: Дата премьеры
+  runtime: Продолжительность
+  album: Альбом
+  albumArtist: Исполнитель альбома
+  artist: Исполнитель
+  series: Сериал
+  ascending: По возрастанию
+  descending: По убыванию
+filters:
+  status: Статус
+  features: Особенности
+  videoType: Тип видео
+  seriesStatus: Статус сериала
+  genres: Жанры
+  ratings: Рейтинг
+  tags: Теги
+  years: Годы
+  unplayed: Непросмотренные
+  played: Просмотренные
+  resumable: Продолжить просмотр
+  favorites: Избранное
+  subtitles: Субтитры
+  trailer: Трейлер
+  bonus: Бонус
+  themeSong: Тематическая песня
+  themeVideo: Тематическое видео
+  continuing: Продолжается
+  ended: Завершён
+sections:
+  resume: Продолжить просмотр
+  latest: Недавно добавленные
+  recentlyPlayed: Недавно просмотренные
+  mostPlayed: Чаще всего воспроизводимые
+  favoriteAlbums: Избранные альбомы
+  favoriteArtists: Избранные исполнители
+  favoriteSongs: Избранные треки
+  unknownDate: Дата неизвестна
+  today: Сегодня
+  tomorrow: Завтра
+tabs:
+  movies: Фильмы
+  suggestions: Рекомендации
+  favorites: Избранное
+  collections: Коллекции
+  genres: Жанры
+  series: Сериалы
+  upcoming: Скоро
+  networks: Телеканалы
+  episodes: Серии
+  albums: Альбомы
+  albumArtists: Исполнители альбомов
+  artists: Исполнители
+  playlists: Плейлисты
+  songs: Треки
+  homeVideos: Домашние видео и фото
+  folders: Папки
+selection:
+  addToCollection: Добавить в коллекцию
+  addToPlaylist: Добавить в плейлист
+  newName: Новое название
+  create: Создать
+  count: "Выбрано: {count}"
+  selectAll: Выбрать все
+  mergeVersions: Объединить версии
+  mergeMin: Выберите хотя бы два элемента.
+  refreshMetadata: Обновить метаданные
+card:
+  played: Просмотрено
+  unplayed: Не просмотрено
+  favorite: Избранное
+  more: Ещё
+  playNamed: "Воспроизвести {name}"
+  markPlayed: Отметить как просмотренное
+  markUnplayed: Отметить как непросмотренное
+  addFavorite: Добавить в избранное
+  unfavorite: Убрать из избранного
+  showSeries: Открыть сериал
+  options: Параметры
+  rename: Переименовать
+  manageLibrary: Управление медиатекой
+  managePaths: Управление папками
+  scan: Сканировать
+  kinds:
+    movies: Фильмы
+    tvshows: Сериалы
+    music: Музыка
+    boxsets: Коллекции
+    other: Другое
+view:
+  settings: Настройки вида
+  grid: Сетка
+  list: Список
+  imageType: Тип изображения
+  image:
+    primary: "Основное (постер)"
+    banner: Баннер
+    disc: Диск
+    logo: Логотип
+    thumb: Миниатюра
+  showTitle: Показывать название
+  showYear: Показывать год
+  cardLayout: Оформление карточек
+livetv:
+  title: Эфир ТВ
+  programs: Программы
+  guide: Программа передач
+  channels: Каналы
+  recordings: Записи
+  schedule: Расписание
+  series: Сериалы
+  airing: Сейчас в эфире
+  upcoming: Скоро в эфире
+  episodes: Серии
+  movies: Фильмы
+  sports: Спорт
+  kids: Детские
+  news: Новости
+  recordingNow: Записи в процессе
+  recordingFolders: Папки записей
+  watch: Смотреть
+  record: Записать
+  recordSeries: Записать сериал
+  recordingOptions: Параметры записи
+  cancelRecording: Отменить запись
+  cancelSeries: Отменить сериал
+  editSeries: Изменить сериал
+  editRecording: Изменить запись
+  moreChannels: Ещё каналы
+  noRecording: Нет запланированных записей
+  noSeries: Нет запланированных сериалов
+  allChannels: Все каналы
+  newEpisodes: Новые серии
+  allEpisodes: Все серии
+  newEpisodesOnly: Только новые серии
+  skipInLibrary: Пропускать серии, которые уже есть в медиатеке
+  anyTime: В любое время
+  keep: Хранить
+  preMargin: "Запас до начала (минуты)"
+  postMargin: "Запас после окончания (минуты)"
+  maxRecordings: "Максимум записей (0: без ограничения)"
+  error: "Ошибка: {error}"
+  days:
+    monday: Понедельник
+    tuesday: Вторник
+    wednesday: Среда
+    thursday: Четверг
+    friday: Пятница
+    saturday: Суббота
+    sunday: Воскресенье
+  keepUntil:
+    untilDeleted: "До ручного удаления"
+    untilSpaceNeeded: "До нехватки места"
+    untilWatched: "До просмотра"
+reader:
+  toc: Оглавление
+  theme: Тема
+  smaller: Уменьшить текст
+  larger: Увеличить текст
+  fullscreen: Полноэкранный режим
+  exitFullscreen: Выйти из полноэкранного режима
+  prevPage: Предыдущая страница
+  nextPage: Следующая страница
+  rtl: Чтение справа налево
+  doublePage: Две страницы
+  pageAlt: "Страница {n}"
+  unreadable: Архив не читается
+  loadingArchive: "Загрузка архива…"
+  openFailed: "Не удалось открыть этот документ."

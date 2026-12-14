@@ -1,0 +1,64 @@
+rows:
+  trending: "流行趋势 · Seerr"
+  movies: "热门电影 · Seerr"
+  tv: "热门剧集 · Seerr"
+  upcoming: "即将上映的电影 · Seerr"
+  upcomingTv: "即将播出的剧集 · Seerr"
+  requests: "我的请求 · Seerr"
+  search: "可请求 · Seerr"
+  recommendations: "推荐 · Seerr"
+  similar: "相似 · Seerr"
+  filmography: "可请求的作品 · Seerr"
+status:
+  none: "未请求"
+  requested: "已请求"
+  processing: "处理中"
+  partial: "部分可用"
+  available: "可用"
+requestState:
+  pending: "等待审核"
+  approved: "已批准"
+  declined: "已拒绝"
+  failed: "失败"
+  completed: "已完成"
+duration:
+  hours: "{count} 小时"
+  minutes: "{count} 分钟"
+seasonCount:
+  other: "{count} 季"
+seasonNumber: "第 {number} 季"
+episodeCount:
+  other: "{count} 集"
+seasonsOf: "季 {list}"
+allSeasons: "所有季"
+requestSeasons: "请求季"
+requestMore: "请求更多"
+request: "请求"
+cancel: "取消"
+sent: "请求已发送。"
+noAccount: "没有与您同名的 Seerr 账户。"
+requestFailed: "请求失败。"
+unreachable: "Seerr 无响应。"
+requests: "请求"
+myRequests: "我的请求"
+noRequests: "没有请求。"
+notFound: "页面未找到。"
+cast: "演职人员"
+recommendations: "推荐"
+similar: "相似"
+manifest:
+  name: "Seerr"
+  description: "Seerr 的首页板块、搜索旁的结果、海报上的请求状态，以及电影、剧集和人物旁的推荐和作品列表。"
+  settings:
+    url:
+      label: "Seerr 地址"
+      help: "http://seerr:5055"
+    api_key:
+      label: "Seerr API 密钥"
+    home_rows:
+      label: "首页板块"
+      help: "可选：trending、movies、tv、upcoming、upcoming-tv、requests"
+    search:
+      label: "在媒体库旁搜索 Seerr"
+    item_sections:
+      label: "电影、剧集和人物上的分区"

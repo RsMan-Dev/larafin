@@ -1,0 +1,22 @@
+manifest:
+  name: "片段"
+  description: "片头、回顾、片尾和预告：根据文件的章节名称、TheIntroDB（TMDB）和 SkipDB（IMDb）判断，并通过比较同一季各集的开头几分钟，以及根据画面变暗识别片尾。"
+  settings:
+    chapters:
+      label: "读取章节名称"
+    theintrodb:
+      label: "查询 TheIntroDB"
+    theintrodb_key:
+      label: "TheIntroDB API 密钥（可选）"
+    skipdb:
+      label: "查询 SkipDB"
+    fingerprints:
+      label: "比较同一季各集的画面"
+    intro_minutes:
+      label: "片头搜索的分钟数"
+    credits_minutes:
+      label: "片尾搜索的分钟数"
+    min_intro_seconds:
+      label: "最短片头（秒）"
+  tasks:
+    detect: "根据画面检测片头和片尾"

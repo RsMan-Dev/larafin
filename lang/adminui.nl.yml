@@ -1,0 +1,166 @@
+layout:
+  nav: Beheer
+  sections: Secties
+  links:
+    dashboard: Dashboard
+    general: Algemene instellingen
+    users: Gebruikers
+    libraries: Bibliotheken
+    playback: Afspelen
+    devices: Apparaten
+    activity: Activiteit
+    networking: Netwerk
+    keys: "API-sleutels"
+    tasks: Geplande taken
+    extensions: Extensies
+    livetv: Live-tv
+    livetvDvr: Opnamen
+    logs: Logboeken
+    backups: Back-ups
+    metadata: Metadatabeheer
+sessions:
+  title: Actieve apparaten
+  empty: Geen actieve apparaten
+  paused: " (gepauzeerd)"
+  playPause: Afspelen / pauzeren
+  stop: Afspelen stoppen
+  message: Bericht versturen
+  messageFor: "Bericht voor {device}"
+  send: Verzenden
+storage:
+  title: Opslag
+  pathsTitle: Paden en opslag
+  programData: Programmagegevens
+  web: Webmap
+  imageCache: Afbeeldingscache
+  cache: Cache
+  logs: Logboeken
+  metadata: Metadata
+  transcoding: Transcodering
+  usage: "{used} gebruikt, {free} vrij"
+  unknown: Onbekende ruimte
+  gb: "{size} GB"
+library:
+  titles:
+    add: Bibliotheek toevoegen
+    rename: Hernoemen
+    delete: Bibliotheek verwijderen
+    paths: Mappen beheren
+    options: Bibliotheekopties
+  kinds:
+    movies: Films
+    tvshows: Series
+    music: Muziek
+    boxsets: Collecties
+  deleteConfirm: "Bibliotheek „{name}” verwijderen?"
+  contentType: Inhoudstype
+  folderPath: Mappad
+  removePath: "{path} verwijderen"
+  newPath: Nieuw pad
+libraryOptions:
+  default: Standaard
+  providers: Providers
+  metadataReaders: Lezers voor lokale metadata
+  metadataSavers: Opslaan van metadata
+  metadataFetchers: Metadatabronnen
+  imageFetchers: Afbeeldingsbronnen
+  saveProviders: Providers opslaan
+  enabled: Bibliotheek inschakelen
+  enablePhotos: Foto's tonen
+  realtimeMonitor: Realtimebewaking inschakelen
+  preferredLanguage: Voorkeurstaal voor metadata
+  countryCode: Land/regio
+  refreshDays: "Metadata automatisch elke N dagen vernieuwen (0 = nooit)"
+  saveLocal: Afbeeldingen en metadata opslaan in de mediamappen
+  internetProviders: Online providers gebruiken
+  seasonZero: Weergavenaam van seizoen 0
+  groupSeries: Series die over meerdere mappen verspreid zijn automatisch groeperen
+  embeddedEpisodes: Ingesloten afleveringsinformatie boven bestandsnamen verkiezen
+  addToCollection: "Automatisch aan een collectie toevoegen (minstens twee films uit dezelfde reeks)"
+  embeddedTitles: Ingesloten titels boven bestandsnamen verkiezen
+  chapterImages: Hoofdstukafbeeldingen extraheren
+  chapterImagesScan: Hoofdstukafbeeldingen extraheren tijdens de scan
+  trickplay: Trickplay-afbeeldingen extraheren
+  trickplayScan: Trickplay-afbeeldingen extraheren tijdens de scan
+  trickplaySave: Trickplay opslaan in de mediamappen
+  subtitlesSave: Ondertitels opslaan in de mediamappen
+  lyricsSave: Songteksten opslaan in de mediamappen
+  skipEmbeddedSubs: Ondertitels overslaan als de video al ingesloten ondertitels heeft
+  skipAudioMatch: Ondertitels overslaan als het audiospoor in de downloadtaal is
+  perfectMatch: Een perfecte overeenkomst van ondertitels vereisen
+  embeddedSubs: Toegestane ingesloten ondertitels
+  allowAll: Alles
+  allowText: Alleen tekst
+  allowImage: Alleen afbeeldingen
+  preferArtists: ARTISTS-tag verkiezen wanneer die bestaat
+config:
+  save: Opslaan
+  error: "Fout: {message}"
+nfo:
+  userId: Afspeelgegevens naar NFO schrijven voor
+  releaseDate: Indeling van de uitgavedatum in NFO-bestanden
+  imagePaths: Afbeeldingspaden in NFO-bestanden opslaan
+  pathSubstitution: Padvervanging inschakelen
+  extraThumbs: Extrafanart kopiëren naar extrathumbs
+trigger:
+  title: Trigger toevoegen
+  triggerType: Triggertype
+  dayOfWeek: Dag
+  time: Tijd
+  interval: Interval
+  maxRuntime: "Maximale duur in uren (0 = onbeperkt)"
+  types:
+    daily: Dagelijks
+    weekly: Wekelijks
+    interval: Interval
+    startup: Bij het opstarten van de server
+  days:
+    Sunday: Zondag
+    Monday: Maandag
+    Tuesday: Dinsdag
+    Wednesday: Woensdag
+    Thursday: Donderdag
+    Friday: Vrijdag
+    Saturday: Zaterdag
+  label:
+    every: "Elke {duration}"
+    daily: "Elke dag om {time}"
+    weekly: "Elke {day} om {time}"
+    limited: ", beperkt tot {duration}"
+  hours: "{n} u"
+  minutes: "{n} min"
+folder:
+  title: Map kiezen
+  path: Pad
+  go: Ga
+  browse: Bladeren
+  browseServer: Server doorzoeken
+mapping:
+  title: Zenderkoppeling
+  none: Geen
+provider:
+  title: "Gidsprovider toevoegen (XMLTV)"
+  address: Adres of pad van het XMLTV-bestand
+  pickTitle: XMLTV-bestand
+tuner:
+  titles:
+    add: Tuner toevoegen
+    edit: Tuner bewerken
+  type: Tunertype
+  m3u: M3U-tuner (IPTV)
+  deviceAddress: Apparaatadres
+  m3uAddress: Adres of pad van de M3U-lijst
+  m3uFile: M3U-lijstbestand
+  displayName: "Weergavenaam (optioneel)"
+  tunerCount: "Aantal gelijktijdige tuners (0: onbeperkt)"
+  userAgent: "User-agent (optioneel)"
+  maxBitrate: "Maximale terugvalbitrate (bit/s, 0: geen limiet)"
+  importFavoritesOnly: Alleen favoriete zenders importeren
+  readAtNativeFramerate: Stream lezen op de eigen framesnelheid
+  readAtNativeFramerateHelp: In te schakelen voor een bestand of stream die sneller dan realtime wordt aangeboden.
+  enableStreamLooping: Stream in een lus afspelen
+  enableStreamLoopingHelp: Voor een stream die eindigt, zoals een bestand.
+  ignoreDts: DTS van de stream negeren
+  allowStreamSharing: Stream delen tussen kijkers
+  allowHwTranscoding: Hardwaretranscodering toestaan
+  allowFmp4: fMP4-container toestaan voor transcodering

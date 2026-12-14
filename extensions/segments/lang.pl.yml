@@ -1,0 +1,22 @@
+manifest:
+  name: "Segmenty"
+  description: "Czołówki, podsumowania, napisy końcowe i zapowiedzi: według nazw rozdziałów w pliku, TheIntroDB (TMDB) i SkipDB (IMDb), potem przez porównanie pierwszych minut odcinków sezonu i wykrywanie napisów końcowych po ciemnych obrazach."
+  settings:
+    chapters:
+      label: "Czytaj nazwy rozdziałów"
+    theintrodb:
+      label: "Pytaj TheIntroDB"
+    theintrodb_key:
+      label: "Klucz API TheIntroDB (opcjonalny)"
+    skipdb:
+      label: "Pytaj SkipDB"
+    fingerprints:
+      label: "Porównuj obrazy odcinków sezonu"
+    intro_minutes:
+      label: "Minuty szukane na czołówkę"
+    credits_minutes:
+      label: "Minuty szukane na napisy końcowe"
+    min_intro_seconds:
+      label: "Najkrótsza czołówka (sekundy)"
+  tasks:
+    detect: "Wykryj czołówki i napisy końcowe na podstawie obrazów"

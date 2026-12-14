@@ -1,0 +1,422 @@
+automatic: Otomatik
+unlimited: Sınırsız
+activity:
+  title: Etkinlik
+  all: Tümü
+  users: Kullanıcılar
+  system: Sistem
+  range: "{from}-{to} / {total}"
+  previousPage: Önceki sayfa
+  nextPage: Sonraki sayfa
+  time: Saat
+  level: Düzey
+  user: Kullanıcı
+  overview: Özet
+backups:
+  title: Yedeklemeler
+  createTitle: Yedekleme oluştur
+  create: Oluştur
+  restore: Geri yükle
+  restoreTitle: Yedek geri yüklensin mi?
+  restoreText: Sunucu yeniden başlar ve verilerini yedekteki verilerle değiştirir.
+  none: Yedekleme yok
+  version: "sürüm {version}"
+  created: Yedekleme oluşturuldu
+  restoring: "Geri yükleme istendi: sunucu yeniden başlıyor"
+  parts:
+    database: Veritabanı
+    metadata: Meta veriler
+    subtitles: Altyazılar
+    trickplay: Trickplay resimleri
+dashboard:
+  title: Kontrol Paneli
+  server: Sunucu
+  version: "Sürüm {version}"
+  scanLibraries: Tüm kitaplıkları tara
+  scanDone: Kitaplık taraması başlatıldı
+  restart: Yeniden başlat
+  restartTitle: Sunucu yeniden başlatılsın mı?
+  restartText: Oynatıcılar ve bağlı cihazlar kesintiye uğrayacak.
+  restartDone: Yeniden başlatma istendi
+  shutdown: Kapat
+  shutdownTitle: Sunucu kapatılsın mı?
+  shutdownText: Sunucuyu elle yeniden başlatmanız gerekecek.
+  shutdownDone: Kapatma istendi
+  itemCounts: Öğe istatistikleri
+  movies: Filmler
+  series: Diziler
+  episodes: Bölümler
+  albums: Albümler
+  songs: Şarkılar
+  musicVideos: Müzik videoları
+  artists: Sanatçılar
+  books: Kitaplar
+  programs: Programlar
+  trailers: Fragmanlar
+  boxSets: Koleksiyonlar
+  activeDevices: Etkin cihazlar
+  noActiveDevice: Oynatma yapan cihaz yok
+  manageDevices: Cihazları yönet
+  runningTasks: Çalışan görevler
+  alerts: Uyarılar
+  recentActivity: Son etkinlik
+  viewAll: Tümünü gör
+  paths: Yollar
+  webPath: Web klasörü
+  cachePath: Önbellek
+  logPath: Günlükler
+  internalMetadataPath: Meta veriler
+  transcodingPath: Transkodlama
+devices:
+  title: Cihazlar
+  removeAll: Tümünü sil
+  allDevices: tüm cihazlar
+  deleteTitle: "{name} silinsin mi?"
+  deleteText: Cihazların bağlantısı kesilecek. Mevcut cihazınız korunur.
+  nameLabel: Cihaz adı
+  rename: Yeniden adlandır
+  lastActivity: "Son etkinlik {when}"
+extensions:
+  title: Eklentiler
+  none: Yüklü eklenti yok.
+  enabled: Etkin
+  settings: Ayarlar
+  builtin: Yerleşik
+  tasks: Görevler
+  missing: Eklenti bulunamadı.
+general:
+  title: Genel ayarlar
+  sections:
+    languages: Diller
+    paths: Yollar
+    performance: Performans
+  server: Sunucu
+  appearance: Görünüm
+  branding: Marka
+  splash: Açılış ekranı
+  serverName: Sunucu adı
+  uiLanguage: "Sunucu metinlerinin dili"
+  uiLanguageHelp: "Sunucunun kendi yazdığı metinlerin dili, örneğin parçaların dil adları. Cihaz kendi dilini belirtmediğinde kullanılır. Arayüz her kullanıcının görüntüleme dilini, yoksa tarayıcının dilini izler."
+  quickConnect: Hızlı bağlantıya izin ver
+  quickConnectHelp: "Başka bir cihazda, bu cihazda gösterilen kısa bir kodla oturum açmaya izin verir."
+  metadataLanguage: Tercih edilen meta veri dili
+  metadataLanguageHelp: "Çevrimiçi alınan başlıklar ve özetler için tercih edilen dil."
+  metadataCountry: Meta veri ülkesi/bölgesi
+  metadataCountryHelp: "Yaş derecelendirmeleri ve yayın tarihleri için kullanılan ülke."
+  cachePath: Önbellek klasörü
+  cachePathHelp: "Sunucunun önbellek dosyalarını tuttuğu klasör."
+  metadataPath: Meta veri klasörü
+  metadataPathHelp: "İndirilen meta veri ve resimlerin saklandığı klasör."
+  scanConcurrency: Paralel kitaplık taramaları
+  scanConcurrencyHelp: "Aynı anda taranabilecek en fazla kitaplık sayısı. Boşsa sunucu seçer."
+  refreshConcurrency: Paralel meta veri yenilemeleri
+  refreshConcurrencyHelp: "Aynı anda başlatılabilecek en fazla meta veri yenilemesi. Boşsa sunucu seçer."
+  imageConcurrency: Paralel resim kodlamaları
+  imageConcurrencyHelp: "Paralel çalışabilecek en fazla resim kodlaması. Boş bırakılırsa işlemci çekirdeklerine göre bir sınır uygulanır."
+  loginDisclaimer: Oturum açma sayfasındaki uyarı
+  loginDisclaimerHelp: "Oturum açma formunun altında gösterilen metin."
+  customCss: Özel CSS
+  customCssHelp: "Web arayüzünün tüm sayfalarına eklenen CSS."
+  theme: Web arayüzü teması
+  classic: Klasik
+keys:
+  title: API anahtarları
+  newKey: Yeni API anahtarı
+  appName: Uygulama adı
+  key: API anahtarı
+  app: Uygulama
+  published: Oluşturulma tarihi
+  revokeAria: "{app} anahtarını iptal et"
+  confirmTitle: Onay
+  revokeText: "{app} anahtarı iptal edilsin mi?"
+  revoke: İptal et
+  create: Oluştur
+  none: API anahtarı yok
+libraries:
+  title: Kitaplıklar
+  folders: Medya klasörleri
+  display: Görünüm
+  metadata: Meta veriler
+  nfo: NFO
+  error: "Hata: {error}"
+  add: Kitaplık ekle
+  refreshAll: Tüm medya klasörlerini yenile
+  folderView: Medya dosyalarını bütünüyle gösteren klasör görünümünü etkinleştir
+  specials: Özel bölümleri yayın sezonlarıyla birlikte göster
+  groupMovies: Filmleri koleksiyonlarda grupla
+  groupMoviesHelp: "Film listelerinde aynı koleksiyondaki filmler tek bir gruplanmış öğe olarak görünür."
+  groupShows: Dizileri koleksiyonlarda grupla
+  externalSuggestions: Önerilerde dış içeriği etkinleştir
+  externalSuggestionsHelp: "Fragmanların ve Canlı TV programlarının önerilerde görünmesine izin verir."
+  chapterDuration: "Sahte bölüm işaretleri arasındaki süre (saniye, 0 = kapalı)"
+  chapterResolution: Sahte bölüm resimlerinin çözünürlüğü
+  chapterResolutionHelp: "Bölüm resimlerinin yüksekliği: MatchSource, P144, P240, P360, P480, P720, P1080, P1440 veya P2160."
+  country: Ülke/Bölge
+  metadataLanguage: Tercih edilen meta veri dili
+libraryOptions:
+  enablePhotosHelp: "Bu kitaplıkta bulunan fotoğrafları gösterir."
+  realtimeMonitorHelp: "Dosya değişikliklerini tarama beklemeden anında algılar."
+  saveLocalHelp: "NFO dosyalarını medyaların yanına yazar, böylece diğer araçlar okuyabilir."
+  internetProvidersHelp: "Meta verileri çevrimiçi sağlayıcılardan alır. Kapalıysa yalnızca yerel meta veriler kullanılır."
+  embeddedTitlesHelp: "Medya dosyalarında saklanan başlıkları kullanır."
+  chapterImagesHelp: "Medyadaki her bölüm için bir resim oluşturur."
+  chapterImagesScanHelp: "Bölüm resimlerini ilk ihtiyaç duyulduğunda değil, tarama sırasında oluşturur."
+  trickplayHelp: "Videoda arama yapılırken gösterilen önizleme küçük resimlerini oluşturur."
+  trickplayScanHelp: "Bunları ilk ihtiyaç duyulduğunda değil, tarama sırasında oluşturur."
+  trickplaySaveHelp: "Trickplay resimlerini medya dosyalarının yanına kaydeder."
+  subtitlesSaveHelp: "İndirilen altyazıları medya dosyalarının yanına kaydeder."
+  lyricsSaveHelp: "Şarkı sözlerini ses dosyalarının yanına kaydeder."
+  skipEmbeddedSubsHelp: "Medyada gömülü altyazı varsa dış altyazı indirmez."
+  skipAudioMatchHelp: "Ses parçası zaten tercih edilen dildeyse altyazı indirmez."
+  perfectMatchHelp: "Yalnızca medyayla tam olarak eşleşen altyazıları kabul eder."
+  preferArtistsHelp: "Bazı ses dosyalarında standart dışı etiketlerdeki sanatçıları okur."
+  groupSeriesHelp: "Bölümleri birden çok klasöre dağılmış dizileri gruplar."
+  embeddedEpisodesHelp: "Bölüm başlıklarını ve açıklamalarını medya dosyalarından okur."
+  preferredLanguageHelp: "Başlıklar ve özetler için önce kullanılacak dil."
+  countryCodeHelp: "Yaş derecelendirmeleri ve yayın tarihleri için kullanılan ülke."
+  embeddedSubsHelp: "Kullanılabilir gömülü altyazı türleri: metin, resim veya hiçbiri."
+  seasonZeroHelp: "Özel bölümler sezonunun (0. sezon) görünen adı."
+liveTv:
+  title: Canlı TV
+  tuners: Tunerler
+  addTuner: Tuner ekle
+  noTuner: Tuner yok.
+  reset: Sıfırla
+  tunerReset: Tuner sıfırlandı
+  guides: Kılavuz sağlayıcıları
+  addProvider: Sağlayıcı ekle
+  noProvider: Kılavuz sağlayıcısı yok.
+  mapChannels: Kanalları eşleştir
+  confirmTitle: Onay
+  deleteText: Bu öğe silinsin mi?
+liveTvRecordings:
+  title: Kayıtlar
+  recordingFolder: Kayıt klasörü
+  movieFolder: "Film klasörü (isteğe bağlı)"
+  seriesFolder: "Dizi klasörü (isteğe bağlı)"
+  pickTitle: Sunucudaki klasör
+  browse: Gözat
+  prePadding: Başlangıç payı (saniye)
+  postPadding: Bitiş payı (saniye)
+  subfolders: Program başına alt klasör oluştur
+  nfo: NFO meta verilerini kaydet
+  images: Resimleri kaydet
+logs:
+  title: Günlükler
+  pick: Listeden bir günlük seçin.
+  megabytes: "{size} MB"
+  kilobytes: "{size} KB"
+metadataManager:
+  title: Meta veri yöneticisi
+  pickItem: Ağaçtan bir öğe seçin.
+  changed: "“{name}” değiştirildi"
+  editMetadata: Meta verileri düzenle
+  editImages: Resimleri düzenle
+  identify: Tanımla
+  subtitles: Altyazılar
+  expand: Genişlet
+  collapse: Daralt
+nfo:
+  userIdHelp: "Oynatma verilerinin NFO dosyalarına yazılacağı kullanıcı."
+  releaseDateHelp: "NFO dosyalarına yazılan yayın tarihlerinin biçimi, ör. yyyy-MM-dd."
+  imagePathsHelp: "Resim yollarını NFO dosyalarına yazar."
+  pathSubstitutionHelp: "Medya yollarını sunucuda tanımlı yol değiştirmeleriyle yeniden yazar."
+  extraThumbsHelp: "extrafanart resimleri, Kodi temalarıyla uyumluluk için extrathumbs klasörüne de kaydedilir."
+networking:
+  title: Ağ
+  sections:
+    address: Adres
+    ports: Bağlantı noktaları
+    protocols: Protokoller
+    remote: Uzaktan erişim
+    filter: IP filtresi
+  baseUrl: Sunucunun temel adresi
+  baseUrlHelp: "Sunucu bir ters proxy arkasındaysa yol öneki, ör. /jellyfin. Boşsa site kökü."
+  localHttpPort: Yerel HTTP bağlantı noktası
+  localHttpPortHelp: "Sunucunun bu makinede HTTP için dinlediği bağlantı noktası."
+  localHttpsPort: Yerel HTTPS bağlantı noktası
+  localHttpsPortHelp: "Sunucunun bu makinede HTTPS için dinlediği bağlantı noktası."
+  publicHttpPort: Genel HTTP bağlantı noktası
+  publicHttpPortHelp: "Yönlendiricide veya proxy'de yapılandırıldığı şekliyle, istemcilerin sunucuya eriştiği bağlantı noktası."
+  publicHttpsPort: Genel HTTPS bağlantı noktası
+  publicHttpsPortHelp: "Yönlendiricide veya proxy'de yapılandırıldığı şekliyle, istemcilerin HTTPS ile eriştiği bağlantı noktası."
+  enableHttps: "HTTPS'i etkinleştir"
+  enableHttpsHelp: "HTTPS da sunulur. Sertifika gerektirir."
+  requireHttps: HTTPS zorunlu olsun
+  requireHttpsHelp: "HTTP isteklerini HTTPS'e yönlendirir."
+  enableIpv4: "IPv4'ü etkinleştir"
+  enableIpv6: "IPv6'yı etkinleştir"
+  enableUpnp: UPnP bağlantı noktası yönlendirmesini etkinleştir
+  enableUpnpHelp: "Yönlendiriciden bağlantı noktalarını otomatik açmasını ister (UPnP)."
+  autoDiscovery: Yerel ağda otomatik keşfi etkinleştir
+  autoDiscoveryHelp: "Yerel ağdaki istemcilerin keşif isteklerine yanıt verir."
+  remoteAccess: Uzaktan bağlantılara izin ver
+  remoteAccessHelp: "Kapalıysa yalnızca yerel ağdan gelen bağlantılar kabul edilir."
+  localSubnets: Yerel ağ alt ağları
+  localSubnetsHelp: "Yerel kabul edilecek alt ağlar, virgülle ayrılmış, ör. 192.168.1.0/24."
+  localAddresses: Yerel ağ adresleri
+  localAddressesHelp: "Bu sunucunun yerel ağdaki adresleri, virgülle ayrılmış."
+  knownProxies: "Bilinen proxy'ler"
+  knownProxiesHelp: "Yönlendirme başlıklarına güvenilen proxy'ler, virgülle ayrılmış."
+  publishedByRequest: Sunucu adresini isteğe göre yayınla
+  publishedByRequestHelp: "İstemcinin sunucuya ulaşmak için kullandığı adresi duyurur."
+  publishedBySubnet: Alt ağa göre yayınlanan adresler
+  publishedBySubnetHelp: "Her girişte bir alt-ağ=adres çifti, virgülle ayrılmış, ör. 192.168.1.0/24=sunucu.local."
+  ignoreVirtual: Sanal arayüzleri yoksay
+  ignoreVirtualHelp: "Adres algılarken Docker veya VPN gibi sanal arayüzleri yok sayar."
+  virtualNames: Sanal arayüz adları
+  virtualNamesHelp: "Sanal sayılacak arayüz adları, virgülle ayrılmış."
+  ipFilter: "IP filtrelenen adresler (virgülle ayrılmış)"
+  ipFilterHelp: "Adresler veya alt ağlar, ör. 10.0.0.0/8."
+  ipFilterBlock: Listelenen adresleri engelle (izin vermek yerine)
+playback:
+  title: Oynatma
+  sections:
+    hardware: Donanım
+    quality: Kalite
+    throttling: Sınırlama
+    files: Dosyalar
+  tabs:
+    transcoding: Transkodlama
+    resume: Devam
+    streaming: Akış
+    trickplay: Trickplay
+  hardwareAcceleration: Donanım hızlandırma
+  hardwareAccelerationHelp: "Transkodlama için kullanılan donanım motoru. Yalnızca makinede bulunan motoru seçin."
+  noAcceleration: Yok
+  enableHardwareEncoding: Donanım kodlamasını etkinleştir
+  enableHardwareEncodingHelp: "Videoyu yukarıda seçilen donanımla kodlar."
+  threadCount: "Kodlama iş parçacığı sayısı (-1 = otomatik)"
+  threadCountHelp: "FFmpeg'in kullandığı iş parçacıkları. Boşsa sunucu seçer."
+  encoderPreset: Kodlayıcı ön ayarı
+  encoderPresetHelp: "Hız ile boyut arasında denge: daha yavaş bir ön ayar, eşit kalitede daha küçük dosya verir, ör. veryfast veya medium."
+  h264Crf: H.264 CRF
+  h264CrfHelp: "Değer düştükçe kalite artar ve dosya büyür. Yaygın aralık: 18 ile 28."
+  h265Crf: H.265 CRF
+  h265CrfHelp: "Değer düştükçe kalite artar ve dosya büyür."
+  allowHevc: HEVC kodlamasına izin ver
+  allowHevcHelp: "İstemci isterse HEVC (H.265) çıkışına izin verir. Yalnızca donanım destekliyorsa işe yarar."
+  allowAv1: AV1 kodlamasına izin ver
+  allowAv1Help: "AV1 çıkışına izin verir. Yalnızca donanım destekliyorsa işe yarar."
+  tonemapping: "Tone mapping'i etkinleştir"
+  tonemappingHelp: "Transkodlama sırasında HDR videoyu SDR'ye dönüştürür."
+  subtitleExtraction: Altyazı çıkarmayı etkinleştir
+  subtitleExtractionHelp: "Gömülü altyazıları ayrı olarak sunmak üzere çıkarır."
+  throttling: Transkodlama sınırlamasını etkinleştir
+  throttlingHelp: "İstemcinin yeterince önden verisi olduğunda transkodlamayı duraklatır."
+  throttleDelay: Sınırlama gecikmesi (saniye)
+  throttleDelayHelp: "Transkodlamanın yavaşlamadan önce oynatmanın önüne geçebileceği süre, saniye olarak."
+  segmentDeletion: Eski segmentleri sil
+  segmentDeletionHelp: "Disk alanı açmak için oynatılmış segmentleri siler."
+  segmentKeep: Segmentlerin saklanma süresi (saniye)
+  segmentKeepHelp: "Oynatılmış segmentlerin silinmeden önce saklanacağı süre, saniye olarak."
+  tempPath: Transkodlama geçici klasörü
+  tempPathHelp: "Transkodlama geçici dosyalarının klasörü. Yeterli boş alanı olmalı."
+  minResumePct: Devam noktasını kaydetmek için en düşük yüzde
+  minResumePctHelp: "Bu yüzdenin altındaki oynatmalar devam noktası olarak kaydedilmez."
+  maxResumePct: Devam noktasını kaydetmek için en yüksek yüzde
+  maxResumePctHelp: "Bu yüzdenin üzerinde medya izlenmiş sayılır ve devam noktası kaydedilmez."
+  minResumeDuration: Devam noktasını kaydetmek için en kısa süre (saniye)
+  minResumeDurationHelp: "Daha kısa medyalar için devam noktası tutulmaz."
+  remoteBitrate: "Uzak istemciler için en yüksek bit hızı (bit/sn, 0 = sınır yok)"
+  remoteBitrateHelp: "Bant genişliğini korumak için yalnızca uzak bağlantılarda uygulanır."
+  trickHwAcceleration: Önizleme üretimi için donanım hızlandırma
+  trickHwAccelerationHelp: "Trickplay resimleri üretilirken seçilen donanımla çözümleme yapar."
+  trickHwEncoding: Önizleme üretimi için donanım kodlaması
+  trickHwEncodingHelp: "Trickplay resimlerini transkodlama için seçilen donanımla kodlar."
+  keyFramesOnly: Yalnızca anahtar kareleri çıkar
+  keyFramesOnlyHelp: "Yalnızca anahtar kareleri okur: üretim daha hızlı, konumlar daha az hassas."
+  scanBehavior: Tarama sırasındaki davranış
+  scanBehaviorHelp: "Engelleyici: tarama trickplay üretiminin bitmesini bekler. Engellemeyen: üretim arka planda yapılır."
+  nonBlocking: Engellemeyen
+  blocking: Engelleyici
+  processPriority: İşlem önceliği
+  processPriorityHelp: "Üretim işlemlerinin işlemci önceliği. Düşük öncelik oynatmaya daha fazla yer bırakır."
+  priorityIdle: Boşta
+  priorityBelowNormal: Normalin altında
+  priorityNormal: Normal
+  priorityAboveNormal: Normalin üstünde
+  priorityHigh: Yüksek
+  interval: Kareler arası süre (milisaniye)
+  widths: "Resim genişlikleri (virgülle ayrılmış)"
+  widthsHelp: "Her trickplay çözünürlüğü için üretilecek genişlikler, piksel olarak, ör. 320, 480."
+  tileWidth: Mozaikte satır başına resim
+  tileHeight: Mozaikteki satır sayısı
+  qscale: FFmpeg kalitesi
+  qscaleHelp: "FFmpeg resim kalite ölçeği: değer düştükçe kalite artar."
+  jpegQuality: JPEG kalitesi
+  jpegQualityHelp: "Resimlerin JPEG kalitesi, 1 (en düşük) ile 100 (en yüksek) arası."
+  processThreads: Üretim iş parçacıkları
+  processThreadsHelp: "Üretim işlemi başına iş parçacığı. Daha çok iş parçacığı daha hızlı çalışır ama işlemciyi daha çok yorar."
+user:
+  title: Kullanıcı
+  newTitle: Yeni kullanıcı
+  tabs:
+    profile: Profil
+    access: Erişim
+    parental: Ebeveyn denetimi
+    password: Şifre
+  password: Şifre
+  confirmPassword: Onay
+  newPassword: Yeni şifre
+  passwordMismatch: İki şifre eşleşmiyor.
+  clearPassword: Şifreyi temizle
+  create: Oluştur
+  allowAdmin: Bu kullanıcının sunucu yönetimine izin ver
+  disable: Bu kullanıcıyı devre dışı bırak
+  bitrateLimit: "Uzak istemciler için en yüksek bit hızı (bit/sn, 0 = sınırsız)"
+  loginAttempts: "Kilitlemeden önce oturum açma denemeleri (-1 = hiçbir zaman)"
+  maxSessions: "En fazla etkin oturum (0 = sınırsız)"
+  enableAllFolders: Tüm medya klasörlerini etkinleştir
+  enableAllDevices: Tüm cihazları etkinleştir
+  maxRating: En yüksek derecelendirme
+  noLimit: Sınır yok
+  blockUnrated: Derecelendirilmemiş türleri engelle
+  allowedTags: İzin verilen etiketler
+  blockedTags: Engellenen etiketler
+  schedules: Zaman aralıkları
+  schedule: "{day}, {start} - {end} saatleri"
+  day: Gün
+  start: "Başlangıç (sa)"
+  end: "Bitiş (sa)"
+  addSchedule: Aralık ekle
+  removeSchedule: Aralığı kaldır
+  days:
+    everyday: Her gün
+    weekdays: Hafta içi
+    weekend: Hafta sonu
+    sunday: Pazar
+    monday: Pazartesi
+    tuesday: Salı
+    wednesday: Çarşamba
+    thursday: Perşembe
+    friday: Cuma
+    saturday: Cumartesi
+  flags:
+    remoteAccess: Bu sunucuya uzak bağlantılara izin ver
+    media: Medya oynatmaya izin ver
+    audioTranscoding: Transkodlama gerektiren ses oynatmaya izin ver
+    videoTranscoding: Transkodlama gerektiren video oynatmaya izin ver
+    remux: Yeniden paketleyerek oynatmaya izin ver
+    contentDeletion: İçerik silmeye izin ver
+    remoteControl: Diğer kullanıcıları kontrol etmeye izin ver
+    sharedDevice: Paylaşılan cihazları kontrol etmeye izin ver
+users:
+  title: Kullanıcılar
+  administrator: Yönetici
+  disabled: Devre dışı
+  lastActivity: "Son etkinlik {date}"
+  neverLoggedIn: Hiç oturum açmadı
+  newUser: Yeni kullanıcı
+  options: "{name} seçenekleri"
+  access: Erişim
+  confirmTitle: Onay
+  deleteText: "{name} kullanıcısı silinsin mi?"
+tasks:
+  title: Zamanlanmış görevler
+  error: "Hata: {error}"
+  running: Çalışıyor
+  stopAria: "{name} görevini durdur"
+  startAria: "{name} görevini başlat"
+  removeTrigger: Tetikleyiciyi sil
+  noTrigger: Tetikleyici yok.

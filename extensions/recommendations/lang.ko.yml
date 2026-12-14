@@ -1,0 +1,51 @@
+more: "더 보기"
+recommendAgain: "다시 추천"
+stopRecommending: "더 이상 추천하지 않기"
+manifest:
+  name: "추천"
+  description: "사용자가 본 것, 좋아한 것, 남긴 평가를 바탕으로 사용자마다 고른 섹션을 라이브러리 섹션과 섞어 보여줍니다. 인기도는 TMDB에서 가져옵니다."
+  settings:
+    shelves:
+      label: "섹션"
+      help: "한 줄에 하나, `유형 [개수 또는 소스] | 제목` ({}는 주제). 계획은 관련도순으로 정렬하며 유형을 번갈아 배치합니다. 한 번만 쓰는 유형: for-you, new, gems, start, short, movies, popular <소스>. 사용자가 좋아한 주제별: because, genre, person, studio, tag, decade, combo(장르와 연대의 조합). 개수 또는 전체를 뜻하는 *(최대 50): 소스: trending, popular, top, netflix, prime, disney, canal, apple, max, paramount, crunchyroll, 또는 TMDB 제공자 ID. 각 소스 뒤에 선택 사항으로 *가중치를 붙일 수 있습니다."
+    pinned:
+      label: "상단 고정"
+      help: "홈 화면에서 사용자 지정 순서대로 항상 맨 앞에 남는 항목. 나머지는 섞입니다. 선택 가능: smallLibraryTiles, resume, resumeaudio, resumebook, livetv, nextup, latestmedia"
+    per_page:
+      label: "페이지당 섹션 수"
+    tmdb_key:
+      label: "TMDB API 키 또는 읽기 토큰"
+    region:
+      label: "지역"
+    language:
+      label: "언어"
+    popularity_sources:
+      label: "각 점수의 인기도 소스"
+      help: "섹션과 같은 소스 형식"
+    temperature:
+      label: "무작위성"
+      help: "0: 항상 가장 좋은 항목을 먼저. 값이 클수록 날마다 더 많이 달라집니다."
+    diversity:
+      label: "섹션 내 다양성"
+    affinity:
+      label: "가중치: 사용자 취향"
+    quality:
+      label: "가중치: 평점"
+    recency:
+      label: "가중치: 최근 추가"
+    popularity:
+      label: "가중치: 인기도"
+    fatigue:
+      label: "가중치: 봤지만 보지 않은 항목"
+    genre:
+      label: "취향: 장르"
+    tag:
+      label: "취향: 태그"
+    person:
+      label: "취향: 배우 및 감독"
+    studio:
+      label: "취향: 스튜디오"
+    decade:
+      label: "취향: 연대"
+    half_life:
+      label: "시청 기록의 절반 가중치가 남는 기간(일)"

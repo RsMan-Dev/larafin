@@ -1,0 +1,422 @@
+automatic: Automatisch
+unlimited: Onbeperkt
+activity:
+  title: Activiteit
+  all: Alles
+  users: Gebruikers
+  system: Systeem
+  range: "{from}-{to} van {total}"
+  previousPage: Vorige pagina
+  nextPage: Volgende pagina
+  time: Tijd
+  level: Niveau
+  user: Gebruiker
+  overview: Overzicht
+backups:
+  title: Back-ups
+  createTitle: Back-up maken
+  create: Maken
+  restore: Herstellen
+  restoreTitle: Back-up herstellen?
+  restoreText: De server wordt opnieuw opgestart en vervangt zijn gegevens door die van de back-up.
+  none: Geen back-ups
+  version: "versie {version}"
+  created: Back-up gemaakt
+  restoring: "Herstel aangevraagd: de server wordt opnieuw opgestart"
+  parts:
+    database: Database
+    metadata: Metadata
+    subtitles: Ondertitels
+    trickplay: Trickplay-afbeeldingen
+dashboard:
+  title: Dashboard
+  server: Server
+  version: "Versie {version}"
+  scanLibraries: Alle bibliotheken scannen
+  scanDone: Scan van de bibliotheken gestart
+  restart: Opnieuw starten
+  restartTitle: De server opnieuw starten?
+  restartText: Afspelers en verbonden apparaten worden onderbroken.
+  restartDone: Opnieuw starten aangevraagd
+  shutdown: Afsluiten
+  shutdownTitle: De server afsluiten?
+  shutdownText: De server moet handmatig opnieuw worden gestart.
+  shutdownDone: Afsluiten aangevraagd
+  itemCounts: Aantal items
+  movies: Films
+  series: Series
+  episodes: Afleveringen
+  albums: Albums
+  songs: Nummers
+  musicVideos: Muziekvideo's
+  artists: Artiesten
+  books: Boeken
+  programs: Programma's
+  trailers: Trailers
+  boxSets: Collecties
+  activeDevices: Actieve apparaten
+  noActiveDevice: Geen apparaat dat speelt
+  manageDevices: Apparaten beheren
+  runningTasks: Lopende taken
+  alerts: Waarschuwingen
+  recentActivity: Recente activiteit
+  viewAll: Alles bekijken
+  paths: Paden
+  webPath: Webmap
+  cachePath: Cache
+  logPath: Logboeken
+  internalMetadataPath: Metadata
+  transcodingPath: Transcodering
+devices:
+  title: Apparaten
+  removeAll: Alles verwijderen
+  allDevices: alle apparaten
+  deleteTitle: "{name} verwijderen?"
+  deleteText: De apparaten worden afgemeld. Je huidige apparaat blijft behouden.
+  nameLabel: Naam van het apparaat
+  rename: Hernoemen
+  lastActivity: "Laatste activiteit {when}"
+extensions:
+  title: Extensies
+  none: Geen extensies geïnstalleerd.
+  enabled: Ingeschakeld
+  settings: Instellingen
+  builtin: Ingebouwd
+  tasks: Taken
+  missing: Extensie niet gevonden.
+general:
+  title: Algemene instellingen
+  sections:
+    languages: Talen
+    paths: Paden
+    performance: Prestaties
+  server: Server
+  appearance: Uiterlijk
+  branding: Huisstijl
+  splash: Startscherm
+  serverName: Servernaam
+  uiLanguage: "Taal van de teksten van de server"
+  uiLanguageHelp: "Taal van de teksten die de server zelf schrijft, zoals de namen van de audiosporen, wanneer het apparaat er geen opgeeft. De interface volgt de weergavetaal van elke gebruiker, anders die van de browser."
+  quickConnect: Snel verbinden toestaan
+  quickConnectHelp: "Maakt het mogelijk om op een ander apparaat aan te melden met een korte code die op dat apparaat wordt getoond."
+  metadataLanguage: Voorkeurstaal voor metadata
+  metadataLanguageHelp: "Voorkeurstaal voor de titels en samenvattingen die online worden opgehaald."
+  metadataCountry: Land/regio voor metadata
+  metadataCountryHelp: "Land dat wordt gebruikt voor leeftijdsclassificaties en uitgavedatums."
+  cachePath: Cachemap
+  cachePathHelp: "Map waarin de server zijn cachebestanden bewaart."
+  metadataPath: Metadatamap
+  metadataPathHelp: "Map waarin de gedownloade metadata en afbeeldingen worden opgeslagen."
+  scanConcurrency: Bibliotheekscans tegelijk
+  scanConcurrencyHelp: "Maximaal aantal bibliotheken dat tegelijk wordt gescand. Leeg: de server kiest."
+  refreshConcurrency: Metadata-vernieuwingen tegelijk
+  refreshConcurrencyHelp: "Maximaal aantal metadata-vernieuwingen dat tegelijk wordt gestart. Leeg: de server kiest."
+  imageConcurrency: Afbeeldingscoderingen tegelijk
+  imageConcurrencyHelp: "Maximaal aantal afbeeldingscoderingen dat tegelijk is toegestaan. Leeg laten voor een limiet op basis van de processorkernen."
+  loginDisclaimer: Waarschuwing op de aanmeldpagina
+  loginDisclaimerHelp: "Tekst die op de aanmeldpagina onder het formulier wordt getoond."
+  customCss: Aangepaste CSS
+  customCssHelp: "CSS die aan alle pagina's van de webinterface wordt toegevoegd."
+  theme: Thema van de webinterface
+  classic: Klassiek
+keys:
+  title: API-sleutels
+  newKey: Nieuwe API-sleutel
+  appName: Naam van de applicatie
+  key: API-sleutel
+  app: Applicatie
+  published: Datum van publicatie
+  revokeAria: "{app} intrekken"
+  confirmTitle: Bevestiging
+  revokeText: "De sleutel van {app} intrekken?"
+  revoke: Intrekken
+  create: Maken
+  none: Geen API-sleutels
+libraries:
+  title: Bibliotheken
+  folders: Mediamappen
+  display: Weergave
+  metadata: Metadata
+  nfo: NFO
+  error: "Fout: {error}"
+  add: Bibliotheek toevoegen
+  refreshAll: Alle mediamappen vernieuwen
+  folderView: Een mappenweergave tonen om mediamappen volledig weer te geven
+  specials: Speciale afleveringen tonen bij het seizoen waarin ze zijn uitgezonden
+  groupMovies: Films groeperen in collecties
+  groupMoviesHelp: "In filmlijsten worden films uit dezelfde collectie als één gegroepeerd item getoond."
+  groupShows: Series groeperen in collecties
+  externalSuggestions: Externe inhoud in suggesties inschakelen
+  externalSuggestionsHelp: "Laat trailers en live-tv-programma's in de suggesties verschijnen."
+  chapterDuration: Interval tussen twee nepcapitels in seconden (0 = uitgeschakeld)
+  chapterResolution: Resolutie van de nepcapitels
+  chapterResolutionHelp: "Hoogte van de hoofdstukafbeeldingen: MatchSource, P144, P240, P360, P480, P720, P1080, P1440 of P2160."
+  country: Land/regio
+  metadataLanguage: Voorkeurstaal voor metadata
+libraryOptions:
+  enablePhotosHelp: "Toont de foto's die in deze bibliotheek zijn gevonden."
+  realtimeMonitorHelp: "Detecteert wijzigingen van bestanden direct, zonder op een scan te wachten."
+  saveLocalHelp: "Schrijft NFO-bestanden naast de media zodat andere tools ze kunnen lezen."
+  internetProvidersHelp: "Haalt metadata op bij online providers. Uitgeschakeld: alleen lokale metadata wordt gebruikt."
+  embeddedTitlesHelp: "Gebruikt de titels die in de mediabestanden zijn opgeslagen."
+  chapterImagesHelp: "Maakt een afbeelding voor elk hoofdstuk van de media."
+  chapterImagesScanHelp: "Maakt de hoofdstukafbeeldingen tijdens de scan, in plaats van wanneer ze nodig zijn."
+  trickplayHelp: "Genereert voorbeeldminiaturen die worden getoond bij het zoeken in een video."
+  trickplayScanHelp: "Genereert ze tijdens de scan, in plaats van wanneer ze nodig zijn."
+  trickplaySaveHelp: "Bewaart de trickplay-afbeeldingen naast de mediabestanden."
+  subtitlesSaveHelp: "Bewaart de gedownloade ondertitels naast de mediabestanden."
+  lyricsSaveHelp: "Bewaart de songteksten naast de audiobestanden."
+  skipEmbeddedSubsHelp: "Download geen externe ondertitels als het medium al ingesloten ondertitels heeft."
+  skipAudioMatchHelp: "Download geen ondertitels als het audiospoor al in de voorkeurstaal is."
+  perfectMatchHelp: "Accepteert alleen ondertitels die precies bij het medium passen."
+  preferArtistsHelp: "Leest de artiesten uit de niet-standaard tags van sommige audiobestanden."
+  groupSeriesHelp: "Groepeert series waarvan de afleveringen over meerdere mappen zijn verdeeld."
+  embeddedEpisodesHelp: "Leest de titels en beschrijvingen van afleveringen uit de mediabestanden."
+  preferredLanguageHelp: "Taal die eerst wordt gebruikt voor titels en samenvattingen."
+  countryCodeHelp: "Land dat wordt gebruikt voor leeftijdsclassificaties en uitgavedatums."
+  embeddedSubsHelp: "Soorten ingesloten ondertitels die bruikbaar zijn: tekst, afbeelding of geen."
+  seasonZeroHelp: "Weergavenaam voor het seizoen met de speciale afleveringen (seizoen 0)."
+liveTv:
+  title: Live-tv
+  tuners: Tuners
+  addTuner: Tuner toevoegen
+  noTuner: Geen tuners.
+  reset: Resetten
+  tunerReset: Tuner gereset
+  guides: Gidsproviders
+  addProvider: Provider toevoegen
+  noProvider: Geen gidsproviders.
+  mapChannels: Zenders koppelen
+  confirmTitle: Bevestiging
+  deleteText: Dit item verwijderen?
+liveTvRecordings:
+  title: Opnamen
+  recordingFolder: Opnamemap
+  movieFolder: Filmmap (optioneel)
+  seriesFolder: Seriemap (optioneel)
+  pickTitle: Map op de server
+  browse: Bladeren
+  prePadding: Marge vooraf (seconden)
+  postPadding: Marge achteraf (seconden)
+  subfolders: Submappen per programma maken
+  nfo: NFO-metadata opslaan
+  images: Afbeeldingen opslaan
+logs:
+  title: Logboeken
+  pick: Kies een logboek uit de lijst.
+  megabytes: "{size} MB"
+  kilobytes: "{size} kB"
+metadataManager:
+  title: Metadatabeheer
+  pickItem: Kies een item in de boom.
+  changed: "« {name} » gewijzigd"
+  editMetadata: Metadata bewerken
+  editImages: Afbeeldingen bewerken
+  identify: Identificeren
+  subtitles: Ondertitels
+  expand: Uitklappen
+  collapse: Inklappen
+nfo:
+  userIdHelp: "Gebruiker wiens afspeelgegevens in de NFO-bestanden worden geschreven."
+  releaseDateHelp: "Indeling van de uitgavedatums in de NFO-bestanden, bijvoorbeeld yyyy-MM-dd."
+  imagePathsHelp: "Schrijft de paden van de afbeeldingen in de NFO-bestanden."
+  pathSubstitutionHelp: "Herschrijft de mediapaden met de padvervangingen die op de server zijn ingesteld."
+  extraThumbsHelp: "De extrafanart-afbeeldingen worden ook als extrathumbs opgeslagen, voor compatibiliteit met Kodi-thema's."
+networking:
+  title: Netwerk
+  sections:
+    address: Adres
+    ports: Poorten
+    protocols: Protocollen
+    remote: Toegang op afstand
+    filter: IP-filter
+  baseUrl: Basis-URL van de server
+  baseUrlHelp: "Padvoorvoegsel als de server achter een reverse proxy staat, bijvoorbeeld /jellyfin. Leeg: hoofdmap van de site."
+  localHttpPort: Lokale HTTP-poort
+  localHttpPortHelp: "Poort waarop de server op deze machine HTTP aanneemt."
+  localHttpsPort: Lokale HTTPS-poort
+  localHttpsPortHelp: "Poort waarop de server op deze machine HTTPS aanneemt."
+  publicHttpPort: Openbare HTTP-poort
+  publicHttpPortHelp: "Poort die clients gebruiken om de server te bereiken, zoals ingesteld op de router of de proxy."
+  publicHttpsPort: Openbare HTTPS-poort
+  publicHttpsPortHelp: "Poort die clients via HTTPS gebruiken, zoals ingesteld op de router of de proxy."
+  enableHttps: HTTPS inschakelen
+  enableHttpsHelp: "Bedient ook HTTPS. Vereist een certificaat."
+  requireHttps: HTTPS verplicht stellen
+  requireHttpsHelp: "Stuurt HTTP-verzoeken door naar HTTPS."
+  enableIpv4: IPv4 inschakelen
+  enableIpv6: IPv6 inschakelen
+  enableUpnp: UPnP-poortdoorsturing inschakelen
+  enableUpnpHelp: "Vraagt de router de poorten automatisch te openen (UPnP)."
+  autoDiscovery: Automatische detectie op het lokale netwerk inschakelen
+  autoDiscoveryHelp: "Antwoordt op detectieverzoeken van clients op het lokale netwerk."
+  remoteAccess: Verbindingen op afstand toestaan
+  remoteAccessHelp: "Uitgeschakeld: alleen verbindingen vanuit het lokale netwerk worden geaccepteerd."
+  localSubnets: Subnetten van het lokale netwerk
+  localSubnetsHelp: "Subnetten die als lokaal worden beschouwd, gescheiden door komma's, bijvoorbeeld 192.168.1.0/24."
+  localAddresses: Adressen van het lokale netwerk
+  localAddressesHelp: "Adressen van deze server op het lokale netwerk, gescheiden door komma's."
+  knownProxies: Bekende proxy's
+  knownProxiesHelp: "Proxy's waarvan de doorstuurkoppen als betrouwbaar gelden, gescheiden door komma's."
+  publishedByRequest: Serveradres publiceren op basis van het verzoek
+  publishedByRequestHelp: "Kondigt het serveradres aan dat de client gebruikte om de server te bereiken."
+  publishedBySubnet: Adressen gepubliceerd per subnet
+  publishedBySubnetHelp: "Een subnet=adres per regel, gescheiden door komma's, bijvoorbeeld 192.168.1.0/24=server.local."
+  ignoreVirtual: Virtuele interfaces negeren
+  ignoreVirtualHelp: "Negeert virtuele interfaces, zoals Docker of VPN's, bij het detecteren van adressen."
+  virtualNames: Namen van virtuele interfaces
+  virtualNamesHelp: "Namen van interfaces die als virtueel worden behandeld, gescheiden door komma's."
+  ipFilter: Gefilterde IP-adressen (gescheiden door komma's)
+  ipFilterHelp: "Adressen of subnetten, bijvoorbeeld 10.0.0.0/8."
+  ipFilterBlock: De vermelde adressen blokkeren (in plaats van ze toe te staan)
+playback:
+  title: Afspelen
+  sections:
+    hardware: Hardware
+    quality: Kwaliteit
+    throttling: Beperking
+    files: Bestanden
+  tabs:
+    transcoding: Transcodering
+    resume: Hervatten
+    streaming: Streaming
+    trickplay: Trickplay
+  hardwareAcceleration: Hardwareversnelling
+  hardwareAccelerationHelp: "Hardware-engine die voor transcodering wordt gebruikt. Kies alleen de engine die de machine heeft."
+  noAcceleration: Geen
+  enableHardwareEncoding: Hardwarecodering inschakelen
+  enableHardwareEncodingHelp: "Codeert de video met de hierboven gekozen hardware."
+  threadCount: Aantal coderingsthreads (-1 = automatisch)
+  threadCountHelp: "Threads die door FFmpeg worden gebruikt. Leeg: gekozen door de server."
+  encoderPreset: Voorinstelling van de encoder
+  encoderPresetHelp: "Afweging tussen snelheid en grootte: een tragere voorinstelling geeft bij gelijke kwaliteit een kleiner bestand, bijvoorbeeld veryfast of medium."
+  h264Crf: CRF H.264
+  h264CrfHelp: "Hoe lager de waarde, hoe beter de kwaliteit en hoe groter het bestand. Gangbaar bereik: 18 tot 28."
+  h265Crf: CRF H.265
+  h265CrfHelp: "Hoe lager de waarde, hoe beter de kwaliteit en hoe groter het bestand."
+  allowHevc: HEVC-codering toestaan
+  allowHevcHelp: "Staat HEVC-uitvoer (H.265) toe voor clients die erom vragen. Alleen nuttig als de hardware dit ondersteunt."
+  allowAv1: AV1-codering toestaan
+  allowAv1Help: "Staat AV1-uitvoer toe. Alleen nuttig als de hardware dit ondersteunt."
+  tonemapping: Tone mapping inschakelen
+  tonemappingHelp: "Zet HDR-video om naar SDR tijdens de transcodering."
+  subtitleExtraction: Extractie van ondertitels inschakelen
+  subtitleExtractionHelp: "Haalt de ingesloten ondertitels eruit om ze apart aan te bieden."
+  throttling: Beperking van transcodering inschakelen
+  throttlingHelp: "Pauzeert de transcodering wanneer de client genoeg data vooruit heeft."
+  throttleDelay: Vertraging van de beperking in seconden
+  throttleDelayHelp: "Voorsprong in seconden die de transcodering mag hebben op het afspelen voordat het vertraagt."
+  segmentDeletion: Oude segmenten verwijderen
+  segmentDeletionHelp: "Verwijdert de al afgespeelde segmenten om schijfruimte vrij te maken."
+  segmentKeep: Bewaartijd van segmenten in seconden
+  segmentKeepHelp: "Tijd in seconden dat afgespeelde segmenten worden bewaard voordat ze worden verwijderd."
+  tempPath: Tijdelijke map voor transcodering
+  tempPathHelp: "Map voor de tijdelijke transcoderingsbestanden. Ze moet voldoende vrije ruimte hebben."
+  minResumePct: Minimumpercentage om het afspeelpunt op te slaan
+  minResumePctHelp: "Een afspelen onder dit percentage wordt niet opgeslagen als hervatpunt."
+  maxResumePct: Maximumpercentage om het afspeelpunt op te slaan
+  maxResumePctHelp: "Boven dit percentage geldt het medium als gezien en wordt geen hervatpunt opgeslagen."
+  minResumeDuration: Minimale duur om het afspeelpunt op te slaan in seconden
+  minResumeDurationHelp: "Kortere media bewaren geen hervatpunt."
+  remoteBitrate: Maximale bitrate voor externe clients in bit/s (0 = geen limiet)
+  remoteBitrateHelp: "Geldt alleen voor verbindingen op afstand, om bandbreedte te besparen."
+  trickHwAcceleration: Hardwareversnelling voor het genereren
+  trickHwAccelerationHelp: "Decodeert met de gekozen hardware voor transcodering bij het genereren van de trickplay-afbeeldingen."
+  trickHwEncoding: Hardwarecodering voor het genereren
+  trickHwEncodingHelp: "Codeert de trickplay-afbeeldingen met de gekozen hardware voor transcodering."
+  keyFramesOnly: Alleen keyframes extraheren
+  keyFramesOnlyHelp: "Leest alleen de keyframes: sneller genereren, minder nauwkeurige posities."
+  scanBehavior: Gedrag tijdens de scan
+  scanBehaviorHelp: "Blokkerend: de scan wacht tot het genereren van trickplay klaar is. Niet-blokkerend: het gebeurt op de achtergrond."
+  nonBlocking: Niet-blokkerend
+  blocking: Blokkerend
+  processPriority: Prioriteit van het proces
+  processPriorityHelp: "CPU-prioriteit van de generatieprocessen. Een lage prioriteit laat meer ruimte voor het afspelen."
+  priorityIdle: Inactief
+  priorityBelowNormal: Lager dan normaal
+  priorityNormal: Normaal
+  priorityAboveNormal: Hoger dan normaal
+  priorityHigh: Hoog
+  interval: Interval tussen twee afbeeldingen in milliseconden
+  widths: Breedtes van de afbeeldingen (gescheiden door komma's)
+  widthsHelp: "Breedtes in pixels die voor elke trickplay-resolutie worden gegenereerd, bijvoorbeeld 320, 480."
+  tileWidth: Afbeeldingen per rij van het mozaïek
+  tileHeight: Rijen van het mozaïek
+  qscale: FFmpeg-kwaliteit
+  qscaleHelp: "FFmpeg-kwaliteitsschaal van de afbeeldingen: hoe lager de waarde, hoe beter de kwaliteit."
+  jpegQuality: JPEG-kwaliteit
+  jpegQualityHelp: "JPEG-kwaliteit van de afbeeldingen, van 1 (laagst) tot 100 (hoogst)."
+  processThreads: Threads voor het genereren
+  processThreadsHelp: "Threads per generatieproces. Meer threads is sneller maar belast de processor meer."
+user:
+  title: Gebruiker
+  newTitle: Nieuwe gebruiker
+  tabs:
+    profile: Profiel
+    access: Toegang
+    parental: Ouderlijk toezicht
+    password: Wachtwoord
+  password: Wachtwoord
+  confirmPassword: Bevestiging
+  newPassword: Nieuw wachtwoord
+  passwordMismatch: De twee wachtwoorden komen niet overeen.
+  clearPassword: Wachtwoord wissen
+  create: Maken
+  allowAdmin: Deze gebruiker toestaan de server te beheren
+  disable: Deze gebruiker uitschakelen
+  bitrateLimit: Maximale bitrate voor externe clients (bit/s, 0 = onbeperkt)
+  loginAttempts: Aanmeldpogingen voordat de account wordt vergrendeld (-1 = nooit)
+  maxSessions: Maximaal aantal actieve sessies (0 = onbeperkt)
+  enableAllFolders: Alle mediamappen inschakelen
+  enableAllDevices: Alle apparaten inschakelen
+  maxRating: Maximale classificatie
+  noLimit: Geen limiet
+  blockUnrated: Niet-geclassificeerde types blokkeren
+  allowedTags: Toegestane tags
+  blockedTags: Geblokkeerde tags
+  schedules: Tijdvakken
+  schedule: "{day} van {start} u tot {end} u"
+  day: Dag
+  start: Begin (u)
+  end: Einde (u)
+  addSchedule: Tijdvak toevoegen
+  removeSchedule: Tijdvak verwijderen
+  days:
+    everyday: Elke dag
+    weekdays: Weekdagen
+    weekend: Weekend
+    sunday: Zondag
+    monday: Maandag
+    tuesday: Dinsdag
+    wednesday: Woensdag
+    thursday: Donderdag
+    friday: Vrijdag
+    saturday: Zaterdag
+  flags:
+    remoteAccess: Verbindingen op afstand met deze server toestaan
+    media: Het afspelen van media toestaan
+    audioTranscoding: Afspelen van audio die transcodering vereist, toestaan
+    videoTranscoding: Afspelen van video die transcodering vereist, toestaan
+    remux: Afspelen met remuxing toestaan
+    contentDeletion: Verwijderen van inhoud toestaan
+    remoteControl: Bedienen van andere gebruikers toestaan
+    sharedDevice: Bedienen van gedeelde apparaten toestaan
+users:
+  title: Gebruikers
+  administrator: Beheerder
+  disabled: Uitgeschakeld
+  lastActivity: "Laatste activiteit {date}"
+  neverLoggedIn: Nooit aangemeld
+  newUser: Nieuwe gebruiker
+  options: "Opties van {name}"
+  access: Toegang
+  confirmTitle: Bevestiging
+  deleteText: "De gebruiker {name} verwijderen?"
+tasks:
+  title: Geplande taken
+  error: "Fout: {error}"
+  running: Bezig
+  stopAria: "{name} stoppen"
+  startAria: "{name} starten"
+  removeTrigger: Trigger verwijderen
+  noTrigger: Geen triggers.

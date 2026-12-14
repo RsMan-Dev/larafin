@@ -1,0 +1,22 @@
+manifest:
+  name: "구간"
+  description: "인트로, recap, 엔딩, 미리보기를 찾습니다. 파일의 챕터 이름, TheIntroDB(TMDB), SkipDB(IMDb)를 바탕으로 하고, 시즌 에피소드의 처음 몇 분을 비교하며 어두운 화면으로 엔딩을 찾습니다."
+  settings:
+    chapters:
+      label: "챕터 이름 읽기"
+    theintrodb:
+      label: "TheIntroDB 조회"
+    theintrodb_key:
+      label: "TheIntroDB API 키(선택)"
+    skipdb:
+      label: "SkipDB 조회"
+    fingerprints:
+      label: "시즌 에피소드의 이미지 비교"
+    intro_minutes:
+      label: "인트로를 찾을 분 수"
+    credits_minutes:
+      label: "엔딩을 찾을 분 수"
+    min_intro_seconds:
+      label: "가장 짧은 인트로(초)"
+  tasks:
+    detect: "이미지를 바탕으로 인트로와 엔딩 감지"

@@ -1,0 +1,115 @@
+shell:
+  home: Início
+  favorites: Favoritos
+  media: Mídia
+  admin: Administração
+  user: Usuário
+  logout: Sair
+  menu: Menu
+  search: Pesquisa
+  preferences: Preferências
+  account: Conta
+  dashboard: Painel
+  users: Usuários
+  libraries: Bibliotecas
+  playback: Reprodução
+  tasks: Tarefas agendadas
+  activity: Atividade
+  adminGroups:
+    server: Servidor
+    devices: Dispositivos
+    livetv: TV ao vivo
+    advanced: Avançado
+    plugins: Extensões
+home:
+  myMedia: Minha mídia
+  resume: Continuar assistindo
+  resumeAudio: Continuar ouvindo
+  resumeBook: Continuar lendo
+  nextUp: A seguir
+  latest: "{name}, adicionados recentemente"
+  noFavorites: Nenhum favorito
+search:
+  title: Pesquisa
+  placeholder: "Títulos, pessoas, álbuns…"
+  suggestions: Sugestões
+  noResults: Nenhum resultado
+login:
+  title: Entrar
+  users: Usuários
+  user: Usuário
+  password: Senha
+  remember: Lembrar de mim
+  submit: Entrar
+  quick: Conexão rápida
+  forgot: Esqueceu a senha?
+  failed: Nome de usuário ou senha incorretos.
+  quickCode: Código de conexão rápida
+  quickHelp: "Digite este código em um dispositivo já conectado (Configurações > Conexão rápida)."
+  quickApproved: "Código aprovado, entrando…"
+wizard:
+  finish: Concluir
+  finishTitle: Concluído
+  finishText: "Seu servidor está configurado. Entre com a conta que você acabou de criar."
+  libraries: Bibliotecas
+  addLibrary: Adicionar uma biblioteca
+  remoteAccess: Acesso remoto
+  allowRemote: Permitir conexões remotas a este servidor
+  portMapping: Ativar o mapeamento automático de portas
+  metadata: Idioma dos metadados
+  metadataHelp: Escolha o idioma e o país das informações baixadas para a sua mídia.
+  metadataLanguage: Idioma preferido
+  metadataCountry: País/Região
+  welcome: Bem-vindo ao larafin
+  welcomeText: Algumas etapas para configurar o seu servidor. Comece escolhendo o seu idioma.
+  displayLanguage: Idioma de exibição
+  profile: Seu perfil
+  username: Nome de usuário
+  password: Senha
+  passwordAgain: Confirmação da senha
+  passwordMismatch: As senhas não coincidem.
+types:
+  movies: Filmes
+  series: Séries
+  episodes: Episódios
+  collections: Coleções
+  artists: Artistas
+  albums: Álbuns
+  people: Pessoas
+  tracks: Faixas
+  videos: Vídeos
+notifications:
+  newMovie: Novo filme
+  newEpisode: Novo episódio
+  newTrack: Nova faixa
+  newVideo: Novo vídeo
+  newItem: Novo item
+  restarting: O servidor está reiniciando
+  stopping: O servidor está parando
+syncplay:
+  title: SyncPlay
+  settings: Configurações do SyncPlay
+  drift: Correção da defasagem de reprodução
+  noGroup: Nenhum grupo disponível
+  create: Criar um novo grupo
+  leave: Sair do grupo
+  groupGone: Este grupo não existe mais.
+  createDenied: Você não tem permissão para criar um grupo.
+  joinDenied: Você não tem permissão para entrar neste grupo.
+  libraryDenied: Você não tem acesso à mídia deste grupo.
+  userJoined: "{user} entrou no grupo."
+  userLeft: "{user} saiu do grupo."
+  useSpeed: Usar SpeedToSync
+  useSkip: Usar SkipToSync
+  speedMin: Atraso mínimo para SpeedToSync (ms)
+  speedMax: Atraso máximo para SpeedToSync (ms)
+  speedDuration: Duração do SpeedToSync (ms)
+  skipMin: Atraso mínimo para SkipToSync (ms)
+  extraOffset: Deslocamento de tempo adicional (ms)
+items:
+  endsAt: "Termina às {time}"
+  inProduction: Em produção
+  hoursMinutes: "{hours}h {minutes}min"
+  minutes: "{minutes}min"
+errors:
+  forbidden: "Ação recusada (403): último administrador ou permissões insuficientes."

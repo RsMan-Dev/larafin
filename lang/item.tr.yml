@@ -1,0 +1,211 @@
+details:
+  hero:
+    resumeAt: "{time} konumundan devam et"
+    fromStart: Baştan başlat
+    download: İndir
+    played: İzlendi
+    favorite: Favori
+    moreOptions: Daha fazla seçenek
+    critics: Eleştiri
+    collapse: Daha az göster
+    expand: Daha fazla göster
+  info:
+    genre:
+      one: Tür
+      other: Türler
+    albumArtists: Sanatçılar
+    director: Yönetmen
+    writers: Senaristler
+    studios: Stüdyolar
+    bornOn: "Doğum: {date}"
+    birthPlace: "Doğum yeri:"
+    mediaInfo: Medya bilgisi
+    container: Kapsayıcı
+    path: Yol
+    absent: Yok
+    bitrate: Bit hızı
+    resolution: Çözünürlük
+    codecs: "Codec'ler"
+  actions:
+    trailer: Fragman
+    shuffle: Karıştır
+    instantMix: Anlık karışım
+    cancelRecord: Kaydı iptal et
+    record: Kaydet
+    recordSeries: Diziyi kaydet
+  sources:
+    version: Sürüm
+    video: Video akışı
+    audio: Ses akışı
+    subtitles: Altyazılar
+    off: Kapalı
+  music:
+    tracks: Parçalar
+    disc: "Disk {disc}"
+    appearsOn: Yer aldığı albümler
+    moreFrom: "{name} öğesinden diğerleri"
+  extras:
+    bonus: Bonus
+    parts: Ek bölümler
+    schedule: Program
+  cast:
+    title: "Oyuncular ve ekip"
+  series:
+    nextUp: Sırada
+    seasons: Sezonlar
+  collection:
+    groups:
+      movies: Filmler
+      series: Diziler
+      episodes: Bölümler
+      albums: Albümler
+      books: Kitaplar
+      collections: Koleksiyonlar
+    videos: Videolar
+    content: İçerik
+    move: "{name} öğesini taşı"
+    more: "{name} için daha fazlası"
+menu:
+  slideshow: Slayt gösterisi
+  playFromHere: Buradan oynat
+  stop: Oynatmayı durdur
+  clearQueue: Sırayı temizle
+  enqueue: Sıraya ekle
+  playNext: Sonra oynat
+  shuffle: Karıştır
+  instantMix: Anlık karışım
+  select: Seç
+  addToCollection: Koleksiyona ekle
+  addToPlaylist: Çalma listesine ekle
+  addFailed: Ekleme başarısız oldu.
+  downloadAll: Tümünü indir
+  download: İndir
+  copyStreamUrl: "Akış URL'sini kopyala"
+  deletePlaylist: Çalma listesini sil
+  deleteFailed: Silme başarısız oldu.
+  deleteItems: Öğeleri sil
+  deleteFile: "Bu işlem dosyayı diskten ve kitaplığınızdan siler. Devam edilsin mi?"
+  deleteSeries: "Bu işlem diziyi, tüm bölümlerini ve dosyalarını diskten ve kitaplığınızdan siler. Devam edilsin mi?"
+  deleteCount:
+    one: "Bu işlem {count} öğeyi diskten ve kitaplığınızdan siler. Devam edilsin mi?"
+    other: "Bu işlem {count} öğeyi diskten ve kitaplığınızdan siler. Devam edilsin mi?"
+  editPlaylist: Çalma listesini düzenle
+  editMetadata: Meta verileri düzenle
+  editImages: Resimleri düzenle
+  editSubtitles: Altyazıları düzenle
+  editLyrics: Şarkı sözlerini düzenle
+  identify: Tanımla
+  mediaInfo: Diğer medya bilgileri
+  record: "Kaydet / kaydı yönet"
+  refreshMetadata: Meta verileri yenile
+  removeFromPlaylist: Çalma listesinden çıkar
+  moveTop: En üste taşı
+  moveBottom: En alta taşı
+  removeFromCollection: Koleksiyondan çıkar
+  viewAlbum: Albümü göster
+  viewArtist: Sanatçıyı göster
+  viewLyrics: Şarkı sözlerini göster
+  playlistPublic: Genel çalma listesi
+  destination: Hedef
+  create: Oluştur
+  newPlaylist: Yeni çalma listesi
+  newCollection: Yeni koleksiyon
+  refresh:
+    scan: Yeni veya değişmiş dosyaları ara
+    missing: Eksik meta verileri ara
+    all: Tüm meta verileri değiştir
+    mode: Mod
+    replaceImages: Mevcut resimleri değiştir
+    replaceTrickplay: Mevcut trickplay resimlerini değiştir
+  media:
+    source: Kaynak
+    none: Bilgi yok.
+    copy: Kopyala
+editor:
+  loadFailed: Yüklenemedi.
+  metadata:
+    title: "Meta verileri düzenle: {name}"
+    saveFailed: "Kaydedilemedi ({message})."
+    originalTitle: Özgün başlık
+    sortTitle: Sıralama başlığı
+    releaseDate: Yayın tarihi
+    year: Yıl
+    endDate: Bitiş tarihi
+    status: Durum
+    continuing: Devam ediyor
+    ended: Bitti
+    unreleased: Yayımlanmadı
+    number: Numara
+    parentNumber: Sezon / disk numarası
+    communityRating: Topluluk puanı
+    criticRating: Eleştirmen puanı
+    officialRating: Yaş derecelendirmesi
+    taglines: Sloganlar
+    overview: Özet
+    genres: Türler
+    tags: Etiketler
+    studios: Stüdyolar
+    providerId: "{name} kimliği"
+  identify:
+    title: "Tanımla: {name}"
+    hint: "Öğeyi çevrimiçi aramak için en az bir bilgi girin."
+    year: Yıl
+    providerId: "{name} kimliği"
+    replaceImages: Mevcut resimleri değiştir
+    none: Sonuç yok.
+    searchFailed: "Arama yapılamadı ({message})."
+    applyFailed: "Uygulanamadı ({message})."
+  images:
+    title: "Resimler: {name}"
+    failed: "Başarısız ({message})."
+    kinds:
+      primary: Ana
+      backdrop: Arka plan
+      logo: Logo
+      thumb: Küçük resim
+      banner: Banner
+      art: Sanat
+      disc: Disk
+    earlier: İleri
+    later: Geri
+    kb: "{size} KB"
+    upload: Dosya yükle
+    remote: İnternetten
+    pick: Resim seç
+    source: Kaynak
+    all: Tümü
+    allLanguages: Tüm diller
+    searchFailed: Arama yapılamadı.
+    none: Resim bulunamadı.
+  subtitles:
+    title: "Altyazılar: {name}"
+    failed: "Başarısız ({message})."
+    track: "Parça {index}"
+    external: Harici
+    embedded: Dosyaya gömülü
+    none: Altyazı yok.
+    language: Dil
+    upload: Dosya yükle
+    notFound: Altyazı bulunamadı.
+  lyrics:
+    title: "Şarkı sözleri: {name}"
+    failed: "Başarısız ({message})."
+    none: Şarkı sözü yok.
+    upload: Dosya yükle
+    notFound: Şarkı sözü bulunamadı.
+  merge:
+    title: "Sürümler: {name}"
+    failed: "Başarısız ({message})."
+    searchFailed: "Arama yapılamadı ({message})."
+    merge: Sürümleri birleştir
+    count:
+      one: "Bu öğe {count} sürümü bir araya getiriyor."
+      other: "Bu öğe {count} sürümü bir araya getiriyor."
+    split: Sürümleri ayır
+    hint: Bu öğeyle birleştirilecek diğer dosyaları arayın.
+    term: Arama
+    none: Sonuç yok.
+page:
+  moreEpisodes: Sezonun diğer bölümleri
+  guests: Konuklar
+  similar: Bunlara benzer

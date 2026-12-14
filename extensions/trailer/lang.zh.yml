@@ -1,0 +1,8 @@
+manifest:
+  name: "卡片预告片"
+  description: "焦点或指针停留在卡片上时，在卡片上方的大面板中播放 YouTube 预告片，如同 Netflix。"
+  settings:
+    delay:
+      label: "预告片播放前的延迟（毫秒）"
+    sound:
+      label: "播放预告片时开启声音"

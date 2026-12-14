@@ -1,0 +1,70 @@
+rows:
+  trending: "Тренды · Seerr"
+  movies: "Популярные фильмы · Seerr"
+  tv: "Популярные сериалы · Seerr"
+  upcoming: "Фильмы скоро · Seerr"
+  upcomingTv: "Сериалы скоро · Seerr"
+  requests: "Мои запросы · Seerr"
+  search: "Можно запросить · Seerr"
+  recommendations: "Рекомендации · Seerr"
+  similar: "Похожие · Seerr"
+  filmography: "Фильмография для запроса · Seerr"
+status:
+  none: "Не запрошено"
+  requested: "Запрошено"
+  processing: "Обрабатывается"
+  partial: "Частично доступно"
+  available: "Доступно"
+requestState:
+  pending: "Ожидает подтверждения"
+  approved: "Подтверждён"
+  declined: "Отклонён"
+  failed: "Ошибка"
+  completed: "Выполнен"
+duration:
+  hours: "{count} ч"
+  minutes: "{count} мин"
+seasonCount:
+  one: "{count} сезон"
+  few: "{count} сезона"
+  many: "{count} сезонов"
+  other: "{count} сезона"
+seasonNumber: "Сезон {number}"
+episodeCount:
+  one: "{count} серия"
+  few: "{count} серии"
+  many: "{count} серий"
+  other: "{count} серии"
+seasonsOf: "сезоны {list}"
+allSeasons: "Все сезоны"
+requestSeasons: "Запросить сезоны"
+requestMore: "Запросить ещё"
+request: "Запросить"
+cancel: "Отмена"
+sent: "Запрос отправлен."
+noAccount: "Нет учётной записи Seerr с вашим именем."
+requestFailed: "Запрос не удался."
+unreachable: "Seerr не отвечает."
+requests: "Запросы"
+myRequests: "Мои запросы"
+noRequests: "Нет запросов."
+notFound: "Страница не найдена."
+cast: "В ролях"
+recommendations: "Рекомендации"
+similar: "Похожие"
+manifest:
+  name: "Seerr"
+  description: "Полки Seerr на главной, его результаты рядом с поиском, статус запроса на постерах, его рекомендации и фильмография рядом с фильмами, сериалами и людьми."
+  settings:
+    url:
+      label: "Адрес Seerr"
+      help: "http://seerr:5055"
+    api_key:
+      label: "Ключ API Seerr"
+    home_rows:
+      label: "Полки на главной"
+      help: "Из: trending, movies, tv, upcoming, upcoming-tv, requests"
+    search:
+      label: "Искать в Seerr рядом с медиатекой"
+    item_sections:
+      label: "Разделы у фильмов, сериалов и людей"

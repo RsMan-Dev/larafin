@@ -1,0 +1,219 @@
+options:
+  anyLanguage: Любой язык
+  auto: Авто
+  default: По умолчанию
+languages:
+  english: Английский
+  japanese: Японский
+  spanish: Испанский
+  german: Немецкий
+display:
+  themes:
+    dark: Тёмная
+    light: Светлая
+  sameAsLanguage: Как язык
+  layouts:
+    desktop: Компьютер
+    tv: Телевизор
+    mobile: Мобильное
+    experimental: Экспериментальный
+  screensavers:
+    backdrop: "Фоновые изображения"
+    logo: Логотип
+  headings:
+    localization: Локализация
+    display: Отображение
+    nextUp: Далее
+  deviceOnly: Только для этого устройства.
+  language: "Язык интерфейса"
+  dateTimeLocale: "Формат даты и времени"
+  layout: "Режим отображения"
+  theme: Тема
+  dashboardTheme: "Тема панели управления"
+  customCss: Пользовательский CSS
+  customCssHelp: Применяется на всех ваших устройствах.
+  localCustomCss: Пользовательский CSS этого устройства
+  screensaver: Заставка
+  backdropInterval: Интервал
+  backdropIntervalHelp: секунд между фонами, минимум 1
+  screensaverTime: "Задержка до заставки (секунды)"
+  screensaverTimeHelp: секунд, минимум 5
+  fastAnimations: Быстрые анимации
+  blurhash: Показывать размытые превью во время загрузки изображений
+  detailsBanner: Показывать баннер в подробностях
+  libraryPageSize: Элементов на странице в медиатеках
+  libraryPageSizeHelp: 0 отключает постраничную навигацию.
+  enableBackdrops: Показывать фоновые изображения
+  enableThemeSongs: Воспроизводить тематические песни
+  enableThemeVideos: Воспроизводить тематические видео
+  missingEpisodes: Показывать отсутствующие серии
+  maxDaysForNextUp: "Максимум дней в «Далее»"
+  rewatchingInNextUp: Предлагать пересмотр завершённых сериалов
+  episodeImagesInNextUp: "Использовать изображение серии в «Далее» и «Продолжить»"
+playback:
+  channels:
+    stereo: Стерео
+  actions:
+    none: Ничего
+    askToSkip: Предлагать пропустить
+    skip: Пропускать автоматически
+  headings:
+    audio: Настройки звука
+    bitrate: Видеобитрейт
+    playback: Воспроизведение
+    segments: Сегменты медиа
+    advanced: Расширенные
+  preferredAudio: Предпочитаемый язык аудио
+  defaultAudioTrack: Использовать аудиодорожку по умолчанию независимо от языка
+  rememberAudio: Запоминать выбор аудио
+  rememberAudioHelp: Продолжает аудиодорожку предыдущей серии сериала.
+  rememberSubtitles: Запоминать выбор субтитров
+  maxAudioChannels: Максимум аудиоканалов
+  normalizeAudio: Выравнивать громкость звука
+  maxBitrateHome: Максимальный битрейт дома
+  maxBitrateInternet: Максимальный битрейт в интернете
+  maxChromecastBitrate: Максимальный битрейт Chromecast
+  maxResolution: Максимальное разрешение
+  screenResolution: Разрешение экрана
+  limitSupportedResolution: Ограничить поддерживаемое разрешение видео
+  limitSupportedResolutionHelp: Считает максимальное разрешение пределом того, что воспроизводит устройство, а не только того, что перекодируется.
+  musicQuality: Качество музыки
+  autoPlayNext: "Автоматически воспроизводить следующую серию"
+  cinemaMode: Режим кинотеатра
+  cinemaModeHelp: Показывать трейлеры и вступления перед фильмом.
+  nextVideoOverlay: Показывать наложение «Далее»
+  externalPlayers: Разрешить внешние плееры
+  skipBack: Длительность перемотки назад
+  skipForward: "Длительность перемотки вперёд"
+  segments:
+    intro: Вступление
+    outro: Титры
+    recap: Краткое содержание
+    preview: Превью
+    commercial: Реклама
+  enableDts: Включить DTS (DCA)
+  enableTrueHd: Включить TrueHD
+  allowHi10p: Разрешить H.264 Hi10P
+  preferFmp4: Предпочитать контейнер fMP4 для HLS
+  limitSegmentLength: Ограничивать длину сегментов
+  alwaysRemuxFlac: Всегда перепаковывать FLAC
+  alwaysRemuxMp3: Всегда перепаковывать MP3
+  disableVbrAudio: Отключить VBR-кодирование аудио
+  transcodeVideoCodec: Предпочтительный видеокодек для транскодирования
+  transcodeAudioCodec: Предпочтительный аудиокодек для транскодирования
+subtitles:
+  modes:
+    smart: Умный
+    onlyForced: Только форсированные
+    always: Всегда
+  burn:
+    onlyImage: "Только графические форматы"
+    complex: Все сложные форматы
+    all: Все
+  sizes:
+    small: Маленький
+    normal: Обычный
+    large: Большой
+    extraLarge: Очень большой
+    huge: Огромный
+  weights:
+    normal: Обычное
+    bold: Полужирное
+  fonts:
+    monospace: Моноширинный
+    serif: С засечками
+    sansSerif: Без засечек
+    cursive: Рукописный
+    fantasy: Декоративный
+  shadows:
+    none: Нет
+    raised: Приподнятая
+    depressed: Вдавленная
+    uniform: Контур
+  headings:
+    subtitles: Субтитры
+    style: Стиль
+  preferredLanguage: Предпочитаемый язык субтитров
+  mode: Режим субтитров
+  modeHelp: Субтитры будут загружаться по маркерам по умолчанию и принудительные из встроенных метаданных. Предпочитаемые языки используются, когда доступно несколько вариантов.
+  burnIn: Вжигать субтитры
+  burnInHelp: "Не даёт перекодировать аудио, когда субтитры нужно вжечь."
+  alwaysBurnIn: Всегда вжигать при транскодировании
+  pgsRendering: Отрисовывать субтитры PGS в браузере
+  size: Размер
+  weight: Начертание
+  font: Шрифт
+  textColor: Цвет текста
+  backgroundColor: Цвет фона
+  shadow: Тень
+  verticalPosition: "Вертикальное положение (% снизу)"
+  preview: Пример стиля
+  sample: "Это пример субтитра."
+controls:
+  heading: Управление
+  gamepad: Включить геймпад
+  smoothScroll: Плавная прокрутка
+  smoothScrollHelp: Может замедлить слабые устройства.
+home:
+  sections:
+    myMedia: Мои медиа
+    resume: Продолжить просмотр
+    resumeAudio: "Продолжить прослушивание"
+    resumeBook: Продолжить чтение
+    liveTv: Эфир ТВ
+    nextUp: Далее
+    latestMedia: Недавно добавленные медиа
+  landing:
+    movies: Фильмы
+    tvshows: Сериалы
+    music: Альбомы
+    suggestions: Рекомендации
+    favorites: Избранное
+    collections: Коллекции
+    genres: Жанры
+    playlists: Плейлисты
+  hidePlayed: "Скрывать просмотренное в «Недавно добавленные»"
+  homeSection: "Раздел {n} главной страницы"
+  headings:
+    sections: Разделы
+    landing: Вид по умолчанию для каждой медиатеки
+  libraries: "Мои медиа: порядок и скрытые папки"
+  hideLibrary: "Скрыть {name}"
+  up: Вверх
+  down: Вниз
+menu:
+  profile: Профиль
+  display: Отображение
+  home: "Главный экран"
+  playback: Воспроизведение
+  subtitles: Субтитры
+  controls: Управление
+  quickConnect: Быстрый вход
+  appSettings: "Настройки приложения"
+  selectServer: "Сменить сервер"
+  dashboard: Панель управления
+  signOut: Выйти
+profile:
+  avatar: Аватар
+  password: Пароль
+  currentPassword: Текущий пароль
+  newPassword: Новый пароль
+quickConnect:
+  heading: Быстрый вход
+  help: "Чтобы войти быстро, нажмите «Быстрый вход» на подключаемом устройстве и введите показанный ниже код."
+  code: Код быстрого входа
+  authorize: Разрешить
+  authorized: Устройство разрешено.
+forgot:
+  title: Забыли пароль
+  username: "Имя пользователя"
+  sendPin: "Отправить PIN-код"
+  invalidPin: "PIN-код неверен или истёк."
+  pinSent: "PIN-код записан в файл {file} на сервере (действителен до {date}). Введите его здесь."
+  pin: PIN-код
+  validate: Подтвердить
+  done: "Теперь ваш пароль — введённый PIN-код. Смените его в профиле после входа."
+  backToLogin: Назад ко входу
+  refusals:
+    inNetwork: "Сброс возможен только из локальной сети."
+    contactAdmin: "Учётная запись не найдена: обратитесь к администратору сервера."

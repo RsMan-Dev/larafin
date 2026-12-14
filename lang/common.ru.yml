@@ -1,0 +1,27 @@
+add: Добавить
+all: Все
+back: Назад
+cancel: Отмена
+chooseImage: Выбрать изображение
+close: Закрыть
+confirm: Подтвердить
+delete: Удалить
+edit: Изменить
+error: Произошла ошибка.
+loading: Загрузка…
+name: Имя
+next: Далее
+no: Нет
+none: Нет
+ok: OK
+play: Воспроизвести
+previous: Предыдущий
+refresh: Обновить
+remove: Убрать
+removeNamed: "Убрать {name}"
+save: Сохранить
+send: Отправить
+saved: Сохранено
+search: Поиск
+settings: Настройки
+yes: Да

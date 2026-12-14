@@ -1,0 +1,115 @@
+shell:
+  home: Главная
+  favorites: Избранное
+  media: Медиа
+  admin: Администрирование
+  user: Пользователь
+  logout: Выйти
+  menu: Меню
+  search: Поиск
+  preferences: Настройки
+  account: Учётная запись
+  dashboard: Панель управления
+  users: Пользователи
+  libraries: Медиатеки
+  playback: Воспроизведение
+  tasks: Запланированные задачи
+  activity: Активность
+  adminGroups:
+    server: Сервер
+    devices: Устройства
+    livetv: Эфир ТВ
+    advanced: Расширенные
+    plugins: Расширения
+home:
+  myMedia: Мои медиа
+  resume: Продолжить просмотр
+  resumeAudio: Продолжить прослушивание
+  resumeBook: Продолжить чтение
+  nextUp: Далее
+  latest: "{name}: недавно добавленные"
+  noFavorites: Избранного нет
+search:
+  title: Поиск
+  placeholder: "Названия, люди, альбомы…"
+  suggestions: Рекомендации
+  noResults: Ничего не найдено
+login:
+  title: Вход
+  users: Пользователи
+  user: Пользователь
+  password: Пароль
+  remember: Запомнить меня
+  submit: Войти
+  quick: Быстрый вход
+  forgot: Забыли пароль?
+  failed: Неверное имя пользователя или пароль.
+  quickCode: Код быстрого входа
+  quickHelp: "Введите этот код на устройстве, где вы уже вошли (Настройки > Быстрый вход)."
+  quickApproved: "Код подтверждён, вход…"
+wizard:
+  finish: Готово
+  finishTitle: Готово
+  finishText: "Сервер настроен. Войдите под учётной записью, которую вы только что создали."
+  libraries: Медиатеки
+  addLibrary: Добавить медиатеку
+  remoteAccess: Удалённый доступ
+  allowRemote: Разрешить подключения к этому серверу извне
+  portMapping: Включить автоматическое перенаправление портов
+  metadata: Язык метаданных
+  metadataHelp: Выберите язык и страну для сведений, загружаемых о ваших медиа.
+  metadataLanguage: Предпочтительный язык
+  metadataCountry: Страна/регион
+  welcome: Добро пожаловать в larafin
+  welcomeText: Несколько шагов для настройки сервера. Начните с выбора языка.
+  displayLanguage: Язык интерфейса
+  profile: Ваш профиль
+  username: Имя пользователя
+  password: Пароль
+  passwordAgain: Повторите пароль
+  passwordMismatch: Пароли не совпадают.
+types:
+  movies: Фильмы
+  series: Сериалы
+  episodes: Серии
+  collections: Коллекции
+  artists: Исполнители
+  albums: Альбомы
+  people: Люди
+  tracks: Треки
+  videos: Видео
+notifications:
+  newMovie: Новый фильм
+  newEpisode: Новая серия
+  newTrack: Новый трек
+  newVideo: Новое видео
+  newItem: Новый элемент
+  restarting: Сервер перезапускается
+  stopping: Сервер останавливается
+syncplay:
+  title: SyncPlay
+  settings: Настройки SyncPlay
+  drift: Коррекция расхождения воспроизведения
+  noGroup: Нет доступных групп
+  create: Создать новую группу
+  leave: Покинуть группу
+  groupGone: Этой группы больше нет.
+  createDenied: Вам не разрешено создавать группы.
+  joinDenied: Вам не разрешено присоединяться к этой группе.
+  libraryDenied: У вас нет доступа к медиа этой группы.
+  userJoined: "{user} присоединился к группе."
+  userLeft: "{user} покинул группу."
+  useSpeed: Использовать SpeedToSync
+  useSkip: Использовать SkipToSync
+  speedMin: Минимальная задержка для SpeedToSync (мс)
+  speedMax: Максимальная задержка для SpeedToSync (мс)
+  speedDuration: Длительность SpeedToSync (мс)
+  skipMin: Минимальная задержка для SkipToSync (мс)
+  extraOffset: Дополнительное смещение времени (мс)
+items:
+  endsAt: "Закончится в {time}"
+  inProduction: В производстве
+  hoursMinutes: "{hours} ч {minutes} мин"
+  minutes: "{minutes} мин"
+errors:
+  forbidden: "Действие отклонено (403): последний администратор или недостаточно прав."

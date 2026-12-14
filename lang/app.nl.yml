@@ -1,0 +1,115 @@
+shell:
+  home: Start
+  favorites: Favorieten
+  media: Media
+  admin: Beheer
+  user: Gebruiker
+  logout: Afmelden
+  menu: Menu
+  search: Zoeken
+  preferences: Voorkeuren
+  account: Account
+  dashboard: Dashboard
+  users: Gebruikers
+  libraries: Bibliotheken
+  playback: Afspelen
+  tasks: Geplande taken
+  activity: Activiteit
+  adminGroups:
+    server: Server
+    devices: Apparaten
+    livetv: Live-tv
+    advanced: Geavanceerd
+    plugins: Extensies
+home:
+  myMedia: Mijn media
+  resume: Verder kijken
+  resumeAudio: Verder luisteren
+  resumeBook: Verder lezen
+  nextUp: Volgende
+  latest: "{name}, recent toegevoegd"
+  noFavorites: Geen favorieten
+search:
+  title: Zoeken
+  placeholder: "Titels, personen, albums…"
+  suggestions: Suggesties
+  noResults: Geen resultaten
+login:
+  title: Aanmelden
+  users: Gebruikers
+  user: Gebruiker
+  password: Wachtwoord
+  remember: Mij onthouden
+  submit: Aanmelden
+  quick: Snel aanmelden
+  forgot: Wachtwoord vergeten?
+  failed: Onjuiste gebruikersnaam of wachtwoord.
+  quickCode: Code voor snel aanmelden
+  quickHelp: "Voer deze code in op een apparaat dat al is aangemeld (Instellingen > Snel verbinden)."
+  quickApproved: "Code goedgekeurd, aanmelden…"
+wizard:
+  finish: Voltooien
+  finishTitle: Voltooid
+  finishText: "Je server is ingesteld. Meld je aan met het account dat je zojuist hebt aangemaakt."
+  libraries: Bibliotheken
+  addLibrary: Bibliotheek toevoegen
+  remoteAccess: Toegang op afstand
+  allowRemote: Verbindingen op afstand met deze server toestaan
+  portMapping: Automatische poortomleiding inschakelen
+  metadata: Metadatataal
+  metadataHelp: Kies de taal en het land van de informatie die voor je media wordt gedownload.
+  metadataLanguage: Voorkeurstaal
+  metadataCountry: Land/regio
+  welcome: Welkom bij larafin
+  welcomeText: Enkele stappen om je server in te stellen. Begin met het kiezen van je taal.
+  displayLanguage: Weergavetaal
+  profile: Je profiel
+  username: Gebruikersnaam
+  password: Wachtwoord
+  passwordAgain: Wachtwoord bevestigen
+  passwordMismatch: De wachtwoorden komen niet overeen.
+types:
+  movies: Films
+  series: Series
+  episodes: Afleveringen
+  collections: Collecties
+  artists: Artiesten
+  albums: Albums
+  people: Personen
+  tracks: Nummers
+  videos: Video's
+notifications:
+  newMovie: Nieuwe film
+  newEpisode: Nieuwe aflevering
+  newTrack: Nieuw nummer
+  newVideo: Nieuwe video
+  newItem: Nieuw item
+  restarting: De server wordt opnieuw opgestart
+  stopping: De server wordt gestopt
+syncplay:
+  title: SyncPlay
+  settings: SyncPlay-instellingen
+  drift: Correctie van afwijking bij het afspelen
+  noGroup: Geen groep beschikbaar
+  create: Nieuwe groep maken
+  leave: Groep verlaten
+  groupGone: Deze groep bestaat niet meer.
+  createDenied: Je mag geen groep maken.
+  joinDenied: Je mag deze groep niet betreden.
+  libraryDenied: Je hebt geen toegang tot de media van deze groep.
+  userJoined: "{user} is de groep binnengegaan."
+  userLeft: "{user} heeft de groep verlaten."
+  useSpeed: SpeedToSync gebruiken
+  useSkip: SkipToSync gebruiken
+  speedMin: Minimale vertraging voor SpeedToSync (ms)
+  speedMax: Maximale vertraging voor SpeedToSync (ms)
+  speedDuration: Duur van SpeedToSync (ms)
+  skipMin: Minimale vertraging voor SkipToSync (ms)
+  extraOffset: Extra tijdverschuiving (ms)
+items:
+  endsAt: "Eindigt om {time}"
+  inProduction: In productie
+  hoursMinutes: "{hours}u {minutes}m"
+  minutes: "{minutes}m"
+errors:
+  forbidden: "Actie geweigerd (403): laatste beheerder of onvoldoende rechten."

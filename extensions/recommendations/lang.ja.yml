@@ -1,0 +1,51 @@
+more: "もっと見る"
+recommendAgain: "もう一度おすすめする"
+stopRecommending: "おすすめを停止"
+manifest:
+  name: "おすすめ"
+  description: "各ユーザーが視聴・評価・保留したものに基づいて選んだ棚を、メディアライブラリの棚と混ぜて表示します。人気度は TMDB のデータです。"
+  settings:
+    shelves:
+      label: "棚"
+      help: "1 行に 1 つ：`type [数または sources] | タイトル`（{} は対象）。計画は関連度順に並べ、種類を交互に配置します。単独で使えるもの：for-you、new、gems、start、short、movies、popular <sources>。ユーザーが好んだ対象ごと（数または * で全件、最大 50）：because、genre、person、studio、tag、decade、combo（ジャンルと年代の組み合わせ）。sources：trending、popular、top、netflix、prime、disney、canal、apple、max、paramount、crunchyroll、または TMDB のプロバイダー ID。各 source には任意で *重み を付けられます。"
+    pinned:
+      label: "上部に固定"
+      help: "ユーザーの順序で先頭に残るホームの項目です。それ以外は混ぜて表示されます。使用可能：smallLibraryTiles、resume、resumeaudio、resumebook、livetv、nextup、latestmedia"
+    per_page:
+      label: "1 ページあたりの棚の数"
+    tmdb_key:
+      label: "TMDB の API キーまたは読み取りトークン"
+    region:
+      label: "地域"
+    language:
+      label: "言語"
+    popularity_sources:
+      label: "各スコアに含める人気度"
+      help: "sources の指定は棚と同じです"
+    temperature:
+      label: "ランダム性"
+      help: "0：常に最も良いものを先頭に。値を上げるほど、日によって結果が大きく変わります。"
+    diversity:
+      label: "棚内の多様性"
+    affinity:
+      label: "重み：ユーザーの好み"
+    quality:
+      label: "重み：評価"
+    recency:
+      label: "重み：最近の追加"
+    popularity:
+      label: "重み：人気度"
+    fatigue:
+      label: "重み：表示したが視聴されなかった"
+    genre:
+      label: "好み：ジャンル"
+    tag:
+      label: "好み：タグ"
+    person:
+      label: "好み：俳優と監督"
+    studio:
+      label: "好み：スタジオ"
+    decade:
+      label: "好み：年代"
+    half_life:
+      label: "視聴が半分の重みになるまでの日数"

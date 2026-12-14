@@ -1,0 +1,22 @@
+manifest:
+  name: "Segmente"
+  description: "Intros, Rückblicke, Abspänne und Vorschauen: anhand der Kapitelnamen der Datei, von TheIntroDB (TMDB) und SkipDB (IMDb), danach durch Vergleich der ersten Minuten der Episoden einer Staffel und Erkennen des Abspanns an seinen dunklen Bildern."
+  settings:
+    chapters:
+      label: "Kapitelnamen auslesen"
+    theintrodb:
+      label: "TheIntroDB abfragen"
+    theintrodb_key:
+      label: "TheIntroDB-API-Schlüssel (optional)"
+    skipdb:
+      label: "SkipDB abfragen"
+    fingerprints:
+      label: "Bilder der Episoden einer Staffel vergleichen"
+    intro_minutes:
+      label: "Für das Intro durchsuchte Minuten"
+    credits_minutes:
+      label: "Für den Abspann durchsuchte Minuten"
+    min_intro_seconds:
+      label: "Kürzestes Intro (Sekunden)"
+  tasks:
+    detect: "Intros und Abspänne anhand der Bilder erkennen"

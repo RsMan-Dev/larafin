@@ -1,0 +1,27 @@
+add: Adicionar
+all: Todos
+back: Voltar
+cancel: Cancelar
+chooseImage: Escolher uma imagem
+close: Fechar
+confirm: Confirmar
+delete: Excluir
+edit: Editar
+error: Ocorreu um erro.
+loading: Carregando…
+name: Nome
+next: Próximo
+no: Não
+none: Nenhum
+ok: OK
+play: Reproduzir
+previous: Anterior
+refresh: Atualizar
+remove: Remover
+removeNamed: "Remover {name}"
+save: Salvar
+send: Enviar
+saved: Salvo
+search: Pesquisar
+settings: Configurações
+yes: Sim

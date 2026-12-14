@@ -1,0 +1,27 @@
+add: Toevoegen
+all: Alles
+back: Terug
+cancel: Annuleren
+chooseImage: Afbeelding kiezen
+close: Sluiten
+confirm: Bevestigen
+delete: Verwijderen
+edit: Bewerken
+error: Er is een fout opgetreden.
+loading: Laden…
+name: Naam
+next: Volgende
+no: Nee
+none: Geen
+ok: OK
+play: Afspelen
+previous: Vorige
+refresh: Vernieuwen
+remove: Verwijderen
+removeNamed: "{name} verwijderen"
+save: Opslaan
+send: Verzenden
+saved: Opgeslagen
+search: Zoeken
+settings: Instellingen
+yes: Ja

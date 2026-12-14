@@ -1,0 +1,187 @@
+browse:
+  range: "{from}-{to} de {total}"
+  playAll: Reproduzir tudo
+  shuffle: Aleatório
+  sort: Ordenar
+  filters: Filtros
+  alphabet: Alfabeto
+  genresCount:
+    one: "{count} gênero"
+    many: "{count} gêneros"
+    other: "{count} gêneros"
+sort:
+  name: Nome
+  communityRating: Avaliação da comunidade
+  criticRating: Avaliação da crítica
+  dateAdded: Data de adição
+  datePlayed: Data de reprodução
+  officialRating: Classificação etária
+  playCount: Número de reproduções
+  premiereDate: Data de lançamento
+  runtime: Duração
+  album: Álbum
+  albumArtist: "Artista do álbum"
+  artist: Artista
+  series: Série
+  ascending: Crescente
+  descending: Decrescente
+filters:
+  status: Status
+  features: Recursos
+  videoType: Tipo de vídeo
+  seriesStatus: Status da série
+  genres: Gêneros
+  ratings: Classificação
+  tags: Tags
+  years: Anos
+  unplayed: Não assistidos
+  played: Assistidos
+  resumable: Continuar assistindo
+  favorites: Favoritos
+  subtitles: Legendas
+  trailer: Trailer
+  bonus: Bônus
+  themeSong: Música-tema
+  themeVideo: Vídeo-tema
+  continuing: Em andamento
+  ended: Encerradas
+sections:
+  resume: Continuar assistindo
+  latest: Adicionados recentemente
+  recentlyPlayed: Reproduzidos recentemente
+  mostPlayed: Mais reproduzidos
+  favoriteAlbums: Álbuns favoritos
+  favoriteArtists: Artistas favoritos
+  favoriteSongs: Músicas favoritas
+  unknownDate: Data desconhecida
+  today: Hoje
+  tomorrow: Amanhã
+tabs:
+  movies: Filmes
+  suggestions: Sugestões
+  favorites: Favoritos
+  collections: Coleções
+  genres: Gêneros
+  series: Séries
+  upcoming: Em breve
+  networks: Redes
+  episodes: Episódios
+  albums: Álbuns
+  albumArtists: "Artistas dos álbuns"
+  artists: Artistas
+  playlists: Playlists
+  songs: Músicas
+  homeVideos: Vídeos e fotos pessoais
+  folders: Pastas
+selection:
+  addToCollection: Adicionar a uma coleção
+  addToPlaylist: Adicionar a uma playlist
+  newName: Novo nome
+  create: Criar
+  count: "{count} selecionado(s)"
+  selectAll: Selecionar tudo
+  mergeVersions: Agrupar versões
+  mergeMin: Selecione pelo menos dois itens.
+  refreshMetadata: Atualizar metadados
+card:
+  played: Assistido
+  unplayed: Não assistido
+  favorite: Favorito
+  more: Mais
+  playNamed: "Reproduzir {name}"
+  markPlayed: Marcar como assistido
+  markUnplayed: Marcar como não assistido
+  addFavorite: Adicionar aos favoritos
+  unfavorite: Remover dos favoritos
+  showSeries: Ir para a série
+  options: Opções
+  rename: Renomear
+  manageLibrary: Gerenciar biblioteca
+  managePaths: Gerenciar pastas
+  scan: Verificar
+  kinds:
+    movies: Filmes
+    tvshows: Séries
+    music: Música
+    boxsets: Coleções
+    other: Outro
+view:
+  settings: Configurações de exibição
+  grid: Exibição em grade
+  list: Exibição em lista
+  imageType: "Tipo de imagem"
+  image:
+    primary: "Principal (Pôster)"
+    banner: Banner
+    disc: Disco
+    logo: Logo
+    thumb: Miniatura
+  showTitle: Exibir o título
+  showYear: Exibir o ano
+  cardLayout: Layout dos cartões
+livetv:
+  title: TV ao vivo
+  programs: Programas
+  guide: Guia
+  channels: Canais
+  recordings: Gravações
+  schedule: Programação
+  series: Séries
+  airing: Em exibição agora
+  upcoming: Programas futuros
+  episodes: Episódios
+  movies: Filmes
+  sports: Esportes
+  kids: Infantil
+  news: Notícias
+  recordingNow: Gravando agora
+  recordingFolders: "Pastas de gravação"
+  watch: Assistir
+  record: Gravar
+  recordSeries: Gravar série
+  recordingOptions: "Opções de gravação"
+  cancelRecording: Cancelar a gravação
+  cancelSeries: Cancelar a série
+  editSeries: Editar série
+  editRecording: Editar gravação
+  moreChannels: Mais canais
+  noRecording: Nenhuma gravação agendada
+  noSeries: Nenhuma série agendada
+  allChannels: Todos os canais
+  newEpisodes: Novos episódios
+  allEpisodes: Todos os episódios
+  newEpisodesOnly: Somente novos episódios
+  skipInLibrary: Ignorar os episódios que já estão na biblioteca
+  anyTime: Qualquer horário
+  keep: Manter
+  preMargin: "Margem antes (minutos)"
+  postMargin: "Margem depois (minutos)"
+  maxRecordings: "Número máximo de gravações (0: ilimitado)"
+  error: "Erro: {error}"
+  days:
+    monday: Segunda-feira
+    tuesday: Terça-feira
+    wednesday: Quarta-feira
+    thursday: Quinta-feira
+    friday: Sexta-feira
+    saturday: Sábado
+    sunday: Domingo
+  keepUntil:
+    untilDeleted: "Até ser excluído manualmente"
+    untilSpaceNeeded: "Até faltar espaço"
+    untilWatched: "Até ser assistido"
+reader:
+  toc: Sumário
+  theme: Tema
+  smaller: Texto menor
+  larger: Texto maior
+  fullscreen: Tela cheia
+  exitFullscreen: Sair da tela cheia
+  prevPage: Página anterior
+  nextPage: Próxima página
+  rtl: Leitura da direita para a esquerda
+  doublePage: Página dupla
+  pageAlt: "Página {n}"
+  unreadable: Arquivo ilegível
+  loadingArchive: "Carregando o arquivo…"
+  openFailed: "Não foi possível abrir este documento."

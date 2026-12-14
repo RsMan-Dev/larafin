@@ -1,0 +1,8 @@
+manifest:
+  name: "Trailer auf den Karten"
+  description: "Spielt den YouTube-Trailer in einer Karte ab, solange Fokus oder Zeiger darauf bleiben, in einer großen Fläche über der Karte, wie bei Netflix."
+  settings:
+    delay:
+      label: "Verzögerung vor dem Trailer (ms)"
+    sound:
+      label: "Trailer mit Ton abspielen"

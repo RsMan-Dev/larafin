@@ -1,0 +1,219 @@
+options:
+  anyLanguage: Dowolny język
+  auto: Auto
+  default: Domyślny
+languages:
+  english: Angielski
+  japanese: Japoński
+  spanish: Hiszpański
+  german: Niemiecki
+display:
+  themes:
+    dark: Ciemny
+    light: Jasny
+  sameAsLanguage: Taki sam jak język
+  layouts:
+    desktop: Komputer
+    tv: Telewizor
+    mobile: Urządzenie mobilne
+    experimental: Eksperymentalny
+  screensavers:
+    backdrop: "Tapety"
+    logo: Logo
+  headings:
+    localization: Lokalizacja
+    display: Wyświetlanie
+    nextUp: Następne
+  deviceOnly: Dotyczy tylko tego urządzenia.
+  language: "Język wyświetlania"
+  dateTimeLocale: "Format daty i godziny"
+  layout: "Tryb wyświetlania"
+  theme: Motyw
+  dashboardTheme: "Motyw panelu sterowania"
+  customCss: Własny CSS
+  customCssHelp: Stosowany na wszystkich Twoich urządzeniach.
+  localCustomCss: Własny CSS tego urządzenia
+  screensaver: Wygaszacz ekranu
+  backdropInterval: Interwał
+  backdropIntervalHelp: sekund między tapetami, minimum 1
+  screensaverTime: "Opóźnienie wygaszacza ekranu (sekundy)"
+  screensaverTimeHelp: sekund, minimum 5
+  fastAnimations: Szybkie animacje
+  blurhash: Pokazuj rozmyte podglądy podczas ładowania obrazów
+  detailsBanner: Pokazuj baner na stronie szczegółów
+  libraryPageSize: Elementów na stronę w bibliotekach
+  libraryPageSizeHelp: 0 wyłącza stronicowanie.
+  enableBackdrops: Pokazuj obrazy tła
+  enableThemeSongs: Odtwarzaj piosenki tematyczne
+  enableThemeVideos: Odtwarzaj wideo tematyczne
+  missingEpisodes: Pokazuj brakujące odcinki
+  maxDaysForNextUp: "Maksymalna liczba dni w sekcji „Następne”"
+  rewatchingInNextUp: Proponuj ponowne obejrzenie zakończonych seriali
+  episodeImagesInNextUp: "Używaj obrazu odcinka w sekcjach „Następne” i „Kontynuuj”"
+playback:
+  channels:
+    stereo: Stereo
+  actions:
+    none: Nic
+    askToSkip: Pytaj o pominięcie
+    skip: Pomijaj automatycznie
+  headings:
+    audio: Ustawienia audio
+    bitrate: Przepływność wideo
+    playback: Odtwarzanie
+    segments: Segmenty multimediów
+    advanced: Zaawansowane
+  preferredAudio: Preferowany język audio
+  defaultAudioTrack: Używaj domyślnej ścieżki audio niezależnie od języka
+  rememberAudio: Zapamiętuj wybór audio
+  rememberAudioHelp: Wznawia ścieżkę audio z poprzedniego odcinka serialu.
+  rememberSubtitles: Zapamiętuj wybór napisów
+  maxAudioChannels: Maksymalna liczba kanałów audio
+  normalizeAudio: Normalizuj głośność audio
+  maxBitrateHome: Maksymalna przepływność w domu
+  maxBitrateInternet: Maksymalna przepływność w Internecie
+  maxChromecastBitrate: Maksymalna przepływność Chromecast
+  maxResolution: Maksymalna rozdzielczość
+  screenResolution: Rozdzielczość ekranu
+  limitSupportedResolution: Ogranicz obsługiwaną rozdzielczość wideo
+  limitSupportedResolutionHelp: Traktuje maksymalną rozdzielczość jako limit tego, co urządzenie odtwarza, a nie tylko tego, co jest transkodowane.
+  musicQuality: Jakość muzyki
+  autoPlayNext: "Automatycznie odtwarzaj następny odcinek"
+  cinemaMode: Tryb kina
+  cinemaModeHelp: Odtwarza zwiastuny i wprowadzenia przed filmem.
+  nextVideoOverlay: Pokaż nakładkę „następne”
+  externalPlayers: Zezwalaj na zewnętrzne odtwarzacze
+  skipBack: Długość cofnięcia
+  skipForward: "Długość przewinięcia"
+  segments:
+    intro: Czołówka
+    outro: Napisy końcowe
+    recap: Podsumowanie
+    preview: Zapowiedź
+    commercial: Reklama
+  enableDts: Włącz DTS (DCA)
+  enableTrueHd: Włącz TrueHD
+  allowHi10p: Zezwalaj na H.264 Hi10P
+  preferFmp4: Preferuj kontener fMP4 dla HLS
+  limitSegmentLength: Ogranicz długość segmentów
+  alwaysRemuxFlac: Zawsze remuksuj FLAC
+  alwaysRemuxMp3: Zawsze remuksuj MP3
+  disableVbrAudio: Wyłącz kodowanie audio VBR
+  transcodeVideoCodec: Preferowany kodek wideo dla transkodowania
+  transcodeAudioCodec: Preferowany kodek audio dla transkodowania
+subtitles:
+  modes:
+    smart: Inteligentne
+    onlyForced: Tylko wymuszone
+    always: Zawsze
+  burn:
+    onlyImage: "Tylko formaty obrazowe"
+    complex: Wszystkie złożone formaty
+    all: Wszystkie
+  sizes:
+    small: Mały
+    normal: Normalny
+    large: Duży
+    extraLarge: Bardzo duży
+    huge: Ogromny
+  weights:
+    normal: Normalna
+    bold: Pogrubiona
+  fonts:
+    monospace: Stałoszerokościowa
+    serif: Szeryfowa
+    sansSerif: Bezszeryfowa
+    cursive: Odręczna
+    fantasy: Fantazyjna
+  shadows:
+    none: Brak
+    raised: Wypukły
+    depressed: Wklęsły
+    uniform: Kontur
+  headings:
+    subtitles: Napisy
+    style: Styl
+  preferredLanguage: Preferowany język napisów
+  mode: Tryb napisów
+  modeHelp: Napisy będą ładowane według domyślnych znaczników, a wymuszone z metadanych wbudowanych. Preferowane języki będą używane, gdy dostępnych jest wiele opcji.
+  burnIn: Wypalaj napisy
+  burnInHelp: "Unika transkodowania audio, gdy napisy mają zostać wypalone."
+  alwaysBurnIn: Zawsze wypalaj podczas transkodowania
+  pgsRendering: Renderuj napisy PGS w przeglądarce
+  size: Rozmiar
+  weight: Grubość
+  font: Czcionka
+  textColor: Kolor tekstu
+  backgroundColor: Kolor tła
+  shadow: Cień
+  verticalPosition: "Pozycja pionowa (% od dołu)"
+  preview: Podgląd stylu
+  sample: "To jest przykładowy napis."
+controls:
+  heading: Sterowanie
+  gamepad: Włącz pad do gier
+  smoothScroll: Płynne przewijanie
+  smoothScrollHelp: Może spowalniać słabsze urządzenia.
+home:
+  sections:
+    myMedia: Moje multimedia
+    resume: Kontynuuj oglądanie
+    resumeAudio: "Kontynuuj słuchanie"
+    resumeBook: Kontynuuj czytanie
+    liveTv: TV na żywo
+    nextUp: Następne
+    latestMedia: Ostatnio dodane multimedia
+  landing:
+    movies: Filmy
+    tvshows: Seriale
+    music: Albumy
+    suggestions: Sugestie
+    favorites: Ulubione
+    collections: Kolekcje
+    genres: Gatunki
+    playlists: Playlisty
+  hidePlayed: "Ukryj treści już obejrzane w „Ostatnio dodane”"
+  homeSection: "Sekcja {n} ekranu głównego"
+  headings:
+    sections: Sekcje
+    landing: Widok domyślny każdej biblioteki
+  libraries: "Moje multimedia: kolejność i ukryte foldery"
+  hideLibrary: "Ukryj {name}"
+  up: Przesuń w górę
+  down: Przesuń w dół
+menu:
+  profile: Profil
+  display: Wyświetlanie
+  home: "Ekran główny"
+  playback: Odtwarzanie
+  subtitles: Napisy
+  controls: Sterowanie
+  quickConnect: Szybkie połączenie
+  appSettings: "Ustawienia aplikacji"
+  selectServer: "Zmień serwer"
+  dashboard: Panel sterowania
+  signOut: Wyloguj się
+profile:
+  avatar: Awatar
+  password: Hasło
+  currentPassword: Obecne hasło
+  newPassword: Nowe hasło
+quickConnect:
+  heading: Szybkie połączenie
+  help: "Aby użyć szybkiego połączenia, naciśnij przycisk „Szybkie połączenie” na łączonym urządzeniu i wpisz poniższy kod."
+  code: Kod szybkiego połączenia
+  authorize: Autoryzuj
+  authorized: Urządzenie autoryzowane.
+forgot:
+  title: Zapomniane hasło
+  username: "Nazwa użytkownika"
+  sendPin: "Wyślij kod PIN"
+  invalidPin: "Kod PIN jest nieprawidłowy lub wygasł."
+  pinSent: "Kod PIN został zapisany w pliku {file} na serwerze (ważny do {date}). Wpisz go tutaj."
+  pin: Kod PIN
+  validate: Zatwierdź
+  done: "Nowym hasłem jest teraz podany kod PIN. Zmień je w swoim profilu po zalogowaniu."
+  backToLogin: Powrót do logowania
+  refusals:
+    inNetwork: "Resetowanie jest możliwe tylko z sieci lokalnej."
+    contactAdmin: "Nie znaleziono konta: skontaktuj się z administratorem serwera."

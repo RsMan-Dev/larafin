@@ -1,0 +1,124 @@
+status:
+  newMovie: "Nueva película"
+  newSeries: "Nueva serie"
+  newEpisode: "Nuevo episodio"
+  justAdded: "Recién añadido"
+  ended: "Finalizada"
+  returning: "En emisión"
+languages:
+  dual: "Doble"
+  multi: "Multi"
+quality:
+  lowRes: "Baja resolución"
+  versions: "{count} versiones"
+  bitrate: "{value} Mbit/s"
+playback:
+  notDirectPlay: "Sin reproducción directa"
+people:
+  years: "{count} años"
+manifest:
+  name: "Insignias de póster"
+  description: "Todas las insignias de póster de Jellyfin Enhanced: calidad, idiomas, géneros, valoraciones, clasificación por edad, personas, estudios, etiquetas personalizadas, estado y reproducción directa, cada una en la esquina que elijas."
+  settings:
+    quality:
+      label: "Calidad"
+    quality_corner:
+      label: "Esquina de la calidad"
+      help: "tl, tr, bl o br"
+    quality_resolution:
+      label: "Calidad: resolución"
+    quality_source:
+      label: "Calidad: fuente"
+    quality_range:
+      label: "Calidad: HDR y Dolby Vision"
+    quality_special:
+      label: "Calidad: IMAX y 3D"
+    quality_codec:
+      label: "Calidad: códec de vídeo"
+    quality_audio:
+      label: "Calidad: audio"
+    quality_edition:
+      label: "Calidad: edición"
+    quality_runtime:
+      label: "Calidad: duración"
+    quality_aspect:
+      label: "Calidad: relación de aspecto"
+    quality_framerate:
+      label: "Calidad: fotogramas por segundo"
+    quality_versions:
+      label: "Calidad: número de versiones"
+    quality_bitrate:
+      label: "Calidad: tasa de bits"
+    quality_hide_sdr:
+      label: "Calidad: ocultar el SDR"
+    languages:
+      label: "Idiomas"
+    languages_corner:
+      label: "Esquina de los idiomas"
+      help: "tl, tr, bl o br"
+    languages_audio:
+      label: "Idiomas: audio"
+    languages_subtitles:
+      label: "Idiomas: subtítulos"
+    languages_style:
+      label: "Idiomas: estilo"
+      help: "banderas o códigos"
+    languages_max:
+      label: "Idiomas: máximo mostrado"
+    languages_count:
+      label: "Idiomas: doble y multi"
+    genres:
+      label: "Géneros"
+    genres_corner:
+      label: "Esquina de los géneros"
+      help: "tl, tr, bl o br"
+    genres_max:
+      label: "Géneros: máximo mostrado"
+    ratings:
+      label: "Valoraciones"
+    ratings_corner:
+      label: "Esquina de las valoraciones"
+      help: "tl, tr, bl o br"
+    ratings_community:
+      label: "Valoraciones: comunidad"
+    ratings_critic:
+      label: "Valoraciones: críticos"
+    ratings_min:
+      label: "Valoraciones: ocultar por debajo de"
+    age:
+      label: "Clasificación por edad"
+    age_corner:
+      label: "Esquina de la clasificación por edad"
+      help: "tl, tr, bl o br"
+    people:
+      label: "Personas"
+    people_corner:
+      label: "Esquina de las personas"
+      help: "tl, tr, bl o br"
+    logos:
+      label: "Estudios"
+    logos_corner:
+      label: "Esquina de los estudios"
+      help: "tl, tr, bl o br"
+    custom:
+      label: "Etiquetas personalizadas"
+    custom_corner:
+      label: "Esquina de las etiquetas personalizadas"
+      help: "tl, tr, bl o br"
+    custom_rules:
+      label: "Etiquetas personalizadas: reglas"
+      help: "Una regla por línea: etiqueta=Texto"
+    status:
+      label: "Estado"
+    status_corner:
+      label: "Esquina del estado"
+      help: "tl, tr, bl o br"
+    status_new_days:
+      label: "Estado: nuevo durante (días)"
+    status_added_days:
+      label: "Estado: recién añadido durante (días)"
+    playback:
+      label: "Reproducción directa"
+    playback_corner:
+      label: "Esquina de la reproducción directa"
+      help: "tl, tr, bl o br"

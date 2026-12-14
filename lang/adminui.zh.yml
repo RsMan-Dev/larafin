@@ -1,0 +1,166 @@
+layout:
+  nav: 管理
+  sections: 板块
+  links:
+    dashboard: 控制台
+    general: 常规设置
+    users: 用户
+    libraries: 媒体库
+    playback: 播放
+    devices: 设备
+    activity: 活动
+    networking: 网络
+    keys: "API 密钥"
+    tasks: 计划任务
+    extensions: 扩展
+    livetv: 直播电视
+    livetvDvr: 录制
+    logs: 日志
+    backups: 备份
+    metadata: 元数据管理器
+sessions:
+  title: 活动设备
+  empty: 没有活动设备
+  paused: "（已暂停）"
+  playPause: 播放 / 暂停
+  stop: 停止播放
+  message: 发送消息
+  messageFor: "发送给 {device} 的消息"
+  send: 发送
+storage:
+  title: 存储
+  pathsTitle: 路径和存储
+  programData: 程序数据
+  web: web 文件夹
+  imageCache: 图片缓存
+  cache: 缓存
+  logs: 日志
+  metadata: 元数据
+  transcoding: 转码
+  usage: "已用 {used}，可用 {free}"
+  unknown: 未知空间
+  gb: "{size} GB"
+library:
+  titles:
+    add: 添加媒体库
+    rename: 重命名
+    delete: 删除媒体库
+    paths: 管理文件夹
+    options: 媒体库选项
+  kinds:
+    movies: 电影
+    tvshows: 剧集
+    music: 音乐
+    boxsets: 合集
+  deleteConfirm: "删除媒体库“{name}”？"
+  contentType: 内容类型
+  folderPath: 文件夹路径
+  removePath: "移除 {path}"
+  newPath: 新路径
+libraryOptions:
+  default: 默认
+  providers: 提供方
+  metadataReaders: 本地元数据读取器
+  metadataSavers: 元数据保存器
+  metadataFetchers: 元数据来源
+  imageFetchers: 图片来源
+  saveProviders: 保存提供方
+  enabled: 启用媒体库
+  enablePhotos: 显示照片
+  realtimeMonitor: 启用实时监控
+  preferredLanguage: 首选元数据语言
+  countryCode: 国家/地区
+  refreshDays: "每 N 天自动刷新元数据（0 = 从不）"
+  saveLocal: 将图片和元数据保存到媒体文件夹
+  internetProviders: 使用在线提供方
+  seasonZero: 第 0 季的显示名称
+  groupSeries: 自动合并分布在多个文件夹中的剧集
+  embeddedEpisodes: 优先使用媒体内嵌的集信息而非文件名
+  addToCollection: "自动添加到合集（同一系列至少两部电影）"
+  embeddedTitles: 优先使用媒体内嵌标题而非文件名
+  chapterImages: 提取章节图片
+  chapterImagesScan: 扫描时提取章节图片
+  trickplay: 提取快速预览图
+  trickplayScan: 扫描时提取快速预览图
+  trickplaySave: 将快速预览图保存到媒体文件夹
+  subtitlesSave: 将字幕保存到媒体文件夹
+  lyricsSave: 将歌词保存到媒体文件夹
+  skipEmbeddedSubs: 如果视频已含内嵌字幕则跳过字幕
+  skipAudioMatch: 如果音轨已是下载语言则跳过字幕
+  perfectMatch: 要求字幕完全匹配
+  embeddedSubs: 允许的内嵌字幕
+  allowAll: 全部
+  allowText: 仅文本
+  allowImage: 仅图片
+  preferArtists: 存在 ARTISTS 标签时优先使用它
+config:
+  save: 保存
+  error: "错误：{message}"
+nfo:
+  userId: 将播放数据写入以下用户的 NFO
+  releaseDate: NFO 中的发布日期格式
+  imagePaths: 在 NFO 中保存图片路径
+  pathSubstitution: 启用路径替换
+  extraThumbs: 将 extrafanart 复制到 extrathumbs
+trigger:
+  title: 添加触发器
+  triggerType: 触发器类型
+  dayOfWeek: 星期
+  time: 时间
+  interval: 间隔
+  maxRuntime: "最长运行时间（小时，0 = 不限）"
+  types:
+    daily: 每天
+    weekly: 每周
+    interval: 间隔
+    startup: 服务器启动时
+  days:
+    Sunday: 星期日
+    Monday: 星期一
+    Tuesday: 星期二
+    Wednesday: 星期三
+    Thursday: 星期四
+    Friday: 星期五
+    Saturday: 星期六
+  label:
+    every: "每 {duration}"
+    daily: "每天 {time}"
+    weekly: "每{day} {time}"
+    limited: "，限时 {duration}"
+  hours: "{n} 小时"
+  minutes: "{n} 分钟"
+folder:
+  title: 选择文件夹
+  path: 路径
+  go: 前往
+  browse: 浏览
+  browseServer: 浏览服务器
+mapping:
+  title: 频道映射
+  none: 无
+provider:
+  title: "添加节目指南提供方（XMLTV）"
+  address: XMLTV 文件地址或路径
+  pickTitle: XMLTV 文件
+tuner:
+  titles:
+    add: 添加调谐器
+    edit: 编辑调谐器
+  type: 调谐器类型
+  m3u: 调谐器 M3U（IPTV）
+  deviceAddress: 设备地址
+  m3uAddress: M3U 列表地址或路径
+  m3uFile: M3U 列表文件
+  displayName: 显示名称（可选）
+  tunerCount: "同时使用的调谐器数（0：不限）"
+  userAgent: "User-Agent（可选）"
+  maxBitrate: "备用最大视频比特率（bit/s，0：不限）"
+  importFavoritesOnly: 仅导入收藏的频道
+  readAtNativeFramerate: 以原生帧率读取流
+  readAtNativeFramerateHelp: 用于以快于实时速度提供的文件或流。
+  enableStreamLooping: 循环播放流
+  enableStreamLoopingHelp: 适用于会结束的流，例如文件。
+  ignoreDts: 忽略流的 DTS
+  allowStreamSharing: 允许观众共享流
+  allowHwTranscoding: 允许硬件转码
+  allowFmp4: 转码时允许 fMP4 容器

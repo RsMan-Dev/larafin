@@ -1,0 +1,124 @@
+status:
+  newMovie: "Новый фильм"
+  newSeries: "Новый сериал"
+  newEpisode: "Новая серия"
+  justAdded: "Только что добавлено"
+  ended: "Завершён"
+  returning: "Продолжается"
+languages:
+  dual: "Двуязычный"
+  multi: "Мультиязычный"
+quality:
+  lowRes: "Низкое разрешение"
+  versions: "Версии: {count}"
+  bitrate: "{value} Мбит/с"
+playback:
+  notDirectPlay: "Без прямого воспроизведения"
+people:
+  years: "{count} г."
+manifest:
+  name: "Значки на постерах"
+  description: "Все значки постеров из Jellyfin Enhanced: качество, языки, жанры, оценки, возрастной рейтинг, люди, студии, пользовательские метки, статус и прямое воспроизведение, каждый в углу на ваш выбор."
+  settings:
+    quality:
+      label: "Качество"
+    quality_corner:
+      label: "Угол качества"
+      help: "tl, tr, bl или br"
+    quality_resolution:
+      label: "Качество: разрешение"
+    quality_source:
+      label: "Качество: источник"
+    quality_range:
+      label: "Качество: HDR и Dolby Vision"
+    quality_special:
+      label: "Качество: IMAX и 3D"
+    quality_codec:
+      label: "Качество: видеокодек"
+    quality_audio:
+      label: "Качество: аудио"
+    quality_edition:
+      label: "Качество: редакция"
+    quality_runtime:
+      label: "Качество: длительность"
+    quality_aspect:
+      label: "Качество: соотношение сторон"
+    quality_framerate:
+      label: "Качество: частота кадров"
+    quality_versions:
+      label: "Качество: количество версий"
+    quality_bitrate:
+      label: "Качество: битрейт"
+    quality_hide_sdr:
+      label: "Качество: скрыть SDR"
+    languages:
+      label: "Языки"
+    languages_corner:
+      label: "Угол языков"
+      help: "tl, tr, bl или br"
+    languages_audio:
+      label: "Языки: аудио"
+    languages_subtitles:
+      label: "Языки: субтитры"
+    languages_style:
+      label: "Языки: стиль"
+      help: "флаги или коды"
+    languages_max:
+      label: "Языки: максимум на экране"
+    languages_count:
+      label: "Языки: двуязычный и мультиязычный"
+    genres:
+      label: "Жанры"
+    genres_corner:
+      label: "Угол жанров"
+      help: "tl, tr, bl или br"
+    genres_max:
+      label: "Жанры: максимум на экране"
+    ratings:
+      label: "Оценки"
+    ratings_corner:
+      label: "Угол оценок"
+      help: "tl, tr, bl или br"
+    ratings_community:
+      label: "Оценки: зрители"
+    ratings_critic:
+      label: "Оценки: критики"
+    ratings_min:
+      label: "Оценки: скрыть ниже"
+    age:
+      label: "Возрастной рейтинг"
+    age_corner:
+      label: "Угол возрастного рейтинга"
+      help: "tl, tr, bl или br"
+    people:
+      label: "Люди"
+    people_corner:
+      label: "Угол людей"
+      help: "tl, tr, bl или br"
+    logos:
+      label: "Студии"
+    logos_corner:
+      label: "Угол студий"
+      help: "tl, tr, bl или br"
+    custom:
+      label: "Пользовательские метки"
+    custom_corner:
+      label: "Угол пользовательских меток"
+      help: "tl, tr, bl или br"
+    custom_rules:
+      label: "Пользовательские метки: правила"
+      help: "Одно правило на строку: метка=Надпись"
+    status:
+      label: "Статус"
+    status_corner:
+      label: "Угол статуса"
+      help: "tl, tr, bl или br"
+    status_new_days:
+      label: "Статус: новое в течение (дней)"
+    status_added_days:
+      label: "Статус: только что добавлено в течение (дней)"
+    playback:
+      label: "Прямое воспроизведение"
+    playback_corner:
+      label: "Угол прямого воспроизведения"
+      help: "tl, tr, bl или br"

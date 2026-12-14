@@ -1,0 +1,27 @@
+add: Ekle
+all: Tümü
+back: Geri
+cancel: İptal
+chooseImage: Bir resim seçin
+close: Kapat
+confirm: Onayla
+delete: Sil
+edit: Düzenle
+error: Bir hata oluştu.
+loading: Yükleniyor…
+name: Ad
+next: Sonraki
+no: Hayır
+none: Yok
+ok: Tamam
+play: Oynat
+previous: Önceki
+refresh: Yenile
+remove: Kaldır
+removeNamed: "{name} öğesini kaldır"
+save: Kaydet
+send: Gönder
+saved: Kaydedildi
+search: Ara
+settings: Ayarlar
+yes: Evet

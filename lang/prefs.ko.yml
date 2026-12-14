@@ -1,0 +1,219 @@
+options:
+  anyLanguage: 모든 언어
+  auto: 자동
+  default: 기본값
+languages:
+  english: 영어
+  japanese: 일본어
+  spanish: 스페인어
+  german: 독일어
+display:
+  themes:
+    dark: 어둡게
+    light: 밝게
+  sameAsLanguage: 언어와 동일
+  layouts:
+    desktop: 데스크톱
+    tv: TV
+    mobile: 모바일
+    experimental: 실험적
+  screensavers:
+    backdrop: 배경 화면
+    logo: 로고
+  headings:
+    localization: 현지화
+    display: 화면
+    nextUp: 다음 항목
+  deviceOnly: 이 기기에만 적용됩니다.
+  language: "표시 언어"
+  dateTimeLocale: "날짜 및 시간 형식"
+  layout: "표시 모드"
+  theme: 테마
+  dashboardTheme: "대시보드 테마"
+  customCss: 사용자 지정 CSS
+  customCssHelp: 모든 기기에 적용됩니다.
+  localCustomCss: 이 기기의 사용자 지정 CSS
+  screensaver: 화면 보호기
+  backdropInterval: 간격
+  backdropIntervalHelp: 배경 전환 간격(초), 최소 1초
+  screensaverTime: "화면 보호기 시작 전 대기 시간(초)"
+  screensaverTimeHelp: 초, 최소 5초
+  fastAnimations: 빠른 애니메이션
+  blurhash: 이미지를 불러오는 동안 흐린 미리보기 표시
+  detailsBanner: 상세 정보에 배너 표시
+  libraryPageSize: 라이브러리 페이지당 항목 수
+  libraryPageSizeHelp: 0이면 페이지 나누기를 사용하지 않습니다.
+  enableBackdrops: 배경 이미지 표시
+  enableThemeSongs: 테마곡 재생
+  enableThemeVideos: 테마 비디오 재생
+  missingEpisodes: 누락된 에피소드 표시
+  maxDaysForNextUp: "'다음 항목'의 최대 일수"
+  rewatchingInNextUp: 완결된 시리즈 다시 보기 제안
+  episodeImagesInNextUp: "'다음 항목'과 '이어보기'에 에피소드 이미지 사용"
+playback:
+  channels:
+    stereo: 스테레오
+  actions:
+    none: 없음
+    askToSkip: 건너뛰기 제안
+    skip: 자동으로 건너뛰기
+  headings:
+    audio: 오디오 설정
+    bitrate: 비디오 비트레이트
+    playback: 재생
+    segments: 미디어 구간
+    advanced: 고급
+  preferredAudio: 기본 오디오 언어
+  defaultAudioTrack: 언어와 관계없이 기본 오디오 트랙 사용
+  rememberAudio: 오디오 선택 기억
+  rememberAudioHelp: 시리즈의 이전 에피소드에서 사용한 오디오 트랙을 이어서 사용합니다.
+  rememberSubtitles: 자막 선택 기억
+  maxAudioChannels: 최대 오디오 채널
+  normalizeAudio: 오디오 음량 정규화
+  maxBitrateHome: 집에서의 최대 비트레이트
+  maxBitrateInternet: 인터넷에서의 최대 비트레이트
+  maxChromecastBitrate: Chromecast 최대 비트레이트
+  maxResolution: 최대 해상도
+  screenResolution: 화면 해상도
+  limitSupportedResolution: 지원 비디오 해상도 제한
+  limitSupportedResolutionHelp: 최대 해상도를 트랜스코딩 대상뿐 아니라 기기가 재생할 수 있는 범위에도 적용합니다.
+  musicQuality: 음악 품질
+  autoPlayNext: "다음 에피소드 자동 재생"
+  cinemaMode: 시네마 모드
+  cinemaModeHelp: 영화 전에 예고편과 소개 영상을 먼저 재생합니다.
+  nextVideoOverlay: "'다음' 오버레이 표시"
+  externalPlayers: 외부 플레이어 허용
+  skipBack: 뒤로 건너뛰기 시간
+  skipForward: "앞으로 건너뛰기 시간"
+  segments:
+    intro: 인트로
+    outro: 엔딩
+    recap: 지난 이야기
+    preview: 미리보기
+    commercial: 광고
+  enableDts: DTS(DCA) 사용
+  enableTrueHd: TrueHD 사용
+  allowHi10p: H.264 Hi10P 허용
+  preferFmp4: HLS에 fMP4 컨테이너 우선 사용
+  limitSegmentLength: 세그먼트 길이 제한
+  alwaysRemuxFlac: FLAC 항상 리먹싱
+  alwaysRemuxMp3: MP3 항상 리먹싱
+  disableVbrAudio: 가변 비트레이트(VBR) 오디오 인코딩 끄기
+  transcodeVideoCodec: 트랜스코딩에 사용할 비디오 코덱
+  transcodeAudioCodec: 트랜스코딩에 사용할 오디오 코덱
+subtitles:
+  modes:
+    smart: 스마트
+    onlyForced: 강제 자막만
+    always: 항상
+  burn:
+    onlyImage: "이미지 형식만"
+    complex: 모든 복합 형식
+    all: 모두
+  sizes:
+    small: 작게
+    normal: 보통
+    large: 크게
+    extraLarge: 아주 크게
+    huge: 매우 크게
+  weights:
+    normal: 보통
+    bold: 굵게
+  fonts:
+    monospace: 고정폭
+    serif: 세리프
+    sansSerif: 산세리프
+    cursive: 필기체
+    fantasy: 판타지
+  shadows:
+    none: 없음
+    raised: 돋움
+    depressed: 파임
+    uniform: 외곽선
+  headings:
+    subtitles: 자막
+    style: 스타일
+  preferredLanguage: 기본 자막 언어
+  mode: 자막 모드
+  modeHelp: 자막은 기본 표시 표식과 내장 강제 자막 정보에 따라 불러옵니다. 여러 옵션이 있으면 기본 언어를 우선합니다.
+  burnIn: 자막 굽기
+  burnInHelp: "자막을 영상에 구울 때 오디오 트랜스코딩을 피합니다."
+  alwaysBurnIn: 트랜스코딩 시 항상 굽기
+  pgsRendering: 브라우저에서 PGS 자막 렌더링
+  size: 크기
+  weight: 굵기
+  font: 글꼴
+  textColor: 글자 색
+  backgroundColor: 배경 색
+  shadow: 그림자
+  verticalPosition: "세로 위치(아래에서 %)"
+  preview: 스타일 미리보기
+  sample: "예시 자막입니다."
+controls:
+  heading: 조작
+  gamepad: 게임패드 사용
+  smoothScroll: 부드러운 스크롤
+  smoothScrollHelp: 성능이 낮은 기기에서는 느려질 수 있습니다.
+home:
+  sections:
+    myMedia: 내 미디어
+    resume: 계속 시청
+    resumeAudio: "이어 듣기"
+    resumeBook: 이어 읽기
+    liveTv: 라이브 TV
+    nextUp: 다음 항목
+    latestMedia: 최근 추가된 미디어
+  landing:
+    movies: 영화
+    tvshows: 시리즈
+    music: 앨범
+    suggestions: 추천
+    favorites: 즐겨찾기
+    collections: 컬렉션
+    genres: 장르
+    playlists: 재생목록
+  hidePlayed: "'최근 추가'에서 이미 시청한 콘텐츠 숨기기"
+  homeSection: "홈 {n}번째 섹션"
+  headings:
+    sections: 섹션
+    landing: 각 라이브러리의 기본 보기
+  libraries: "내 미디어: 순서와 숨긴 폴더"
+  hideLibrary: "{name} 숨기기"
+  up: 위로
+  down: 아래로
+menu:
+  profile: 프로필
+  display: 화면
+  home: "홈 화면"
+  playback: 재생
+  subtitles: 자막
+  controls: 조작
+  quickConnect: 빠른 연결
+  appSettings: "앱 설정"
+  selectServer: "서버 변경"
+  dashboard: 대시보드
+  signOut: 로그아웃
+profile:
+  avatar: 아바타
+  password: 비밀번호
+  currentPassword: 현재 비밀번호
+  newPassword: 새 비밀번호
+quickConnect:
+  heading: 빠른 연결
+  help: "빠른 연결을 사용하려면 연결할 기기에서 '빠른 연결' 버튼을 누르고 아래에 표시된 코드를 입력하세요."
+  code: 빠른 연결 코드
+  authorize: 승인
+  authorized: 기기가 승인되었습니다.
+forgot:
+  title: 비밀번호 찾기
+  username: "사용자 이름"
+  sendPin: "PIN 보내기"
+  invalidPin: "PIN이 잘못되었거나 만료되었습니다."
+  pinSent: "서버의 {file} 파일에 PIN을 기록했습니다(만료: {date}). 여기에 입력하세요."
+  pin: PIN
+  validate: 확인
+  done: "비밀번호가 방금 입력한 PIN으로 바뀌었습니다. 로그인 후 프로필에서 다시 변경하세요."
+  backToLogin: 로그인으로 돌아가기
+  refusals:
+    inNetwork: "재설정은 로컬 네트워크에서만 가능합니다."
+    contactAdmin: "계정을 찾을 수 없습니다. 서버 관리자에게 문의하세요."

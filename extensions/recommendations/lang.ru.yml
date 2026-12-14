@@ -1,0 +1,51 @@
+more: "Ещё"
+recommendAgain: "Рекомендовать снова"
+stopRecommending: "Больше не рекомендовать"
+manifest:
+  name: "Рекомендации"
+  description: "Полки, подобранные для каждого пользователя по тому, что он смотрел, любил и оставил, смешанные с полками медиатеки; популярность берётся из TMDB."
+  settings:
+    shelves:
+      label: "Полки"
+      help: "По одной на строку, `тип [число или источники] | название` ({} — это тема); план упорядочивает их по релевантности, чередуя типы. Без темы: for-you, new, gems, start, short, movies, popular <источники>. По теме, которую любит пользователь, с числом или * для всех (не более 50): because, genre, person, studio, tag, decade, combo (жанр в десятилетии). Источники: trending, popular, top, netflix, prime, disney, canal, apple, max, paramount, crunchyroll или идентификатор провайдера TMDB, каждый с необязательным *вес."
+    pinned:
+      label: "Закреплённые вверху"
+      help: "Разделы главной, которые остаются первыми, в порядке пользователя; остальные перемешиваются. Из: smallLibraryTiles, resume, resumeaudio, resumebook, livetv, nextup, latestmedia"
+    per_page:
+      label: "Полок на странице"
+    tmdb_key:
+      label: "Ключ API TMDB или токен чтения"
+    region:
+      label: "Регион"
+    language:
+      label: "Язык"
+    popularity_sources:
+      label: "Популярность в каждой оценке"
+      help: "Источники, как у полок"
+    temperature:
+      label: "Случайность"
+      help: "0: всегда лучшее первым; чем выше, тем сильнее меняется от дня к дню"
+    diversity:
+      label: "Разнообразие в полке"
+    affinity:
+      label: "Вес: вкусы пользователя"
+    quality:
+      label: "Вес: оценка"
+    recency:
+      label: "Вес: недавнее добавление"
+    popularity:
+      label: "Вес: популярность"
+    fatigue:
+      label: "Вес: показано, но не просмотрено"
+    genre:
+      label: "Вкусы: жанры"
+    tag:
+      label: "Вкусы: метки"
+    person:
+      label: "Вкусы: актёры и режиссёры"
+    studio:
+      label: "Вкусы: студии"
+    decade:
+      label: "Вкусы: десятилетие"
+    half_life:
+      label: "Дней, через которые просмотр считается наполовину"

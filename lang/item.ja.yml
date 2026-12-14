@@ -1,0 +1,208 @@
+details:
+  hero:
+    resumeAt: "{time} から再開"
+    fromStart: 最初から再生
+    download: ダウンロード
+    played: 視聴済み
+    favorite: お気に入り
+    moreOptions: その他のオプション
+    critics: 批評
+    collapse: 折りたたむ
+    expand: 展開
+  info:
+    genre:
+      other: ジャンル
+    albumArtists: アーティスト
+    director: 監督
+    writers: 脚本
+    studios: スタジオ
+    bornOn: "{date} 生まれ"
+    birthPlace: "出身地："
+    mediaInfo: メディア情報
+    container: コンテナー
+    path: パス
+    absent: なし
+    bitrate: ビットレート
+    resolution: 解像度
+    codecs: コーデック
+  actions:
+    trailer: 予告編
+    shuffle: シャッフル
+    instantMix: インスタントミックス
+    cancelRecord: 録画をキャンセル
+    record: 録画
+    recordSeries: シリーズを録画
+  sources:
+    version: バージョン
+    video: 映像ストリーム
+    audio: 音声ストリーム
+    subtitles: 字幕
+    off: オフ
+  music:
+    tracks: 曲
+    disc: "ディスク {disc}"
+    appearsOn: 収録アルバム
+    moreFrom: "{name} の他の作品"
+  extras:
+    bonus: 特典
+    parts: 追加パート
+    schedule: スケジュール
+  cast:
+    title: "出演者とスタッフ"
+  series:
+    nextUp: 次に視聴
+    seasons: シーズン
+  collection:
+    groups:
+      movies: 映画
+      series: シリーズ
+      episodes: エピソード
+      albums: アルバム
+      books: 書籍
+      collections: コレクション
+    videos: 動画
+    content: コンテンツ
+    move: "{name} を移動"
+    more: "{name} のその他"
+menu:
+  slideshow: スライドショー
+  playFromHere: ここから再生
+  stop: 再生を停止
+  clearQueue: キューをクリア
+  enqueue: キューに追加
+  playNext: 次に再生
+  shuffle: シャッフル
+  instantMix: インスタントミックス
+  select: 選択
+  addToCollection: コレクションに追加
+  addToPlaylist: プレイリストに追加
+  addFailed: 追加に失敗しました。
+  downloadAll: すべてダウンロード
+  download: ダウンロード
+  copyStreamUrl: ストリームの URL をコピー
+  deletePlaylist: プレイリストを削除
+  deleteFailed: 削除に失敗しました。
+  deleteItems: アイテムを削除
+  deleteFile: ディスクとライブラリからファイルが削除されます。続けますか？
+  deleteSeries: シリーズ、すべてのエピソード、そのファイルがディスクとライブラリから削除されます。続けますか？
+  deleteCount:
+    other: "{count} 件のアイテムがディスクとライブラリから削除されます。続けますか？"
+  editPlaylist: プレイリストを編集
+  editMetadata: メタデータを編集
+  editImages: 画像を編集
+  editSubtitles: 字幕を編集
+  editLyrics: 歌詞を編集
+  identify: 識別
+  mediaInfo: メディア情報をさらに表示
+  record: "録画 / 録画の管理"
+  refreshMetadata: メタデータを更新
+  removeFromPlaylist: プレイリストから削除
+  moveTop: 先頭へ移動
+  moveBottom: 末尾へ移動
+  removeFromCollection: コレクションから削除
+  viewAlbum: アルバムを表示
+  viewArtist: アーティストを表示
+  viewLyrics: 歌詞を表示
+  playlistPublic: 公開プレイリスト
+  destination: 移動先
+  create: 作成
+  newPlaylist: 新しいプレイリスト
+  newCollection: 新しいコレクション
+  refresh:
+    scan: 新規または変更されたファイルを検索
+    missing: 不足しているメタデータを検索
+    all: すべてのメタデータを置き換え
+    mode: モード
+    replaceImages: 既存の画像を置き換え
+    replaceTrickplay: 既存のトリックプレイ画像を置き換え
+  media:
+    source: ソース
+    none: 情報がありません。
+    copy: コピー
+editor:
+  loadFailed: 読み込めませんでした。
+  metadata:
+    title: "メタデータを編集：{name}"
+    saveFailed: "保存できませんでした（{message}）。"
+    originalTitle: 原題
+    sortTitle: 並べ替え用のタイトル
+    releaseDate: 公開日
+    year: 年
+    endDate: 終了日
+    status: ステータス
+    continuing: 放送中
+    ended: 終了
+    unreleased: 未公開
+    number: 番号
+    parentNumber: シーズン / ディスク番号
+    communityRating: コミュニティの評価
+    criticRating: 批評家の評価
+    officialRating: 年齢区分
+    taglines: キャッチコピー
+    overview: あらすじ
+    genres: ジャンル
+    tags: タグ
+    studios: スタジオ
+    providerId: "{name} の ID"
+  identify:
+    title: "識別：{name}"
+    hint: "オンラインで検索するには、少なくとも 1 つの情報を入力してください。"
+    year: 年
+    providerId: "{name} の ID"
+    replaceImages: 既存の画像を置き換え
+    none: 結果がありません。
+    searchFailed: "検索できませんでした（{message}）。"
+    applyFailed: "適用できませんでした（{message}）。"
+  images:
+    title: "画像：{name}"
+    failed: "失敗しました（{message}）。"
+    kinds:
+      primary: メイン
+      backdrop: 背景
+      logo: ロゴ
+      thumb: サムネイル
+      banner: バナー
+      art: アート
+      disc: ディスク
+    earlier: 進める
+    later: 戻す
+    kb: "{size} KB"
+    upload: ファイルをアップロード
+    remote: インターネットから
+    pick: 画像を選択
+    source: ソース
+    all: すべて
+    allLanguages: すべての言語
+    searchFailed: 検索できませんでした。
+    none: 画像が見つかりません。
+  subtitles:
+    title: "字幕：{name}"
+    failed: "失敗しました（{message}）。"
+    track: "トラック {index}"
+    external: 外部
+    embedded: ファイルに埋め込み
+    none: 字幕はありません。
+    language: 言語
+    upload: ファイルをアップロード
+    notFound: 字幕が見つかりません。
+  lyrics:
+    title: "歌詞：{name}"
+    failed: "失敗しました（{message}）。"
+    none: 歌詞はありません。
+    upload: ファイルをアップロード
+    notFound: 歌詞が見つかりません。
+  merge:
+    title: "バージョン：{name}"
+    failed: "失敗しました（{message}）。"
+    searchFailed: "検索できませんでした（{message}）。"
+    merge: バージョンをまとめる
+    count:
+      other: "このアイテムは {count} 件のバージョンをまとめています。"
+    split: バージョンを分割
+    hint: このアイテムにまとめる他のファイルを検索します。
+    term: 検索
+    none: 結果がありません。
+page:
+  moreEpisodes: 同じシーズンの他のエピソード
+  guests: ゲスト
+  similar: 類似作品

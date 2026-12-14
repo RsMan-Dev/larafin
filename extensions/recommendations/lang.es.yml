@@ -1,0 +1,51 @@
+more: "Ver más"
+recommendAgain: "Recomendar de nuevo"
+stopRecommending: "Dejar de recomendar"
+manifest:
+  name: "Recomendaciones"
+  description: "Estantes elegidos para cada usuario según lo que ha visto, le ha gustado y ha dejado; se mezclan con los estantes de la biblioteca. La popularidad procede de TMDB."
+  settings:
+    shelves:
+      label: "Estantes"
+      help: "Una por línea, `tipo [número o fuentes] | título` ({} es el tema); el plan las ordena por relevancia, alternando los tipos. Una vez: for-you, new, gems, start, short, movies, popular <fuentes>. Por tema que le gusta al usuario, con un número o * para todos (50 como máximo): because, genre, person, studio, tag, decade, combo (un género en una década). Fuentes: trending, popular, top, netflix, prime, disney, canal, apple, max, paramount, crunchyroll, o un identificador de proveedor TMDB, cada una con un *peso opcional."
+    pinned:
+      label: "Fijadas arriba"
+      help: "Secciones de inicio que van primero, en el orden del usuario; las demás se mezclan. Entre smallLibraryTiles, resume, resumeaudio, resumebook, livetv, nextup, latestmedia"
+    per_page:
+      label: "Estantes por página"
+    tmdb_key:
+      label: "Clave de API de TMDB o token de lectura"
+    region:
+      label: "Región"
+    language:
+      label: "Idioma"
+    popularity_sources:
+      label: "Popularidad en cada puntuación"
+      help: "Fuentes, como en los estantes"
+    temperature:
+      label: "Azar"
+      help: "0: siempre lo mejor primero; más alto, varía más de un día a otro"
+    diversity:
+      label: "Diversidad en un estante"
+    affinity:
+      label: "Peso: gustos del usuario"
+    quality:
+      label: "Peso: valoración"
+    recency:
+      label: "Peso: adición reciente"
+    popularity:
+      label: "Peso: popularidad"
+    fatigue:
+      label: "Peso: mostrado sin verse"
+    genre:
+      label: "Gustos: géneros"
+    tag:
+      label: "Gustos: etiquetas"
+    person:
+      label: "Gustos: actores y directores"
+    studio:
+      label: "Gustos: estudios"
+    decade:
+      label: "Gustos: década"
+    half_life:
+      label: "Días para que una reproducción cuente a la mitad"

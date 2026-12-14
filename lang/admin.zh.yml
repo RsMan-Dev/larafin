@@ -1,0 +1,422 @@
+automatic: 自动
+unlimited: 不限
+activity:
+  title: 活动
+  all: 全部
+  users: 用户
+  system: 系统
+  range: "{from}-{to} / 共 {total}"
+  previousPage: 上一页
+  nextPage: 下一页
+  time: 时间
+  level: 级别
+  user: 用户
+  overview: 概要
+backups:
+  title: 备份
+  createTitle: 创建备份
+  create: 创建
+  restore: 还原
+  restoreTitle: 还原备份？
+  restoreText: 服务器将重启，并用备份中的数据替换当前数据。
+  none: 没有备份
+  version: "版本 {version}"
+  created: 备份已创建
+  restoring: "已请求还原：服务器正在重启"
+  parts:
+    database: 数据库
+    metadata: 元数据
+    subtitles: 字幕
+    trickplay: 快速预览图
+dashboard:
+  title: 控制台
+  server: 服务器
+  version: "版本 {version}"
+  scanLibraries: 扫描所有媒体库
+  scanDone: 已开始扫描媒体库
+  restart: 重启
+  restartTitle: 重启服务器？
+  restartText: 播放器和已连接的设备将被中断。
+  restartDone: 已请求重启
+  shutdown: 关闭
+  shutdownTitle: 关闭服务器？
+  shutdownText: 之后需要手动重新启动服务器。
+  shutdownDone: 已请求关闭
+  itemCounts: 项目统计
+  movies: 电影
+  series: 剧集
+  episodes: 集
+  albums: 专辑
+  songs: 歌曲
+  musicVideos: 音乐视频
+  artists: 艺术家
+  books: 书籍
+  programs: 节目
+  trailers: 预告片
+  boxSets: 合集
+  activeDevices: 活动设备
+  noActiveDevice: 没有正在播放的设备
+  manageDevices: 管理设备
+  runningTasks: 运行中的任务
+  alerts: 警报
+  recentActivity: 最近活动
+  viewAll: 查看全部
+  paths: 路径
+  webPath: web 文件夹
+  cachePath: 缓存
+  logPath: 日志
+  internalMetadataPath: 元数据
+  transcodingPath: 转码
+devices:
+  title: 设备
+  removeAll: 全部删除
+  allDevices: 所有设备
+  deleteTitle: "删除 {name}？"
+  deleteText: 这些设备将被断开连接。您当前使用的设备会保留。
+  nameLabel: 设备名称
+  rename: 重命名
+  lastActivity: "上次活动：{when}"
+extensions:
+  title: 扩展
+  none: 未安装任何扩展。
+  enabled: 已启用
+  settings: 设置
+  builtin: 内置
+  tasks: 任务
+  missing: 找不到扩展。
+general:
+  title: 常规设置
+  sections:
+    languages: 语言
+    paths: 路径
+    performance: 性能
+  server: 服务器
+  appearance: 外观
+  branding: 品牌形象
+  splash: 启动画面
+  serverName: 服务器名称
+  uiLanguage: "服务器文字语言"
+  uiLanguageHelp: "服务器自行生成的文字所用的语言，例如音轨的语言名称，设备未指定语言时使用。界面跟随每位用户的显示语言，否则跟随浏览器。"
+  quickConnect: 允许快速连接
+  quickConnectHelp: "允许通过另一台设备上显示的短代码登录。"
+  metadataLanguage: 首选元数据语言
+  metadataLanguageHelp: "在线获取的标题和简介优先使用的语言。"
+  metadataCountry: 元数据国家/地区
+  metadataCountryHelp: "用于分级和发布日期的国家/地区。"
+  cachePath: 缓存文件夹
+  cachePathHelp: "服务器保存缓存文件的文件夹。"
+  metadataPath: 元数据文件夹
+  metadataPathHelp: "保存下载的元数据和图片的文件夹。"
+  scanConcurrency: 媒体库并行扫描数
+  scanConcurrencyHelp: "同时扫描的媒体库最大数量。留空：由服务器决定。"
+  refreshConcurrency: 元数据并行刷新数
+  refreshConcurrencyHelp: "同时刷新元数据的最大数量。留空：由服务器决定。"
+  imageConcurrency: 图片并行编码数
+  imageConcurrencyHelp: "允许同时进行的图片编码最大数量。留空则按 CPU 核心数限制。"
+  loginDisclaimer: 登录页面提示
+  loginDisclaimerHelp: "显示在登录表单下方的文字。"
+  customCss: 自定义 CSS
+  customCssHelp: "添加到网页界面所有页面的 CSS。"
+  theme: 网页界面主题
+  classic: 经典
+keys:
+  title: API 密钥
+  newKey: 新建 API 密钥
+  appName: 应用名称
+  key: API 密钥
+  app: 应用
+  published: 发布日期
+  revokeAria: "撤销 {app}"
+  confirmTitle: 确认
+  revokeText: "撤销 {app} 的密钥？"
+  revoke: 撤销
+  create: 创建
+  none: 没有 API 密钥
+libraries:
+  title: 媒体库
+  folders: 媒体文件夹
+  display: 显示
+  metadata: 元数据
+  nfo: NFO
+  error: "错误：{error}"
+  add: 添加媒体库
+  refreshAll: 刷新所有媒体文件夹
+  folderView: 以文件夹视图显示，完整呈现媒体文件夹
+  specials: 将特别篇显示在其播出季中
+  groupMovies: 将电影分组到合集
+  groupMoviesHelp: "在电影列表中，同一合集的电影将合并显示为一项。"
+  groupShows: 将剧集分组到合集
+  externalSuggestions: 在推荐中启用外部内容
+  externalSuggestionsHelp: "允许预告片和直播电视节目出现在推荐中。"
+  chapterDuration: 虚拟章节之间的间隔（秒，0 = 禁用）
+  chapterResolution: 虚拟章节分辨率
+  chapterResolutionHelp: "章节图片的高度：MatchSource、P144、P240、P360、P480、P720、P1080、P1440 或 P2160。"
+  country: 国家/地区
+  metadataLanguage: 首选元数据语言
+libraryOptions:
+  enablePhotosHelp: "显示此媒体库中找到的照片。"
+  realtimeMonitorHelp: "实时检测文件变化，无需等待扫描。"
+  saveLocalHelp: "在媒体文件旁写入 NFO 文件，以便其他工具读取。"
+  internetProvidersHelp: "从在线提供方获取元数据。禁用时仅使用本地元数据。"
+  embeddedTitlesHelp: "使用媒体文件中存储的标题。"
+  chapterImagesHelp: "为媒体的每个章节创建一张图片。"
+  chapterImagesScanHelp: "在扫描时创建章节图片，而不是在首次需要时创建。"
+  trickplayHelp: "生成在视频中搜索时显示的预览缩略图。"
+  trickplayScanHelp: "在扫描时生成，而不是在首次需要时生成。"
+  trickplaySaveHelp: "将快速预览图保存在媒体文件旁。"
+  subtitlesSaveHelp: "将下载的字幕保存在媒体文件旁。"
+  lyricsSaveHelp: "将歌词保存在音频文件旁。"
+  skipEmbeddedSubsHelp: "如果媒体已含内嵌字幕，则不下载外部字幕。"
+  skipAudioMatchHelp: "如果音轨已是首选语言，则不下载字幕。"
+  perfectMatchHelp: "只接受与媒体完全匹配的字幕。"
+  preferArtistsHelp: "从某些音频文件的非标准标签中读取艺术家。"
+  groupSeriesHelp: "合并分布在多个文件夹中的剧集。"
+  embeddedEpisodesHelp: "从媒体文件中读取集的标题和简介。"
+  preferredLanguageHelp: "标题和简介优先使用的语言。"
+  countryCodeHelp: "用于分级和发布日期的国家/地区。"
+  embeddedSubsHelp: "可使用的媒体内嵌字幕类型：文本、图片或无。"
+  seasonZeroHelp: "特别篇季（第 0 季）的显示名称。"
+liveTv:
+  title: 直播电视
+  tuners: 调谐器
+  addTuner: 添加调谐器
+  noTuner: 没有调谐器。
+  reset: 重置
+  tunerReset: 调谐器已重置
+  guides: 节目指南提供方
+  addProvider: 添加提供方
+  noProvider: 没有节目指南提供方。
+  mapChannels: 映射频道
+  confirmTitle: 确认
+  deleteText: 删除此项？
+liveTvRecordings:
+  title: 录制
+  recordingFolder: 录制文件夹
+  movieFolder: 电影文件夹（可选）
+  seriesFolder: 剧集文件夹（可选）
+  pickTitle: 服务器上的文件夹
+  browse: 浏览
+  prePadding: 提前量（秒）
+  postPadding: 延后量（秒）
+  subfolders: 为每个节目创建子文件夹
+  nfo: 保存 NFO 元数据
+  images: 保存图片
+logs:
+  title: 日志
+  pick: 从列表中选择一个日志。
+  megabytes: "{size} MB"
+  kilobytes: "{size} KB"
+metadataManager:
+  title: 元数据管理器
+  pickItem: 请从树中选择一个项目。
+  changed: "“{name}”已修改"
+  editMetadata: 编辑元数据
+  editImages: 编辑图片
+  identify: 识别
+  subtitles: 字幕
+  expand: 展开
+  collapse: 收起
+nfo:
+  userIdHelp: "写入 NFO 文件播放数据的用户。"
+  releaseDateHelp: "NFO 文件中发布日期的格式，例如 yyyy-MM-dd。"
+  imagePathsHelp: "在 NFO 文件中写入图片路径。"
+  pathSubstitutionHelp: "使用服务器上配置的路径替换规则重写媒体路径。"
+  extraThumbsHelp: "extrafanart 图片也会保存为 extrathumbs，以兼容 Kodi 主题。"
+networking:
+  title: 网络
+  sections:
+    address: 地址
+    ports: 端口
+    protocols: 协议
+    remote: 远程访问
+    filter: IP 过滤
+  baseUrl: 服务器基础地址
+  baseUrlHelp: "服务器位于反向代理之后时使用的路径前缀，例如 /jellyfin。留空：站点根路径。"
+  localHttpPort: 本地 HTTP 端口
+  localHttpPortHelp: "服务器在本机上以 HTTP 监听的端口。"
+  localHttpsPort: 本地 HTTPS 端口
+  localHttpsPortHelp: "服务器在本机上以 HTTPS 监听的端口。"
+  publicHttpPort: 公网 HTTP 端口
+  publicHttpPortHelp: "客户端连接服务器所用的端口，即路由器或代理上配置的端口。"
+  publicHttpsPort: 公网 HTTPS 端口
+  publicHttpsPortHelp: "客户端通过 HTTPS 连接所用的端口，即路由器或代理上配置的端口。"
+  enableHttps: 启用 HTTPS
+  enableHttpsHelp: "同时提供 HTTPS 服务，需要证书。"
+  requireHttps: 要求 HTTPS
+  requireHttpsHelp: "将 HTTP 请求重定向到 HTTPS。"
+  enableIpv4: 启用 IPv4
+  enableIpv6: 启用 IPv6
+  enableUpnp: 启用 UPnP 端口转发
+  enableUpnpHelp: "请求路由器自动开放端口（UPnP）。"
+  autoDiscovery: 启用局域网自动发现
+  autoDiscoveryHelp: "响应局域网内客户端的发现请求。"
+  remoteAccess: 允许远程连接
+  remoteAccessHelp: "禁用时只接受局域网内的连接。"
+  localSubnets: 局域网子网
+  localSubnetsHelp: "视为本地网络的子网，用逗号分隔，例如 192.168.1.0/24。"
+  localAddresses: 局域网地址
+  localAddressesHelp: "本服务器在局域网中的地址，用逗号分隔。"
+  knownProxies: 已知代理
+  knownProxiesHelp: "转发标头可信的代理，用逗号分隔。"
+  publishedByRequest: 按请求发布服务器地址
+  publishedByRequestHelp: "公布客户端连接服务器时所用的地址。"
+  publishedBySubnet: 按子网发布地址
+  publishedBySubnetHelp: "每项一条：子网=地址，用逗号分隔，例如 192.168.1.0/24=server.local。"
+  ignoreVirtual: 忽略虚拟网络接口
+  ignoreVirtualHelp: "检测地址时忽略 Docker 或 VPN 等虚拟网络接口。"
+  virtualNames: 虚拟网络接口名称
+  virtualNamesHelp: "按虚拟接口处理的接口名称，用逗号分隔。"
+  ipFilter: 被过滤的 IP 地址（用逗号分隔）
+  ipFilterHelp: "地址或子网，例如 10.0.0.0/8。"
+  ipFilterBlock: 阻止列出的地址（而非允许）
+playback:
+  title: 播放
+  sections:
+    hardware: 硬件
+    quality: 画质
+    throttling: 限速
+    files: 文件
+  tabs:
+    transcoding: 转码
+    resume: 续播
+    streaming: 流媒体
+    trickplay: 快速预览
+  hardwareAcceleration: 硬件加速
+  hardwareAccelerationHelp: "转码使用的硬件引擎。只选择本机具备的引擎。"
+  noAcceleration: 无
+  enableHardwareEncoding: 启用硬件编码
+  enableHardwareEncodingHelp: "使用上方选择的硬件编码视频。"
+  threadCount: 编码线程数（-1 = 自动）
+  threadCountHelp: "FFmpeg 使用的线程数。留空：由服务器决定。"
+  encoderPreset: 编码器预设
+  encoderPresetHelp: "速度与体积的权衡：预设越慢，相同画质下文件越小，例如 veryfast 或 medium。"
+  h264Crf: H.264 CRF
+  h264CrfHelp: "数值越低，画质越好、文件越大。常用范围：18 到 28。"
+  h265Crf: H.265 CRF
+  h265CrfHelp: "数值越低，画质越好、文件越大。"
+  allowHevc: 允许 HEVC 编码
+  allowHevcHelp: "为请求的客户端允许 HEVC (H.265) 输出。仅在硬件支持时有用。"
+  allowAv1: 允许 AV1 编码
+  allowAv1Help: "允许 AV1 输出。仅在硬件支持时有用。"
+  tonemapping: 启用色调映射
+  tonemappingHelp: "转码时将 HDR 视频转换为 SDR。"
+  subtitleExtraction: 启用字幕提取
+  subtitleExtractionHelp: "提取内嵌字幕以单独提供。"
+  throttling: 启用转码限速
+  throttlingHelp: "客户端已有足够的缓冲数据时，暂停转码。"
+  throttleDelay: 限速延迟（秒）
+  throttleDelayHelp: "转码可领先播放的秒数，超过后放慢。"
+  segmentDeletion: 删除旧片段
+  segmentDeletionHelp: "删除已播放的片段以释放磁盘空间。"
+  segmentKeep: 片段保留时长（秒）
+  segmentKeepHelp: "已播放的片段在删除前保留的秒数。"
+  tempPath: 转码临时文件夹
+  tempPathHelp: "转码临时文件所在的文件夹，需要有足够的可用空间。"
+  minResumePct: 记录续播的最小百分比
+  minResumePctHelp: "播放进度低于此百分比时，不记录续播点。"
+  maxResumePct: 记录续播的最大百分比
+  maxResumePctHelp: "超过此百分比时，媒体视为已看，且不记录续播点。"
+  minResumeDuration: 记录续播的最短时长（秒）
+  minResumeDurationHelp: "较短的媒体不保留续播点。"
+  remoteBitrate: 远程客户端最大比特率（bit/s，0 = 不限）
+  remoteBitrateHelp: "仅适用于远程连接，以节省带宽。"
+  trickHwAcceleration: 生成时使用硬件加速
+  trickHwAccelerationHelp: "生成快速预览图时，使用为转码选择的硬件解码。"
+  trickHwEncoding: 生成时使用硬件编码
+  trickHwEncodingHelp: "使用为转码选择的硬件编码快速预览图。"
+  keyFramesOnly: 仅提取关键帧
+  keyFramesOnlyHelp: "只读取关键帧：生成更快，但位置精度较低。"
+  scanBehavior: 扫描时的行为
+  scanBehaviorHelp: "阻塞：扫描等待快速预览图生成完成。非阻塞：在后台生成。"
+  nonBlocking: 非阻塞
+  blocking: 阻塞
+  processPriority: 进程优先级
+  processPriorityHelp: "生成进程的 CPU 优先级。优先级较低时，播放更流畅。"
+  priorityIdle: 空闲
+  priorityBelowNormal: 低于正常
+  priorityNormal: 正常
+  priorityAboveNormal: 高于正常
+  priorityHigh: 高
+  interval: 帧间隔（毫秒）
+  widths: 图片宽度（用逗号分隔）
+  widthsHelp: "为每种快速预览分辨率生成的像素宽度，例如 320、480。"
+  tileWidth: 拼图每行图片数
+  tileHeight: 拼图行数
+  qscale: FFmpeg 质量
+  qscaleHelp: "FFmpeg 图片质量刻度：数值越低，质量越好。"
+  jpegQuality: JPEG 质量
+  jpegQualityHelp: "JPEG 图片质量，从 1（最低）到 100（最高）。"
+  processThreads: 生成线程数
+  processThreadsHelp: "每个生成进程使用的线程数。线程越多越快，但占用更多 CPU。"
+user:
+  title: 用户
+  newTitle: 新用户
+  tabs:
+    profile: 个人资料
+    access: 权限
+    parental: 家长控制
+    password: 密码
+  password: 密码
+  confirmPassword: 确认
+  newPassword: 新密码
+  passwordMismatch: 两次输入的密码不一致。
+  clearPassword: 清除密码
+  create: 创建
+  allowAdmin: 允许此用户管理服务器
+  disable: 禁用此用户
+  bitrateLimit: 远程客户端最大比特率（bit/s，0 = 不限）
+  loginAttempts: 锁定前的登录尝试次数（-1 = 从不）
+  maxSessions: 最大活动会话数（0 = 不限）
+  enableAllFolders: 启用所有媒体文件夹
+  enableAllDevices: 启用所有设备
+  maxRating: 最高分级
+  noLimit: 无限制
+  blockUnrated: 屏蔽未分级的类型
+  allowedTags: 允许的标签
+  blockedTags: 屏蔽的标签
+  schedules: 时间段
+  schedule: "{day} {start} 点至 {end} 点"
+  day: 星期
+  start: 开始（点）
+  end: 结束（点）
+  addSchedule: 添加时间段
+  removeSchedule: 移除时间段
+  days:
+    everyday: 每天
+    weekdays: 工作日
+    weekend: 周末
+    sunday: 星期日
+    monday: 星期一
+    tuesday: 星期二
+    wednesday: 星期三
+    thursday: 星期四
+    friday: 星期五
+    saturday: 星期六
+  flags:
+    remoteAccess: 允许远程连接到此服务器
+    media: 允许播放媒体
+    audioTranscoding: 允许需要转码的音频播放
+    videoTranscoding: 允许需要转码的视频播放
+    remux: 允许重新封装播放
+    contentDeletion: 允许删除内容
+    remoteControl: 允许控制其他用户
+    sharedDevice: 允许控制共享设备
+users:
+  title: 用户
+  administrator: 管理员
+  disabled: 已禁用
+  lastActivity: "上次活动：{date}"
+  neverLoggedIn: 从未登录
+  newUser: 新用户
+  options: "{name} 的选项"
+  access: 权限
+  confirmTitle: 确认
+  deleteText: "删除用户 {name}？"
+tasks:
+  title: 计划任务
+  error: "错误：{error}"
+  running: 运行中
+  stopAria: "停止 {name}"
+  startAria: "启动 {name}"
+  removeTrigger: 删除触发器
+  noTrigger: 没有触发器。

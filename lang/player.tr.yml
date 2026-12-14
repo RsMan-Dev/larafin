@@ -1,0 +1,130 @@
+controls:
+  position: Konum
+  positionOf: "{time} / {total}"
+  volume: Ses
+  play: Oynat
+  pause: Duraklat
+  shuffle: Karıştır
+  repeat: Tekrarla
+  stop: Durdur
+  more: Daha fazla
+  lyrics: Şarkı sözleri
+  lyricsPage: Şarkı sözleri sayfası
+  queue: Sıra
+  nowPlaying: Şu an çalıyor
+  rewind: 10 saniye geri sar
+  forward: 30 saniye ileri sar
+  mute: Sesi kapat
+  unmute: Sesi aç
+  fullscreen: Tam ekran
+  exitFullscreen: Tam ekrandan çık
+  pip: Resim içinde resim
+  speed: Oynatma hızı
+  settings: Oynatma ayarları
+  chapters: Bölümler
+  chapterPrevious: Önceki bölüm
+  chapterNext: Sonraki bölüm
+  subtitles: Altyazılar
+  audioTracks: Ses parçaları
+  nextEpisode: Sonraki bölüm
+  previousEpisode: Önceki bölüm
+  nextEpisodeIn: "Sonraki bölüm {seconds} sn içinde"
+  skip: Atla
+  skipIntro: Girişi atla
+  skipOutro: Jeneriği atla
+queue:
+  empty: Sıra boş
+  nothing: Şu an çalan bir şey yok
+  repeat: Tekrar
+  mute: Sessiz
+  unmute: Sesi aç
+  saveAsPlaylist: Liste olarak kaydet
+menu:
+  speed: Hız
+tracks:
+  audio: Ses
+  subtitles: Altyazılar
+  track: "Parça {index}"
+settings:
+  title: Ayarlar
+  auto: Otomatik
+  stats: Oynatma verileri
+  quality: Kalite
+  qualityCurrent: "Kalite: {value}"
+  aspect: En-boy oranı
+  aspectCurrent: "En-boy oranı: {value}"
+  speedCurrent: "Oynatma hızı: {value}"
+  repeatMode: Tekrar modu
+  repeatCurrent: "Tekrar modu: {value}"
+  aspects:
+    auto: Otomatik
+    cover: Doldur (kırp)
+    fill: Uzat
+  repeats:
+    all: Tüm medyaları döngüde tekrarla
+    one: Bu medyayı döngüde tekrarla
+sync:
+  title: Altyazı zamanlaması
+  earlier: Daha erken
+  later: Daha geç
+units:
+  mbps: "{value} Mbps"
+  kbps: "{value} kbps"
+  gb: "{value} GB"
+  mb: "{value} MB"
+  khz: "{value} kHz"
+  px: "{value} px"
+  seconds: "{value} sn"
+cast:
+  title: Cihaza yayınla
+  none: Kullanılabilir cihaz yok
+  duplicate: Ekranı yansıt
+  auto: Otomatik yayın
+  remote: Uzaktan kumanda
+  endAsk: Bu cihazdaki oturum sonlandırılsın mı?
+  disconnect: Bağlantıyı kes
+record:
+  record: Kaydet
+  cancel: Kaydı iptal et
+  forbidden: Yetersiz izin
+  error: "Hata: {message}"
+stats:
+  playback: Oynatma
+  origin: Kaynak medya
+  transcoding: Transkodlama
+  method: Yöntem
+  direct: Doğrudan oynatma
+  player: Oynatıcı
+  browser: Tarayıcı
+  resolutionPlayed: Oynatılan çözünürlük
+  droppedFrames: Atlanan kareler
+  buffer: Arabellek
+  speed: Hız
+  container: Kapsayıcı
+  size: Boyut
+  totalBitrate: Toplam bit hızı
+  videoCodec: "Video codec'i"
+  videoProfile: Video profili
+  resolution: Çözünürlük
+  videoBitrate: Video bit hızı
+  videoRange: Dinamik aralık
+  fps: Kare/sn
+  audioCodec: "Ses codec'i"
+  channels: Kanallar
+  sampleRate: Örnekleme hızı
+  audioBitrate: Ses bit hızı
+  bitrateCap: Bit hızı sınırı
+  maxWidth: Azami genişlik
+  reason: Neden
+  reasonBitrate: Bit hızı veya boyut sınırlı
+  reasonBurn: Ses parçası veya altyazı gömülü
+lyrics:
+  none: Şarkı sözü yok
+slideshow:
+  download: İndir
+chapters:
+  number: "Bölüm {number}"
+error:
+  title: Oynatma hatası
+  body: Bu medya oynatılamıyor.
+  retry: Yeniden dene

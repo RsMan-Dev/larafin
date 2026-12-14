@@ -1,0 +1,22 @@
+manifest:
+  name: "Сегменты"
+  description: "Вступления, резюме, титры и превью: по названиям глав файла, TheIntroDB (TMDB) и SkipDB (IMDb), затем сравнением первых минут серий сезона и поиском титров по тёмным кадрам."
+  settings:
+    chapters:
+      label: "Читать названия глав"
+    theintrodb:
+      label: "Запрашивать TheIntroDB"
+    theintrodb_key:
+      label: "Ключ API TheIntroDB (необязательно)"
+    skipdb:
+      label: "Запрашивать SkipDB"
+    fingerprints:
+      label: "Сравнивать кадры серий сезона"
+    intro_minutes:
+      label: "Минут для поиска вступления"
+    credits_minutes:
+      label: "Минут для поиска титров"
+    min_intro_seconds:
+      label: "Самое короткое вступление (секунд)"
+  tasks:
+    detect: "Определить вступления и титры по кадрам"

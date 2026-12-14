@@ -1,0 +1,124 @@
+status:
+  newMovie: "Nuovo film"
+  newSeries: "Nuova serie"
+  newEpisode: "Nuovo episodio"
+  justAdded: "Appena aggiunto"
+  ended: "Conclusa"
+  returning: "In corso"
+languages:
+  dual: "Doppia"
+  multi: "Multi"
+quality:
+  lowRes: "Bassa risoluzione"
+  versions: "{count} versioni"
+  bitrate: "{value} Mbit/s"
+playback:
+  notDirectPlay: "Nessuna riproduzione diretta"
+people:
+  years: "{count} anni"
+manifest:
+  name: "Badge sulle locandine"
+  description: "Tutti i badge delle locandine di Jellyfin Enhanced: qualità, lingue, generi, valutazioni, classificazione per età, persone, studi, etichette personalizzate, stato e riproduzione diretta, ciascuno nell'angolo che preferisci."
+  settings:
+    quality:
+      label: "Qualità"
+    quality_corner:
+      label: "Angolo della qualità"
+      help: "tl, tr, bl o br"
+    quality_resolution:
+      label: "Qualità: risoluzione"
+    quality_source:
+      label: "Qualità: sorgente"
+    quality_range:
+      label: "Qualità: HDR e Dolby Vision"
+    quality_special:
+      label: "Qualità: IMAX e 3D"
+    quality_codec:
+      label: "Qualità: codec video"
+    quality_audio:
+      label: "Qualità: audio"
+    quality_edition:
+      label: "Qualità: edizione"
+    quality_runtime:
+      label: "Qualità: durata"
+    quality_aspect:
+      label: "Qualità: formato immagine"
+    quality_framerate:
+      label: "Qualità: fotogrammi al secondo"
+    quality_versions:
+      label: "Qualità: numero di versioni"
+    quality_bitrate:
+      label: "Qualità: bitrate"
+    quality_hide_sdr:
+      label: "Qualità: nascondi SDR"
+    languages:
+      label: "Lingue"
+    languages_corner:
+      label: "Angolo delle lingue"
+      help: "tl, tr, bl o br"
+    languages_audio:
+      label: "Lingue: audio"
+    languages_subtitles:
+      label: "Lingue: sottotitoli"
+    languages_style:
+      label: "Lingue: stile"
+      help: "bandiere o codici"
+    languages_max:
+      label: "Lingue: massimo visualizzato"
+    languages_count:
+      label: "Lingue: doppia e multi"
+    genres:
+      label: "Generi"
+    genres_corner:
+      label: "Angolo dei generi"
+      help: "tl, tr, bl o br"
+    genres_max:
+      label: "Generi: massimo visualizzato"
+    ratings:
+      label: "Valutazioni"
+    ratings_corner:
+      label: "Angolo delle valutazioni"
+      help: "tl, tr, bl o br"
+    ratings_community:
+      label: "Valutazioni: community"
+    ratings_critic:
+      label: "Valutazioni: critica"
+    ratings_min:
+      label: "Valutazioni: nascondi sotto"
+    age:
+      label: "Classificazione per età"
+    age_corner:
+      label: "Angolo della classificazione per età"
+      help: "tl, tr, bl o br"
+    people:
+      label: "Persone"
+    people_corner:
+      label: "Angolo delle persone"
+      help: "tl, tr, bl o br"
+    logos:
+      label: "Studi"
+    logos_corner:
+      label: "Angolo degli studi"
+      help: "tl, tr, bl o br"
+    custom:
+      label: "Etichette personalizzate"
+    custom_corner:
+      label: "Angolo delle etichette personalizzate"
+      help: "tl, tr, bl o br"
+    custom_rules:
+      label: "Etichette personalizzate: regole"
+      help: "Una regola per riga: etichetta=Testo"
+    status:
+      label: "Stato"
+    status_corner:
+      label: "Angolo dello stato"
+      help: "tl, tr, bl o br"
+    status_new_days:
+      label: "Stato: nuovo per (giorni)"
+    status_added_days:
+      label: "Stato: appena aggiunto per (giorni)"
+    playback:
+      label: "Riproduzione diretta"
+    playback_corner:
+      label: "Angolo della riproduzione diretta"
+      help: "tl, tr, bl o br"

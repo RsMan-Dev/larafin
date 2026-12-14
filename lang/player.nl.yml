@@ -1,0 +1,130 @@
+controls:
+  position: Positie
+  positionOf: "{time} van {total}"
+  volume: Volume
+  play: Afspelen
+  pause: Pauzeren
+  shuffle: Willekeurig
+  repeat: Herhalen
+  stop: Stoppen
+  more: Meer
+  lyrics: Songteksten
+  lyricsPage: Pagina met songteksten
+  queue: Wachtrij
+  nowPlaying: Nu aan het afspelen
+  rewind: 10 seconden terugspoelen
+  forward: 30 seconden vooruitspoelen
+  mute: Dempen
+  unmute: Dempen opheffen
+  fullscreen: Volledig scherm
+  exitFullscreen: Volledig scherm verlaten
+  pip: Beeld-in-beeld
+  speed: Afspeelsnelheid
+  settings: Afspeelinstellingen
+  chapters: Hoofdstukken
+  chapterPrevious: Vorig hoofdstuk
+  chapterNext: Volgend hoofdstuk
+  subtitles: Ondertitels
+  audioTracks: Audiosporen
+  nextEpisode: Volgende aflevering
+  previousEpisode: Vorige aflevering
+  nextEpisodeIn: "Volgende aflevering over {seconds} s"
+  skip: Overslaan
+  skipIntro: Intro overslaan
+  skipOutro: Aftiteling overslaan
+queue:
+  empty: De wachtrij is leeg
+  nothing: Er wordt niets afgespeeld
+  repeat: Herhalen
+  mute: Gedempt
+  unmute: Geluid aanzetten
+  saveAsPlaylist: Opslaan als afspeellijst
+menu:
+  speed: Snelheid
+tracks:
+  audio: Audio
+  subtitles: Ondertitels
+  track: "Spoor {index}"
+settings:
+  title: Instellingen
+  auto: Auto
+  stats: Afspeelgegevens
+  quality: Kwaliteit
+  qualityCurrent: "Kwaliteit: {value}"
+  aspect: Beeldverhouding
+  aspectCurrent: "Beeldverhouding: {value}"
+  speedCurrent: "Afspeelsnelheid: {value}"
+  repeatMode: Herhaalmodus
+  repeatCurrent: "Herhaalmodus: {value}"
+  aspects:
+    auto: Auto
+    cover: Vullen (bijsnijden)
+    fill: Uitrekken
+  repeats:
+    all: Alle media in een lus herhalen
+    one: Dit medium in een lus herhalen
+sync:
+  title: Ondertitelvertraging
+  earlier: Eerder
+  later: Later
+units:
+  mbps: "{value} Mbps"
+  kbps: "{value} kbps"
+  gb: "{value} GB"
+  mb: "{value} MB"
+  khz: "{value} kHz"
+  px: "{value} px"
+  seconds: "{value} s"
+cast:
+  title: Casten naar apparaat
+  none: Geen apparaat beschikbaar
+  duplicate: Scherm dupliceren
+  auto: Automatisch casten
+  remote: Afstandsbediening
+  endAsk: Sessie op dit apparaat beëindigen?
+  disconnect: Verbreken
+record:
+  record: Opnemen
+  cancel: Opname annuleren
+  forbidden: Onvoldoende rechten
+  error: "Fout: {message}"
+stats:
+  playback: Afspelen
+  origin: Bronmedia
+  transcoding: Transcodering
+  method: Methode
+  direct: Direct afspelen
+  player: Speler
+  browser: Browser
+  resolutionPlayed: Afgespeelde resolutie
+  droppedFrames: Weggevallen frames
+  buffer: Buffer
+  speed: Snelheid
+  container: Container
+  size: Grootte
+  totalBitrate: Totale bitrate
+  videoCodec: Videocodec
+  videoProfile: Videoprofiel
+  resolution: Resolutie
+  videoBitrate: Videobitrate
+  videoRange: Dynamisch bereik
+  fps: Frames/s
+  audioCodec: Audiocodec
+  channels: Kanalen
+  sampleRate: Samplefrequentie
+  audioBitrate: Audiobitrate
+  bitrateCap: Bitratelimiet
+  maxWidth: Max. breedte
+  reason: Reden
+  reasonBitrate: Bitrate of grootte beperkt
+  reasonBurn: Audiospoor of ondertitel ingebrand
+lyrics:
+  none: Geen songteksten
+slideshow:
+  download: Downloaden
+chapters:
+  number: "Hoofdstuk {number}"
+error:
+  title: Afspeelfout
+  body: Dit medium kan niet worden afgespeeld.
+  retry: Opnieuw proberen

@@ -1,0 +1,211 @@
+details:
+  hero:
+    resumeAt: "Hervatten om {time}"
+    fromStart: Vanaf het begin
+    download: Downloaden
+    played: Gezien
+    favorite: Favoriet
+    moreOptions: Meer opties
+    critics: Recensie
+    collapse: Minder tonen
+    expand: Meer tonen
+  info:
+    genre:
+      one: Genre
+      other: Genres
+    albumArtists: Artiesten
+    director: Regisseur
+    writers: Scenaristen
+    studios: Studio's
+    bornOn: "Geboren op {date}"
+    birthPlace: "Geboorteplaats:"
+    mediaInfo: Mediagegevens
+    container: Container
+    path: Pad
+    absent: Afwezig
+    bitrate: Bitrate
+    resolution: Resolutie
+    codecs: Codecs
+  actions:
+    trailer: Trailer
+    shuffle: Willekeurig
+    instantMix: Directe mix
+    cancelRecord: Opname annuleren
+    record: Opnemen
+    recordSeries: Serie opnemen
+  sources:
+    version: Versie
+    video: Videostream
+    audio: Audiostream
+    subtitles: Ondertitels
+    off: Uit
+  music:
+    tracks: Nummers
+    disc: "Schijf {disc}"
+    appearsOn: Staat op
+    moreFrom: "Meer van {name}"
+  extras:
+    bonus: Bonus
+    parts: Extra delen
+    schedule: Schema
+  cast:
+    title: "Cast en crew"
+  series:
+    nextUp: Volgende
+    seasons: Seizoenen
+  collection:
+    groups:
+      movies: Films
+      series: Series
+      episodes: Afleveringen
+      albums: Albums
+      books: Boeken
+      collections: Collecties
+    videos: Video's
+    content: Inhoud
+    move: "{name} verplaatsen"
+    more: "Meer voor {name}"
+menu:
+  slideshow: Diavoorstelling
+  playFromHere: Afspelen vanaf hier
+  stop: Afspelen stoppen
+  clearQueue: Wachtrij leegmaken
+  enqueue: Toevoegen aan wachtrij
+  playNext: Hierna afspelen
+  shuffle: Willekeurig
+  instantMix: Directe mix
+  select: Selecteren
+  addToCollection: Toevoegen aan een collectie
+  addToPlaylist: Toevoegen aan een afspeellijst
+  addFailed: Toevoegen is mislukt.
+  downloadAll: Alles downloaden
+  download: Downloaden
+  copyStreamUrl: Stream-URL kopiëren
+  deletePlaylist: Afspeellijst verwijderen
+  deleteFailed: Verwijderen is mislukt.
+  deleteItems: Items verwijderen
+  deleteFile: Dit verwijdert het bestand van de schijf en uit je bibliotheek. Doorgaan?
+  deleteSeries: Dit verwijdert de serie, alle afleveringen en hun bestanden van de schijf en uit je bibliotheek. Doorgaan?
+  deleteCount:
+    one: "Dit verwijdert {count} item van de schijf en uit je bibliotheek. Doorgaan?"
+    other: "Dit verwijdert {count} items van de schijf en uit je bibliotheek. Doorgaan?"
+  editPlaylist: Afspeellijst bewerken
+  editMetadata: Metadata bewerken
+  editImages: Afbeeldingen bewerken
+  editSubtitles: Ondertitels bewerken
+  editLyrics: Songteksten bewerken
+  identify: Identificeren
+  mediaInfo: Meer mediagegevens
+  record: "Opnemen / opname beheren"
+  refreshMetadata: Metadata vernieuwen
+  removeFromPlaylist: Verwijderen uit afspeellijst
+  moveTop: Naar boven
+  moveBottom: Naar onder
+  removeFromCollection: Verwijderen uit collectie
+  viewAlbum: Album bekijken
+  viewArtist: Artiest bekijken
+  viewLyrics: Songteksten bekijken
+  playlistPublic: Openbare afspeellijst
+  destination: Bestemming
+  create: Maken
+  newPlaylist: Nieuwe afspeellijst
+  newCollection: Nieuwe collectie
+  refresh:
+    scan: Zoeken naar nieuwe of gewijzigde bestanden
+    missing: Ontbrekende metadata zoeken
+    all: Alle metadata vervangen
+    mode: Modus
+    replaceImages: Bestaande afbeeldingen vervangen
+    replaceTrickplay: Bestaande trickplay-afbeeldingen vervangen
+  media:
+    source: Bron
+    none: Geen informatie.
+    copy: Kopiëren
+editor:
+  loadFailed: Laden is mislukt.
+  metadata:
+    title: "Metadata bewerken: {name}"
+    saveFailed: "Opslaan is mislukt ({message})."
+    originalTitle: Oorspronkelijke titel
+    sortTitle: Sorteertitel
+    releaseDate: Premièredatum
+    year: Jaar
+    endDate: Einddatum
+    status: Status
+    continuing: Doorlopend
+    ended: Beëindigd
+    unreleased: Nog niet uitgebracht
+    number: Nummer
+    parentNumber: Seizoens- / schijfnummer
+    communityRating: Communitywaardering
+    criticRating: Kritiekwaardering
+    officialRating: Leeftijdsclassificatie
+    taglines: Slogans
+    overview: Samenvatting
+    genres: Genres
+    tags: Tags
+    studios: Studio's
+    providerId: "Identificatie {name}"
+  identify:
+    title: "Identificeren: {name}"
+    hint: "Voer minstens één gegeven in om het item online te zoeken."
+    year: Jaar
+    providerId: "Identificatie {name}"
+    replaceImages: Bestaande afbeeldingen vervangen
+    none: Geen resultaten.
+    searchFailed: "Zoeken is mislukt ({message})."
+    applyFailed: "Toepassen is mislukt ({message})."
+  images:
+    title: "Afbeeldingen: {name}"
+    failed: "Mislukt ({message})."
+    kinds:
+      primary: Primair
+      backdrop: Achtergrond
+      logo: Logo
+      thumb: Miniatuur
+      banner: Banner
+      art: Art
+      disc: Schijf
+    earlier: Vooruit
+    later: Terug
+    kb: "{size} kB"
+    upload: Bestand uploaden
+    remote: Van internet
+    pick: Afbeelding kiezen
+    source: Bron
+    all: Alle
+    allLanguages: Alle talen
+    searchFailed: Zoeken is mislukt.
+    none: Geen afbeeldingen gevonden.
+  subtitles:
+    title: "Ondertitels: {name}"
+    failed: "Mislukt ({message})."
+    track: "Spoor {index}"
+    external: Extern
+    embedded: Ingesloten in het bestand
+    none: Geen ondertitels.
+    language: Taal
+    upload: Bestand uploaden
+    notFound: Geen ondertitels gevonden.
+  lyrics:
+    title: "Songteksten: {name}"
+    failed: "Mislukt ({message})."
+    none: Geen songteksten.
+    upload: Bestand uploaden
+    notFound: Geen songteksten gevonden.
+  merge:
+    title: "Versies: {name}"
+    failed: "Mislukt ({message})."
+    searchFailed: "Zoeken is mislukt ({message})."
+    merge: Versies samenvoegen
+    count:
+      one: "Dit item groepeert {count} versie."
+      other: "Dit item groepeert {count} versies."
+    split: Versies splitsen
+    hint: Zoek de andere bestanden die bij dit item horen.
+    term: Zoeken
+    none: Geen resultaten.
+page:
+  moreEpisodes: Andere afleveringen van het seizoen
+  guests: Gasten
+  similar: Meer zoals dit

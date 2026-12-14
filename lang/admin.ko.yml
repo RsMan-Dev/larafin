@@ -1,0 +1,422 @@
+automatic: 자동
+unlimited: 무제한
+activity:
+  title: 활동
+  all: 전체
+  users: 사용자
+  system: 시스템
+  range: "{from}-{to} / 총 {total}"
+  previousPage: 이전 페이지
+  nextPage: 다음 페이지
+  time: 시간
+  level: 수준
+  user: 사용자
+  overview: 개요
+backups:
+  title: 백업
+  createTitle: 백업 만들기
+  create: 만들기
+  restore: 복원
+  restoreTitle: 백업을 복원할까요?
+  restoreText: 서버가 다시 시작되고 데이터가 백업의 데이터로 바뀝니다.
+  none: 백업이 없습니다
+  version: "버전 {version}"
+  created: 백업을 만들었습니다
+  restoring: "복원을 요청했습니다. 서버가 다시 시작됩니다"
+  parts:
+    database: 데이터베이스
+    metadata: 메타데이터
+    subtitles: 자막
+    trickplay: 트릭플레이 이미지
+dashboard:
+  title: 대시보드
+  server: 서버
+  version: "버전 {version}"
+  scanLibraries: 모든 라이브러리 스캔
+  scanDone: 라이브러리 스캔을 시작했습니다
+  restart: 다시 시작
+  restartTitle: 서버를 다시 시작할까요?
+  restartText: 재생 중인 플레이어와 연결된 기기의 연결이 끊어집니다.
+  restartDone: 다시 시작을 요청했습니다
+  shutdown: 종료
+  shutdownTitle: 서버를 종료할까요?
+  shutdownText: 서버는 직접 다시 실행해야 합니다.
+  shutdownDone: 종료를 요청했습니다
+  itemCounts: 항목 통계
+  movies: 영화
+  series: 시리즈
+  episodes: 에피소드
+  albums: 앨범
+  songs: 곡
+  musicVideos: 뮤직비디오
+  artists: 아티스트
+  books: 책
+  programs: 프로그램
+  trailers: 예고편
+  boxSets: 컬렉션
+  activeDevices: 활성 기기
+  noActiveDevice: 재생 중인 기기가 없습니다
+  manageDevices: 기기 관리
+  runningTasks: 실행 중인 작업
+  alerts: 경고
+  recentActivity: 최근 활동
+  viewAll: 모두 보기
+  paths: 경로
+  webPath: 웹 폴더
+  cachePath: 캐시
+  logPath: 로그
+  internalMetadataPath: 메타데이터
+  transcodingPath: 트랜스코딩
+devices:
+  title: 기기
+  removeAll: 모두 삭제
+  allDevices: 모든 기기
+  deleteTitle: "{name} 기기를 삭제할까요?"
+  deleteText: 기기의 연결이 끊어집니다. 현재 기기는 유지됩니다.
+  nameLabel: 기기 이름
+  rename: 이름 바꾸기
+  lastActivity: "마지막 활동 {when}"
+extensions:
+  title: 확장 기능
+  none: 설치된 확장 기능이 없습니다.
+  enabled: 사용
+  settings: 설정
+  builtin: 내장
+  tasks: 작업
+  missing: 확장 기능을 찾을 수 없습니다.
+general:
+  title: 일반 설정
+  sections:
+    languages: 언어
+    paths: 경로
+    performance: 성능
+  server: 서버
+  appearance: 모양
+  branding: 브랜딩
+  splash: 시작 화면
+  serverName: 서버 이름
+  uiLanguage: "서버 텍스트 언어"
+  uiLanguageHelp: "서버가 직접 쓰는 텍스트(예: 트랙의 언어 이름)의 언어입니다. 기기가 자체 언어를 알려주지 않을 때 쓰입니다. 인터페이스는 사용자별 표시 언어를 따르고, 없으면 브라우저 언어를 따릅니다."
+  quickConnect: 빠른 연결 허용
+  quickConnectHelp: "짧은 코드를 표시해 다른 기기에서 로그인할 수 있게 합니다."
+  metadataLanguage: 기본 메타데이터 언어
+  metadataLanguageHelp: "온라인에서 가져오는 제목과 줄거리에 우선 사용할 언어입니다."
+  metadataCountry: 메타데이터 국가/지역
+  metadataCountryHelp: "연령 등급과 개봉일에 사용할 국가입니다."
+  cachePath: 캐시 폴더
+  cachePathHelp: "서버가 캐시 파일을 보관하는 폴더입니다."
+  metadataPath: 메타데이터 폴더
+  metadataPathHelp: "내려받은 메타데이터와 이미지를 저장하는 폴더입니다."
+  scanConcurrency: 동시 라이브러리 스캔 수
+  scanConcurrencyHelp: "동시에 스캔할 수 있는 라이브러리의 최대 수입니다. 비워 두면 서버가 정합니다."
+  refreshConcurrency: 동시 메타데이터 새로고침 수
+  refreshConcurrencyHelp: "동시에 실행할 수 있는 메타데이터 새로고침의 최대 수입니다. 비워 두면 서버가 정합니다."
+  imageConcurrency: 동시 이미지 인코딩 수
+  imageConcurrencyHelp: "동시에 허용되는 이미지 인코딩의 최대 수입니다. 비워 두면 CPU 코어 수에 따라 제한합니다."
+  loginDisclaimer: 로그인 페이지 안내문
+  loginDisclaimerHelp: "로그인 양식 아래 로그인 페이지에 표시되는 텍스트입니다."
+  customCss: 사용자 지정 CSS
+  customCssHelp: "웹 인터페이스의 모든 페이지에 추가되는 CSS입니다."
+  theme: 웹 인터페이스 테마
+  classic: 클래식
+keys:
+  title: API 키
+  newKey: 새 API 키
+  appName: 애플리케이션 이름
+  key: API 키
+  app: 애플리케이션
+  published: 발급일
+  revokeAria: "{app} 키 폐기"
+  confirmTitle: 확인
+  revokeText: "{app}의 키를 폐기할까요?"
+  revoke: 폐기
+  create: 만들기
+  none: API 키가 없습니다
+libraries:
+  title: 라이브러리
+  folders: 미디어 폴더
+  display: 표시
+  metadata: 메타데이터
+  nfo: NFO
+  error: "오류: {error}"
+  add: 라이브러리 추가
+  refreshAll: 모든 미디어 폴더 새로고침
+  folderView: 미디어 폴더를 있는 그대로 보여주는 폴더 보기를 표시합니다
+  specials: 특별편 에피소드를 방송 시즌과 함께 표시합니다
+  groupMovies: 영화를 컬렉션으로 묶기
+  groupMoviesHelp: "영화 목록에서 같은 컬렉션의 영화를 하나의 묶음 항목으로 표시합니다."
+  groupShows: 시리즈를 컬렉션으로 묶기
+  externalSuggestions: 추천에 외부 콘텐츠 포함
+  externalSuggestionsHelp: "예고편과 라이브 TV 프로그램이 추천에 나타날 수 있습니다."
+  chapterDuration: "가짜 챕터 간격(초, 0 = 사용 안 함)"
+  chapterResolution: 가짜 챕터 해상도
+  chapterResolutionHelp: "챕터 이미지 높이: MatchSource, P144, P240, P360, P480, P720, P1080, P1440 또는 P2160."
+  country: 국가/지역
+  metadataLanguage: 기본 메타데이터 언어
+libraryOptions:
+  enablePhotosHelp: "이 라이브러리에서 찾은 사진을 표시합니다."
+  realtimeMonitorHelp: "스캔을 기다리지 않고 파일 변경을 바로 감지합니다."
+  saveLocalHelp: "다른 도구가 읽을 수 있도록 NFO 파일을 미디어 옆에 저장합니다."
+  internetProvidersHelp: "온라인 제공자에서 메타데이터를 가져옵니다. 끄면 로컬 메타데이터만 사용합니다."
+  embeddedTitlesHelp: "미디어 파일에 저장된 제목을 사용합니다."
+  chapterImagesHelp: "미디어의 각 챕터마다 이미지를 만듭니다."
+  chapterImagesScanHelp: "챕터 이미지를 처음 필요할 때가 아니라 스캔 중에 만듭니다."
+  trickplayHelp: "영상에서 검색할 때 표시되는 미리보기 썸네일을 만듭니다."
+  trickplayScanHelp: "처음 필요할 때가 아니라 스캔 중에 만듭니다."
+  trickplaySaveHelp: "트릭플레이 이미지를 미디어 파일 옆에 저장합니다."
+  subtitlesSaveHelp: "내려받은 자막을 미디어 파일 옆에 저장합니다."
+  lyricsSaveHelp: "가사를 오디오 파일 옆에 저장합니다."
+  skipEmbeddedSubsHelp: "미디어에 내장 자막이 있으면 외부 자막을 내려받지 않습니다."
+  skipAudioMatchHelp: "오디오 트랙이 이미 기본 언어이면 자막을 내려받지 않습니다."
+  perfectMatchHelp: "미디어와 정확히 일치하는 자막만 허용합니다."
+  preferArtistsHelp: "일부 오디오 파일의 비표준 태그에서 아티스트를 읽습니다."
+  groupSeriesHelp: "에피소드가 여러 폴더에 나뉘어 있는 시리즈를 묶습니다."
+  embeddedEpisodesHelp: "미디어 파일에서 에피소드 제목과 설명을 읽습니다."
+  preferredLanguageHelp: "제목과 줄거리에 가장 먼저 사용할 언어입니다."
+  countryCodeHelp: "연령 등급과 개봉일에 사용할 국가입니다."
+  embeddedSubsHelp: "미디어에 내장된 자막 중 사용할 종류입니다: 텍스트, 이미지 또는 없음."
+  seasonZeroHelp: "특별편 시즌(시즌 0)에 표시할 이름입니다."
+liveTv:
+  title: 라이브 TV
+  tuners: 튜너
+  addTuner: 튜너 추가
+  noTuner: 튜너가 없습니다.
+  reset: 초기화
+  tunerReset: 튜너를 초기화했습니다
+  guides: 가이드 제공자
+  addProvider: 제공자 추가
+  noProvider: 가이드 제공자가 없습니다.
+  mapChannels: 채널 매핑
+  confirmTitle: 확인
+  deleteText: 이 항목을 삭제할까요?
+liveTvRecordings:
+  title: 녹화
+  recordingFolder: 녹화 폴더
+  movieFolder: "영화 폴더(선택)"
+  seriesFolder: "시리즈 폴더(선택)"
+  pickTitle: 서버의 폴더
+  browse: 찾아보기
+  prePadding: "앞 여유 시간(초)"
+  postPadding: "뒤 여유 시간(초)"
+  subfolders: 프로그램별 하위 폴더 만들기
+  nfo: NFO 메타데이터 저장
+  images: 이미지 저장
+logs:
+  title: 로그
+  pick: 목록에서 로그를 선택하세요.
+  megabytes: "{size} MB"
+  kilobytes: "{size} KB"
+metadataManager:
+  title: 메타데이터 관리자
+  pickItem: 트리에서 항목을 선택하세요.
+  changed: "「{name}」 변경됨"
+  editMetadata: 메타데이터 편집
+  editImages: 이미지 편집
+  identify: 식별
+  subtitles: 자막
+  expand: 펼치기
+  collapse: 접기
+nfo:
+  userIdHelp: "NFO 파일에 재생 기록을 쓸 사용자입니다."
+  releaseDateHelp: "NFO 파일에 쓸 개봉일 형식입니다(예: yyyy-MM-dd)."
+  imagePathsHelp: "이미지 경로를 NFO 파일에 씁니다."
+  pathSubstitutionHelp: "미디어 경로를 서버에 설정된 경로 대체 규칙으로 다시 씁니다."
+  extraThumbsHelp: "extrafanart 이미지를 Kodi 테마 호환을 위해 extrathumbs에도 저장합니다."
+networking:
+  title: 네트워크
+  sections:
+    address: 주소
+    ports: 포트
+    protocols: 프로토콜
+    remote: 원격 액세스
+    filter: IP 필터
+  baseUrl: 서버 기본 주소
+  baseUrlHelp: "서버가 역방향 프록시 뒤에 있을 때 쓰는 경로 접두사입니다(예: /jellyfin). 비워 두면 사이트 루트입니다."
+  localHttpPort: 로컬 HTTP 포트
+  localHttpPortHelp: "이 컴퓨터에서 HTTP 연결을 받는 포트입니다."
+  localHttpsPort: 로컬 HTTPS 포트
+  localHttpsPortHelp: "이 컴퓨터에서 HTTPS 연결을 받는 포트입니다."
+  publicHttpPort: 공개 HTTP 포트
+  publicHttpPortHelp: "라우터나 프록시에 설정된, 클라이언트가 서버에 접속할 때 쓰는 포트입니다."
+  publicHttpsPort: 공개 HTTPS 포트
+  publicHttpsPortHelp: "라우터나 프록시에 설정된, 클라이언트가 HTTPS로 접속할 때 쓰는 포트입니다."
+  enableHttps: HTTPS 사용
+  enableHttpsHelp: "HTTPS도 제공합니다. 인증서가 필요합니다."
+  requireHttps: HTTPS 필수
+  requireHttpsHelp: "HTTP 요청을 HTTPS로 리디렉션합니다."
+  enableIpv4: IPv4 사용
+  enableIpv6: IPv6 사용
+  enableUpnp: UPnP 포트 포워딩 사용
+  enableUpnpHelp: "라우터에 포트를 자동으로 열도록 요청합니다(UPnP)."
+  autoDiscovery: 로컬 네트워크 자동 검색 사용
+  autoDiscoveryHelp: "로컬 네트워크의 클라이언트 검색 요청에 응답합니다."
+  remoteAccess: 원격 연결 허용
+  remoteAccessHelp: "끄면 로컬 네트워크의 연결만 받아들입니다."
+  localSubnets: 로컬 네트워크 서브넷
+  localSubnetsHelp: "로컬로 간주할 서브넷을 쉼표로 구분해 입력합니다(예: 192.168.1.0/24)."
+  localAddresses: 로컬 네트워크 주소
+  localAddressesHelp: "로컬 네트워크에서 이 서버의 주소를 쉼표로 구분해 입력합니다."
+  knownProxies: 알려진 프록시
+  knownProxiesHelp: "전달 헤더를 신뢰할 프록시를 쉼표로 구분해 입력합니다."
+  publishedByRequest: 요청에 따라 서버 주소 알리기
+  publishedByRequestHelp: "클라이언트가 서버에 접속할 때 사용한 주소를 알려줍니다."
+  publishedBySubnet: 서브넷별 알림 주소
+  publishedBySubnetHelp: "항목마다 서브넷=주소 형식으로, 쉼표로 구분해 입력합니다(예: 192.168.1.0/24=server.local)."
+  ignoreVirtual: 가상 인터페이스 무시
+  ignoreVirtualHelp: "주소를 찾을 때 Docker나 VPN 같은 가상 인터페이스를 무시합니다."
+  virtualNames: 가상 인터페이스 이름
+  virtualNamesHelp: "가상으로 취급할 인터페이스 이름을 쉼표로 구분해 입력합니다."
+  ipFilter: 필터링할 IP 주소(쉼표로 구분)
+  ipFilterHelp: "주소 또는 서브넷(예: 10.0.0.0/8)."
+  ipFilterBlock: 목록의 주소 허용 대신 차단
+playback:
+  title: 재생
+  sections:
+    hardware: 하드웨어
+    quality: 품질
+    throttling: 속도 제한
+    files: 파일
+  tabs:
+    transcoding: 트랜스코딩
+    resume: 이어보기
+    streaming: 스트리밍
+    trickplay: 트릭플레이
+  hardwareAcceleration: 하드웨어 가속
+  hardwareAccelerationHelp: "트랜스코딩에 쓸 하드웨어 엔진입니다. 이 컴퓨터에 있는 것만 선택하세요."
+  noAcceleration: 없음
+  enableHardwareEncoding: 하드웨어 인코딩 사용
+  enableHardwareEncodingHelp: "위에서 고른 하드웨어로 비디오를 인코딩합니다."
+  threadCount: "인코딩 스레드 수(-1 = 자동)"
+  threadCountHelp: "FFmpeg가 쓸 스레드 수입니다. 비워 두면 서버가 정합니다."
+  encoderPreset: 인코더 프리셋
+  encoderPresetHelp: "속도와 크기의 절충입니다. 느린 프리셋은 같은 품질에서 파일이 더 작습니다(예: veryfast 또는 medium)."
+  h264Crf: H.264 CRF
+  h264CrfHelp: "값이 낮을수록 품질이 좋고 파일이 커집니다. 보통 18~28 범위를 씁니다."
+  h265Crf: H.265 CRF
+  h265CrfHelp: "값이 낮을수록 품질이 좋고 파일이 커집니다."
+  allowHevc: HEVC(H.265) 인코딩 허용
+  allowHevcHelp: "HEVC(H.265) 출력을 요청하는 클라이언트에 허용합니다. 하드웨어가 지원할 때만 쓸모가 있습니다."
+  allowAv1: AV1 인코딩 허용
+  allowAv1Help: "AV1 출력을 허용합니다. 하드웨어가 지원할 때만 쓸모가 있습니다."
+  tonemapping: 톤 매핑 사용
+  tonemappingHelp: "트랜스코딩 중 HDR 영상을 SDR로 변환합니다."
+  subtitleExtraction: 자막 추출 사용
+  subtitleExtractionHelp: "내장 자막을 추출해 따로 제공합니다."
+  throttling: 트랜스코딩 속도 제한 사용
+  throttlingHelp: "클라이언트가 충분히 미리 받아 두면 트랜스코딩을 일시 중지합니다."
+  throttleDelay: 속도 제한 지연(초)
+  throttleDelayHelp: "속도를 줄이기 전에 재생보다 앞서 갈 수 있는 시간(초)입니다."
+  segmentDeletion: 이전 세그먼트 삭제
+  segmentDeletionHelp: "재생이 끝난 세그먼트를 삭제해 디스크 공간을 확보합니다."
+  segmentKeep: 세그먼트 보관 시간(초)
+  segmentKeepHelp: "재생이 끝난 세그먼트를 삭제하기 전까지 보관하는 시간(초)입니다."
+  tempPath: 트랜스코딩 임시 폴더
+  tempPathHelp: "트랜스코딩 임시 파일을 저장하는 폴더입니다. 여유 공간이 충분해야 합니다."
+  minResumePct: 이어보기 저장 최소 비율
+  minResumePctHelp: "이 비율보다 적게 재생하면 이어보기 지점을 저장하지 않습니다."
+  maxResumePct: 이어보기 저장 최대 비율
+  maxResumePctHelp: "이 비율을 넘으면 시청한 것으로 처리되고 이어보기 지점을 저장하지 않습니다."
+  minResumeDuration: 이어보기 저장 최소 길이(초)
+  minResumeDurationHelp: "이보다 짧은 미디어는 이어보기 지점을 저장하지 않습니다."
+  remoteBitrate: "원격 클라이언트 최대 비트레이트(bit/s, 0 = 제한 없음)"
+  remoteBitrateHelp: "원격 연결에만 적용되어 대역폭을 절약합니다."
+  trickHwAcceleration: 트릭플레이 생성 하드웨어 가속
+  trickHwAccelerationHelp: "트릭플레이 이미지를 만들 때 트랜스코딩용으로 고른 하드웨어로 디코딩합니다."
+  trickHwEncoding: 트릭플레이 생성 하드웨어 인코딩
+  trickHwEncodingHelp: "고른 하드웨어 트랜스코딩으로 트릭플레이 이미지를 인코딩합니다."
+  keyFramesOnly: 키프레임만 추출
+  keyFramesOnlyHelp: "키프레임만 읽습니다. 생성은 빠르지만 위치는 덜 정확합니다."
+  scanBehavior: 스캔 중 동작
+  scanBehaviorHelp: "차단: 스캔이 트릭플레이 생성이 끝날 때까지 기다립니다. 비차단: 백그라운드에서 생성합니다."
+  nonBlocking: 비차단
+  blocking: 차단
+  processPriority: 프로세스 우선순위
+  processPriorityHelp: "트릭플레이 생성 프로세스의 CPU 우선순위입니다. 낮은 우선순위는 재생에 더 많은 여유를 줍니다."
+  priorityIdle: 유휴
+  priorityBelowNormal: 보통보다 낮음
+  priorityNormal: 보통
+  priorityAboveNormal: 보통보다 높음
+  priorityHigh: 높음
+  interval: 이미지 간격(밀리초)
+  widths: 이미지 너비(쉼표로 구분)
+  widthsHelp: "트릭플레이 해상도마다 생성할 너비(픽셀)입니다(예: 320, 480)."
+  tileWidth: 모자이크 한 줄의 이미지 수
+  tileHeight: 모자이크의 줄 수
+  qscale: FFmpeg 품질
+  qscaleHelp: "FFmpeg 이미지 품질 척도입니다. 값이 낮을수록 품질이 좋습니다."
+  jpegQuality: JPEG 품질
+  jpegQualityHelp: "이미지 JPEG 품질, 1(가장 낮음)에서 100(가장 높음)까지."
+  processThreads: 생성 스레드 수
+  processThreadsHelp: "생성 프로세스당 스레드 수입니다. 많을수록 빠르지만 CPU 부하가 커집니다."
+user:
+  title: 사용자
+  newTitle: 새 사용자
+  tabs:
+    profile: 프로필
+    access: 액세스
+    parental: 자녀 보호
+    password: 비밀번호
+  password: 비밀번호
+  confirmPassword: 확인
+  newPassword: 새 비밀번호
+  passwordMismatch: 두 비밀번호가 일치하지 않습니다.
+  clearPassword: 비밀번호 지우기
+  create: 만들기
+  allowAdmin: 이 사용자에게 서버 관리 허용
+  disable: 이 사용자 비활성화
+  bitrateLimit: "원격 클라이언트 최대 비트레이트(bit/s, 0 = 무제한)"
+  loginAttempts: "잠금 전 로그인 시도 횟수(-1 = 안 함)"
+  maxSessions: "최대 활성 세션 수(0 = 무제한)"
+  enableAllFolders: 모든 미디어 폴더 사용
+  enableAllDevices: 모든 기기 사용
+  maxRating: 최대 등급
+  noLimit: 제한 없음
+  blockUnrated: 등급이 없는 유형 차단
+  allowedTags: 허용 태그
+  blockedTags: 차단 태그
+  schedules: 시간대
+  schedule: "{day} {start}시 ~ {end}시"
+  day: 요일
+  start: "시작(시)"
+  end: "종료(시)"
+  addSchedule: 시간대 추가
+  removeSchedule: 시간대 제거
+  days:
+    everyday: 매일
+    weekdays: 평일
+    weekend: 주말
+    sunday: 일요일
+    monday: 월요일
+    tuesday: 화요일
+    wednesday: 수요일
+    thursday: 목요일
+    friday: 금요일
+    saturday: 토요일
+  flags:
+    remoteAccess: 이 서버에 원격 연결 허용
+    media: 미디어 재생 허용
+    audioTranscoding: 트랜스코딩이 필요한 오디오 재생 허용
+    videoTranscoding: 트랜스코딩이 필요한 비디오 재생 허용
+    remux: 리먹싱 재생 허용
+    contentDeletion: 콘텐츠 삭제 허용
+    remoteControl: 다른 사용자 제어 허용
+    sharedDevice: 공유 기기 제어 허용
+users:
+  title: 사용자
+  administrator: 관리자
+  disabled: 비활성화
+  lastActivity: "마지막 활동 {date}"
+  neverLoggedIn: 로그인한 적 없음
+  newUser: 새 사용자
+  options: "{name} 옵션"
+  access: 액세스
+  confirmTitle: 확인
+  deleteText: "{name} 사용자를 삭제할까요?"
+tasks:
+  title: 예약된 작업
+  error: "오류: {error}"
+  running: 실행 중
+  stopAria: "{name} 중지"
+  startAria: "{name} 시작"
+  removeTrigger: 트리거 삭제
+  noTrigger: 트리거가 없습니다.

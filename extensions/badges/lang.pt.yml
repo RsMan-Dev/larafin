@@ -1,0 +1,124 @@
+status:
+  newMovie: "Novo filme"
+  newSeries: "Nova série"
+  newEpisode: "Novo episódio"
+  justAdded: "Acabou de ser adicionado"
+  ended: "Encerrada"
+  returning: "Em andamento"
+languages:
+  dual: "Dupla"
+  multi: "Multi"
+quality:
+  lowRes: "Baixa resolução"
+  versions: "{count} versões"
+  bitrate: "{value} Mbit/s"
+playback:
+  notDirectPlay: "Sem reprodução direta"
+people:
+  years: "{count} anos"
+manifest:
+  name: "Selos do pôster"
+  description: "Todos os selos do pôster do Jellyfin Enhanced: qualidade, idiomas, gêneros, notas, classificação etária, pessoas, estúdios, tags personalizadas, status e reprodução direta, cada um no canto de sua escolha."
+  settings:
+    quality:
+      label: "Qualidade"
+    quality_corner:
+      label: "Canto da qualidade"
+      help: "tl, tr, bl ou br"
+    quality_resolution:
+      label: "Qualidade: resolução"
+    quality_source:
+      label: "Qualidade: fonte"
+    quality_range:
+      label: "Qualidade: HDR e Dolby Vision"
+    quality_special:
+      label: "Qualidade: IMAX e 3D"
+    quality_codec:
+      label: "Qualidade: codec de vídeo"
+    quality_audio:
+      label: "Qualidade: áudio"
+    quality_edition:
+      label: "Qualidade: edição"
+    quality_runtime:
+      label: "Qualidade: duração"
+    quality_aspect:
+      label: "Qualidade: proporção da tela"
+    quality_framerate:
+      label: "Qualidade: quadros por segundo"
+    quality_versions:
+      label: "Qualidade: número de versões"
+    quality_bitrate:
+      label: "Qualidade: taxa de bits"
+    quality_hide_sdr:
+      label: "Qualidade: ocultar o SDR"
+    languages:
+      label: "Idiomas"
+    languages_corner:
+      label: "Canto dos idiomas"
+      help: "tl, tr, bl ou br"
+    languages_audio:
+      label: "Idiomas: áudio"
+    languages_subtitles:
+      label: "Idiomas: legendas"
+    languages_style:
+      label: "Idiomas: estilo"
+      help: "bandeiras ou códigos"
+    languages_max:
+      label: "Idiomas: máximo exibido"
+    languages_count:
+      label: "Idiomas: dupla e multi"
+    genres:
+      label: "Gêneros"
+    genres_corner:
+      label: "Canto dos gêneros"
+      help: "tl, tr, bl ou br"
+    genres_max:
+      label: "Gêneros: máximo exibido"
+    ratings:
+      label: "Notas"
+    ratings_corner:
+      label: "Canto das notas"
+      help: "tl, tr, bl ou br"
+    ratings_community:
+      label: "Notas: comunidade"
+    ratings_critic:
+      label: "Notas: críticos"
+    ratings_min:
+      label: "Notas: ocultar abaixo de"
+    age:
+      label: "Classificação etária"
+    age_corner:
+      label: "Canto da classificação etária"
+      help: "tl, tr, bl ou br"
+    people:
+      label: "Pessoas"
+    people_corner:
+      label: "Canto das pessoas"
+      help: "tl, tr, bl ou br"
+    logos:
+      label: "Estúdios"
+    logos_corner:
+      label: "Canto dos estúdios"
+      help: "tl, tr, bl ou br"
+    custom:
+      label: "Tags personalizadas"
+    custom_corner:
+      label: "Canto das tags personalizadas"
+      help: "tl, tr, bl ou br"
+    custom_rules:
+      label: "Tags personalizadas: regras"
+      help: "Uma regra por linha: tag=Rótulo"
+    status:
+      label: "Status"
+    status_corner:
+      label: "Canto do status"
+      help: "tl, tr, bl ou br"
+    status_new_days:
+      label: "Status: novo durante (dias)"
+    status_added_days:
+      label: "Status: acabou de ser adicionado durante (dias)"
+    playback:
+      label: "Reprodução direta"
+    playback_corner:
+      label: "Canto da reprodução direta"
+      help: "tl, tr, bl ou br"

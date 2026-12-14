@@ -1,0 +1,51 @@
+more: "Ver mais"
+recommendAgain: "Recomendar novamente"
+stopRecommending: "Parar de recomendar"
+manifest:
+  name: "Recomendações"
+  description: "Prateleiras escolhidas para cada usuário a partir do que ele assistiu, curtiu e deixou de lado, misturadas às prateleiras da própria biblioteca; a popularidade vem do TMDB."
+  settings:
+    shelves:
+      label: "Prateleiras"
+      help: "Uma por linha, `tipo [número ou fontes] | título` ({} é o assunto); o plano as ordena por relevância, alternando os tipos. Uma vez: for-you, new, gems, start, short, movies, popular <fontes>. Por assunto que o usuário gosta, com um número ou * para todos (50 no máximo): because, genre, person, studio, tag, decade, combo (um gênero em uma década). Fontes: trending, popular, top, netflix, prime, disney, canal, apple, max, paramount, crunchyroll, ou um identificador de provedor do TMDB, cada uma com um *peso opcional."
+    pinned:
+      label: "Mantidas no topo"
+      help: "Seções da página inicial que continuam primeiro, na ordem do usuário; as outras são misturadas. Entre smallLibraryTiles, resume, resumeaudio, resumebook, livetv, nextup, latestmedia"
+    per_page:
+      label: "Prateleiras por página"
+    tmdb_key:
+      label: "Chave de API do TMDB ou token de leitura"
+    region:
+      label: "Região"
+    language:
+      label: "Idioma"
+    popularity_sources:
+      label: "Popularidade em cada pontuação"
+      help: "Fontes, como nas prateleiras"
+    temperature:
+      label: "Aleatoriedade"
+      help: "0: sempre o melhor primeiro; quanto mais alto, mais varia de um dia para o outro"
+    diversity:
+      label: "Diversidade dentro de uma prateleira"
+    affinity:
+      label: "Peso: gostos do usuário"
+    quality:
+      label: "Peso: nota"
+    recency:
+      label: "Peso: adição recente"
+    popularity:
+      label: "Peso: popularidade"
+    fatigue:
+      label: "Peso: exibido sem ser assistido"
+    genre:
+      label: "Gostos: gêneros"
+    tag:
+      label: "Gostos: tags"
+    person:
+      label: "Gostos: elenco e diretores"
+    studio:
+      label: "Gostos: estúdios"
+    decade:
+      label: "Gostos: década"
+    half_life:
+      label: "Dias para que uma exibição conte pela metade"

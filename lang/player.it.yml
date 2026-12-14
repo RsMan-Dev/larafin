@@ -1,0 +1,130 @@
+controls:
+  position: Posizione
+  positionOf: "{time} di {total}"
+  volume: Volume
+  play: Riproduci
+  pause: Pausa
+  shuffle: Casuale
+  repeat: Ripeti
+  stop: Interrompi
+  more: Altro
+  lyrics: Testi
+  lyricsPage: Pagina dei testi
+  queue: Coda
+  nowPlaying: In riproduzione
+  rewind: Indietro di 10 secondi
+  forward: Avanti di 30 secondi
+  mute: Disattiva audio
+  unmute: Attiva audio
+  fullscreen: Schermo intero
+  exitFullscreen: Esci dallo schermo intero
+  pip: Picture-in-picture
+  speed: Velocità di riproduzione
+  settings: Impostazioni di riproduzione
+  chapters: Capitoli
+  chapterPrevious: Capitolo precedente
+  chapterNext: Capitolo successivo
+  subtitles: Sottotitoli
+  audioTracks: Tracce audio
+  nextEpisode: Episodio successivo
+  previousEpisode: Episodio precedente
+  nextEpisodeIn: "Episodio successivo tra {seconds} s"
+  skip: Salta
+  skipIntro: "Salta l'introduzione"
+  skipOutro: Salta i titoli di coda
+queue:
+  empty: La coda è vuota
+  nothing: "Non c'è nulla in riproduzione"
+  repeat: Ripetizione
+  mute: Muto
+  unmute: "Riattiva l'audio"
+  saveAsPlaylist: Salva come playlist
+menu:
+  speed: Velocità
+tracks:
+  audio: Audio
+  subtitles: Sottotitoli
+  track: "Traccia {index}"
+settings:
+  title: Impostazioni
+  auto: Auto
+  stats: Dati di riproduzione
+  quality: Qualità
+  qualityCurrent: "Qualità: {value}"
+  aspect: Formato immagine
+  aspectCurrent: "Formato immagine: {value}"
+  speedCurrent: "Velocità di riproduzione: {value}"
+  repeatMode: Modalità di ripetizione
+  repeatCurrent: "Modalità di ripetizione: {value}"
+  aspects:
+    auto: Auto
+    cover: Riempi (ritaglia)
+    fill: Allunga
+  repeats:
+    all: Ripeti tutti i media in loop
+    one: Ripeti questo media in loop
+sync:
+  title: Sfasamento dei sottotitoli
+  earlier: Anticipa
+  later: Ritarda
+units:
+  mbps: "{value} Mbps"
+  kbps: "{value} kbps"
+  gb: "{value} GB"
+  mb: "{value} MB"
+  khz: "{value} kHz"
+  px: "{value} px"
+  seconds: "{value} s"
+cast:
+  title: Trasmetti al dispositivo
+  none: Nessun dispositivo disponibile
+  duplicate: Duplica lo schermo
+  auto: Trasmissione automatica
+  remote: Telecomando
+  endAsk: Terminare la sessione su questo dispositivo?
+  disconnect: Disconnetti
+record:
+  record: Registra
+  cancel: Annulla la registrazione
+  forbidden: Permessi insufficienti
+  error: "Errore: {message}"
+stats:
+  playback: Riproduzione
+  origin: Media originale
+  transcoding: Transcodifica
+  method: Metodo
+  direct: Riproduzione diretta
+  player: Lettore
+  browser: Browser
+  resolutionPlayed: Risoluzione riprodotta
+  droppedFrames: Fotogrammi persi
+  buffer: Buffer
+  speed: Velocità
+  container: Contenitore
+  size: Dimensione
+  totalBitrate: Bitrate totale
+  videoCodec: Codec video
+  videoProfile: Profilo video
+  resolution: Risoluzione
+  videoBitrate: Bitrate video
+  videoRange: Gamma dinamica
+  fps: Fotogrammi/s
+  audioCodec: Codec audio
+  channels: Canali
+  sampleRate: Frequenza
+  audioBitrate: Bitrate audio
+  bitrateCap: Limite di bitrate
+  maxWidth: Larghezza massima
+  reason: Motivo
+  reasonBitrate: Bitrate o dimensione limitati
+  reasonBurn: Traccia audio o sottotitolo incorporati nel video
+lyrics:
+  none: Nessun testo
+slideshow:
+  download: Scarica
+chapters:
+  number: "Capitolo {number}"
+error:
+  title: Errore di riproduzione
+  body: Impossibile riprodurre questo media.
+  retry: Riprova

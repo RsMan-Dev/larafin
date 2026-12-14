@@ -1,0 +1,66 @@
+rows:
+  trending: "Trendler · Seerr"
+  movies: "Popüler filmler · Seerr"
+  tv: "Popüler diziler · Seerr"
+  upcoming: "Yakında gelecek filmler · Seerr"
+  upcomingTv: "Yakında gelecek diziler · Seerr"
+  requests: "Taleplerim · Seerr"
+  search: "Talep edilebilir · Seerr"
+  recommendations: "Öneriler · Seerr"
+  similar: "Benzerler · Seerr"
+  filmography: "Talep edilebilir filmografi · Seerr"
+status:
+  none: "Talep edilmedi"
+  requested: "Talep edildi"
+  processing: "İşleniyor"
+  partial: "Kısmen mevcut"
+  available: "Mevcut"
+requestState:
+  pending: "Onay bekliyor"
+  approved: "Onaylandı"
+  declined: "Reddedildi"
+  failed: "Başarısız"
+  completed: "Tamamlandı"
+duration:
+  hours: "{count} sa"
+  minutes: "{count} dk"
+seasonCount:
+  one: "{count} sezon"
+  other: "{count} sezon"
+seasonNumber: "Sezon {number}"
+episodeCount:
+  one: "{count} bölüm"
+  other: "{count} bölüm"
+seasonsOf: "{list} sezonları"
+allSeasons: "Tüm sezonlar"
+requestSeasons: "Sezon talep et"
+requestMore: "Daha fazla talep et"
+request: "Talep et"
+cancel: "İptal"
+sent: "Talep gönderildi."
+noAccount: "Adınıza ait bir Seerr hesabı yok."
+requestFailed: "Talep başarısız oldu."
+unreachable: "Seerr yanıt vermiyor."
+requests: "Talepler"
+myRequests: "Taleplerim"
+noRequests: "Talep yok."
+notFound: "Sayfa bulunamadı."
+cast: "Oyuncular"
+recommendations: "Öneriler"
+similar: "Benzerler"
+manifest:
+  name: "Seerr"
+  description: "Seerr'in ana sayfadaki rafları, arama yanındaki sonuçları, afişlerdeki talep durumu ve filmler, diziler ve kişiler yanındaki önerileri ile filmografisi."
+  settings:
+    url:
+      label: "Seerr adresi"
+      help: "http://seerr:5055"
+    api_key:
+      label: "Seerr API anahtarı"
+    home_rows:
+      label: "Ana sayfa rafları"
+      help: "trending, movies, tv, upcoming, upcoming-tv, requests arasından"
+    search:
+      label: "Medya kitaplığının yanında Seerr'de ara"
+    item_sections:
+      label: "Filmler, diziler ve kişilerdeki bölümler"

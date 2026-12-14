@@ -1,0 +1,12 @@
+manifest:
+  name: "视频画面预览"
+  description: "进度条目标位置前后的视频小画面，如同 Netflix。每个项目保存为一个极小的 AV1 视频（约每小时 170 KB），在该项目首次播放时逐个生成。"
+  settings:
+    step:
+      label: "两张画面之间的秒数"
+    count:
+      label: "每侧画面数"
+    width:
+      label: "单张画面宽度（像素）"
+  tasks:
+    strips: "生成请求的画面"

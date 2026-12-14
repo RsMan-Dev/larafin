@@ -1,0 +1,22 @@
+manifest:
+  name: "Segmenten"
+  description: "Intro's, samenvattingen, aftiteling en previews: op basis van de hoofdstuknamen van het bestand, TheIntroDB (TMDB) en SkipDB (IMDb), daarna door de eerste minuten van de afleveringen van een seizoen te vergelijken en de aftiteling te herkennen aan de donkere beelden."
+  settings:
+    chapters:
+      label: "Hoofdstuknamen lezen"
+    theintrodb:
+      label: "TheIntroDB raadplegen"
+    theintrodb_key:
+      label: "API-sleutel TheIntroDB (optioneel)"
+    skipdb:
+      label: "SkipDB raadplegen"
+    fingerprints:
+      label: "De beelden van de afleveringen van een seizoen vergelijken"
+    intro_minutes:
+      label: "Minuten gezocht voor de intro"
+    credits_minutes:
+      label: "Minuten gezocht voor de aftiteling"
+    min_intro_seconds:
+      label: "Kortste intro (seconden)"
+  tasks:
+    detect: "Intro's en aftiteling detecteren op basis van de beelden"

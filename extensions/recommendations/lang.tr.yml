@@ -1,0 +1,51 @@
+more: "Daha fazla"
+recommendAgain: "Yeniden öner"
+stopRecommending: "Öneriyi durdur"
+manifest:
+  name: "Öneriler"
+  description: "Her kullanıcının izlediklerine, sevdiklerine ve bıraktıklarına göre seçilmiş raflar; kitaplığın raflarıyla karıştırılır. Popülerlik TMDB'den gelir."
+  settings:
+    shelves:
+      label: "Raflar"
+      help: "Her satıra bir tane: `tür [sayı veya kaynaklar] | başlık` ({} konudur). Plan bunları alakaya göre sıralar, türleri dönüşümlü dizer. Bir kez: for-you, new, gems, start, short, movies, popular <kaynaklar>. Kullanıcının sevdiği konuya göre, sayıyla veya tümü için *: because, genre, person, studio, tag, decade, combo (bir on yılda bir tür). Kaynaklar: trending, popular, top, netflix, prime, disney, canal, apple, max, paramount, crunchyroll ya da bir TMDB sağlayıcı kimliği; her biri isteğe bağlı *ağırlık ile."
+    pinned:
+      label: "Üstte tutulanlar"
+      help: "Ana sayfa bölümleri, kullanıcının sırasında ilk sırada kalır; diğerleri karıştırılır. smallLibraryTiles, resume, resumeaudio, resumebook, livetv, nextup, latestmedia arasından"
+    per_page:
+      label: "Sayfa başına raf"
+    tmdb_key:
+      label: "TMDB API anahtarı veya okuma belirteci"
+    region:
+      label: "Bölge"
+    language:
+      label: "Dil"
+    popularity_sources:
+      label: "Her puanda popülerlik"
+      help: "Kaynaklar, raflardaki gibi"
+    temperature:
+      label: "Rastgelelik"
+      help: "0: her zaman en iyisi önce; yükseldikçe günden güne daha çok değişir"
+    diversity:
+      label: "Raf içinde çeşitlilik"
+    affinity:
+      label: "Ağırlık: kullanıcının beğenileri"
+    quality:
+      label: "Ağırlık: puan"
+    recency:
+      label: "Ağırlık: yakın tarihli eklenme"
+    popularity:
+      label: "Ağırlık: popülerlik"
+    fatigue:
+      label: "Ağırlık: gösterilip izlenmeyen"
+    genre:
+      label: "Beğeniler: türler"
+    tag:
+      label: "Beğeniler: etiketler"
+    person:
+      label: "Beğeniler: oyuncular ve yönetmenler"
+    studio:
+      label: "Beğeniler: stüdyolar"
+    decade:
+      label: "Beğeniler: on yıl"
+    half_life:
+      label: "Bir izlemenin yarım etki kazanması için gün"

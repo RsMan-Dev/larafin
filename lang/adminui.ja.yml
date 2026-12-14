@@ -1,0 +1,166 @@
+layout:
+  nav: 管理
+  sections: セクション
+  links:
+    dashboard: ダッシュボード
+    general: 一般設定
+    users: ユーザー
+    libraries: ライブラリ
+    playback: 再生
+    devices: デバイス
+    activity: アクティビティ
+    networking: ネットワーク
+    keys: APIキー
+    tasks: スケジュールされたタスク
+    extensions: 拡張機能
+    livetv: ライブTV
+    livetvDvr: 録画
+    logs: ログ
+    backups: バックアップ
+    metadata: メタデータマネージャー
+sessions:
+  title: アクティブなデバイス
+  empty: アクティブなデバイスはありません
+  paused: "（一時停止中）"
+  playPause: 再生 / 一時停止
+  stop: 再生を停止
+  message: メッセージを送信
+  messageFor: "{device} へのメッセージ"
+  send: 送信
+storage:
+  title: ストレージ
+  pathsTitle: パスとストレージ
+  programData: プログラムデータ
+  web: Web フォルダー
+  imageCache: 画像キャッシュ
+  cache: キャッシュ
+  logs: ログ
+  metadata: メタデータ
+  transcoding: トランスコード
+  usage: "使用中 {used}、空き {free}"
+  unknown: 空き容量が不明
+  gb: "{size} GB"
+library:
+  titles:
+    add: ライブラリを追加
+    rename: 名前を変更
+    delete: ライブラリを削除
+    paths: フォルダーを管理
+    options: ライブラリのオプション
+  kinds:
+    movies: 映画
+    tvshows: シリーズ
+    music: 音楽
+    boxsets: コレクション
+  deleteConfirm: "ライブラリ「{name}」を削除しますか？"
+  contentType: コンテンツの種類
+  folderPath: フォルダーのパス
+  removePath: "{path} を取り除く"
+  newPath: 新しいパス
+libraryOptions:
+  default: 既定
+  providers: プロバイダー
+  metadataReaders: ローカルメタデータの読み取り
+  metadataSavers: メタデータの保存
+  metadataFetchers: メタデータの取得元
+  imageFetchers: 画像の取得元
+  saveProviders: プロバイダーを保存
+  enabled: ライブラリを有効にする
+  enablePhotos: 写真を表示
+  realtimeMonitor: リアルタイム監視を有効にする
+  preferredLanguage: 優先メタデータ言語
+  countryCode: 国/地域
+  refreshDays: "メタデータを N 日ごとに自動更新（0 = 更新しない）"
+  saveLocal: 画像とメタデータをメディアのフォルダーに保存
+  internetProviders: インターネットのプロバイダーを使用
+  seasonZero: シーズン 0 の表示名
+  groupSeries: 複数のフォルダーに分かれたシリーズを自動でまとめる
+  embeddedEpisodes: ファイル名より埋め込みのエピソード情報を優先する
+  addToCollection: "コレクションに自動追加（同じシリーズの映画が 2 本以上ある場合）"
+  embeddedTitles: ファイル名より埋め込みのタイトルを優先する
+  chapterImages: チャプター画像を抽出
+  chapterImagesScan: スキャン中にチャプター画像を抽出
+  trickplay: トリックプレイ画像を抽出
+  trickplayScan: スキャン中にトリックプレイ画像を抽出
+  trickplaySave: トリックプレイをメディアのフォルダーに保存
+  subtitlesSave: 字幕をメディアのフォルダーに保存
+  lyricsSave: 歌詞をメディアのフォルダーに保存
+  skipEmbeddedSubs: 動画に埋め込み字幕がある場合は字幕を取得しない
+  skipAudioMatch: 音声トラックが取得言語と同じ場合は字幕を取得しない
+  perfectMatch: 字幕が完全に一致することを必須にする
+  embeddedSubs: 許可する埋め込み字幕
+  allowAll: すべて
+  allowText: テキストのみ
+  allowImage: 画像のみ
+  preferArtists: ARTISTS タグがある場合はそれを優先する
+config:
+  save: 保存
+  error: "エラー：{message}"
+nfo:
+  userId: 再生データを NFO に書き込むユーザー
+  releaseDate: NFO に書き込む公開日の形式
+  imagePaths: 画像のパスを NFO に書き込む
+  pathSubstitution: パスの置換を有効にする
+  extraThumbs: extrafanart を extrathumbs にコピー
+trigger:
+  title: トリガーを追加
+  triggerType: トリガーの種類
+  dayOfWeek: 曜日
+  time: 時刻
+  interval: 間隔
+  maxRuntime: 最大実行時間（時間単位、0 = 無制限）
+  types:
+    daily: 毎日
+    weekly: 毎週
+    interval: 間隔
+    startup: サーバー起動時
+  days:
+    Sunday: 日曜日
+    Monday: 月曜日
+    Tuesday: 火曜日
+    Wednesday: 水曜日
+    Thursday: 木曜日
+    Friday: 金曜日
+    Saturday: 土曜日
+  label:
+    every: "{duration} ごと"
+    daily: "毎日 {time}"
+    weekly: "毎週 {day} {time}"
+    limited: "、上限 {duration}"
+  hours: "{n} 時間"
+  minutes: "{n} 分"
+folder:
+  title: フォルダーを選択
+  path: パス
+  go: 移動
+  browse: 参照
+  browseServer: サーバーを参照
+mapping:
+  title: チャンネルのマッピング
+  none: なし
+provider:
+  title: "番組表プロバイダー（XMLTV）を追加"
+  address: XMLTV ファイルのアドレスまたはパス
+  pickTitle: XMLTV ファイル
+tuner:
+  titles:
+    add: チューナーを追加
+    edit: チューナーを編集
+  type: チューナーの種類
+  m3u: M3U チューナー（IPTV）
+  deviceAddress: デバイスのアドレス
+  m3uAddress: M3U リストのアドレスまたはパス
+  m3uFile: M3U リストのファイル
+  displayName: 表示名（任意）
+  tunerCount: "同時利用のチューナー数（0：無制限）"
+  userAgent: "ユーザーエージェント（任意）"
+  maxBitrate: "代替時の最大ビデオビットレート（bit/s、0：制限なし）"
+  importFavoritesOnly: お気に入りのチャンネルのみ取り込む
+  readAtNativeFramerate: ネイティブのフレームレートでストリームを読み込む
+  readAtNativeFramerateHelp: ファイルやリアルタイムより速く配信されるストリームで有効にしてください。
+  enableStreamLooping: ストリームをループ再生する
+  enableStreamLoopingHelp: ファイルのように終わるストリーム向けです。
+  ignoreDts: ストリームの DTS を無視
+  allowStreamSharing: 視聴者間でストリームを共有
+  allowHwTranscoding: ハードウェアトランスコードを許可
+  allowFmp4: トランスコードに fMP4 コンテナーを許可

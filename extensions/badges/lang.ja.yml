@@ -1,0 +1,124 @@
+status:
+  newMovie: "新しい映画"
+  newSeries: "新しいシリーズ"
+  newEpisode: "新しいエピソード"
+  justAdded: "追加されたばかり"
+  ended: "終了"
+  returning: "放送中"
+languages:
+  dual: "2 言語"
+  multi: "多言語"
+quality:
+  lowRes: "低解像度"
+  versions: "{count} バージョン"
+  bitrate: "{value} Mbit/s"
+playback:
+  notDirectPlay: "ダイレクト再生不可"
+people:
+  years: "{count} 歳"
+manifest:
+  name: "ポスターのバッジ"
+  description: "Jellyfin Enhanced のポスターバッジをすべて提供します：画質、言語、ジャンル、評価、年齢区分、人物、スタジオ、カスタムタグ、ステータス、ダイレクト再生。それぞれ好きな角に表示できます。"
+  settings:
+    quality:
+      label: "画質"
+    quality_corner:
+      label: "画質の角"
+      help: "tl、tr、bl、br のいずれか"
+    quality_resolution:
+      label: "画質：解像度"
+    quality_source:
+      label: "画質：ソース"
+    quality_range:
+      label: "画質：HDR と Dolby Vision"
+    quality_special:
+      label: "画質：IMAX と 3D"
+    quality_codec:
+      label: "画質：ビデオコーデック"
+    quality_audio:
+      label: "画質：音声"
+    quality_edition:
+      label: "画質：エディション"
+    quality_runtime:
+      label: "画質：再生時間"
+    quality_aspect:
+      label: "画質：アスペクト比"
+    quality_framerate:
+      label: "画質：フレームレート"
+    quality_versions:
+      label: "画質：バージョン数"
+    quality_bitrate:
+      label: "画質：ビットレート"
+    quality_hide_sdr:
+      label: "画質：SDR を非表示"
+    languages:
+      label: "言語"
+    languages_corner:
+      label: "言語の角"
+      help: "tl、tr、bl、br のいずれか"
+    languages_audio:
+      label: "言語：音声"
+    languages_subtitles:
+      label: "言語：字幕"
+    languages_style:
+      label: "言語：スタイル"
+      help: "旗またはコード"
+    languages_max:
+      label: "言語：表示の最大数"
+    languages_count:
+      label: "言語：2 言語と多言語"
+    genres:
+      label: "ジャンル"
+    genres_corner:
+      label: "ジャンルの角"
+      help: "tl、tr、bl、br のいずれか"
+    genres_max:
+      label: "ジャンル：表示の最大数"
+    ratings:
+      label: "評価"
+    ratings_corner:
+      label: "評価の角"
+      help: "tl、tr、bl、br のいずれか"
+    ratings_community:
+      label: "評価：コミュニティ"
+    ratings_critic:
+      label: "評価：批評家"
+    ratings_min:
+      label: "評価：これ未満は非表示"
+    age:
+      label: "年齢区分"
+    age_corner:
+      label: "年齢区分の角"
+      help: "tl、tr、bl、br のいずれか"
+    people:
+      label: "人物"
+    people_corner:
+      label: "人物の角"
+      help: "tl、tr、bl、br のいずれか"
+    logos:
+      label: "スタジオ"
+    logos_corner:
+      label: "スタジオの角"
+      help: "tl、tr、bl、br のいずれか"
+    custom:
+      label: "カスタムタグ"
+    custom_corner:
+      label: "カスタムタグの角"
+      help: "tl、tr、bl、br のいずれか"
+    custom_rules:
+      label: "カスタムタグ：ルール"
+      help: "1 行に 1 ルール：タグ=ラベル"
+    status:
+      label: "ステータス"
+    status_corner:
+      label: "ステータスの角"
+      help: "tl、tr、bl、br のいずれか"
+    status_new_days:
+      label: "ステータス：新規とみなす期間（日）"
+    status_added_days:
+      label: "ステータス：追加されたばかりとみなす期間（日）"
+    playback:
+      label: "ダイレクト再生"
+    playback_corner:
+      label: "ダイレクト再生の角"
+      help: "tl、tr、bl、br のいずれか"

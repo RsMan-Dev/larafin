@@ -1,0 +1,422 @@
+automatic: Automatico
+unlimited: Illimitato
+activity:
+  title: Attività
+  all: Tutti
+  users: Utenti
+  system: Sistema
+  range: "{from}-{to} di {total}"
+  previousPage: Pagina precedente
+  nextPage: Pagina successiva
+  time: Ora
+  level: Livello
+  user: Utente
+  overview: Riepilogo
+backups:
+  title: Backup
+  createTitle: Crea un backup
+  create: Crea
+  restore: Ripristina
+  restoreTitle: Ripristinare il backup?
+  restoreText: Il server si riavvierà e sostituirà i propri dati con quelli del backup.
+  none: Nessun backup
+  version: "versione {version}"
+  created: Backup creato
+  restoring: "Ripristino richiesto: il server si sta riavviando"
+  parts:
+    database: Database
+    metadata: Metadati
+    subtitles: Sottotitoli
+    trickplay: Immagini trickplay
+dashboard:
+  title: Pannello di controllo
+  server: Server
+  version: "Versione {version}"
+  scanLibraries: Scansiona tutte le librerie
+  scanDone: Scansione delle librerie avviata
+  restart: Riavvia
+  restartTitle: Riavviare il server?
+  restartText: I lettori e i dispositivi connessi verranno interrotti.
+  restartDone: Riavvio richiesto
+  shutdown: Arresta
+  shutdownTitle: Arrestare il server?
+  shutdownText: Il server dovrà essere riavviato manualmente.
+  shutdownDone: Arresto richiesto
+  itemCounts: Statistiche degli elementi
+  movies: Film
+  series: Serie
+  episodes: Episodi
+  albums: Album
+  songs: Brani
+  musicVideos: Video musicali
+  artists: Artisti
+  books: Libri
+  programs: Programmi
+  trailers: Trailer
+  boxSets: Collezioni
+  activeDevices: Dispositivi attivi
+  noActiveDevice: Nessun dispositivo in riproduzione
+  manageDevices: Gestisci i dispositivi
+  runningTasks: Attività in corso
+  alerts: Avvisi
+  recentActivity: Attività recente
+  viewAll: Mostra tutto
+  paths: Percorsi
+  webPath: Cartella web
+  cachePath: Cache
+  logPath: Log
+  internalMetadataPath: Metadati
+  transcodingPath: Transcodifica
+devices:
+  title: Dispositivi
+  removeAll: Elimina tutto
+  allDevices: tutti i dispositivi
+  deleteTitle: "Eliminare {name}?"
+  deleteText: I dispositivi verranno disconnessi. Il dispositivo attuale viene mantenuto.
+  nameLabel: Nome del dispositivo
+  rename: Rinomina
+  lastActivity: "Ultima attività {when}"
+extensions:
+  title: Estensioni
+  none: Nessuna estensione installata.
+  enabled: Attiva
+  settings: Impostazioni
+  builtin: Integrata
+  tasks: Attività
+  missing: Estensione non trovata.
+general:
+  title: Impostazioni generali
+  sections:
+    languages: Lingue
+    paths: Percorsi
+    performance: Prestazioni
+  server: Server
+  appearance: Aspetto
+  branding: Identità visiva
+  splash: Schermata di avvio
+  serverName: Nome del server
+  uiLanguage: "Lingua dei testi del server"
+  uiLanguageHelp: "Lingua dei testi scritti dal server stesso, come i nomi delle lingue delle tracce, quando il dispositivo non indica la propria. L'interfaccia segue la lingua di visualizzazione di ogni utente, altrimenti quella del browser."
+  quickConnect: Consenti la connessione rapida
+  quickConnectHelp: "Permette di accedere da un altro dispositivo con un codice breve mostrato su quest'ultimo."
+  metadataLanguage: Lingua dei metadati preferita
+  metadataLanguageHelp: "Lingua preferita per i titoli e le trame recuperati online."
+  metadataCountry: Paese/Regione dei metadati
+  metadataCountryHelp: "Paese usato per le classificazioni per età e le date di uscita."
+  cachePath: Cartella della cache
+  cachePathHelp: "Cartella in cui il server conserva i file di cache."
+  metadataPath: Cartella dei metadati
+  metadataPathHelp: "Cartella in cui vengono salvati i metadati e le immagini scaricati."
+  scanConcurrency: Scansioni di libreria in parallelo
+  scanConcurrencyHelp: "Numero massimo di librerie scansionate contemporaneamente. Vuoto: sceglie il server."
+  refreshConcurrency: Aggiornamenti dei metadati in parallelo
+  refreshConcurrencyHelp: "Numero massimo di aggiornamenti dei metadati avviati contemporaneamente. Vuoto: sceglie il server."
+  imageConcurrency: Codifiche di immagini in parallelo
+  imageConcurrencyHelp: "Numero massimo di codifiche di immagini in parallelo. Lasciare vuoto per un limite basato sui core del processore."
+  loginDisclaimer: Avviso nella pagina di accesso
+  loginDisclaimerHelp: "Testo mostrato nella pagina di accesso, sotto il modulo."
+  customCss: CSS personalizzato
+  customCssHelp: "CSS aggiunto a tutte le pagine dell'interfaccia web."
+  theme: "Tema dell'interfaccia web"
+  classic: Classico
+keys:
+  title: Chiavi API
+  newKey: Nuova chiave API
+  appName: "Nome dell'applicazione"
+  key: Chiave API
+  app: Applicazione
+  published: Data di pubblicazione
+  revokeAria: "Revoca {app}"
+  confirmTitle: Conferma
+  revokeText: "Revocare la chiave di {app}?"
+  revoke: Revoca
+  create: Crea
+  none: Nessuna chiave API
+libraries:
+  title: Librerie
+  folders: Cartelle multimediali
+  display: Visualizzazione
+  metadata: Metadati
+  nfo: NFO
+  error: "Errore: {error}"
+  add: Aggiungi una libreria
+  refreshAll: Aggiorna tutte le cartelle multimediali
+  folderView: Mostra una vista per cartelle per visualizzare integralmente le cartelle dei media
+  specials: Mostra gli episodi speciali con la stagione di trasmissione
+  groupMovies: Raggruppa i film in collezioni
+  groupMoviesHelp: "Negli elenchi dei film, i film di una stessa collezione appaiono come un unico elemento raggruppato."
+  groupShows: Raggruppa le serie in collezioni
+  externalSuggestions: Attiva i contenuti esterni nei suggerimenti
+  externalSuggestionsHelp: "Consente ai trailer e ai programmi della TV in diretta di comparire nei suggerimenti."
+  chapterDuration: Intervallo in secondi tra due capitoli fittizi (0 = disattivato)
+  chapterResolution: Risoluzione dei capitoli fittizi
+  chapterResolutionHelp: "Altezza delle immagini dei capitoli: MatchSource, P144, P240, P360, P480, P720, P1080, P1440 o P2160."
+  country: Paese/Regione
+  metadataLanguage: Lingua dei metadati preferita
+libraryOptions:
+  enablePhotosHelp: "Mostra le foto trovate in questa libreria."
+  realtimeMonitorHelp: "Rileva le modifiche ai file man mano che avvengono, senza attendere una scansione."
+  saveLocalHelp: "Scrive i file NFO accanto ai media, così che altri strumenti possano leggerli."
+  internetProvidersHelp: "Recupera i metadati dai fornitori online. Disattivato: vengono usati solo i metadati locali."
+  embeddedTitlesHelp: "Usa i titoli memorizzati nei file multimediali."
+  chapterImagesHelp: "Crea un'immagine per ogni capitolo dei media."
+  chapterImagesScanHelp: "Crea le immagini dei capitoli durante la scansione, anziché al primo utilizzo."
+  trickplayHelp: "Genera le miniature di anteprima mostrate durante la ricerca all'interno di un video."
+  trickplayScanHelp: "Le genera durante la scansione, anziché al primo utilizzo."
+  trickplaySaveHelp: "Salva le immagini trickplay accanto ai file multimediali."
+  subtitlesSaveHelp: "Salva i sottotitoli scaricati accanto ai file multimediali."
+  lyricsSaveHelp: "Salva i testi accanto ai file audio."
+  skipEmbeddedSubsHelp: "Non scarica sottotitoli esterni se il media ne contiene già di incorporati."
+  skipAudioMatchHelp: "Non scarica sottotitoli se la traccia audio è già nella lingua preferita."
+  perfectMatchHelp: "Accetta solo i sottotitoli che corrispondono esattamente al media."
+  preferArtistsHelp: "Legge gli artisti dai tag non standard di alcuni file audio."
+  groupSeriesHelp: "Raggruppa le serie i cui episodi sono distribuiti in più cartelle."
+  embeddedEpisodesHelp: "Legge i titoli e le descrizioni degli episodi dai file multimediali."
+  preferredLanguageHelp: "Lingua usata per prima per titoli e trame."
+  countryCodeHelp: "Paese usato per le classificazioni per età e le date di uscita."
+  embeddedSubsHelp: "Tipi di sottotitoli incorporati nei media utilizzabili: testo, immagine o nessuno."
+  seasonZeroHelp: "Nome visualizzato per la stagione degli speciali (stagione 0)."
+liveTv:
+  title: TV in diretta
+  tuners: Sintonizzatori
+  addTuner: Aggiungi un sintonizzatore
+  noTuner: Nessun sintonizzatore.
+  reset: Reimposta
+  tunerReset: Sintonizzatore reimpostato
+  guides: Fornitori di guida
+  addProvider: Aggiungi un fornitore
+  noProvider: Nessun fornitore di guida.
+  mapChannels: Mappa i canali
+  confirmTitle: Conferma
+  deleteText: Eliminare questo elemento?
+liveTvRecordings:
+  title: Registrazioni
+  recordingFolder: Cartella delle registrazioni
+  movieFolder: Cartella dei film (facoltativa)
+  seriesFolder: Cartella delle serie (facoltativa)
+  pickTitle: Cartella sul server
+  browse: Sfoglia
+  prePadding: Margine iniziale (secondi)
+  postPadding: Margine finale (secondi)
+  subfolders: Crea sottocartelle per programma
+  nfo: Salva i metadati NFO
+  images: Salva le immagini
+logs:
+  title: Log
+  pick: "Scegli un log dall'elenco."
+  megabytes: "{size} MB"
+  kilobytes: "{size} KB"
+metadataManager:
+  title: Gestore dei metadati
+  pickItem: "Scegli un elemento nell'albero."
+  changed: "« {name} » modificato"
+  editMetadata: Modifica i metadati
+  editImages: Modifica le immagini
+  identify: Identifica
+  subtitles: Sottotitoli
+  expand: Espandi
+  collapse: Comprimi
+nfo:
+  userIdHelp: "Utente i cui dati di riproduzione vengono scritti nei file NFO."
+  releaseDateHelp: "Formato delle date di uscita scritte nei file NFO, ad es. yyyy-MM-dd."
+  imagePathsHelp: "Scrive i percorsi delle immagini nei file NFO."
+  pathSubstitutionHelp: "Riscrive i percorsi dei media con le sostituzioni di percorso configurate sul server."
+  extraThumbsHelp: "Le immagini extrafanart vengono salvate anche come extrathumbs, per la compatibilità con i temi Kodi."
+networking:
+  title: Rete
+  sections:
+    address: Indirizzo
+    ports: Porte
+    protocols: Protocolli
+    remote: Accesso remoto
+    filter: Filtro IP
+  baseUrl: Indirizzo base del server
+  baseUrlHelp: "Prefisso di percorso se il server è dietro un reverse proxy, ad es. /jellyfin. Vuoto: radice del sito."
+  localHttpPort: Porta HTTP locale
+  localHttpPortHelp: "Porta su cui il server ascolta in HTTP su questa macchina."
+  localHttpsPort: Porta HTTPS locale
+  localHttpsPortHelp: "Porta su cui il server ascolta in HTTPS su questa macchina."
+  publicHttpPort: Porta HTTP pubblica
+  publicHttpPortHelp: "Porta usata dai client per raggiungere il server, come configurata sul router o sul proxy."
+  publicHttpsPort: Porta HTTPS pubblica
+  publicHttpsPortHelp: "Porta usata dai client in HTTPS, come configurata sul router o sul proxy."
+  enableHttps: Attiva HTTPS
+  enableHttpsHelp: "Serve anche HTTPS. Richiede un certificato."
+  requireHttps: Richiedi HTTPS
+  requireHttpsHelp: "Reindirizza le richieste HTTP verso HTTPS."
+  enableIpv4: Attiva IPv4
+  enableIpv6: Attiva IPv6
+  enableUpnp: "Attiva l'inoltro delle porte UPnP"
+  enableUpnpHelp: "Chiede al router di aprire le porte automaticamente (UPnP)."
+  autoDiscovery: Attiva il rilevamento automatico nella rete locale
+  autoDiscoveryHelp: "Risponde alle richieste di rilevamento dei client nella rete locale."
+  remoteAccess: Consenti le connessioni remote
+  remoteAccessHelp: "Disattivato: vengono accettate solo le connessioni dalla rete locale."
+  localSubnets: Sottoreti della rete locale
+  localSubnetsHelp: "Sottoreti considerate locali, separate da virgole, ad es. 192.168.1.0/24."
+  localAddresses: Indirizzi della rete locale
+  localAddressesHelp: "Indirizzi di questo server sulla rete locale, separati da virgole."
+  knownProxies: Proxy noti
+  knownProxiesHelp: "Proxy le cui intestazioni di inoltro sono considerate affidabili, separati da virgole."
+  publishedByRequest: "Pubblica l'indirizzo del server in base alla richiesta"
+  publishedByRequestHelp: "Annuncia l'indirizzo del server usato dal client per raggiungerlo."
+  publishedBySubnet: Indirizzi pubblicati per sottorete
+  publishedBySubnetHelp: "Una coppia sottorete=indirizzo per voce, separate da virgole, ad es. 192.168.1.0/24=server.local."
+  ignoreVirtual: Ignora le interfacce virtuali
+  ignoreVirtualHelp: "Ignora le interfacce virtuali, come Docker o le VPN, durante il rilevamento degli indirizzi."
+  virtualNames: Nomi delle interfacce virtuali
+  virtualNamesHelp: "Nomi delle interfacce da trattare come virtuali, separati da virgole."
+  ipFilter: Indirizzi IP filtrati (separati da virgole)
+  ipFilterHelp: "Indirizzi o sottoreti, ad es. 10.0.0.0/8."
+  ipFilterBlock: Blocca gli indirizzi elencati (invece di consentirli)
+playback:
+  title: Riproduzione
+  sections:
+    hardware: Hardware
+    quality: Qualità
+    throttling: Limitazione
+    files: File
+  tabs:
+    transcoding: Transcodifica
+    resume: Ripresa
+    streaming: Streaming
+    trickplay: Trickplay
+  hardwareAcceleration: Accelerazione hardware
+  hardwareAccelerationHelp: "Motore hardware usato per la transcodifica. Scegli solo quello che la macchina possiede."
+  noAcceleration: Nessuna
+  enableHardwareEncoding: Attiva la codifica hardware
+  enableHardwareEncodingHelp: "Codifica il video con l'hardware scelto sopra."
+  threadCount: Numero di thread di codifica (-1 = automatico)
+  threadCountHelp: "Thread usati da FFmpeg. Vuoto: scelto dal server."
+  encoderPreset: "Preset dell'encoder"
+  encoderPresetHelp: "Compromesso tra velocità e dimensione: un preset più lento dà un file più piccolo a parità di qualità, ad es. veryfast o medium."
+  h264Crf: CRF H.264
+  h264CrfHelp: "Più il valore è basso, migliore è la qualità e più grande è il file. Intervallo comune: da 18 a 28."
+  h265Crf: CRF H.265
+  h265CrfHelp: "Più il valore è basso, migliore è la qualità e più grande è il file."
+  allowHevc: Consenti la codifica HEVC
+  allowHevcHelp: "Consente l'output HEVC (H.265) per i client che lo richiedono. Utile solo se l'hardware lo supporta."
+  allowAv1: Consenti la codifica AV1
+  allowAv1Help: "Consente l'output AV1. Utile solo se l'hardware lo supporta."
+  tonemapping: Attiva il tone mapping
+  tonemappingHelp: "Converte il video HDR in SDR durante la transcodifica."
+  subtitleExtraction: "Attiva l'estrazione dei sottotitoli"
+  subtitleExtractionHelp: "Estrae i sottotitoli incorporati per servirli separatamente."
+  throttling: Attiva la limitazione della transcodifica
+  throttlingHelp: "Mette in pausa la transcodifica quando il client ha abbastanza dati in anticipo."
+  throttleDelay: Ritardo della limitazione in secondi
+  throttleDelayHelp: "Anticipo, in secondi, che la transcodifica può mantenere sulla riproduzione prima di rallentare."
+  segmentDeletion: Elimina i segmenti vecchi
+  segmentDeletionHelp: "Elimina i segmenti già riprodotti per liberare spazio su disco."
+  segmentKeep: Tempo di conservazione dei segmenti in secondi
+  segmentKeepHelp: "Tempo, in secondi, per cui i segmenti riprodotti vengono conservati prima dell'eliminazione."
+  tempPath: Cartella temporanea della transcodifica
+  tempPathHelp: "Cartella dei file temporanei della transcodifica. Deve avere spazio libero sufficiente."
+  minResumePct: Percentuale minima per salvare la ripresa
+  minResumePctHelp: "Una riproduzione inferiore a questa percentuale non viene salvata come punto di ripresa."
+  maxResumePct: Percentuale massima per salvare la ripresa
+  maxResumePctHelp: "Oltre questa percentuale il media viene considerato visto e non viene salvato alcun punto di ripresa."
+  minResumeDuration: Durata minima per salvare la ripresa in secondi
+  minResumeDurationHelp: "I media più brevi non conservano alcun punto di ripresa."
+  remoteBitrate: Bitrate massimo per i client remoti in bit/s (0 = nessun limite)
+  remoteBitrateHelp: "Si applica solo alle connessioni remote, per risparmiare banda."
+  trickHwAcceleration: Accelerazione hardware per la generazione
+  trickHwAccelerationHelp: "Decodifica con l'hardware scelto per la transcodifica durante la generazione delle immagini trickplay."
+  trickHwEncoding: Codifica hardware per la generazione
+  trickHwEncodingHelp: "Codifica le immagini trickplay con l'hardware scelto per la transcodifica."
+  keyFramesOnly: Estrai solo i fotogrammi chiave
+  keyFramesOnlyHelp: "Legge solo i fotogrammi chiave: generazione più veloce, posizioni meno precise."
+  scanBehavior: Comportamento durante la scansione
+  scanBehaviorHelp: "Bloccante: la scansione attende la fine della generazione trickplay. Non bloccante: avviene in background."
+  nonBlocking: Non bloccante
+  blocking: Bloccante
+  processPriority: Priorità del processo
+  processPriorityHelp: "Priorità CPU dei processi di generazione. Una priorità bassa lascia più risorse alla riproduzione."
+  priorityIdle: Inattiva
+  priorityBelowNormal: Inferiore alla norma
+  priorityNormal: Normale
+  priorityAboveNormal: Superiore alla norma
+  priorityHigh: Alta
+  interval: Intervallo tra due immagini in millisecondi
+  widths: Larghezze delle immagini (separate da virgole)
+  widthsHelp: "Larghezze in pixel generate per ogni risoluzione trickplay, ad es. 320, 480."
+  tileWidth: Immagini per riga del mosaico
+  tileHeight: Righe del mosaico
+  qscale: Qualità FFmpeg
+  qscaleHelp: "Scala di qualità FFmpeg delle immagini: più il valore è basso, migliore è la qualità."
+  jpegQuality: Qualità JPEG
+  jpegQualityHelp: "Qualità JPEG delle immagini, da 1 (la più bassa) a 100 (la più alta)."
+  processThreads: Thread di generazione
+  processThreadsHelp: "Thread usati per processo di generazione. Più thread vanno più veloci ma caricano di più il processore."
+user:
+  title: Utente
+  newTitle: Nuovo utente
+  tabs:
+    profile: Profilo
+    access: Accesso
+    parental: Controllo genitori
+    password: Password
+  password: Password
+  confirmPassword: Conferma
+  newPassword: Nuova password
+  passwordMismatch: Le due password non corrispondono.
+  clearPassword: Svuota la password
+  create: Crea
+  allowAdmin: Consenti a questo utente di gestire il server
+  disable: Disattiva questo utente
+  bitrateLimit: Bitrate massimo dei client remoti (bit/s, 0 = illimitato)
+  loginAttempts: Tentativi di accesso prima del blocco (-1 = mai)
+  maxSessions: Sessioni attive massime (0 = illimitate)
+  enableAllFolders: Attiva tutte le cartelle multimediali
+  enableAllDevices: Attiva tutti i dispositivi
+  maxRating: Classificazione massima
+  noLimit: Nessun limite
+  blockUnrated: Blocca i contenuti senza classificazione
+  allowedTags: Tag consentiti
+  blockedTags: Tag bloccati
+  schedules: Fasce orarie
+  schedule: "{day} dalle {start} alle {end}"
+  day: Giorno
+  start: Inizio (ore)
+  end: Fine (ore)
+  addSchedule: Aggiungi la fascia
+  removeSchedule: Rimuovi la fascia
+  days:
+    everyday: Tutti i giorni
+    weekdays: Giorni feriali
+    weekend: Fine settimana
+    sunday: Domenica
+    monday: Lunedì
+    tuesday: Martedì
+    wednesday: Mercoledì
+    thursday: Giovedì
+    friday: Venerdì
+    saturday: Sabato
+  flags:
+    remoteAccess: Consenti le connessioni remote a questo server
+    media: Consenti la riproduzione dei media
+    audioTranscoding: Consenti la riproduzione audio che richiede la transcodifica
+    videoTranscoding: Consenti la riproduzione video che richiede la transcodifica
+    remux: Consenti la riproduzione con remux
+    contentDeletion: "Consenti l'eliminazione dei contenuti"
+    remoteControl: Consenti il controllo degli altri utenti
+    sharedDevice: Consenti il controllo dei dispositivi condivisi
+users:
+  title: Utenti
+  administrator: Amministratore
+  disabled: Disattivato
+  lastActivity: "Ultima attività {date}"
+  neverLoggedIn: Mai connesso
+  newUser: Nuovo utente
+  options: "Opzioni di {name}"
+  access: Accesso
+  confirmTitle: Conferma
+  deleteText: "Eliminare l'utente {name}?"
+tasks:
+  title: Attività pianificate
+  error: "Errore: {error}"
+  running: In corso
+  stopAria: "Interrompi {name}"
+  startAria: "Avvia {name}"
+  removeTrigger: Elimina il trigger
+  noTrigger: Nessun trigger.

@@ -1,0 +1,115 @@
+shell:
+  home: ホーム
+  favorites: お気に入り
+  media: メディア
+  admin: 管理
+  user: ユーザー
+  logout: サインアウト
+  menu: メニュー
+  search: 検索
+  preferences: 環境設定
+  account: アカウント
+  dashboard: ダッシュボード
+  users: ユーザー
+  libraries: ライブラリ
+  playback: 再生
+  tasks: スケジュールされたタスク
+  activity: アクティビティ
+  adminGroups:
+    server: サーバー
+    devices: デバイス
+    livetv: ライブTV
+    advanced: 詳細
+    plugins: 拡張機能
+home:
+  myMedia: マイメディア
+  resume: 視聴を続ける
+  resumeAudio: 再生を再開
+  resumeBook: 読書を再開
+  nextUp: 次に視聴
+  latest: "{name} の最近の追加"
+  noFavorites: お気に入りはありません
+search:
+  title: 検索
+  placeholder: "タイトル、人物、アルバム…"
+  suggestions: 候補
+  noResults: 結果はありません
+login:
+  title: ログイン
+  users: ユーザー
+  user: ユーザー
+  password: パスワード
+  remember: ログイン状態を保持
+  submit: ログイン
+  quick: クイック接続
+  forgot: パスワードをお忘れですか？
+  failed: ユーザー名またはパスワードが正しくありません。
+  quickCode: クイック接続コード
+  quickHelp: "このコードを、ログイン済みのデバイスで入力してください（設定 > クイック接続）。"
+  quickApproved: "コードを承認しました。ログインしています…"
+wizard:
+  finish: 完了
+  finishTitle: 完了
+  finishText: "サーバーの設定が完了しました。先ほど作成したアカウントでログインしてください。"
+  libraries: ライブラリ
+  addLibrary: ライブラリを追加
+  remoteAccess: リモートアクセス
+  allowRemote: このサーバーへのリモート接続を許可する
+  portMapping: ポートの自動マッピングを有効にする
+  metadata: メタデータの言語
+  metadataHelp: ダウンロードするメディア情報の言語と国を選択してください。
+  metadataLanguage: 優先言語
+  metadataCountry: 国/地域
+  welcome: larafin へようこそ
+  welcomeText: サーバーの設定をいくつかの手順で行います。まず表示言語を選択してください。
+  displayLanguage: 表示言語
+  profile: プロフィール
+  username: ユーザー名
+  password: パスワード
+  passwordAgain: パスワード（確認）
+  passwordMismatch: パスワードが一致しません。
+types:
+  movies: 映画
+  series: シリーズ
+  episodes: エピソード
+  collections: コレクション
+  artists: アーティスト
+  albums: アルバム
+  people: 人物
+  tracks: 曲
+  videos: 動画
+notifications:
+  newMovie: 新しい映画
+  newEpisode: 新しいエピソード
+  newTrack: 新しい曲
+  newVideo: 新しい動画
+  newItem: 新しいアイテム
+  restarting: サーバーを再起動しています
+  stopping: サーバーを停止しています
+syncplay:
+  title: SyncPlay
+  settings: SyncPlay の設定
+  drift: 再生のずれの補正
+  noGroup: 利用できるグループはありません
+  create: 新しいグループを作成
+  leave: グループから退出
+  groupGone: このグループは存在しません。
+  createDenied: グループを作成する権限がありません。
+  joinDenied: このグループに参加する権限がありません。
+  libraryDenied: このグループのメディアにアクセスする権限がありません。
+  userJoined: "{user} がグループに参加しました。"
+  userLeft: "{user} がグループから退出しました。"
+  useSpeed: SpeedToSync を使用
+  useSkip: SkipToSync を使用
+  speedMin: SpeedToSync の最小遅延（ミリ秒）
+  speedMax: SpeedToSync の最大遅延（ミリ秒）
+  speedDuration: SpeedToSync の継続時間（ミリ秒）
+  skipMin: SkipToSync の最小遅延（ミリ秒）
+  extraOffset: 追加の時間オフセット（ミリ秒）
+items:
+  endsAt: "{time} に終了"
+  inProduction: 制作中
+  hoursMinutes: "{hours}時間{minutes}分"
+  minutes: "{minutes}分"
+errors:
+  forbidden: "操作が拒否されました（403）：最後の管理者であるか、権限が不足しています。"

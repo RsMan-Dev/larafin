@@ -1,0 +1,124 @@
+status:
+  newMovie: "Neuer Film"
+  newSeries: "Neue Serie"
+  newEpisode: "Neue Episode"
+  justAdded: "Gerade hinzugefügt"
+  ended: "Beendet"
+  returning: "Laufend"
+languages:
+  dual: "Dual"
+  multi: "Multi"
+quality:
+  lowRes: "Niedrige Auflösung"
+  versions: "{count} Versionen"
+  bitrate: "{value} Mbit/s"
+playback:
+  notDirectPlay: "Keine Direktwiedergabe"
+people:
+  years: "{count} J."
+manifest:
+  name: "Plakat-Plaketten"
+  description: "Alle Plakat-Plaketten von Jellyfin Enhanced: Qualität, Sprachen, Genres, Bewertungen, Altersfreigabe, Personen, Studios, eigene Tags, Status und Direktwiedergabe, jede in der Ecke deiner Wahl."
+  settings:
+    quality:
+      label: "Qualität"
+    quality_corner:
+      label: "Ecke der Qualität"
+      help: "tl, tr, bl oder br"
+    quality_resolution:
+      label: "Qualität: Auflösung"
+    quality_source:
+      label: "Qualität: Quelle"
+    quality_range:
+      label: "Qualität: HDR und Dolby Vision"
+    quality_special:
+      label: "Qualität: IMAX und 3D"
+    quality_codec:
+      label: "Qualität: Video-Codec"
+    quality_audio:
+      label: "Qualität: Audio"
+    quality_edition:
+      label: "Qualität: Edition"
+    quality_runtime:
+      label: "Qualität: Laufzeit"
+    quality_aspect:
+      label: "Qualität: Seitenverhältnis"
+    quality_framerate:
+      label: "Qualität: Bilder pro Sekunde"
+    quality_versions:
+      label: "Qualität: Anzahl der Versionen"
+    quality_bitrate:
+      label: "Qualität: Bitrate"
+    quality_hide_sdr:
+      label: "Qualität: SDR ausblenden"
+    languages:
+      label: "Sprachen"
+    languages_corner:
+      label: "Ecke der Sprachen"
+      help: "tl, tr, bl oder br"
+    languages_audio:
+      label: "Sprachen: Audio"
+    languages_subtitles:
+      label: "Sprachen: Untertitel"
+    languages_style:
+      label: "Sprachen: Stil"
+      help: "Flaggen oder Codes"
+    languages_max:
+      label: "Sprachen: maximal angezeigt"
+    languages_count:
+      label: "Sprachen: doppelt und mehrsprachig"
+    genres:
+      label: "Genres"
+    genres_corner:
+      label: "Ecke der Genres"
+      help: "tl, tr, bl oder br"
+    genres_max:
+      label: "Genres: maximal angezeigt"
+    ratings:
+      label: "Bewertungen"
+    ratings_corner:
+      label: "Ecke der Bewertungen"
+      help: "tl, tr, bl oder br"
+    ratings_community:
+      label: "Bewertungen: Community"
+    ratings_critic:
+      label: "Bewertungen: Kritiker"
+    ratings_min:
+      label: "Bewertungen: ausblenden unterhalb von"
+    age:
+      label: "Altersfreigabe"
+    age_corner:
+      label: "Ecke der Altersfreigabe"
+      help: "tl, tr, bl oder br"
+    people:
+      label: "Personen"
+    people_corner:
+      label: "Ecke der Personen"
+      help: "tl, tr, bl oder br"
+    logos:
+      label: "Studios"
+    logos_corner:
+      label: "Ecke der Studios"
+      help: "tl, tr, bl oder br"
+    custom:
+      label: "Eigene Tags"
+    custom_corner:
+      label: "Ecke der eigenen Tags"
+      help: "tl, tr, bl oder br"
+    custom_rules:
+      label: "Eigene Tags: Regeln"
+      help: "Eine Regel pro Zeile: tag=Bezeichnung"
+    status:
+      label: "Status"
+    status_corner:
+      label: "Ecke des Status"
+      help: "tl, tr, bl oder br"
+    status_new_days:
+      label: "Status: neu während (Tage)"
+    status_added_days:
+      label: "Status: gerade hinzugefügt während (Tage)"
+    playback:
+      label: "Direktwiedergabe"
+    playback_corner:
+      label: "Ecke der Direktwiedergabe"
+      help: "tl, tr, bl oder br"

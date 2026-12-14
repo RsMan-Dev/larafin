@@ -1,0 +1,130 @@
+controls:
+  position: Позиция
+  positionOf: "{time} из {total}"
+  volume: Громкость
+  play: Воспроизведение
+  pause: Пауза
+  shuffle: Перемешать
+  repeat: Повтор
+  stop: Стоп
+  more: Ещё
+  lyrics: Текст песни
+  lyricsPage: Страница текста песни
+  queue: Очередь
+  nowPlaying: Сейчас играет
+  rewind: Назад на 10 секунд
+  forward: Вперёд на 30 секунд
+  mute: Выключить звук
+  unmute: Включить звук
+  fullscreen: Полноэкранный режим
+  exitFullscreen: Выйти из полноэкранного режима
+  pip: Картинка в картинке
+  speed: Скорость воспроизведения
+  settings: Настройки воспроизведения
+  chapters: Главы
+  chapterPrevious: Предыдущая глава
+  chapterNext: Следующая глава
+  subtitles: Субтитры
+  audioTracks: Аудиодорожки
+  nextEpisode: Следующая серия
+  previousEpisode: Предыдущая серия
+  nextEpisodeIn: "Следующая серия через {seconds} с"
+  skip: Пропустить
+  skipIntro: Пропустить заставку
+  skipOutro: Пропустить титры
+queue:
+  empty: Очередь пуста
+  nothing: Ничего не воспроизводится
+  repeat: Повтор
+  mute: Без звука
+  unmute: Включить звук
+  saveAsPlaylist: Сохранить как плейлист
+menu:
+  speed: Скорость
+tracks:
+  audio: Аудио
+  subtitles: Субтитры
+  track: "Дорожка {index}"
+settings:
+  title: Настройки
+  auto: Авто
+  stats: Сведения о воспроизведении
+  quality: Качество
+  qualityCurrent: "Качество: {value}"
+  aspect: Соотношение сторон
+  aspectCurrent: "Соотношение сторон: {value}"
+  speedCurrent: "Скорость воспроизведения: {value}"
+  repeatMode: Режим повтора
+  repeatCurrent: "Режим повтора: {value}"
+  aspects:
+    auto: Авто
+    cover: Заполнить (обрезать)
+    fill: Растянуть
+  repeats:
+    all: Повторять все элементы по кругу
+    one: Повторять этот элемент по кругу
+sync:
+  title: Смещение субтитров
+  earlier: Раньше
+  later: Позже
+units:
+  mbps: "{value} Мбит/с"
+  kbps: "{value} кбит/с"
+  gb: "{value} ГБ"
+  mb: "{value} МБ"
+  khz: "{value} кГц"
+  px: "{value} px"
+  seconds: "{value} с"
+cast:
+  title: Трансляция на устройство
+  none: Нет доступных устройств
+  duplicate: Дублировать экран
+  auto: Автоматическая трансляция
+  remote: Пульт
+  endAsk: Завершить сеанс на этом устройстве?
+  disconnect: Отключиться
+record:
+  record: Записать
+  cancel: Отменить запись
+  forbidden: Недостаточно прав
+  error: "Ошибка: {message}"
+stats:
+  playback: Воспроизведение
+  origin: Исходный медиафайл
+  transcoding: Транскодирование
+  method: Способ
+  direct: Прямое воспроизведение
+  player: Плеер
+  browser: Браузер
+  resolutionPlayed: Воспроизводимое разрешение
+  droppedFrames: Пропущенные кадры
+  buffer: Буфер
+  speed: Скорость
+  container: Контейнер
+  size: Размер
+  totalBitrate: Общий битрейт
+  videoCodec: Видеокодек
+  videoProfile: Профиль видео
+  resolution: Разрешение
+  videoBitrate: Видеобитрейт
+  videoRange: Динамический диапазон
+  fps: Кадров/с
+  audioCodec: Аудиокодек
+  channels: Каналы
+  sampleRate: Частота дискретизации
+  audioBitrate: Аудиобитрейт
+  bitrateCap: Ограничение битрейта
+  maxWidth: Макс. ширина
+  reason: Причина
+  reasonBitrate: Ограничены битрейт или размер
+  reasonBurn: Аудиодорожка или субтитры встроены в видео
+lyrics:
+  none: Нет текста песни
+slideshow:
+  download: Скачать
+chapters:
+  number: "Глава {number}"
+error:
+  title: Ошибка воспроизведения
+  body: Это медиа невозможно воспроизвести.
+  retry: Повторить

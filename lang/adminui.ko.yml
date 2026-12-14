@@ -1,0 +1,166 @@
+layout:
+  nav: 관리
+  sections: 섹션
+  links:
+    dashboard: 대시보드
+    general: 일반 설정
+    users: 사용자
+    libraries: 라이브러리
+    playback: 재생
+    devices: 기기
+    activity: 활동
+    networking: 네트워크
+    keys: "API 키"
+    tasks: 예약된 작업
+    extensions: 확장 기능
+    livetv: 라이브 TV
+    livetvDvr: 녹화
+    logs: 로그
+    backups: 백업
+    metadata: 메타데이터 관리자
+sessions:
+  title: 활성 기기
+  empty: 활성 기기가 없습니다
+  paused: " (일시정지)"
+  playPause: 재생 / 일시정지
+  stop: 재생 정지
+  message: 메시지 보내기
+  messageFor: "{device}에게 보내는 메시지"
+  send: 보내기
+storage:
+  title: 저장공간
+  pathsTitle: 경로 및 저장공간
+  programData: 프로그램 데이터
+  web: 웹 폴더
+  imageCache: 이미지 캐시
+  cache: 캐시
+  logs: 로그
+  metadata: 메타데이터
+  transcoding: 트랜스코딩
+  usage: "{used} 사용 중, {free} 사용 가능"
+  unknown: 용량을 알 수 없음
+  gb: "{size} GB"
+library:
+  titles:
+    add: 라이브러리 추가
+    rename: 이름 바꾸기
+    delete: 라이브러리 삭제
+    paths: 폴더 관리
+    options: 라이브러리 옵션
+  kinds:
+    movies: 영화
+    tvshows: 시리즈
+    music: 음악
+    boxsets: 컬렉션
+  deleteConfirm: "「{name}」 라이브러리를 삭제할까요?"
+  contentType: 콘텐츠 유형
+  folderPath: 폴더 경로
+  removePath: "{path} 제거"
+  newPath: 새 경로
+libraryOptions:
+  default: 기본값
+  providers: 제공자
+  metadataReaders: 로컬 메타데이터 리더
+  metadataSavers: 메타데이터 저장 도구
+  metadataFetchers: 메타데이터 소스
+  imageFetchers: 이미지 소스
+  saveProviders: 저장 제공자
+  enabled: 라이브러리 사용
+  enablePhotos: 사진 표시
+  realtimeMonitor: 실시간 감시 사용
+  preferredLanguage: 기본 메타데이터 언어
+  countryCode: 국가/지역
+  refreshDays: "메타데이터 자동 새로고침 주기(일, 0 = 안 함)"
+  saveLocal: 이미지와 메타데이터를 미디어 폴더에 저장
+  internetProviders: 온라인 제공자 사용
+  seasonZero: 시즌 0 표시 이름
+  groupSeries: 여러 폴더에 나뉜 시리즈 자동으로 묶기
+  embeddedEpisodes: 파일 이름보다 내장 에피소드 정보 우선
+  addToCollection: "컬렉션에 자동 추가(같은 세트의 영화 2편 이상)"
+  embeddedTitles: 파일 이름보다 내장 제목 우선
+  chapterImages: 챕터 이미지 추출
+  chapterImagesScan: 스캔 중 챕터 이미지 추출
+  trickplay: 트릭플레이 이미지 추출
+  trickplayScan: 스캔 중 트릭플레이 이미지 추출
+  trickplaySave: 트릭플레이를 미디어 폴더에 저장
+  subtitlesSave: 자막을 미디어 폴더에 저장
+  lyricsSave: 가사를 미디어 폴더에 저장
+  skipEmbeddedSubs: 영상에 내장 자막이 있으면 자막 건너뛰기
+  skipAudioMatch: 오디오 트랙이 다운로드 언어이면 자막 건너뛰기
+  perfectMatch: 자막이 완전히 일치하도록 요구
+  embeddedSubs: 허용되는 내장 자막
+  allowAll: 모두
+  allowText: 텍스트만
+  allowImage: 이미지만
+  preferArtists: ARTISTS 태그가 있으면 우선 사용
+config:
+  save: 저장
+  error: "오류: {message}"
+nfo:
+  userId: NFO에 재생 데이터를 기록할 사용자
+  releaseDate: NFO의 개봉일 형식
+  imagePaths: NFO에 이미지 경로 기록
+  pathSubstitution: 경로 대체 사용
+  extraThumbs: extrafanart를 extrathumbs에 복사
+trigger:
+  title: 트리거 추가
+  triggerType: 트리거 유형
+  dayOfWeek: 요일
+  time: 시간
+  interval: 간격
+  maxRuntime: "최대 실행 시간(시간, 0 = 무제한)"
+  types:
+    daily: 매일
+    weekly: 매주
+    interval: 간격
+    startup: 서버 시작 시
+  days:
+    Sunday: 일요일
+    Monday: 월요일
+    Tuesday: 화요일
+    Wednesday: 수요일
+    Thursday: 목요일
+    Friday: 금요일
+    Saturday: 토요일
+  label:
+    every: "{duration}마다"
+    daily: "매일 {time}"
+    weekly: "매주 {day} {time}"
+    limited: ", 최대 {duration}"
+  hours: "{n}시간"
+  minutes: "{n}분"
+folder:
+  title: 폴더 선택
+  path: 경로
+  go: 이동
+  browse: 찾아보기
+  browseServer: 서버 찾아보기
+mapping:
+  title: 채널 매핑
+  none: 없음
+provider:
+  title: "가이드 제공자 추가(XMLTV)"
+  address: XMLTV 파일 주소 또는 경로
+  pickTitle: XMLTV 파일
+tuner:
+  titles:
+    add: 튜너 추가
+    edit: 튜너 편집
+  type: 튜너 유형
+  m3u: "M3U 튜너(IPTV)"
+  deviceAddress: 기기 주소
+  m3uAddress: M3U 목록 주소 또는 경로
+  m3uFile: M3U 목록 파일
+  displayName: "표시 이름(선택)"
+  tunerCount: "동시 튜너 수(0: 무제한)"
+  userAgent: "사용자 에이전트(선택)"
+  maxBitrate: "대체 최대 비디오 비트레이트(bit/s, 0: 제한 없음)"
+  importFavoritesOnly: 즐겨찾는 채널만 가져오기
+  readAtNativeFramerate: 원본 프레임 속도로 읽기
+  readAtNativeFramerateHelp: 실시간보다 빠르게 제공되는 파일이나 스트림에 사용하세요.
+  enableStreamLooping: 스트림 반복 재생
+  enableStreamLoopingHelp: 파일처럼 끝나는 스트림에 사용하세요.
+  ignoreDts: 스트림의 DTS 무시
+  allowStreamSharing: 시청자 간 스트림 공유
+  allowHwTranscoding: 하드웨어 트랜스코딩 허용
+  allowFmp4: 트랜스코딩에 fMP4 컨테이너 허용

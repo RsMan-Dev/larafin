@@ -1,0 +1,12 @@
+manifest:
+  name: "Obrazy z filmu"
+  description: "Małe obrazy z filmu, przed i po pozycji wskazanej na pasku, jak na Netflix. Są przechowywane jako maleńkie wideo AV1 na element (około 170 KB na godzinę), tworzone przy pierwszym odtworzeniu elementu, jedno wideo naraz."
+  settings:
+    step:
+      label: "Sekund między obrazami"
+    count:
+      label: "Obrazów po każdej stronie"
+    width:
+      label: "Szerokość obrazu (piksele)"
+  tasks:
+    strips: "Utwórz żądane obrazy"

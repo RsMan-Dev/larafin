@@ -1,0 +1,187 @@
+browse:
+  range: "{from}-{to} de {total}"
+  playAll: Reproducir todo
+  shuffle: Aleatorio
+  sort: Ordenar
+  filters: Filtros
+  alphabet: Alfabeto
+  genresCount:
+    one: "{count} género"
+    many: "{count} géneros"
+    other: "{count} géneros"
+sort:
+  name: Nombre
+  communityRating: Valoración de la comunidad
+  criticRating: Valoración de la crítica
+  dateAdded: Fecha de incorporación
+  datePlayed: Fecha de reproducción
+  officialRating: Clasificación por edad
+  playCount: Número de reproducciones
+  premiereDate: Fecha de estreno
+  runtime: Duración
+  album: Álbum
+  albumArtist: "Artista del álbum"
+  artist: Artista
+  series: Serie
+  ascending: Ascendente
+  descending: Descendente
+filters:
+  status: Estado
+  features: Características
+  videoType: Tipo de vídeo
+  seriesStatus: Estado de la serie
+  genres: Géneros
+  ratings: Clasificación
+  tags: Etiquetas
+  years: Años
+  unplayed: No vistos
+  played: Vistos
+  resumable: Reanudables
+  favorites: Favoritos
+  subtitles: Subtítulos
+  trailer: Tráiler
+  bonus: Extras
+  themeSong: Canción de tema
+  themeVideo: Vídeo de tema
+  continuing: En emisión
+  ended: Finalizada
+sections:
+  resume: Continuar viendo
+  latest: Últimas incorporaciones
+  recentlyPlayed: Reproducidos recientemente
+  mostPlayed: Los más reproducidos
+  favoriteAlbums: Álbumes favoritos
+  favoriteArtists: Artistas favoritos
+  favoriteSongs: Canciones favoritas
+  unknownDate: Fecha desconocida
+  today: "Hoy"
+  tomorrow: Mañana
+tabs:
+  movies: Películas
+  suggestions: Sugerencias
+  favorites: Favoritos
+  collections: Colecciones
+  genres: Géneros
+  series: Series
+  upcoming: Próximamente
+  networks: Cadenas
+  episodes: Episodios
+  albums: Álbumes
+  albumArtists: "Artistas de álbum"
+  artists: Artistas
+  playlists: Listas de reproducción
+  songs: Canciones
+  homeVideos: Vídeos y fotos
+  folders: Carpetas
+selection:
+  addToCollection: Añadir a la colección
+  addToPlaylist: Añadir a la lista de reproducción
+  newName: Nuevo nombre
+  create: Crear
+  count: "{count} seleccionado(s)"
+  selectAll: Seleccionar todo
+  mergeVersions: Agrupar las versiones
+  mergeMin: Selecciona al menos dos elementos.
+  refreshMetadata: Actualizar los metadatos
+card:
+  played: Visto
+  unplayed: No visto
+  favorite: Favorito
+  more: Más
+  playNamed: "Reproducir {name}"
+  markPlayed: Marcar como visto
+  markUnplayed: Marcar como no visto
+  addFavorite: Añadir a favoritos
+  unfavorite: Quitar de favoritos
+  showSeries: Ver la serie
+  options: Opciones
+  rename: Cambiar nombre
+  manageLibrary: Gestionar la biblioteca
+  managePaths: Gestionar las carpetas
+  scan: Analizar
+  kinds:
+    movies: Películas
+    tvshows: Series
+    music: Música
+    boxsets: Colecciones
+    other: Otro
+view:
+  settings: Ajustes de vista
+  grid: Vista en cuadrícula
+  list: Vista en lista
+  imageType: "Tipo de imagen"
+  image:
+    primary: "Principal (póster)"
+    banner: Banner
+    disc: Disco
+    logo: Logotipo
+    thumb: Miniatura
+  showTitle: Mostrar el título
+  showYear: "Mostrar el año"
+  cardLayout: Diseño de tarjetas
+livetv:
+  title: TV en vivo
+  programs: Programas
+  guide: Guía
+  channels: Canales
+  recordings: Grabaciones
+  schedule: Programación
+  series: Series
+  airing: Emitiéndose ahora
+  upcoming: Programas próximos
+  episodes: Episodios
+  movies: Películas
+  sports: Deportes
+  kids: Infantil
+  news: Noticias
+  recordingNow: Grabaciones en curso
+  recordingFolders: "Carpetas de grabación"
+  watch: Ver
+  record: Grabar
+  recordSeries: Grabar la serie
+  recordingOptions: "Opciones de grabación"
+  cancelRecording: "Cancelar la grabación"
+  cancelSeries: Cancelar la serie
+  editSeries: Editar la serie
+  editRecording: "Editar la grabación"
+  moreChannels: Más canales
+  noRecording: No hay ninguna grabación programada
+  noSeries: No hay ninguna serie programada
+  allChannels: Todos los canales
+  newEpisodes: Episodios nuevos
+  allEpisodes: Todos los episodios
+  newEpisodesOnly: Solo los episodios nuevos
+  skipInLibrary: Omitir los episodios que ya están en la biblioteca
+  anyTime: A cualquier hora
+  keep: Conservar
+  preMargin: "Margen anterior (minutos)"
+  postMargin: "Margen posterior (minutos)"
+  maxRecordings: "Número máximo de grabaciones (0: sin límite)"
+  error: "Error: {error}"
+  days:
+    monday: Lunes
+    tuesday: Martes
+    wednesday: Miércoles
+    thursday: Jueves
+    friday: Viernes
+    saturday: Sábado
+    sunday: Domingo
+  keepUntil:
+    untilDeleted: "Hasta que se elimine manualmente"
+    untilSpaceNeeded: "Hasta que falte espacio"
+    untilWatched: "Hasta que se vea"
+reader:
+  toc: Índice
+  theme: Tema
+  smaller: Texto más pequeño
+  larger: Texto más grande
+  fullscreen: Pantalla completa
+  exitFullscreen: Salir de pantalla completa
+  prevPage: Página anterior
+  nextPage: Página siguiente
+  rtl: Lectura de derecha a izquierda
+  doublePage: Doble página
+  pageAlt: "Página {n}"
+  unreadable: Archivo ilegible
+  loadingArchive: "Cargando el archivo…"
+  openFailed: "No se puede abrir este documento."

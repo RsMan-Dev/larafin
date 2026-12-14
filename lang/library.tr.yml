@@ -1,0 +1,186 @@
+browse:
+  range: "{from}-{to} / {total}"
+  playAll: Tümünü oynat
+  shuffle: Karıştır
+  sort: Sırala
+  filters: Filtreler
+  alphabet: Alfabe
+  genresCount:
+    one: "{count} tür"
+    other: "{count} tür"
+sort:
+  name: Ad
+  communityRating: Topluluk puanı
+  criticRating: Eleştirmen puanı
+  dateAdded: Eklenme tarihi
+  datePlayed: Oynatılma tarihi
+  officialRating: Resmi derece
+  playCount: Oynatma sayısı
+  premiereDate: Yayın tarihi
+  runtime: Süre
+  album: Albüm
+  albumArtist: Albüm sanatçısı
+  artist: Sanatçı
+  series: Dizi
+  ascending: Artan
+  descending: Azalan
+filters:
+  status: Durum
+  features: Özellikler
+  videoType: Video türü
+  seriesStatus: Dizi durumu
+  genres: Türler
+  ratings: Derecelendirme
+  tags: Etiketler
+  years: Yıllar
+  unplayed: İzlenmemiş
+  played: İzlenmiş
+  resumable: Devam et
+  favorites: Favoriler
+  subtitles: Altyazılar
+  trailer: Fragman
+  bonus: Bonus
+  themeSong: Tema şarkısı
+  themeVideo: Tema videosu
+  continuing: Devam ediyor
+  ended: Bitti
+sections:
+  resume: Devam et
+  latest: Son eklenenler
+  recentlyPlayed: Son oynatılanlar
+  mostPlayed: En çok oynatılanlar
+  favoriteAlbums: Favori albümler
+  favoriteArtists: Favori sanatçılar
+  favoriteSongs: Favori parçalar
+  unknownDate: Tarih bilinmiyor
+  today: Bugün
+  tomorrow: Yarın
+tabs:
+  movies: Filmler
+  suggestions: Öneriler
+  favorites: Favoriler
+  collections: Koleksiyonlar
+  genres: Türler
+  series: Diziler
+  upcoming: Yaklaşan
+  networks: Yayın kuruluşları
+  episodes: Bölümler
+  albums: Albümler
+  albumArtists: Albüm sanatçıları
+  artists: Sanatçılar
+  playlists: Çalma listeleri
+  songs: Şarkılar
+  homeVideos: Videolar ve fotoğraflar
+  folders: Klasörler
+selection:
+  addToCollection: Koleksiyona ekle
+  addToPlaylist: Çalma listesine ekle
+  newName: Yeni ad
+  create: Oluştur
+  count: "{count} seçildi"
+  selectAll: Tümünü seç
+  mergeVersions: Sürümleri birleştir
+  mergeMin: En az iki öğe seçin.
+  refreshMetadata: Meta verileri yenile
+card:
+  played: İzlendi
+  unplayed: İzlenmedi
+  favorite: Favori
+  more: Daha fazla
+  playNamed: "{name} öğesini oynat"
+  markPlayed: İzlendi olarak işaretle
+  markUnplayed: İzlenmedi olarak işaretle
+  addFavorite: Favorilere ekle
+  unfavorite: Favorilerden çıkar
+  showSeries: Diziyi göster
+  options: Seçenekler
+  rename: Yeniden adlandır
+  manageLibrary: Kitaplığı yönet
+  managePaths: Klasörleri yönet
+  scan: Tara
+  kinds:
+    movies: Filmler
+    tvshows: Diziler
+    music: Müzik
+    boxsets: Koleksiyonlar
+    other: Diğer
+view:
+  settings: Görünüm ayarları
+  grid: Izgara görünümü
+  list: Liste görünümü
+  imageType: Resim türü
+  image:
+    primary: "Ana (afiş)"
+    banner: Banner
+    disc: Disk
+    logo: Logo
+    thumb: Küçük resim
+  showTitle: Başlığı göster
+  showYear: Yılı göster
+  cardLayout: Kart düzeni
+livetv:
+  title: Canlı TV
+  programs: Programlar
+  guide: Rehber
+  channels: Kanallar
+  recordings: Kayıtlar
+  schedule: Program
+  series: Diziler
+  airing: Şu an yayında
+  upcoming: Yaklaşan programlar
+  episodes: Bölümler
+  movies: Filmler
+  sports: Spor
+  kids: Çocuk
+  news: Haberler
+  recordingNow: Şu an kaydediliyor
+  recordingFolders: "Kayıt klasörleri"
+  watch: İzle
+  record: Kaydet
+  recordSeries: Diziyi kaydet
+  recordingOptions: Kayıt seçenekleri
+  cancelRecording: Kaydı iptal et
+  cancelSeries: Diziyi iptal et
+  editSeries: Diziyi düzenle
+  editRecording: Kaydı düzenle
+  moreChannels: Daha fazla kanal
+  noRecording: Planlanmış kayıt yok
+  noSeries: Planlanmış dizi yok
+  allChannels: Tüm kanallar
+  newEpisodes: Yeni bölümler
+  allEpisodes: Tüm bölümler
+  newEpisodesOnly: Yalnızca yeni bölümler
+  skipInLibrary: Kitaplıkta zaten olan bölümleri atla
+  anyTime: Herhangi bir zaman
+  keep: Sakla
+  preMargin: "Başlangıç payı (dakika)"
+  postMargin: "Bitiş payı (dakika)"
+  maxRecordings: "Azami kayıt sayısı (0: sınırsız)"
+  error: "Hata: {error}"
+  days:
+    monday: Pazartesi
+    tuesday: Salı
+    wednesday: Çarşamba
+    thursday: Perşembe
+    friday: Cuma
+    saturday: Cumartesi
+    sunday: Pazar
+  keepUntil:
+    untilDeleted: "Elle silinene kadar"
+    untilSpaceNeeded: "Yer gerekene kadar"
+    untilWatched: "İzlenene kadar"
+reader:
+  toc: İçindekiler
+  theme: Tema
+  smaller: Daha küçük metin
+  larger: Daha büyük metin
+  fullscreen: Tam ekran
+  exitFullscreen: Tam ekrandan çık
+  prevPage: Önceki sayfa
+  nextPage: Sonraki sayfa
+  rtl: Sağdan sola okuma
+  doublePage: Çift sayfa
+  pageAlt: "Sayfa {n}"
+  unreadable: Arşiv okunamıyor
+  loadingArchive: "Arşiv yükleniyor…"
+  openFailed: "Bu belge açılamadı."

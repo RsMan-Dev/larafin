@@ -1,0 +1,124 @@
+status:
+  newMovie: "Nieuwe film"
+  newSeries: "Nieuwe serie"
+  newEpisode: "Nieuwe aflevering"
+  justAdded: "Net toegevoegd"
+  ended: "Beëindigd"
+  returning: "Doorlopend"
+languages:
+  dual: "Dubbel"
+  multi: "Meertalig"
+quality:
+  lowRes: "Lage resolutie"
+  versions: "{count} versies"
+  bitrate: "{value} Mbit/s"
+playback:
+  notDirectPlay: "Geen directe weergave"
+people:
+  years: "{count} j"
+manifest:
+  name: "Posterlabels"
+  description: "Alle posterlabels van Jellyfin Enhanced: kwaliteit, talen, genres, waarderingen, leeftijdsclassificatie, personen, studio's, eigen tags, status en directe weergave, elk in de hoek van je keuze."
+  settings:
+    quality:
+      label: "Kwaliteit"
+    quality_corner:
+      label: "Hoek van de kwaliteit"
+      help: "tl, tr, bl of br"
+    quality_resolution:
+      label: "Kwaliteit: resolutie"
+    quality_source:
+      label: "Kwaliteit: bron"
+    quality_range:
+      label: "Kwaliteit: HDR en Dolby Vision"
+    quality_special:
+      label: "Kwaliteit: IMAX en 3D"
+    quality_codec:
+      label: "Kwaliteit: videocodec"
+    quality_audio:
+      label: "Kwaliteit: audio"
+    quality_edition:
+      label: "Kwaliteit: editie"
+    quality_runtime:
+      label: "Kwaliteit: speelduur"
+    quality_aspect:
+      label: "Kwaliteit: beeldverhouding"
+    quality_framerate:
+      label: "Kwaliteit: beelden per seconde"
+    quality_versions:
+      label: "Kwaliteit: aantal versies"
+    quality_bitrate:
+      label: "Kwaliteit: bitrate"
+    quality_hide_sdr:
+      label: "Kwaliteit: SDR verbergen"
+    languages:
+      label: "Talen"
+    languages_corner:
+      label: "Hoek van de talen"
+      help: "tl, tr, bl of br"
+    languages_audio:
+      label: "Talen: audio"
+    languages_subtitles:
+      label: "Talen: ondertitels"
+    languages_style:
+      label: "Talen: stijl"
+      help: "vlaggen of codes"
+    languages_max:
+      label: "Talen: maximaal getoond"
+    languages_count:
+      label: "Talen: dubbel en meertalig"
+    genres:
+      label: "Genres"
+    genres_corner:
+      label: "Hoek van de genres"
+      help: "tl, tr, bl of br"
+    genres_max:
+      label: "Genres: maximaal getoond"
+    ratings:
+      label: "Waarderingen"
+    ratings_corner:
+      label: "Hoek van de waarderingen"
+      help: "tl, tr, bl of br"
+    ratings_community:
+      label: "Waarderingen: community"
+    ratings_critic:
+      label: "Waarderingen: critici"
+    ratings_min:
+      label: "Waarderingen: verbergen onder"
+    age:
+      label: "Leeftijdsclassificatie"
+    age_corner:
+      label: "Hoek van de leeftijdsclassificatie"
+      help: "tl, tr, bl of br"
+    people:
+      label: "Personen"
+    people_corner:
+      label: "Hoek van de personen"
+      help: "tl, tr, bl of br"
+    logos:
+      label: "Studio's"
+    logos_corner:
+      label: "Hoek van de studio's"
+      help: "tl, tr, bl of br"
+    custom:
+      label: "Eigen tags"
+    custom_corner:
+      label: "Hoek van de eigen tags"
+      help: "tl, tr, bl of br"
+    custom_rules:
+      label: "Eigen tags: regels"
+      help: "Eén regel per lijn: tag=Label"
+    status:
+      label: "Status"
+    status_corner:
+      label: "Hoek van de status"
+      help: "tl, tr, bl of br"
+    status_new_days:
+      label: "Status: nieuw gedurende (dagen)"
+    status_added_days:
+      label: "Status: net toegevoegd gedurende (dagen)"
+    playback:
+      label: "Directe weergave"
+    playback_corner:
+      label: "Hoek van de directe weergave"
+      help: "tl, tr, bl of br"

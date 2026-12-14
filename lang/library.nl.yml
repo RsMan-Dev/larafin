@@ -1,0 +1,186 @@
+browse:
+  range: "{from}-{to} van {total}"
+  playAll: Alles afspelen
+  shuffle: Willekeurig
+  sort: Sorteren
+  filters: Filters
+  alphabet: Alfabet
+  genresCount:
+    one: "{count} genre"
+    other: "{count} genres"
+sort:
+  name: Naam
+  communityRating: Communitywaardering
+  criticRating: Kritiekwaardering
+  dateAdded: Datum toegevoegd
+  datePlayed: Datum afgespeeld
+  officialRating: Officiële classificatie
+  playCount: Aantal keer afgespeeld
+  premiereDate: Premièredatum
+  runtime: Speelduur
+  album: Album
+  albumArtist: Albumartiest
+  artist: Artiest
+  series: Serie
+  ascending: Oplopend
+  descending: Aflopend
+filters:
+  status: Status
+  features: Kenmerken
+  videoType: Videotype
+  seriesStatus: Serie-status
+  genres: Genres
+  ratings: Classificatie
+  tags: Tags
+  years: Jaren
+  unplayed: Niet gezien
+  played: Gezien
+  resumable: Verder kijken
+  favorites: Favorieten
+  subtitles: Ondertitels
+  trailer: Trailer
+  bonus: Bonus
+  themeSong: Themalied
+  themeVideo: Themavideo
+  continuing: Doorlopend
+  ended: Beëindigd
+sections:
+  resume: Verder kijken
+  latest: Recent toegevoegd
+  recentlyPlayed: Recent afgespeeld
+  mostPlayed: Meest afgespeeld
+  favoriteAlbums: Favoriete albums
+  favoriteArtists: Favoriete artiesten
+  favoriteSongs: Favoriete nummers
+  unknownDate: Onbekende datum
+  today: Vandaag
+  tomorrow: Morgen
+tabs:
+  movies: Films
+  suggestions: Suggesties
+  favorites: Favorieten
+  collections: Collecties
+  genres: Genres
+  series: Series
+  upcoming: Binnenkort
+  networks: Netwerken
+  episodes: Afleveringen
+  albums: Albums
+  albumArtists: Albumartiesten
+  artists: Artiesten
+  playlists: Afspeellijsten
+  songs: Nummers
+  homeVideos: Video's en foto's
+  folders: Mappen
+selection:
+  addToCollection: Toevoegen aan collectie
+  addToPlaylist: Toevoegen aan afspeellijst
+  newName: Nieuwe naam
+  create: Maken
+  count: "{count} geselecteerd"
+  selectAll: Alles selecteren
+  mergeVersions: Versies samenvoegen
+  mergeMin: Selecteer minstens twee items.
+  refreshMetadata: Metadata vernieuwen
+card:
+  played: Gezien
+  unplayed: Niet gezien
+  favorite: Favoriet
+  more: Meer
+  playNamed: "{name} afspelen"
+  markPlayed: Markeren als gezien
+  markUnplayed: Markeren als niet gezien
+  addFavorite: Toevoegen aan favorieten
+  unfavorite: Verwijderen uit favorieten
+  showSeries: Serie bekijken
+  options: Opties
+  rename: Hernoemen
+  manageLibrary: Bibliotheek beheren
+  managePaths: Mappen beheren
+  scan: Scannen
+  kinds:
+    movies: Films
+    tvshows: Series
+    music: Muziek
+    boxsets: Collecties
+    other: Overig
+view:
+  settings: Weergave-instellingen
+  grid: Rasterweergave
+  list: Lijstweergave
+  imageType: Afbeeldingstype
+  image:
+    primary: "Primair (poster)"
+    banner: Banner
+    disc: Schijf
+    logo: Logo
+    thumb: Miniatuur
+  showTitle: Titel tonen
+  showYear: Jaar tonen
+  cardLayout: Kaartindeling
+livetv:
+  title: Live-tv
+  programs: Programma's
+  guide: Gids
+  channels: Zenders
+  recordings: Opnamen
+  schedule: Schema
+  series: Series
+  airing: Nu op tv
+  upcoming: Komende programma's
+  episodes: Afleveringen
+  movies: Films
+  sports: Sport
+  kids: Kinderen
+  news: Nieuws
+  recordingNow: Nu opnemen
+  recordingFolders: "Opnamemappen"
+  watch: Bekijken
+  record: Opnemen
+  recordSeries: Serie opnemen
+  recordingOptions: "Opnameopties"
+  cancelRecording: "Opname annuleren"
+  cancelSeries: Serie annuleren
+  editSeries: Serie bewerken
+  editRecording: "Opname bewerken"
+  moreChannels: Meer zenders
+  noRecording: Geen opnamen gepland
+  noSeries: Geen series gepland
+  allChannels: Alle zenders
+  newEpisodes: Nieuwe afleveringen
+  allEpisodes: Alle afleveringen
+  newEpisodesOnly: Alleen nieuwe afleveringen
+  skipInLibrary: Afleveringen overslaan die al in de bibliotheek staan
+  anyTime: Op elk moment
+  keep: Bewaren
+  preMargin: "Marge vooraf (minuten)"
+  postMargin: "Marge achteraf (minuten)"
+  maxRecordings: "Maximaal aantal opnamen (0: onbeperkt)"
+  error: "Fout: {error}"
+  days:
+    monday: Maandag
+    tuesday: Dinsdag
+    wednesday: Woensdag
+    thursday: Donderdag
+    friday: Vrijdag
+    saturday: Zaterdag
+    sunday: Zondag
+  keepUntil:
+    untilDeleted: "Tot handmatig verwijderd"
+    untilSpaceNeeded: "Tot ruimte nodig is"
+    untilWatched: "Tot gezien"
+reader:
+  toc: Inhoudsopgave
+  theme: Thema
+  smaller: Kleinere tekst
+  larger: Grotere tekst
+  fullscreen: Volledig scherm
+  exitFullscreen: Volledig scherm verlaten
+  prevPage: Vorige pagina
+  nextPage: Volgende pagina
+  rtl: Van rechts naar links lezen
+  doublePage: Dubbele pagina
+  pageAlt: "Pagina {n}"
+  unreadable: Archief onleesbaar
+  loadingArchive: "Archief laden…"
+  openFailed: "Dit document kan niet worden geopend."

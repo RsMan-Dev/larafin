@@ -1,0 +1,219 @@
+options:
+  anyLanguage: 任意の言語
+  auto: 自動
+  default: 既定
+languages:
+  english: 英語
+  japanese: 日本語
+  spanish: スペイン語
+  german: ドイツ語
+display:
+  themes:
+    dark: ダーク
+    light: ライト
+  sameAsLanguage: 言語と同じ
+  layouts:
+    desktop: パソコン
+    tv: テレビ
+    mobile: モバイル
+    experimental: 試験的
+  screensavers:
+    backdrop: 背景画像
+    logo: ロゴ
+  headings:
+    localization: 言語設定
+    display: 表示
+    nextUp: 次に視聴
+  deviceOnly: このデバイス専用です。
+  language: 表示言語
+  dateTimeLocale: 日付と時刻の形式
+  layout: 表示モード
+  theme: テーマ
+  dashboardTheme: ダッシュボードのテーマ
+  customCss: カスタム CSS
+  customCssHelp: すべてのデバイスに適用されます。
+  localCustomCss: このデバイスのカスタム CSS
+  screensaver: スクリーンセーバー
+  backdropInterval: 切り替え間隔
+  backdropIntervalHelp: 背景画像を切り替える間隔（秒、最小 1）
+  screensaverTime: "スクリーンセーバーまでの時間（秒）"
+  screensaverTimeHelp: 秒、最小 5
+  fastAnimations: 高速アニメーション
+  blurhash: 画像の読み込み中にぼかしプレビューを表示
+  detailsBanner: 詳細ページにバナーを表示
+  libraryPageSize: ライブラリで 1 ページあたりの項目数
+  libraryPageSizeHelp: 0 でページ分割を無効にします。
+  enableBackdrops: 背景画像を表示
+  enableThemeSongs: テーマソングを再生
+  enableThemeVideos: テーマ動画を再生
+  missingEpisodes: 欠落しているエピソードを表示
+  maxDaysForNextUp: "「次に視聴」に表示する最大日数"
+  rewatchingInNextUp: 視聴済みのシリーズを再視聴するよう提案する
+  episodeImagesInNextUp: "「次に視聴」と「視聴を続ける」でエピソードの画像を使用"
+playback:
+  channels:
+    stereo: ステレオ
+  actions:
+    none: なし
+    askToSkip: スキップを確認する
+    skip: 自動でスキップ
+  headings:
+    audio: 音声の設定
+    bitrate: ビデオビットレート
+    playback: 再生
+    segments: メディアのセグメント
+    advanced: 詳細
+  preferredAudio: 優先音声言語
+  defaultAudioTrack: 言語に関係なく既定の音声トラックを使用
+  rememberAudio: 音声の選択を記憶
+  rememberAudioHelp: シリーズの前のエピソードの音声トラックを引き継ぎます。
+  rememberSubtitles: 字幕の選択を記憶
+  maxAudioChannels: 音声チャンネルの最大数
+  normalizeAudio: 音量を正規化
+  maxBitrateHome: 自宅での最大ビットレート
+  maxBitrateInternet: インターネット経由の最大ビットレート
+  maxChromecastBitrate: Chromecast の最大ビットレート
+  maxResolution: 最大解像度
+  screenResolution: 画面の解像度
+  limitSupportedResolution: 対応するビデオの解像度を制限
+  limitSupportedResolutionHelp: 最大解像度を、トランスコードだけでなく、デバイスが再生できる範囲の制限として扱います。
+  musicQuality: 音楽の品質
+  autoPlayNext: 次のエピソードを自動再生
+  cinemaMode: シネマモード
+  cinemaModeHelp: 映画の前に予告編や導入映像を再生します。
+  nextVideoOverlay: 「次の動画」のオーバーレイを表示
+  externalPlayers: 外部プレーヤーを許可
+  skipBack: 戻る時間
+  skipForward: 進む時間
+  segments:
+    intro: イントロ
+    outro: エンディング
+    recap: 前回のあらすじ
+    preview: プレビュー
+    commercial: CM
+  enableDts: DTS（DCA）を有効にする
+  enableTrueHd: TrueHD を有効にする
+  allowHi10p: H.264 Hi10P を許可
+  preferFmp4: HLS に fMP4 コンテナーを優先
+  limitSegmentLength: セグメントの長さを制限
+  alwaysRemuxFlac: FLAC を常にリマックス
+  alwaysRemuxMp3: MP3 を常にリマックス
+  disableVbrAudio: 音声の VBR エンコードを無効にする
+  transcodeVideoCodec: トランスコードの優先ビデオコーデック
+  transcodeAudioCodec: トランスコードの優先音声コーデック
+subtitles:
+  modes:
+    smart: スマート
+    onlyForced: 強制字幕のみ
+    always: 常に
+  burn:
+    onlyImage: "画像形式のみ"
+    complex: 複雑なすべての形式
+    all: すべて
+  sizes:
+    small: 小
+    normal: 標準
+    large: 大
+    extraLarge: 特大
+    huge: 最大
+  weights:
+    normal: 標準
+    bold: 太字
+  fonts:
+    monospace: 等幅
+    serif: 明朝体
+    sansSerif: ゴシック体
+    cursive: 筆記体
+    fantasy: ファンタジー
+  shadows:
+    none: なし
+    raised: 浮き出し
+    depressed: 沈み込み
+    uniform: 縁取り
+  headings:
+    subtitles: 字幕
+    style: スタイル
+  preferredLanguage: 優先字幕言語
+  mode: 字幕モード
+  modeHelp: 字幕は既定のフラグに従って読み込まれ、埋め込みメタデータのフォースド字幕が使われます。複数の候補がある場合は優先言語が使われます。
+  burnIn: 字幕の焼き込み
+  burnInHelp: "字幕を焼き込む場合は、音声のトランスコードを避けます。"
+  alwaysBurnIn: トランスコード時は常に焼き込む
+  pgsRendering: PGS 字幕をブラウザーで描画
+  size: サイズ
+  weight: 太さ
+  font: フォント
+  textColor: 文字色
+  backgroundColor: 背景色
+  shadow: 影
+  verticalPosition: "垂直位置（下端からの %）"
+  preview: スタイルのプレビュー
+  sample: これはサンプルの字幕です。
+controls:
+  heading: 操作
+  gamepad: ゲームコントローラーを有効にする
+  smoothScroll: スムーズスクロール
+  smoothScrollHelp: 性能の低いデバイスでは遅くなることがあります。
+home:
+  sections:
+    myMedia: マイメディア
+    resume: 視聴を続ける
+    resumeAudio: 再生を再開
+    resumeBook: 読書を再開
+    liveTv: ライブTV
+    nextUp: 次に視聴
+    latestMedia: 最近追加されたメディア
+  landing:
+    movies: 映画
+    tvshows: シリーズ
+    music: アルバム
+    suggestions: 候補
+    favorites: お気に入り
+    collections: コレクション
+    genres: ジャンル
+    playlists: プレイリスト
+  hidePlayed: "「最近追加」から視聴済みのコンテンツを非表示"
+  homeSection: "ホームのセクション {n}"
+  headings:
+    sections: セクション
+    landing: 各ライブラリの既定の表示
+  libraries: "マイメディア：順序と非表示のフォルダー"
+  hideLibrary: "{name} を非表示"
+  up: 上へ
+  down: 下へ
+menu:
+  profile: プロフィール
+  display: 表示
+  home: ホーム画面
+  playback: 再生
+  subtitles: 字幕
+  controls: 操作
+  quickConnect: クイック接続
+  appSettings: アプリの設定
+  selectServer: サーバーを変更
+  dashboard: ダッシュボード
+  signOut: サインアウト
+profile:
+  avatar: アバター
+  password: パスワード
+  currentPassword: 現在のパスワード
+  newPassword: 新しいパスワード
+quickConnect:
+  heading: クイック接続
+  help: "クイック接続を使うには、接続するデバイスの「クイック接続」ボタンを押し、下に表示されたコードを入力してください。"
+  code: クイック接続コード
+  authorize: 承認
+  authorized: デバイスを承認しました。
+forgot:
+  title: パスワードを忘れた場合
+  username: ユーザー名
+  sendPin: PIN コードを送信
+  invalidPin: PIN コードが無効か、期限切れです。
+  pinSent: "PIN コードがサーバーのファイル {file} に書き込まれました（{date} まで有効）。ここに入力してください。"
+  pin: PIN コード
+  validate: 確認
+  done: "入力した PIN コードが新しいパスワードになりました。ログイン後にプロフィールで変更してください。"
+  backToLogin: ログインに戻る
+  refusals:
+    inNetwork: "パスワードの再設定はローカルネットワークからのみ可能です。"
+    contactAdmin: "アカウントが見つかりません。サーバーの管理者に連絡してください。"

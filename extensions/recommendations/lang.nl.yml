@@ -1,0 +1,51 @@
+more: "Meer tonen"
+recommendAgain: "Opnieuw aanbevelen"
+stopRecommending: "Niet meer aanbevelen"
+manifest:
+  name: "Aanbevelingen"
+  description: "Rijen die voor elke gebruiker worden gekozen op basis van wat hij heeft bekeken, gewaardeerd en laten liggen, gemengd met de rijen van de mediabibliotheek; de populariteit komt van TMDB."
+  settings:
+    shelves:
+      label: "Rijen"
+      help: "Eén per regel, `type [aantal of bronnen] | titel` ({} is het onderwerp); het plan ordent ze op relevantie en wisselt de types af. Eenmaal: for-you, new, gems, start, short, movies, popular <bronnen>. Per onderwerp dat de gebruiker leuk vindt, met een aantal of * voor alles (50 maximaal): because, genre, person, studio, tag, decade, combo (een genre in een decennium). Bronnen: trending, popular, top, netflix, prime, disney, canal, apple, max, paramount, crunchyroll, of een TMDB-providernummer, elk met een optioneel *gewicht."
+    pinned:
+      label: "Bovenaan gehouden"
+      help: "Onderdelen van het startscherm die eerst blijven staan, in de volgorde van de gebruiker; de andere worden gemengd. Uit smallLibraryTiles, resume, resumeaudio, resumebook, livetv, nextup, latestmedia"
+    per_page:
+      label: "Rijen per pagina"
+    tmdb_key:
+      label: "API-sleutel TMDB of leestoken"
+    region:
+      label: "Regio"
+    language:
+      label: "Taal"
+    popularity_sources:
+      label: "Populariteit in elke score"
+      help: "Bronnen, zoals bij de rijen"
+    temperature:
+      label: "Toeval"
+      help: "0: altijd het beste eerst; hoger, varieert meer van dag tot dag"
+    diversity:
+      label: "Diversiteit binnen een rij"
+    affinity:
+      label: "Gewicht: smaak van de gebruiker"
+    quality:
+      label: "Gewicht: waardering"
+    recency:
+      label: "Gewicht: recent toegevoegd"
+    popularity:
+      label: "Gewicht: populariteit"
+    fatigue:
+      label: "Gewicht: getoond zonder bekeken te zijn"
+    genre:
+      label: "Smaak: genres"
+    tag:
+      label: "Smaak: tags"
+    person:
+      label: "Smaak: acteurs en regisseurs"
+    studio:
+      label: "Smaak: studio's"
+    decade:
+      label: "Smaak: decennium"
+    half_life:
+      label: "Dagen tot een bekijk-beurt telt voor de helft"

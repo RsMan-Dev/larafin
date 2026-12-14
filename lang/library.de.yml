@@ -1,0 +1,186 @@
+browse:
+  range: "{from}–{to} von {total}"
+  playAll: Alle abspielen
+  shuffle: Zufällig
+  sort: Sortieren
+  filters: Filter
+  alphabet: Alphabet
+  genresCount:
+    one: "{count} Genre"
+    other: "{count} Genres"
+sort:
+  name: Name
+  communityRating: Community-Bewertung
+  criticRating: Kritikerbewertung
+  dateAdded: Hinzugefügt am
+  datePlayed: Wiedergabedatum
+  officialRating: Altersfreigabe
+  playCount: Anzahl der Wiedergaben
+  premiereDate: Veröffentlichungsdatum
+  runtime: Laufzeit
+  album: Album
+  albumArtist: Albumkünstler
+  artist: Künstler
+  series: Serie
+  ascending: Aufsteigend
+  descending: Absteigend
+filters:
+  status: Status
+  features: Merkmale
+  videoType: Videotyp
+  seriesStatus: Serienstatus
+  genres: Genres
+  ratings: Altersfreigabe
+  tags: Tags
+  years: Jahre
+  unplayed: Ungesehen
+  played: Gesehen
+  resumable: Fortsetzbar
+  favorites: Favoriten
+  subtitles: Untertitel
+  trailer: Trailer
+  bonus: Bonus
+  themeSong: Titelsong
+  themeVideo: Titelvideo
+  continuing: Laufend
+  ended: Beendet
+sections:
+  resume: Fortsetzen
+  latest: Neueste Ergänzungen
+  recentlyPlayed: Zuletzt gesehen
+  mostPlayed: Meistgehört
+  favoriteAlbums: Lieblingsalben
+  favoriteArtists: Lieblingskünstler
+  favoriteSongs: Lieblingstitel
+  unknownDate: Unbekanntes Datum
+  today: Heute
+  tomorrow: Morgen
+tabs:
+  movies: Filme
+  suggestions: Vorschläge
+  favorites: Favoriten
+  collections: Sammlungen
+  genres: Genres
+  series: Serien
+  upcoming: Demnächst
+  networks: Sender
+  episodes: Episoden
+  albums: Alben
+  albumArtists: Albumkünstler
+  artists: Künstler
+  playlists: Wiedergabelisten
+  songs: Titel
+  homeVideos: Videos und Fotos
+  folders: Ordner
+selection:
+  addToCollection: Zur Sammlung hinzufügen
+  addToPlaylist: Zur Wiedergabeliste hinzufügen
+  newName: Neuer Name
+  create: Erstellen
+  count: "{count} ausgewählt"
+  selectAll: Alle auswählen
+  mergeVersions: Versionen zusammenführen
+  mergeMin: Wähle mindestens zwei Elemente aus.
+  refreshMetadata: Metadaten aktualisieren
+card:
+  played: Gesehen
+  unplayed: Ungesehen
+  favorite: Favorit
+  more: Mehr
+  playNamed: "{name} abspielen"
+  markPlayed: Als gesehen markieren
+  markUnplayed: Als ungesehen markieren
+  addFavorite: Zu Favoriten hinzufügen
+  unfavorite: Aus Favoriten entfernen
+  showSeries: Serie anzeigen
+  options: Optionen
+  rename: Umbenennen
+  manageLibrary: Bibliothek verwalten
+  managePaths: Ordner verwalten
+  scan: Scannen
+  kinds:
+    movies: Filme
+    tvshows: Serien
+    music: Musik
+    boxsets: Sammlungen
+    other: Sonstige
+view:
+  settings: Ansichtseinstellungen
+  grid: Rasteransicht
+  list: Listenansicht
+  imageType: Bildtyp
+  image:
+    primary: "Hauptbild (Plakat)"
+    banner: Banner
+    disc: Disc
+    logo: Logo
+    thumb: Vorschaubild
+  showTitle: Titel anzeigen
+  showYear: Jahr anzeigen
+  cardLayout: Kartenlayout
+livetv:
+  title: Live TV
+  programs: Sendungen
+  guide: Programmführer
+  channels: Kanäle
+  recordings: Aufnahmen
+  schedule: Zeitplan
+  series: Serien
+  airing: Läuft gerade
+  upcoming: Demnächst
+  episodes: Episoden
+  movies: Filme
+  sports: Sport
+  kids: Kinder
+  news: Nachrichten
+  recordingNow: Laufende Aufnahmen
+  recordingFolders: "Aufnahmeordner"
+  watch: Ansehen
+  record: Aufnehmen
+  recordSeries: Serie aufnehmen
+  recordingOptions: "Aufnahmeoptionen"
+  cancelRecording: "Aufnahme abbrechen"
+  cancelSeries: Serie abbrechen
+  editSeries: Serie bearbeiten
+  editRecording: "Aufnahme bearbeiten"
+  moreChannels: Weitere Kanäle
+  noRecording: Keine Aufnahme geplant
+  noSeries: Keine Serie geplant
+  allChannels: Alle Kanäle
+  newEpisodes: Neue Episoden
+  allEpisodes: Alle Episoden
+  newEpisodesOnly: Nur neue Episoden
+  skipInLibrary: Episoden überspringen, die bereits in der Bibliothek sind
+  anyTime: Zu jeder Zeit
+  keep: Behalten
+  preMargin: "Vorlauf (Minuten)"
+  postMargin: "Nachlauf (Minuten)"
+  maxRecordings: "Maximale Anzahl Aufnahmen (0: unbegrenzt)"
+  error: "Fehler: {error}"
+  days:
+    monday: Montag
+    tuesday: Dienstag
+    wednesday: Mittwoch
+    thursday: Donnerstag
+    friday: Freitag
+    saturday: Samstag
+    sunday: Sonntag
+  keepUntil:
+    untilDeleted: "Bis manuell gelöscht"
+    untilSpaceNeeded: "Bis Speicherplatz benötigt wird"
+    untilWatched: "Bis gesehen"
+reader:
+  toc: Inhaltsverzeichnis
+  theme: Design
+  smaller: Kleinerer Text
+  larger: Größerer Text
+  fullscreen: Vollbild
+  exitFullscreen: Vollbild beenden
+  prevPage: Vorherige Seite
+  nextPage: Nächste Seite
+  rtl: Lesen von rechts nach links
+  doublePage: Doppelseite
+  pageAlt: "Seite {n}"
+  unreadable: Archiv nicht lesbar
+  loadingArchive: "Archiv wird geladen…"
+  openFailed: "Dieses Dokument kann nicht geöffnet werden."

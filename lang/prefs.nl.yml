@@ -1,0 +1,219 @@
+options:
+  anyLanguage: Elke taal
+  auto: Auto
+  default: Standaard
+languages:
+  english: Engels
+  japanese: Japans
+  spanish: Spaans
+  german: Duits
+display:
+  themes:
+    dark: Donker
+    light: Licht
+  sameAsLanguage: Zoals de taal
+  layouts:
+    desktop: Computer
+    tv: Televisie
+    mobile: Mobiel
+    experimental: Experimenteel
+  screensavers:
+    backdrop: "Achtergronden"
+    logo: Logo
+  headings:
+    localization: Lokalisatie
+    display: Weergave
+    nextUp: Volgende
+  deviceOnly: Alleen voor dit apparaat.
+  language: "Weergavetaal"
+  dateTimeLocale: "Notatie van datum en tijd"
+  layout: "Weergavemodus"
+  theme: Thema
+  dashboardTheme: "Thema van het dashboard"
+  customCss: Aangepaste CSS
+  customCssHelp: Toegepast op al je apparaten.
+  localCustomCss: Aangepaste CSS van dit apparaat
+  screensaver: Schermbeveiliging
+  backdropInterval: Interval
+  backdropIntervalHelp: seconden tussen twee achtergronden, minimaal 1
+  screensaverTime: "Wachttijd voor de schermbeveiliging (seconden)"
+  screensaverTimeHelp: seconden, minimaal 5
+  fastAnimations: Snelle animaties
+  blurhash: Wazige voorbeelden tonen terwijl afbeeldingen laden
+  detailsBanner: Banner tonen in de details
+  libraryPageSize: Items per pagina in bibliotheken
+  libraryPageSizeHelp: 0 schakelt paginering uit.
+  enableBackdrops: Achtergrondafbeeldingen tonen
+  enableThemeSongs: Themaliedjes afspelen
+  enableThemeVideos: Themavideo's afspelen
+  missingEpisodes: Ontbrekende afleveringen tonen
+  maxDaysForNextUp: "Maximaal aantal dagen in « Volgende »"
+  rewatchingInNextUp: Voorstellen om afgeronde series opnieuw te bekijken
+  episodeImagesInNextUp: "Afbeelding van de aflevering gebruiken in « Volgende » en « Verder kijken »"
+playback:
+  channels:
+    stereo: Stereo
+  actions:
+    none: Niets
+    askToSkip: Voorstellen om over te slaan
+    skip: Automatisch overslaan
+  headings:
+    audio: Audio-instellingen
+    bitrate: Videobitrate
+    playback: Afspelen
+    segments: Mediasegmenten
+    advanced: Geavanceerd
+  preferredAudio: Voorkeursaudiotaal
+  defaultAudioTrack: Het standaard audiospoor gebruiken, ongeacht de taal
+  rememberAudio: Audiokeuze onthouden
+  rememberAudioHelp: Neemt het audiospoor van de vorige aflevering van de serie over.
+  rememberSubtitles: Ondertitelkeuze onthouden
+  maxAudioChannels: Maximaal aantal audiokanalen
+  normalizeAudio: Audiovolume normaliseren
+  maxBitrateHome: Maximale bitrate thuis
+  maxBitrateInternet: Maximale bitrate via internet
+  maxChromecastBitrate: Maximale Chromecast-bitrate
+  maxResolution: Maximale resolutie
+  screenResolution: Schermresolutie
+  limitSupportedResolution: Ondersteunde videoresolutie beperken
+  limitSupportedResolutionHelp: Behandelt de maximale resolutie als limiet van wat het apparaat afspeelt, en niet alleen van wat wordt getranscodeerd.
+  musicQuality: Muziekkwaliteit
+  autoPlayNext: "Volgende aflevering automatisch afspelen"
+  cinemaMode: Bioscoopmodus
+  cinemaModeHelp: Toont trailers en intro's voor de film.
+  nextVideoOverlay: Overlay "volgende" tonen
+  externalPlayers: Externe spelers toestaan
+  skipBack: Duur van terugspoelen
+  skipForward: "Duur van vooruitspoelen"
+  segments:
+    intro: Intro
+    outro: Aftiteling
+    recap: Samenvatting
+    preview: Preview
+    commercial: Reclame
+  enableDts: DTS (DCA) inschakelen
+  enableTrueHd: TrueHD inschakelen
+  allowHi10p: H.264 Hi10P toestaan
+  preferFmp4: fMP4-container voor HLS verkiezen
+  limitSegmentLength: Lengte van segmenten beperken
+  alwaysRemuxFlac: FLAC altijd remuxen
+  alwaysRemuxMp3: MP3 altijd remuxen
+  disableVbrAudio: VBR-audiocodering uitschakelen
+  transcodeVideoCodec: Voorkeurscodec voor videotranscodering
+  transcodeAudioCodec: Voorkeurscodec voor audiotranscodering
+subtitles:
+  modes:
+    smart: Slim
+    onlyForced: Alleen geforceerde
+    always: Altijd
+  burn:
+    onlyImage: "Alleen beeldformaten"
+    complex: Alle complexe formaten
+    all: Alle
+  sizes:
+    small: Klein
+    normal: Normaal
+    large: Groot
+    extraLarge: Extra groot
+    huge: Enorm
+  weights:
+    normal: Normaal
+    bold: Vet
+  fonts:
+    monospace: Vaste breedte
+    serif: Met schreefletters
+    sansSerif: Zonder schreefletters
+    cursive: Handschrift
+    fantasy: Fantasie
+  shadows:
+    none: Geen
+    raised: Reliëf
+    depressed: Verdiept
+    uniform: Omtrek
+  headings:
+    subtitles: Ondertitels
+    style: Stijl
+  preferredLanguage: Voorkeursondertiteltaal
+  mode: Ondertitelmodus
+  modeHelp: De ondertitels worden geladen op basis van de standaardmarkeringen en de geforceerde markeringen in de ingesloten metadata. Voorkeurstalen worden gebruikt wanneer er meerdere opties zijn.
+  burnIn: Ondertitels inbranden
+  burnInHelp: "Voorkomt het transcoderen van audio wanneer een ondertitel moet worden ingebrand."
+  alwaysBurnIn: Altijd inbranden bij transcodering
+  pgsRendering: PGS-ondertitels in de browser renderen
+  size: Grootte
+  weight: Dikte
+  font: Lettertype
+  textColor: Tekstkleur
+  backgroundColor: Achtergrondkleur
+  shadow: Schaduw
+  verticalPosition: "Verticale positie (% vanaf onderen)"
+  preview: Voorbeeld van de stijl
+  sample: "Dit is een voorbeeldondertitel."
+controls:
+  heading: Bediening
+  gamepad: Gamepad inschakelen
+  smoothScroll: Vloeiend scrollen
+  smoothScrollHelp: Kan langzamere apparaten vertragen.
+home:
+  sections:
+    myMedia: Mijn media
+    resume: Verder kijken
+    resumeAudio: "Verder luisteren"
+    resumeBook: Verder lezen
+    liveTv: Live-tv
+    nextUp: Volgende
+    latestMedia: Recent toegevoegde media
+  landing:
+    movies: Films
+    tvshows: Series
+    music: Albums
+    suggestions: Suggesties
+    favorites: Favorieten
+    collections: Collecties
+    genres: Genres
+    playlists: Afspeellijsten
+  hidePlayed: "Gezien materiaal verbergen in « Recent toegevoegd »"
+  homeSection: "Sectie {n} van het startscherm"
+  headings:
+    sections: Secties
+    landing: Standaardweergave van elke bibliotheek
+  libraries: "Mijn media: volgorde en verborgen mappen"
+  hideLibrary: "{name} verbergen"
+  up: Omhoog
+  down: Omlaag
+menu:
+  profile: Profiel
+  display: Weergave
+  home: "Startscherm"
+  playback: Afspelen
+  subtitles: Ondertitels
+  controls: Bediening
+  quickConnect: Snel verbinden
+  appSettings: "Instellingen van de app"
+  selectServer: "Server wisselen"
+  dashboard: Dashboard
+  signOut: Afmelden
+profile:
+  avatar: Avatar
+  password: Wachtwoord
+  currentPassword: Huidig wachtwoord
+  newPassword: Nieuw wachtwoord
+quickConnect:
+  heading: Snel verbinden
+  help: "Gebruik snel verbinden door op de knop 'Snel verbinden' van het aan te melden apparaat te drukken en de hieronder getoonde code in te voeren."
+  code: Code voor snel aanmelden
+  authorize: Autoriseren
+  authorized: Apparaat geautoriseerd.
+forgot:
+  title: Wachtwoord vergeten
+  username: "Gebruikersnaam"
+  sendPin: "PIN-code versturen"
+  invalidPin: "Ongeldige of verlopen PIN-code."
+  pinSent: "Er is een PIN-code geschreven in het bestand {file} op de server (geldig tot {date}). Voer die hier in."
+  pin: PIN-code
+  validate: Bevestigen
+  done: "Je wachtwoord is nu de ingevoerde PIN-code. Wijzig het na het aanmelden in je profiel."
+  backToLogin: Terug naar aanmelden
+  refusals:
+    inNetwork: "Opnieuw instellen kan alleen vanaf het lokale netwerk."
+    contactAdmin: "Account niet gevonden: neem contact op met de serverbeheerder."

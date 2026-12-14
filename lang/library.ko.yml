@@ -1,0 +1,185 @@
+browse:
+  range: "{from}-{to} / 총 {total}"
+  playAll: 모두 재생
+  shuffle: 무작위 재생
+  sort: 정렬
+  filters: 필터
+  alphabet: 가나다
+  genresCount:
+    other: "장르 {count}개"
+sort:
+  name: 이름
+  communityRating: 커뮤니티 평점
+  criticRating: 평론가 평점
+  dateAdded: 추가한 날짜
+  datePlayed: 재생한 날짜
+  officialRating: 연령 등급
+  playCount: 재생 횟수
+  premiereDate: 개봉일
+  runtime: 상영 시간
+  album: 앨범
+  albumArtist: 앨범 아티스트
+  artist: 아티스트
+  series: 시리즈
+  ascending: 오름차순
+  descending: 내림차순
+filters:
+  status: 상태
+  features: 기능
+  videoType: 비디오 유형
+  seriesStatus: 시리즈 상태
+  genres: 장르
+  ratings: 등급
+  tags: 태그
+  years: 연도
+  unplayed: 미시청
+  played: 시청함
+  resumable: 이어보기
+  favorites: 즐겨찾기
+  subtitles: 자막
+  trailer: 예고편
+  bonus: 보너스
+  themeSong: 테마곡
+  themeVideo: 테마 비디오
+  continuing: 방영 중
+  ended: 종영
+sections:
+  resume: 이어보기
+  latest: 최근 추가
+  recentlyPlayed: 최근 재생
+  mostPlayed: 가장 많이 재생
+  favoriteAlbums: 즐겨찾는 앨범
+  favoriteArtists: 즐겨찾는 아티스트
+  favoriteSongs: 즐겨찾는 트랙
+  unknownDate: 날짜 알 수 없음
+  today: "오늘"
+  tomorrow: 내일
+tabs:
+  movies: 영화
+  suggestions: 추천
+  favorites: 즐겨찾기
+  collections: 컬렉션
+  genres: 장르
+  series: 시리즈
+  upcoming: 예정
+  networks: 방송사
+  episodes: 에피소드
+  albums: 앨범
+  albumArtists: 앨범 아티스트
+  artists: 아티스트
+  playlists: 재생목록
+  songs: 트랙
+  homeVideos: 비디오 및 사진
+  folders: 폴더
+selection:
+  addToCollection: 컬렉션에 추가
+  addToPlaylist: 재생목록에 추가
+  newName: 새 이름
+  create: 만들기
+  count: "{count}개 선택됨"
+  selectAll: 모두 선택
+  mergeVersions: 버전 병합
+  mergeMin: 항목을 두 개 이상 선택하세요.
+  refreshMetadata: 메타데이터 새로고침
+card:
+  played: 시청함
+  unplayed: 미시청
+  favorite: 즐겨찾기
+  more: 더 보기
+  playNamed: "{name} 재생"
+  markPlayed: 시청함으로 표시
+  markUnplayed: 미시청으로 표시
+  addFavorite: 즐겨찾기에 추가
+  unfavorite: 즐겨찾기에서 제거
+  showSeries: 시리즈 보기
+  options: 옵션
+  rename: 이름 바꾸기
+  manageLibrary: 라이브러리 관리
+  managePaths: 폴더 관리
+  scan: 검색
+  kinds:
+    movies: 영화
+    tvshows: 시리즈
+    music: 음악
+    boxsets: 컬렉션
+    other: 기타
+view:
+  settings: 보기 설정
+  grid: 격자 보기
+  list: 목록 보기
+  imageType: "이미지 유형"
+  image:
+    primary: "기본(포스터)"
+    banner: 배너
+    disc: 디스크
+    logo: 로고
+    thumb: 썸네일
+  showTitle: 제목 표시
+  showYear: "연도 표시"
+  cardLayout: 카드 배치
+livetv:
+  title: 라이브 TV
+  programs: 프로그램
+  guide: 가이드
+  channels: 채널
+  recordings: 녹화
+  schedule: 편성표
+  series: 시리즈
+  airing: 방송 중
+  upcoming: 방송 예정 프로그램
+  episodes: 에피소드
+  movies: 영화
+  sports: 스포츠
+  kids: 어린이
+  news: 뉴스
+  recordingNow: 녹화 중
+  recordingFolders: "녹화 폴더"
+  watch: 시청
+  record: 녹화
+  recordSeries: 시리즈 녹화
+  recordingOptions: "녹화 옵션"
+  cancelRecording: "녹화 취소"
+  cancelSeries: 시리즈 녹화 취소
+  editSeries: 시리즈 편집
+  editRecording: "녹화 편집"
+  moreChannels: 채널 더 보기
+  noRecording: 예약된 녹화가 없습니다
+  noSeries: 예약된 시리즈가 없습니다
+  allChannels: 모든 채널
+  newEpisodes: 새 에피소드
+  allEpisodes: 모든 에피소드
+  newEpisodesOnly: 새 에피소드만
+  skipInLibrary: 라이브러리에 이미 있는 에피소드 건너뛰기
+  anyTime: 언제든지
+  keep: 보관
+  preMargin: "앞 여유 시간(분)"
+  postMargin: "뒤 여유 시간(분)"
+  maxRecordings: "최대 녹화 수(0: 무제한)"
+  error: "오류: {error}"
+  days:
+    monday: 월요일
+    tuesday: 화요일
+    wednesday: 수요일
+    thursday: 목요일
+    friday: 금요일
+    saturday: 토요일
+    sunday: 일요일
+  keepUntil:
+    untilDeleted: "수동으로 삭제할 때까지"
+    untilSpaceNeeded: "공간이 부족할 때까지"
+    untilWatched: "시청할 때까지"
+reader:
+  toc: 목차
+  theme: 테마
+  smaller: 글자 작게
+  larger: 글자 크게
+  fullscreen: 전체 화면
+  exitFullscreen: 전체 화면 종료
+  prevPage: 이전 페이지
+  nextPage: 다음 페이지
+  rtl: 오른쪽에서 왼쪽으로 읽기
+  doublePage: 두 쪽 보기
+  pageAlt: "{n}쪽"
+  unreadable: 읽을 수 없는 압축 파일
+  loadingArchive: "압축 파일을 불러오는 중…"
+  openFailed: "이 문서를 열 수 없습니다."

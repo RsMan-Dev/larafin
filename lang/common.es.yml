@@ -1,0 +1,27 @@
+add: Añadir
+all: Todo
+back: Atrás
+cancel: Cancelar
+chooseImage: Elegir una imagen
+close: Cerrar
+confirm: Confirmar
+delete: Eliminar
+edit: Editar
+error: Se ha producido un error.
+loading: Cargando…
+name: Nombre
+next: Siguiente
+no: "No"
+none: Ninguno
+ok: OK
+play: Reproducir
+previous: Anterior
+refresh: Actualizar
+remove: Quitar
+removeNamed: "Quitar {name}"
+save: Guardar
+send: Enviar
+saved: Guardado
+search: Buscar
+settings: Ajustes
+yes: "Sí"

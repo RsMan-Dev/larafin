@@ -1,0 +1,12 @@
+manifest:
+  name: "Bilder aus dem Video"
+  description: "Kleine Vorschaubilder des Videos vor und nach der angepeilten Position auf der Leiste, wie bei Netflix. Sie werden als winziges AV1-Video je Element gespeichert (etwa 170 KB pro Stunde), beim ersten Abspielen des Elements erzeugt, jeweils eines nach dem anderen."
+  settings:
+    step:
+      label: "Sekunden zwischen zwei Bildern"
+    count:
+      label: "Bilder auf jeder Seite"
+    width:
+      label: "Breite eines Bildes (Pixel)"
+  tasks:
+    strips: "Angeforderte Bilder erzeugen"

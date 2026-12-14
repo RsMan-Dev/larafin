@@ -1,0 +1,64 @@
+rows:
+  trending: "トレンド · Seerr"
+  movies: "人気の映画 · Seerr"
+  tv: "人気のシリーズ · Seerr"
+  upcoming: "公開予定の映画 · Seerr"
+  upcomingTv: "放送予定のシリーズ · Seerr"
+  requests: "マイリクエスト · Seerr"
+  search: "リクエストできる作品 · Seerr"
+  recommendations: "おすすめ · Seerr"
+  similar: "類似作品 · Seerr"
+  filmography: "リクエストできる作品（フィルモグラフィー） · Seerr"
+status:
+  none: "未リクエスト"
+  requested: "リクエスト済み"
+  processing: "処理中"
+  partial: "一部利用可能"
+  available: "利用可能"
+requestState:
+  pending: "承認待ち"
+  approved: "承認済み"
+  declined: "却下"
+  failed: "失敗"
+  completed: "完了"
+duration:
+  hours: "{count} 時間"
+  minutes: "{count} 分"
+seasonCount:
+  other: "{count} シーズン"
+seasonNumber: "シーズン {number}"
+episodeCount:
+  other: "{count} エピソード"
+seasonsOf: "シーズン {list}"
+allSeasons: "すべてのシーズン"
+requestSeasons: "シーズンをリクエスト"
+requestMore: "さらにリクエスト"
+request: "リクエスト"
+cancel: "キャンセル"
+sent: "リクエストを送信しました。"
+noAccount: "あなたの名前の Seerr アカウントはありません。"
+requestFailed: "リクエストに失敗しました。"
+unreachable: "Seerr が応答しません。"
+requests: "リクエスト"
+myRequests: "マイリクエスト"
+noRequests: "リクエストはありません。"
+notFound: "ページが見つかりません。"
+cast: "出演者"
+recommendations: "おすすめ"
+similar: "類似作品"
+manifest:
+  name: "Seerr"
+  description: "ホームに Seerr の棚を表示し、検索結果を検索欄の横に並べ、ポスターにリクエスト状態を表示します。映画、シリーズ、人物の横には Seerr のおすすめとフィルモグラフィーを表示します。"
+  settings:
+    url:
+      label: "Seerr のアドレス"
+      help: "http://seerr:5055"
+    api_key:
+      label: "Seerr の API キー"
+    home_rows:
+      label: "ホームの棚"
+      help: "trending、movies、tv、upcoming、upcoming-tv、requests から選択"
+    search:
+      label: "メディアライブラリの横で Seerr を検索"
+    item_sections:
+      label: "映画、シリーズ、人物のセクション"

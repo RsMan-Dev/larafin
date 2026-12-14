@@ -1,0 +1,130 @@
+controls:
+  position: Posição
+  positionOf: "{time} de {total}"
+  volume: Volume
+  play: Reproduzir
+  pause: Pausar
+  shuffle: Aleatório
+  repeat: Repetir
+  stop: Parar
+  more: Mais
+  lyrics: Letras
+  lyricsPage: Página das letras
+  queue: Fila de reprodução
+  nowPlaying: Reproduzindo agora
+  rewind: Retroceder 10 segundos
+  forward: Avançar 30 segundos
+  mute: Desativar o som
+  unmute: Ativar o som
+  fullscreen: Tela cheia
+  exitFullscreen: Sair da tela cheia
+  pip: Imagem sobre imagem
+  speed: Velocidade de reprodução
+  settings: Configurações de reprodução
+  chapters: Capítulos
+  chapterPrevious: Capítulo anterior
+  chapterNext: Próximo capítulo
+  subtitles: Legendas
+  audioTracks: Faixas de áudio
+  nextEpisode: Próximo episódio
+  previousEpisode: Episódio anterior
+  nextEpisodeIn: "Próximo episódio em {seconds} s"
+  skip: Pular
+  skipIntro: Pular abertura
+  skipOutro: Pular créditos
+queue:
+  empty: A fila de reprodução está vazia
+  nothing: Nada está sendo reproduzido
+  repeat: Repetição
+  mute: Sem som
+  unmute: Reativar o som
+  saveAsPlaylist: Salvar como playlist
+menu:
+  speed: Velocidade
+tracks:
+  audio: Áudio
+  subtitles: Legendas
+  track: "Faixa {index}"
+settings:
+  title: Configurações
+  auto: Automático
+  stats: Informações de reprodução
+  quality: Qualidade
+  qualityCurrent: "Qualidade: {value}"
+  aspect: Proporção da tela
+  aspectCurrent: "Proporção da tela: {value}"
+  speedCurrent: "Velocidade de reprodução: {value}"
+  repeatMode: Modo de repetição
+  repeatCurrent: "Modo de repetição: {value}"
+  aspects:
+    auto: Automático
+    cover: Preencher (cortar)
+    fill: Esticar
+  repeats:
+    all: Repetir todas as mídias em loop
+    one: Repetir esta mídia em loop
+sync:
+  title: Atraso das legendas
+  earlier: Antes
+  later: Depois
+units:
+  mbps: "{value} Mbps"
+  kbps: "{value} kbps"
+  gb: "{value} GB"
+  mb: "{value} MB"
+  khz: "{value} kHz"
+  px: "{value} px"
+  seconds: "{value} s"
+cast:
+  title: Transmitir para o dispositivo
+  none: Nenhum dispositivo disponível
+  duplicate: Espelhar a tela
+  auto: Transmissão automática
+  remote: Controle remoto
+  endAsk: Encerrar a sessão neste dispositivo?
+  disconnect: Desconectar
+record:
+  record: Gravar
+  cancel: Cancelar a gravação
+  forbidden: Permissões insuficientes
+  error: "Erro: {message}"
+stats:
+  playback: Reprodução
+  origin: Mídia de origem
+  transcoding: Transcodificação
+  method: Método
+  direct: Reprodução direta
+  player: Player
+  browser: Navegador
+  resolutionPlayed: Resolução reproduzida
+  droppedFrames: Quadros perdidos
+  buffer: Buffer
+  speed: Velocidade
+  container: Contêiner
+  size: Tamanho
+  totalBitrate: Taxa de bits total
+  videoCodec: Codec de vídeo
+  videoProfile: Perfil de vídeo
+  resolution: Resolução
+  videoBitrate: Taxa de bits de vídeo
+  videoRange: Faixa dinâmica
+  fps: FPS
+  audioCodec: Codec de áudio
+  channels: Canais
+  sampleRate: Taxa de amostragem
+  audioBitrate: Taxa de bits de áudio
+  bitrateCap: Limite de taxa de bits
+  maxWidth: Largura máxima
+  reason: Motivo
+  reasonBitrate: Taxa de bits ou tamanho limitados
+  reasonBurn: Faixa de áudio ou legenda gravada no vídeo
+lyrics:
+  none: Nenhuma letra
+slideshow:
+  download: Baixar
+chapters:
+  number: "Capítulo {number}"
+error:
+  title: Erro de reprodução
+  body: Esta mídia não pode ser reproduzida.
+  retry: Tentar novamente

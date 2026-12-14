@@ -1,0 +1,219 @@
+options:
+  anyLanguage: 任意语言
+  auto: 自动
+  default: 默认
+languages:
+  english: 英语
+  japanese: 日语
+  spanish: 西班牙语
+  german: 德语
+display:
+  themes:
+    dark: 深色
+    light: 浅色
+  sameAsLanguage: 与语言相同
+  layouts:
+    desktop: 电脑
+    tv: 电视
+    mobile: 手机
+    experimental: 实验性
+  screensavers:
+    backdrop: 背景图
+    logo: 徽标
+  headings:
+    localization: 本地化
+    display: 显示
+    nextUp: 接下来
+  deviceOnly: 仅适用于此设备。
+  language: 显示语言
+  dateTimeLocale: 日期和时间格式
+  layout: 显示模式
+  theme: 主题
+  dashboardTheme: 控制台主题
+  customCss: 自定义 CSS
+  customCssHelp: 应用于您的所有设备。
+  localCustomCss: 此设备的自定义 CSS
+  screensaver: 屏幕保护
+  backdropInterval: 间隔
+  backdropIntervalHelp: 两张背景图之间的秒数，最少 1 秒
+  screensaverTime: "屏保启动延迟（秒）"
+  screensaverTimeHelp: 秒，最少 5 秒
+  fastAnimations: 快速动画
+  blurhash: 图片加载时显示模糊预览
+  detailsBanner: 在详情页显示横幅
+  libraryPageSize: 媒体库每页项目数
+  libraryPageSizeHelp: 0 表示禁用分页。
+  enableBackdrops: 显示背景图
+  enableThemeSongs: 播放主题曲
+  enableThemeVideos: 播放主题视频
+  missingEpisodes: 显示缺失的集
+  maxDaysForNextUp: "“接下来”的最大天数"
+  rewatchingInNextUp: 在“接下来”中推荐重看已完结的剧集
+  episodeImagesInNextUp: "在“接下来”和“继续播放”中使用集的图片"
+playback:
+  channels:
+    stereo: 立体声
+  actions:
+    none: 无
+    askToSkip: 询问是否跳过
+    skip: 自动跳过
+  headings:
+    audio: 音频设置
+    bitrate: 视频比特率
+    playback: 播放
+    segments: 媒体片段
+    advanced: 高级
+  preferredAudio: 首选音频语言
+  defaultAudioTrack: 无论语言如何都使用默认音轨
+  rememberAudio: 记住音轨选择
+  rememberAudioHelp: 沿用该剧集上一集的音轨。
+  rememberSubtitles: 记住字幕选择
+  maxAudioChannels: 最大音频声道数
+  normalizeAudio: 音量标准化
+  maxBitrateHome: 家庭网络最大比特率
+  maxBitrateInternet: 互联网最大比特率
+  maxChromecastBitrate: Chromecast 最大比特率
+  maxResolution: 最大分辨率
+  screenResolution: 屏幕分辨率
+  limitSupportedResolution: 限制支持的视频分辨率
+  limitSupportedResolutionHelp: 将最大分辨率视为设备可播放范围的限制，而不仅限于转码。
+  musicQuality: 音乐质量
+  autoPlayNext: "自动播放下一集"
+  cinemaMode: 影院模式
+  cinemaModeHelp: 在电影开始前播放预告片和片头。
+  nextVideoOverlay: 显示“下一个”浮层
+  externalPlayers: 允许外部播放器
+  skipBack: 后退时长
+  skipForward: 快进时长
+  segments:
+    intro: 片头
+    outro: 片尾
+    recap: 回顾
+    preview: 预告
+    commercial: 广告
+  enableDts: 启用 DTS (DCA)
+  enableTrueHd: 启用 TrueHD
+  allowHi10p: 允许 H.264 Hi10P
+  preferFmp4: HLS 优先使用 fMP4 容器
+  limitSegmentLength: 限制片段长度
+  alwaysRemuxFlac: 始终重新封装 FLAC
+  alwaysRemuxMp3: 始终重新封装 MP3
+  disableVbrAudio: 禁用音频 VBR 编码
+  transcodeVideoCodec: 转码首选视频编解码器
+  transcodeAudioCodec: 转码首选音频编解码器
+subtitles:
+  modes:
+    smart: 智能
+    onlyForced: 仅强制字幕
+    always: 始终
+  burn:
+    onlyImage: 仅图片格式
+    complex: 所有复杂格式
+    all: 全部
+  sizes:
+    small: 小
+    normal: 标准
+    large: 大
+    extraLarge: 特大
+    huge: 超大
+  weights:
+    normal: 常规
+    bold: 粗体
+  fonts:
+    monospace: 等宽
+    serif: 衬线
+    sansSerif: 无衬线
+    cursive: 手写
+    fantasy: 奇幻
+  shadows:
+    none: 无
+    raised: 凸起
+    depressed: 凹陷
+    uniform: 描边
+  headings:
+    subtitles: 字幕
+    style: 样式
+  preferredLanguage: 首选字幕语言
+  mode: 字幕模式
+  modeHelp: 字幕将根据默认标记加载，并在内嵌元数据中强制显示。当有多个选项可用时，将使用首选语言。
+  burnIn: 烧录字幕
+  burnInHelp: "字幕需要烧录时，避免转码音频。"
+  alwaysBurnIn: 转码时始终烧录
+  pgsRendering: 在浏览器中渲染 PGS 字幕
+  size: 大小
+  weight: 字重
+  font: 字体
+  textColor: 文字颜色
+  backgroundColor: 背景颜色
+  shadow: 阴影
+  verticalPosition: "垂直位置（距底部 %）"
+  preview: 样式预览
+  sample: 这是一条示例字幕。
+controls:
+  heading: 控制
+  gamepad: 启用游戏手柄
+  smoothScroll: 平滑滚动
+  smoothScrollHelp: 可能会使性能较弱的设备变慢。
+home:
+  sections:
+    myMedia: 我的媒体
+    resume: 继续观看
+    resumeAudio: 继续收听
+    resumeBook: 继续阅读
+    liveTv: 直播电视
+    nextUp: 接下来
+    latestMedia: 最近添加的媒体
+  landing:
+    movies: 电影
+    tvshows: 剧集
+    music: 专辑
+    suggestions: 推荐
+    favorites: 收藏
+    collections: 合集
+    genres: 类型
+    playlists: 播放列表
+  hidePlayed: "在“最近添加”中隐藏已播放的内容"
+  homeSection: "首页第 {n} 个板块"
+  headings:
+    sections: 板块
+    landing: 每个媒体库的默认视图
+  libraries: "我的媒体：顺序和隐藏的文件夹"
+  hideLibrary: "隐藏 {name}"
+  up: 上移
+  down: 下移
+menu:
+  profile: 个人资料
+  display: 显示
+  home: 首页
+  playback: 播放
+  subtitles: 字幕
+  controls: 控制
+  quickConnect: 快速连接
+  appSettings: 应用设置
+  selectServer: 切换服务器
+  dashboard: 控制台
+  signOut: 退出登录
+profile:
+  avatar: 头像
+  password: 密码
+  currentPassword: 当前密码
+  newPassword: 新密码
+quickConnect:
+  heading: 快速连接
+  help: "要使用快速连接，请在要连接的设备上点击“快速连接”按钮，然后输入下方显示的代码。"
+  code: 快速连接代码
+  authorize: 授权
+  authorized: 设备已授权。
+forgot:
+  title: 忘记密码
+  username: 用户名
+  sendPin: 发送 PIN 码
+  invalidPin: PIN 码无效或已过期。
+  pinSent: "PIN 码已写入服务器上的文件 {file}（有效期至 {date}）。请在此输入。"
+  pin: PIN 码
+  validate: 验证
+  done: "您的密码现在已设为所输入的 PIN 码。登录后请在个人资料中修改。"
+  backToLogin: 返回登录
+  refusals:
+    inNetwork: "只能在局域网内重置密码。"
+    contactAdmin: "找不到该账户：请联系服务器管理员。"

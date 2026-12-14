@@ -1,0 +1,22 @@
+manifest:
+  name: "セグメント"
+  description: "イントロ、前回のあらすじ、エンディング、プレビューを検出します。ファイルのチャプター名、TheIntroDB（TMDB）、SkipDB（IMDb）を基にし、さらにシーズン内のエピソードの冒頭数分を比較し、暗い映像からエンディングを見つけます。"
+  settings:
+    chapters:
+      label: "チャプター名を読み取る"
+    theintrodb:
+      label: "TheIntroDB に問い合わせる"
+    theintrodb_key:
+      label: "TheIntroDB の API キー（任意）"
+    skipdb:
+      label: "SkipDB に問い合わせる"
+    fingerprints:
+      label: "シーズン内のエピソードの画像を比較する"
+    intro_minutes:
+      label: "イントロを探す分数"
+    credits_minutes:
+      label: "エンディングを探す分数"
+    min_intro_seconds:
+      label: "最も短いイントロ（秒）"
+  tasks:
+    detect: "画像からイントロとエンディングを検出"

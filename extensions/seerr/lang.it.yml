@@ -1,0 +1,68 @@
+rows:
+  trending: "Di tendenza · Seerr"
+  movies: "Film popolari · Seerr"
+  tv: "Serie popolari · Seerr"
+  upcoming: "Film in arrivo · Seerr"
+  upcomingTv: "Serie in arrivo · Seerr"
+  requests: "Le mie richieste · Seerr"
+  search: "Da richiedere · Seerr"
+  recommendations: "Consigli · Seerr"
+  similar: "Simili · Seerr"
+  filmography: "Filmografia da richiedere · Seerr"
+status:
+  none: "Non richiesto"
+  requested: "Richiesto"
+  processing: "Elaborazione in corso"
+  partial: "Parzialmente disponibile"
+  available: "Disponibile"
+requestState:
+  pending: "In attesa di approvazione"
+  approved: "Approvata"
+  declined: "Rifiutata"
+  failed: "Non riuscita"
+  completed: "Conclusa"
+duration:
+  hours: "{count} h"
+  minutes: "{count} min"
+seasonCount:
+  one: "{count} stagione"
+  many: "{count} stagioni"
+  other: "{count} stagioni"
+seasonNumber: "Stagione {number}"
+episodeCount:
+  one: "{count} episodio"
+  many: "{count} episodi"
+  other: "{count} episodi"
+seasonsOf: "stagioni {list}"
+allSeasons: "Tutte le stagioni"
+requestSeasons: "Richiedi stagioni"
+requestMore: "Richiedi altro"
+request: "Richiedi"
+cancel: "Annulla"
+sent: "Richiesta inviata."
+noAccount: "Nessun account Seerr porta il tuo nome."
+requestFailed: "La richiesta non è riuscita."
+unreachable: "Seerr non risponde."
+requests: "Richieste"
+myRequests: "Le mie richieste"
+noRequests: "Nessuna richiesta."
+notFound: "Pagina non trovata."
+cast: "Cast"
+recommendations: "Consigli"
+similar: "Simili"
+manifest:
+  name: "Seerr"
+  description: "Le sezioni di Seerr nella home, i suoi risultati accanto alla ricerca, lo stato di richiesta sulle locandine, e i suoi consigli e la filmografia accanto a film, serie e persone."
+  settings:
+    url:
+      label: "Indirizzo di Seerr"
+      help: "http://seerr:5055"
+    api_key:
+      label: "Chiave API di Seerr"
+    home_rows:
+      label: "Sezioni della home"
+      help: "Tra trending, movies, tv, upcoming, upcoming-tv, requests"
+    search:
+      label: "Cerca in Seerr accanto alla libreria"
+    item_sections:
+      label: "Sezioni su film, serie e persone"

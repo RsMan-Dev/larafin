@@ -1,0 +1,130 @@
+controls:
+  position: Position
+  positionOf: "{time} von {total}"
+  volume: Lautstärke
+  play: Wiedergabe
+  pause: Pause
+  shuffle: Zufällig
+  repeat: Wiederholen
+  stop: Stopp
+  more: Mehr
+  lyrics: Liedtexte
+  lyricsPage: Liedtextseite
+  queue: Warteschlange
+  nowPlaying: Läuft gerade
+  rewind: 10 Sekunden zurück
+  forward: 30 Sekunden vor
+  mute: Stummschalten
+  unmute: Ton einschalten
+  fullscreen: Vollbild
+  exitFullscreen: Vollbild beenden
+  pip: Bild-in-Bild
+  speed: Wiedergabegeschwindigkeit
+  settings: Wiedergabeeinstellungen
+  chapters: Kapitel
+  chapterPrevious: Vorheriges Kapitel
+  chapterNext: Nächstes Kapitel
+  subtitles: Untertitel
+  audioTracks: Tonspuren
+  nextEpisode: Nächste Episode
+  previousEpisode: Vorherige Episode
+  nextEpisodeIn: "Nächste Episode in {seconds} s"
+  skip: Überspringen
+  skipIntro: Intro überspringen
+  skipOutro: Abspann überspringen
+queue:
+  empty: Die Warteschlange ist leer
+  nothing: Es wird nichts abgespielt
+  repeat: Wiederholung
+  mute: Stumm
+  unmute: Ton einschalten
+  saveAsPlaylist: Als Wiedergabeliste speichern
+menu:
+  speed: Geschwindigkeit
+tracks:
+  audio: Audio
+  subtitles: Untertitel
+  track: "Spur {index}"
+settings:
+  title: Einstellungen
+  auto: Auto
+  stats: Wiedergabedaten
+  quality: Qualität
+  qualityCurrent: "Qualität: {value}"
+  aspect: Seitenverhältnis
+  aspectCurrent: "Seitenverhältnis: {value}"
+  speedCurrent: "Wiedergabegeschwindigkeit: {value}"
+  repeatMode: Wiederholungsmodus
+  repeatCurrent: "Wiederholungsmodus: {value}"
+  aspects:
+    auto: Auto
+    cover: Füllen (zuschneiden)
+    fill: Strecken
+  repeats:
+    all: Alle Medien in Schleife wiederholen
+    one: Dieses Medium in Schleife wiederholen
+sync:
+  title: Untertitelversatz
+  earlier: Früher
+  later: Später
+units:
+  mbps: "{value} Mbit/s"
+  kbps: "{value} kbit/s"
+  gb: "{value} GB"
+  mb: "{value} MB"
+  khz: "{value} kHz"
+  px: "{value} px"
+  seconds: "{value} s"
+cast:
+  title: Auf Gerät übertragen
+  none: Kein Gerät verfügbar
+  duplicate: Bildschirm spiegeln
+  auto: Automatische Übertragung
+  remote: Fernbedienung
+  endAsk: Sitzung auf diesem Gerät beenden?
+  disconnect: Trennen
+record:
+  record: Aufnehmen
+  cancel: Aufnahme abbrechen
+  forbidden: Unzureichende Rechte
+  error: "Fehler: {message}"
+stats:
+  playback: Wiedergabe
+  origin: Ursprüngliches Medium
+  transcoding: Transkodierung
+  method: Methode
+  direct: Direktwiedergabe
+  player: Player
+  browser: Browser
+  resolutionPlayed: Wiedergegebene Auflösung
+  droppedFrames: Verlorene Bilder
+  buffer: Puffer
+  speed: Geschwindigkeit
+  container: Container
+  size: Größe
+  totalBitrate: Gesamtbitrate
+  videoCodec: Video-Codec
+  videoProfile: Videoprofil
+  resolution: Auflösung
+  videoBitrate: Videobitrate
+  videoRange: Dynamikbereich
+  fps: Bilder/s
+  audioCodec: Audio-Codec
+  channels: Kanäle
+  sampleRate: Abtastrate
+  audioBitrate: Audiobitrate
+  bitrateCap: Bitratenlimit
+  maxWidth: Max. Breite
+  reason: Grund
+  reasonBitrate: Bitrate oder Größe begrenzt
+  reasonBurn: Audiospur oder Untertitel eingebrannt
+lyrics:
+  none: Keine Liedtexte
+slideshow:
+  download: Herunterladen
+chapters:
+  number: "Kapitel {number}"
+error:
+  title: Wiedergabefehler
+  body: Dieses Medium kann nicht abgespielt werden.
+  retry: Erneut versuchen

@@ -1,0 +1,208 @@
+details:
+  hero:
+    resumeAt: "{time}부터 이어보기"
+    fromStart: 처음부터
+    download: 다운로드
+    played: 시청함
+    favorite: 즐겨찾기
+    moreOptions: 더 보기
+    critics: 평론
+    collapse: 접기
+    expand: 더 보기
+  info:
+    genre:
+      other: 장르
+    albumArtists: 앨범 아티스트
+    director: 감독
+    writers: 각본
+    studios: 스튜디오
+    bornOn: "{date} 출생"
+    birthPlace: "출생지:"
+    mediaInfo: 미디어 정보
+    container: 컨테이너
+    path: 경로
+    absent: 없음
+    bitrate: 비트레이트
+    resolution: 해상도
+    codecs: 코덱
+  actions:
+    trailer: 예고편
+    shuffle: 셔플
+    instantMix: 즉석 믹스
+    cancelRecord: 녹화 취소
+    record: 녹화
+    recordSeries: 시리즈 녹화
+  sources:
+    version: 버전
+    video: 비디오 스트림
+    audio: 오디오 스트림
+    subtitles: 자막
+    off: 끔
+  music:
+    tracks: 트랙
+    disc: "디스크 {disc}"
+    appearsOn: 수록 앨범
+    moreFrom: "{name}의 다른 곡"
+  extras:
+    bonus: 보너스
+    parts: 추가 영상
+    schedule: 편성표
+  cast:
+    title: 출연진 및 제작진
+  series:
+    nextUp: 다음 항목
+    seasons: 시즌
+  collection:
+    groups:
+      movies: 영화
+      series: 시리즈
+      episodes: 에피소드
+      albums: 앨범
+      books: 책
+      collections: 컬렉션
+    videos: 비디오
+    content: 콘텐츠
+    move: "{name} 이동"
+    more: "{name}의 다른 항목"
+menu:
+  slideshow: 슬라이드쇼
+  playFromHere: 여기서부터 재생
+  stop: 재생 정지
+  clearQueue: 대기열 비우기
+  enqueue: 대기열에 추가
+  playNext: 다음에 재생
+  shuffle: 셔플
+  instantMix: 즉석 믹스
+  select: 선택
+  addToCollection: 컬렉션에 추가
+  addToPlaylist: 재생목록에 추가
+  addFailed: 추가하지 못했습니다.
+  downloadAll: 모두 다운로드
+  download: 다운로드
+  copyStreamUrl: 스트림 URL 복사
+  deletePlaylist: 재생목록 삭제
+  deleteFailed: 삭제하지 못했습니다.
+  deleteItems: 항목 삭제
+  deleteFile: 디스크와 라이브러리에서 이 파일을 삭제합니다. 계속하시겠습니까?
+  deleteSeries: 시리즈, 모든 에피소드와 그 파일을 디스크와 라이브러리에서 삭제합니다. 계속하시겠습니까?
+  deleteCount:
+    other: "디스크와 라이브러리에서 {count}개 항목을 삭제합니다. 계속하시겠습니까?"
+  editPlaylist: 재생목록 편집
+  editMetadata: 메타데이터 편집
+  editImages: 이미지 편집
+  editSubtitles: 자막 편집
+  editLyrics: 가사 편집
+  identify: 식별
+  mediaInfo: 미디어 정보 더 보기
+  record: "녹화 / 녹화 관리"
+  refreshMetadata: 메타데이터 새로고침
+  removeFromPlaylist: 재생목록에서 제거
+  moveTop: 맨 위로 이동
+  moveBottom: 맨 아래로 이동
+  removeFromCollection: 컬렉션에서 제거
+  viewAlbum: 앨범 보기
+  viewArtist: 아티스트 보기
+  viewLyrics: 가사 보기
+  playlistPublic: 공개 재생목록
+  destination: 대상
+  create: 만들기
+  newPlaylist: 새 재생목록
+  newCollection: 새 컬렉션
+  refresh:
+    scan: 새로 추가되거나 변경된 파일 검색
+    missing: 누락된 메타데이터 검색
+    all: 모든 메타데이터 교체
+    mode: 모드
+    replaceImages: 기존 이미지 교체
+    replaceTrickplay: 기존 트릭플레이 이미지 교체
+  media:
+    source: 소스
+    none: 정보가 없습니다.
+    copy: 복사
+editor:
+  loadFailed: 불러올 수 없습니다.
+  metadata:
+    title: "메타데이터 편집: {name}"
+    saveFailed: "저장할 수 없습니다({message})."
+    originalTitle: 원제
+    sortTitle: 정렬용 제목
+    releaseDate: 개봉일
+    year: 연도
+    endDate: 종료일
+    status: 상태
+    continuing: 방영 중
+    ended: 종영
+    unreleased: 미공개
+    number: 번호
+    parentNumber: 시즌 / 디스크 번호
+    communityRating: 커뮤니티 평점
+    criticRating: 평론가 평점
+    officialRating: 연령 등급
+    taglines: 한 줄 소개
+    overview: 줄거리
+    genres: 장르
+    tags: 태그
+    studios: 스튜디오
+    providerId: "{name} ID"
+  identify:
+    title: "식별: {name}"
+    hint: "온라인에서 항목을 찾으려면 정보를 한 가지 이상 입력하세요."
+    year: 연도
+    providerId: "{name} ID"
+    replaceImages: 기존 이미지 교체
+    none: 결과가 없습니다.
+    searchFailed: "검색할 수 없습니다({message})."
+    applyFailed: "적용할 수 없습니다({message})."
+  images:
+    title: "이미지: {name}"
+    failed: "실패({message})."
+    kinds:
+      primary: 기본
+      backdrop: 배경
+      logo: 로고
+      thumb: 썸네일
+      banner: 배너
+      art: 아트
+      disc: 디스크
+    earlier: 앞으로
+    later: 뒤로
+    kb: "{size} KB"
+    upload: 파일 업로드
+    remote: 인터넷에서
+    pick: 이미지 선택
+    source: 소스
+    all: 전체
+    allLanguages: 모든 언어
+    searchFailed: 검색할 수 없습니다.
+    none: 이미지를 찾지 못했습니다.
+  subtitles:
+    title: "자막: {name}"
+    failed: "실패({message})."
+    track: "트랙 {index}"
+    external: 외부
+    embedded: 파일에 포함됨
+    none: 자막이 없습니다.
+    language: 언어
+    upload: 파일 업로드
+    notFound: 자막을 찾지 못했습니다.
+  lyrics:
+    title: "가사: {name}"
+    failed: "실패({message})."
+    none: 가사가 없습니다.
+    upload: 파일 업로드
+    notFound: 가사를 찾지 못했습니다.
+  merge:
+    title: "버전: {name}"
+    failed: "실패({message})."
+    searchFailed: "검색할 수 없습니다({message})."
+    merge: 버전 병합
+    count:
+      other: "이 항목에는 {count}개 버전이 묶여 있습니다."
+    split: 버전 분리
+    hint: 이 항목과 묶을 다른 파일을 검색하세요.
+    term: 검색
+    none: 결과가 없습니다.
+page:
+  moreEpisodes: 이 시즌의 다른 에피소드
+  guests: 게스트
+  similar: 비슷한 작품

@@ -1,0 +1,124 @@
+status:
+  newMovie: "새 영화"
+  newSeries: "새 시리즈"
+  newEpisode: "새 에피소드"
+  justAdded: "방금 추가됨"
+  ended: "종영"
+  returning: "방영 중"
+languages:
+  dual: "이중"
+  multi: "다국어"
+quality:
+  lowRes: "저해상도"
+  versions: "{count}개 버전"
+  bitrate: "{value} Mbit/s"
+playback:
+  notDirectPlay: "직접 재생 불가"
+people:
+  years: "{count}세"
+manifest:
+  name: "포스터 배지"
+  description: "Jellyfin Enhanced의 모든 포스터 배지: 품질, 언어, 장르, 평점, 연령 등급, 인물, 스튜디오, 사용자 지정 태그, 상태, 직접 재생. 각각 원하는 모서리에 표시합니다."
+  settings:
+    quality:
+      label: "품질"
+    quality_corner:
+      label: "품질 모서리"
+      help: "tl, tr, bl 또는 br"
+    quality_resolution:
+      label: "품질: 해상도"
+    quality_source:
+      label: "품질: 소스"
+    quality_range:
+      label: "품질: HDR 및 Dolby Vision"
+    quality_special:
+      label: "품질: IMAX 및 3D"
+    quality_codec:
+      label: "품질: 비디오 코덱"
+    quality_audio:
+      label: "품질: 오디오"
+    quality_edition:
+      label: "품질: 에디션"
+    quality_runtime:
+      label: "품질: 상영 시간"
+    quality_aspect:
+      label: "품질: 화면 비율"
+    quality_framerate:
+      label: "품질: 초당 프레임"
+    quality_versions:
+      label: "품질: 버전 수"
+    quality_bitrate:
+      label: "품질: 비트레이트"
+    quality_hide_sdr:
+      label: "품질: SDR 숨기기"
+    languages:
+      label: "언어"
+    languages_corner:
+      label: "언어 모서리"
+      help: "tl, tr, bl 또는 br"
+    languages_audio:
+      label: "언어: 오디오"
+    languages_subtitles:
+      label: "언어: 자막"
+    languages_style:
+      label: "언어: 스타일"
+      help: "깃발 또는 코드"
+    languages_max:
+      label: "언어: 최대 표시 수"
+    languages_count:
+      label: "언어: 이중 및 다국어"
+    genres:
+      label: "장르"
+    genres_corner:
+      label: "장르 모서리"
+      help: "tl, tr, bl 또는 br"
+    genres_max:
+      label: "장르: 최대 표시 수"
+    ratings:
+      label: "평점"
+    ratings_corner:
+      label: "평점 모서리"
+      help: "tl, tr, bl 또는 br"
+    ratings_community:
+      label: "평점: 커뮤니티"
+    ratings_critic:
+      label: "평점: 평론가"
+    ratings_min:
+      label: "평점: 다음 값 미만이면 숨기기"
+    age:
+      label: "연령 등급"
+    age_corner:
+      label: "연령 등급 모서리"
+      help: "tl, tr, bl 또는 br"
+    people:
+      label: "인물"
+    people_corner:
+      label: "인물 모서리"
+      help: "tl, tr, bl 또는 br"
+    logos:
+      label: "스튜디오"
+    logos_corner:
+      label: "스튜디오 모서리"
+      help: "tl, tr, bl 또는 br"
+    custom:
+      label: "사용자 지정 태그"
+    custom_corner:
+      label: "사용자 지정 태그 모서리"
+      help: "tl, tr, bl 또는 br"
+    custom_rules:
+      label: "사용자 지정 태그: 규칙"
+      help: "한 줄에 규칙 하나: 태그=표시 이름"
+    status:
+      label: "상태"
+    status_corner:
+      label: "상태 모서리"
+      help: "tl, tr, bl 또는 br"
+    status_new_days:
+      label: "상태: 신규 기간(일)"
+    status_added_days:
+      label: "상태: 방금 추가됨 기간(일)"
+    playback:
+      label: "직접 재생"
+    playback_corner:
+      label: "직접 재생 모서리"
+      help: "tl, tr, bl 또는 br"

@@ -1,0 +1,12 @@
+manifest:
+  name: "Afbeeldingen van de video"
+  description: "Kleine afbeeldingen van de video, vóór en na de positie die op de balk wordt gekozen, zoals op Netflix. Ze worden bewaard als een minuscule AV1-video per item (ongeveer 170 kB per uur), gemaakt de eerste keer dat het item wordt afgespeeld, één video tegelijk."
+  settings:
+    step:
+      label: "Seconden tussen twee afbeeldingen"
+    count:
+      label: "Afbeeldingen aan elke kant"
+    width:
+      label: "Breedte van een afbeelding (pixels)"
+  tasks:
+    strips: "De gevraagde afbeeldingen maken"

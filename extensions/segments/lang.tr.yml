@@ -1,0 +1,22 @@
+manifest:
+  name: "Medya bölümleri"
+  description: "Giriş, özet, jenerik ve önizlemeler: dosyadaki bölüm adlarına, TheIntroDB (TMDB) ve SkipDB (IMDb) kaynaklarına göre; ayrıca bir sezonun bölümlerinin ilk dakikalarını karşılaştırarak ve koyu karelerle jeneriği bularak."
+  settings:
+    chapters:
+      label: "Dosyadaki bölüm işaretlerinin adlarını oku"
+    theintrodb:
+      label: "TheIntroDB'yi sorgula"
+    theintrodb_key:
+      label: "TheIntroDB API anahtarı (isteğe bağlı)"
+    skipdb:
+      label: "SkipDB'yi sorgula"
+    fingerprints:
+      label: "Bir sezonun bölüm resimlerini karşılaştır"
+    intro_minutes:
+      label: "Giriş için aranan dakika"
+    credits_minutes:
+      label: "Jenerik için aranan dakika"
+    min_intro_seconds:
+      label: "En kısa giriş (saniye)"
+  tasks:
+    detect: "Resimlerden giriş ve jenerikleri algıla"

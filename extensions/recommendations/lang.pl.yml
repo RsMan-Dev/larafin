@@ -1,0 +1,51 @@
+more: "Pokaż więcej"
+recommendAgain: "Rekomenduj ponownie"
+stopRecommending: "Przestań rekomendować"
+manifest:
+  name: "Rekomendacje"
+  description: "Sekcje wybrane dla każdego użytkownika na podstawie tego, co oglądał, polubił i zostawił, zmieszane z sekcjami biblioteki multimediów; popularność pochodzi z TMDB."
+  settings:
+    shelves:
+      label: "Sekcje"
+      help: "Jedna w wierszu, `type [liczba lub źródła] | tytuł` ({} to temat); plan porządkuje je według trafności, na przemian według typów. Jednorazowe: for-you, new, gems, start, short, movies, popular <źródła>. Dla tematu polubionego przez użytkownika, z liczbą lub * dla wszystkich (maks. 50): because, genre, person, studio, tag, decade, combo (gatunek w dekadzie). Źródła: trending, popular, top, netflix, prime, disney, canal, apple, max, paramount, crunchyroll albo identyfikator dostawcy TMDB, każde z opcjonalną wagą *."
+    pinned:
+      label: "Przypięte na górze"
+      help: "Sekcje strony głównej, które zostają na początku, w kolejności użytkownika; pozostałe są mieszane. Spośród smallLibraryTiles, resume, resumeaudio, resumebook, livetv, nextup, latestmedia"
+    per_page:
+      label: "Sekcje na stronę"
+    tmdb_key:
+      label: "Klucz API TMDB lub token odczytu"
+    region:
+      label: "Region"
+    language:
+      label: "Język"
+    popularity_sources:
+      label: "Popularność w każdym wyniku"
+      help: "Źródła, jak w sekcjach"
+    temperature:
+      label: "Losowość"
+      help: "0: zawsze najlepsze na początku; wyżej, większe różnice z dnia na dzień"
+    diversity:
+      label: "Różnorodność w sekcji"
+    affinity:
+      label: "Waga: gusta użytkownika"
+    quality:
+      label: "Waga: ocena"
+    recency:
+      label: "Waga: niedawne dodanie"
+    popularity:
+      label: "Waga: popularność"
+    fatigue:
+      label: "Waga: pokazane, lecz nieobejrzane"
+    genre:
+      label: "Gusta: gatunki"
+    tag:
+      label: "Gusta: tagi"
+    person:
+      label: "Gusta: aktorzy i reżyserzy"
+    studio:
+      label: "Gusta: studia"
+    decade:
+      label: "Gusta: dekada"
+    half_life:
+      label: "Dni, po których obejrzenie liczy się w połowie"

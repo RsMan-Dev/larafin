@@ -1,0 +1,115 @@
+shell:
+  home: 首页
+  favorites: 收藏
+  media: 媒体
+  admin: 管理
+  user: 用户
+  logout: 退出登录
+  menu: 菜单
+  search: 搜索
+  preferences: 偏好设置
+  account: 账户
+  dashboard: 控制台
+  users: 用户
+  libraries: 媒体库
+  playback: 播放
+  tasks: 计划任务
+  activity: 活动
+  adminGroups:
+    server: 服务器
+    devices: 设备
+    livetv: 直播电视
+    advanced: 高级
+    plugins: 扩展
+home:
+  myMedia: 我的媒体
+  resume: 继续播放
+  resumeAudio: 继续收听
+  resumeBook: 继续阅读
+  nextUp: 接下来
+  latest: "{name}：最近添加"
+  noFavorites: 暂无收藏
+search:
+  title: 搜索
+  placeholder: "标题、人物、专辑…"
+  suggestions: 建议
+  noResults: 没有结果
+login:
+  title: 登录
+  users: 用户
+  user: 用户
+  password: 密码
+  remember: 记住我
+  submit: 登录
+  quick: 快速连接
+  forgot: 忘记密码？
+  failed: 用户名或密码错误。
+  quickCode: 快速连接代码
+  quickHelp: "请在已登录的设备上输入此代码（设置 > 快速连接）。"
+  quickApproved: "代码已批准，正在登录…"
+wizard:
+  finish: 完成
+  finishTitle: 已完成
+  finishText: "服务器已配置完成。请使用您刚创建的账户登录。"
+  libraries: 媒体库
+  addLibrary: 添加媒体库
+  remoteAccess: 远程访问
+  allowRemote: 允许远程连接到此服务器
+  portMapping: 启用自动端口映射
+  metadata: 元数据语言
+  metadataHelp: 选择下载媒体信息时使用的语言和国家/地区。
+  metadataLanguage: 首选语言
+  metadataCountry: 国家/地区
+  welcome: 欢迎使用 larafin
+  welcomeText: 几个步骤即可配置您的服务器。请先选择语言。
+  displayLanguage: 显示语言
+  profile: 您的个人资料
+  username: 用户名
+  password: 密码
+  passwordAgain: 确认密码
+  passwordMismatch: 两次输入的密码不一致。
+types:
+  movies: 电影
+  series: 剧集
+  episodes: 集
+  collections: 合集
+  artists: 艺术家
+  albums: 专辑
+  people: 人物
+  tracks: 曲目
+  videos: 视频
+notifications:
+  newMovie: 新电影
+  newEpisode: 新剧集
+  newTrack: 新曲目
+  newVideo: 新视频
+  newItem: 新项目
+  restarting: 服务器正在重启
+  stopping: 服务器正在关闭
+syncplay:
+  title: SyncPlay
+  settings: SyncPlay 设置
+  drift: 播放漂移校正
+  noGroup: 没有可用的群组
+  create: 创建新群组
+  leave: 退出群组
+  groupGone: 该群组已不存在。
+  createDenied: 您没有创建群组的权限。
+  joinDenied: 您没有加入该群组的权限。
+  libraryDenied: 您无权访问该群组的媒体。
+  userJoined: "{user} 加入了群组。"
+  userLeft: "{user} 离开了群组。"
+  useSpeed: 使用 SpeedToSync
+  useSkip: 使用 SkipToSync
+  speedMin: SpeedToSync 最小延迟（毫秒）
+  speedMax: SpeedToSync 最大延迟（毫秒）
+  speedDuration: SpeedToSync 持续时间（毫秒）
+  skipMin: SkipToSync 最小延迟（毫秒）
+  extraOffset: 额外时间偏移（毫秒）
+items:
+  endsAt: "将于 {time} 结束"
+  inProduction: 制作中
+  hoursMinutes: "{hours}小时{minutes}分钟"
+  minutes: "{minutes}分钟"
+errors:
+  forbidden: "操作被拒绝（403）：最后一名管理员或权限不足。"

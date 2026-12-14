@@ -1,0 +1,219 @@
+options:
+  anyLanguage: Herhangi bir dil
+  auto: Otomatik
+  default: Varsayılan
+languages:
+  english: İngilizce
+  japanese: Japonca
+  spanish: İspanyolca
+  german: Almanca
+display:
+  themes:
+    dark: Koyu
+    light: Açık
+  sameAsLanguage: Dille aynı
+  layouts:
+    desktop: Masaüstü
+    tv: TV
+    mobile: Mobil
+    experimental: Deneysel
+  screensavers:
+    backdrop: "Arka plan resimleri"
+    logo: Logo
+  headings:
+    localization: Yerelleştirme
+    display: Görüntüleme
+    nextUp: Sırada
+  deviceOnly: Yalnızca bu cihaza özel.
+  language: "Görüntüleme dili"
+  dateTimeLocale: "Tarih ve saat biçimi"
+  layout: "Görüntüleme modu"
+  theme: Tema
+  dashboardTheme: "Kontrol paneli teması"
+  customCss: Özel CSS
+  customCssHelp: Tüm cihazlarınızda uygulanır.
+  localCustomCss: Bu cihaza özel CSS
+  screensaver: Ekran koruyucu
+  backdropInterval: Aralık
+  backdropIntervalHelp: arka plan resimleri arasındaki saniye, en az 1
+  screensaverTime: "Ekran koruyucuya kadar bekleme süresi (saniye)"
+  screensaverTimeHelp: saniye, en az 5
+  fastAnimations: Hızlı animasyonlar
+  blurhash: Resimler yüklenirken bulanık önizlemeleri göster
+  detailsBanner: Ayrıntılarda afişi göster
+  libraryPageSize: Kitaplıklarda sayfa başına öğe
+  libraryPageSizeHelp: 0 sayfalamayı devre dışı bırakır.
+  enableBackdrops: Arka plan resimlerini göster
+  enableThemeSongs: Tema şarkılarını çal
+  enableThemeVideos: Tema videolarını çal
+  missingEpisodes: Eksik bölümleri göster
+  maxDaysForNextUp: "Sırada listesinde en fazla gün"
+  rewatchingInNextUp: Tamamlanmış dizileri yeniden izlemeyi öner
+  episodeImagesInNextUp: "Sırada ve Devam et bölümlerinde bölüm resmini kullan"
+playback:
+  channels:
+    stereo: Stereo
+  actions:
+    none: Hiçbiri
+    askToSkip: Atlamayı öner
+    skip: Otomatik atla
+  headings:
+    audio: Ses ayarları
+    bitrate: Video bit hızı
+    playback: Oynatma
+    segments: Medya bölümleri
+    advanced: Gelişmiş
+  preferredAudio: Tercih edilen ses dili
+  defaultAudioTrack: Dilden bağımsız olarak varsayılan ses akışını kullan
+  rememberAudio: Ses seçimini hatırla
+  rememberAudioHelp: Dizideki önceki videonun ses akışını kullanır.
+  rememberSubtitles: Altyazı seçimini hatırla
+  maxAudioChannels: En fazla ses kanalı
+  normalizeAudio: Ses düzeyini normalleştir
+  maxBitrateHome: Evdeki en yüksek bit hızı
+  maxBitrateInternet: İnternetteki en yüksek bit hızı
+  maxChromecastBitrate: Chromecast en yüksek bit hızı
+  maxResolution: En yüksek çözünürlük
+  screenResolution: Ekran çözünürlüğü
+  limitSupportedResolution: Desteklenen video çözünürlüğünü sınırla
+  limitSupportedResolutionHelp: En yüksek çözünürlüğü yalnızca transkodlananla değil, cihazın oynatabildiğiyle de sınır olarak uygular.
+  musicQuality: Müzik kalitesi
+  autoPlayNext: "Sonraki bölümü otomatik oynat"
+  cinemaMode: Sinema modu
+  cinemaModeHelp: Filmden önce fragmanları ve tanıtımları başlatır.
+  nextVideoOverlay: “Sıradaki” katmanını göster
+  externalPlayers: Harici oynatıcılara izin ver
+  skipBack: Geri sarma süresi
+  skipForward: "İleri sarma süresi"
+  segments:
+    intro: Giriş
+    outro: Jenerik
+    recap: Özet
+    preview: Önizleme
+    commercial: Reklam
+  enableDts: DTS (DCA) etkinleştir
+  enableTrueHd: TrueHD etkinleştir
+  allowHi10p: "H.264 Hi10P'ye izin ver"
+  preferFmp4: HLS için fMP4 kapsayıcısını tercih et
+  limitSegmentLength: Segment uzunluğunu sınırla
+  alwaysRemuxFlac: "FLAC'i her zaman yeniden paketle"
+  alwaysRemuxMp3: "MP3'ü her zaman yeniden paketle"
+  disableVbrAudio: VBR ses kodlamasını devre dışı bırak
+  transcodeVideoCodec: "Transkodlama için tercih edilen video codec'i"
+  transcodeAudioCodec: "Transkodlama için tercih edilen ses codec'i"
+subtitles:
+  modes:
+    smart: Akıllı
+    onlyForced: Yalnızca zorunlular
+    always: Her zaman
+  burn:
+    onlyImage: "Yalnızca resim biçimleri"
+    complex: Tüm karmaşık biçimler
+    all: Tümü
+  sizes:
+    small: Küçük
+    normal: Normal
+    large: Büyük
+    extraLarge: Çok büyük
+    huge: Devasa
+  weights:
+    normal: Normal
+    bold: Kalın
+  fonts:
+    monospace: Sabit genişlikli
+    serif: Serifli
+    sansSerif: Serifsiz
+    cursive: El yazısı
+    fantasy: Fantastik
+  shadows:
+    none: Yok
+    raised: Kabartma
+    depressed: Oyma
+    uniform: Anahat
+  headings:
+    subtitles: Altyazılar
+    style: Stil
+  preferredLanguage: Tercih edilen altyazı dili
+  mode: Altyazı modu
+  modeHelp: Altyazılar varsayılan işaretlere göre yüklenir, gömülü meta verilerdeki zorunlu altyazılar da dahil. Birden çok seçenek varsa tercih edilen diller kullanılır.
+  burnIn: Altyazıları videoya göm
+  burnInHelp: "Bir altyazının gömülmesi gerektiğinde sesin transkodlanmasını önler."
+  alwaysBurnIn: Transkodlamada her zaman göm
+  pgsRendering: PGS altyazılarını tarayıcıda işle
+  size: Boyut
+  weight: Kalınlık
+  font: Yazı tipi
+  textColor: Metin rengi
+  backgroundColor: Arka plan rengi
+  shadow: Gölge
+  verticalPosition: "Dikey konum (alttan %)"
+  preview: Stil önizlemesi
+  sample: "Bu bir örnek altyazıdır."
+controls:
+  heading: Denetimler
+  gamepad: Oyun kumandasını etkinleştir
+  smoothScroll: Yumuşak kaydırma
+  smoothScrollHelp: Zayıf cihazlarda yavaşlatabilir.
+home:
+  sections:
+    myMedia: Medyalarım
+    resume: Devam et
+    resumeAudio: "Dinlemeye devam et"
+    resumeBook: Okumaya devam et
+    liveTv: Canlı TV
+    nextUp: Sırada
+    latestMedia: Son eklenen medyalar
+  landing:
+    movies: Filmler
+    tvshows: Diziler
+    music: Albümler
+    suggestions: Öneriler
+    favorites: Favoriler
+    collections: Koleksiyonlar
+    genres: Türler
+    playlists: Çalma listeleri
+  hidePlayed: "Son eklenenlerde izlenmiş içeriği gizle"
+  homeSection: "Ana sayfa bölümü {n}"
+  headings:
+    sections: Bölümler
+    landing: Her kitaplığın varsayılan görünümü
+  libraries: "Medyalarım: sıra ve gizli klasörler"
+  hideLibrary: "{name} öğesini gizle"
+  up: Yukarı
+  down: Aşağı
+menu:
+  profile: Profil
+  display: Görüntüleme
+  home: "Ana ekran"
+  playback: Oynatma
+  subtitles: Altyazılar
+  controls: Denetimler
+  quickConnect: Hızlı bağlantı
+  appSettings: "Uygulama ayarları"
+  selectServer: "Sunucu değiştir"
+  dashboard: Kontrol paneli
+  signOut: Oturumu kapat
+profile:
+  avatar: Avatar
+  password: Şifre
+  currentPassword: Mevcut şifre
+  newPassword: Yeni şifre
+quickConnect:
+  heading: Hızlı bağlantı
+  help: "Hızlı bağlantıyı kullanmak için bağlanacak cihazda 'Hızlı bağlantı' düğmesine basın ve aşağıda görünen kodu girin."
+  code: Hızlı bağlantı kodu
+  authorize: Yetkilendir
+  authorized: Cihaza izin verildi.
+forgot:
+  title: Şifremi unuttum
+  username: "Kullanıcı adı"
+  sendPin: "PIN kodu gönder"
+  invalidPin: "PIN kodu geçersiz veya süresi dolmuş."
+  pinSent: "Sunucudaki {file} dosyasına bir PIN kodu yazıldı (son kullanma: {date}). Kodu buraya girin."
+  pin: PIN kodu
+  validate: Doğrula
+  done: "Şifreniz artık girdiğiniz PIN kodu. Oturum açtıktan sonra profilinizden değiştirin."
+  backToLogin: Oturum açmaya dön
+  refusals:
+    inNetwork: "Sıfırlama yalnızca yerel ağdan mümkün."
+    contactAdmin: "Hesap bulunamadı: sunucu yöneticisiyle iletişime geçin."

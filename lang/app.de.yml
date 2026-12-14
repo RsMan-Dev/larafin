@@ -1,0 +1,115 @@
+shell:
+  home: Startseite
+  favorites: Favoriten
+  media: Medien
+  admin: Administration
+  user: Benutzer
+  logout: Abmelden
+  menu: Menü
+  search: Suche
+  preferences: Einstellungen
+  account: Konto
+  dashboard: Dashboard
+  users: Benutzer
+  libraries: Bibliotheken
+  playback: Wiedergabe
+  tasks: Geplante Aufgaben
+  activity: Aktivität
+  adminGroups:
+    server: Server
+    devices: Geräte
+    livetv: Live TV
+    advanced: Erweitert
+    plugins: Erweiterungen
+home:
+  myMedia: Meine Medien
+  resume: Fortsetzen
+  resumeAudio: Wiedergabe fortsetzen
+  resumeBook: Lektüre fortsetzen
+  nextUp: Als Nächstes
+  latest: "{name}, neu hinzugefügt"
+  noFavorites: Keine Favoriten
+search:
+  title: Suche
+  placeholder: "Titel, Personen, Alben…"
+  suggestions: Vorschläge
+  noResults: Keine Ergebnisse
+login:
+  title: Anmeldung
+  users: Benutzer
+  user: Benutzer
+  password: Passwort
+  remember: Angemeldet bleiben
+  submit: Anmelden
+  quick: Schnellverbindung
+  forgot: Passwort vergessen?
+  failed: Benutzername oder Passwort falsch.
+  quickCode: Code für die Schnellverbindung
+  quickHelp: "Gib diesen Code auf einem bereits angemeldeten Gerät ein (Einstellungen > Schnellverbindung)."
+  quickApproved: "Code bestätigt, Anmeldung…"
+wizard:
+  finish: Fertigstellen
+  finishTitle: Fertig
+  finishText: "Dein Server ist eingerichtet. Melde dich mit dem gerade erstellten Konto an."
+  libraries: Bibliotheken
+  addLibrary: Bibliothek hinzufügen
+  remoteAccess: Fernzugriff
+  allowRemote: Fernverbindungen zu diesem Server zulassen
+  portMapping: Automatische Portweiterleitung aktivieren
+  metadata: Metadatensprache
+  metadataHelp: Wähle Sprache und Land für die Informationen, die zu deinen Medien heruntergeladen werden.
+  metadataLanguage: Bevorzugte Sprache
+  metadataCountry: Land/Region
+  welcome: Willkommen bei larafin
+  welcomeText: Einige Schritte zur Einrichtung deines Servers. Wähle zuerst deine Sprache.
+  displayLanguage: Anzeigesprache
+  profile: Dein Profil
+  username: Benutzername
+  password: Passwort
+  passwordAgain: Passwort bestätigen
+  passwordMismatch: Die Passwörter stimmen nicht überein.
+types:
+  movies: Filme
+  series: Serien
+  episodes: Episoden
+  collections: Sammlungen
+  artists: Künstler
+  albums: Alben
+  people: Personen
+  tracks: Titel
+  videos: Videos
+notifications:
+  newMovie: Neuer Film
+  newEpisode: Neue Episode
+  newTrack: Neuer Titel
+  newVideo: Neues Video
+  newItem: Neues Element
+  restarting: Der Server wird neu gestartet
+  stopping: Der Server wird beendet
+syncplay:
+  title: SyncPlay
+  settings: SyncPlay-Einstellungen
+  drift: Korrektur der Wiedergabeabweichung
+  noGroup: Keine Gruppe verfügbar
+  create: Neue Gruppe erstellen
+  leave: Gruppe verlassen
+  groupGone: Diese Gruppe existiert nicht mehr.
+  createDenied: Du darfst keine Gruppe erstellen.
+  joinDenied: Du darfst dieser Gruppe nicht beitreten.
+  libraryDenied: Du hast keinen Zugriff auf die Medien dieser Gruppe.
+  userJoined: "{user} ist der Gruppe beigetreten."
+  userLeft: "{user} hat die Gruppe verlassen."
+  useSpeed: SpeedToSync verwenden
+  useSkip: SkipToSync verwenden
+  speedMin: Mindestverzögerung für SpeedToSync (ms)
+  speedMax: Höchstverzögerung für SpeedToSync (ms)
+  speedDuration: Dauer von SpeedToSync (ms)
+  skipMin: Mindestverzögerung für SkipToSync (ms)
+  extraOffset: Zusätzlicher Zeitversatz (ms)
+items:
+  endsAt: "Endet um {time}"
+  inProduction: In Produktion
+  hoursMinutes: "{hours} Std. {minutes} Min."
+  minutes: "{minutes} Min."
+errors:
+  forbidden: "Aktion abgelehnt (403): letzter Administrator oder unzureichende Rechte."

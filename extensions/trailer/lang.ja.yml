@@ -1,0 +1,8 @@
+manifest:
+  name: "カードの予告編"
+  description: "カードにフォーカスするかポインターを乗せている間、そのカードの上に大きなパネルで YouTube の予告編を再生します。Netflix のように表示されます。"
+  settings:
+    delay:
+      label: "予告編を再生するまでの遅延（ミリ秒）"
+    sound:
+      label: "予告編を音声付きで再生"

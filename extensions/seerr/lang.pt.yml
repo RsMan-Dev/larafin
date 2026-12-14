@@ -1,0 +1,68 @@
+rows:
+  trending: "Tendências · Seerr"
+  movies: "Filmes populares · Seerr"
+  tv: "Séries populares · Seerr"
+  upcoming: "Filmes em breve · Seerr"
+  upcomingTv: "Séries em breve · Seerr"
+  requests: "Minhas solicitações · Seerr"
+  search: "A solicitar · Seerr"
+  recommendations: "Recomendações · Seerr"
+  similar: "Semelhantes · Seerr"
+  filmography: "Filmografia a solicitar · Seerr"
+status:
+  none: "Não solicitado"
+  requested: "Solicitado"
+  processing: "Em processamento"
+  partial: "Parcialmente disponível"
+  available: "Disponível"
+requestState:
+  pending: "Aguardando aprovação"
+  approved: "Aprovada"
+  declined: "Recusada"
+  failed: "Falhou"
+  completed: "Concluída"
+duration:
+  hours: "{count} h"
+  minutes: "{count} min"
+seasonCount:
+  one: "{count} temporada"
+  many: "{count} temporadas"
+  other: "{count} temporadas"
+seasonNumber: "Temporada {number}"
+episodeCount:
+  one: "{count} episódio"
+  many: "{count} episódios"
+  other: "{count} episódios"
+seasonsOf: "temporadas {list}"
+allSeasons: "Todas as temporadas"
+requestSeasons: "Solicitar temporadas"
+requestMore: "Solicitar mais"
+request: "Solicitar"
+cancel: "Cancelar"
+sent: "Solicitação enviada."
+noAccount: "Nenhuma conta do Seerr tem o seu nome."
+requestFailed: "A solicitação falhou."
+unreachable: "O Seerr não responde."
+requests: "Solicitações"
+myRequests: "Minhas solicitações"
+noRequests: "Nenhuma solicitação."
+notFound: "Página não encontrada."
+cast: "Elenco"
+recommendations: "Recomendações"
+similar: "Semelhantes"
+manifest:
+  name: "Seerr"
+  description: "As prateleiras do Seerr na página inicial, os resultados dele ao lado da pesquisa, o status de solicitação nos pôsteres, e as recomendações e a filmografia ao lado de filmes, séries e pessoas."
+  settings:
+    url:
+      label: "Endereço do Seerr"
+      help: "http://seerr:5055"
+    api_key:
+      label: "Chave de API do Seerr"
+    home_rows:
+      label: "Prateleiras da página inicial"
+      help: "Entre trending, movies, tv, upcoming, upcoming-tv, requests"
+    search:
+      label: "Pesquisar no Seerr ao lado da biblioteca"
+    item_sections:
+      label: "Seções em filmes, séries e pessoas"

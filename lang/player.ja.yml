@@ -1,0 +1,130 @@
+controls:
+  position: 位置
+  positionOf: "{time} / {total}"
+  volume: 音量
+  play: 再生
+  pause: 一時停止
+  shuffle: シャッフル
+  repeat: リピート
+  stop: 停止
+  more: その他
+  lyrics: 歌詞
+  lyricsPage: 歌詞ページ
+  queue: キュー
+  nowPlaying: 再生中
+  rewind: 10 秒戻る
+  forward: 30 秒進む
+  mute: ミュート
+  unmute: ミュート解除
+  fullscreen: 全画面表示
+  exitFullscreen: 全画面表示を終了
+  pip: ピクチャーインピクチャー
+  speed: 再生速度
+  settings: 再生設定
+  chapters: チャプター
+  chapterPrevious: 前のチャプター
+  chapterNext: 次のチャプター
+  subtitles: 字幕
+  audioTracks: 音声トラック
+  nextEpisode: 次のエピソード
+  previousEpisode: 前のエピソード
+  nextEpisodeIn: "{seconds} 秒後に次のエピソード"
+  skip: スキップ
+  skipIntro: イントロをスキップ
+  skipOutro: エンディングをスキップ
+queue:
+  empty: キューは空です
+  nothing: 再生中のものはありません
+  repeat: リピート
+  mute: ミュート
+  unmute: ミュート解除
+  saveAsPlaylist: プレイリストとして保存
+menu:
+  speed: 速度
+tracks:
+  audio: 音声
+  subtitles: 字幕
+  track: "トラック {index}"
+settings:
+  title: 設定
+  auto: 自動
+  stats: 再生情報
+  quality: 画質
+  qualityCurrent: "画質：{value}"
+  aspect: アスペクト比
+  aspectCurrent: "アスペクト比：{value}"
+  speedCurrent: "再生速度：{value}"
+  repeatMode: リピートモード
+  repeatCurrent: "リピートモード：{value}"
+  aspects:
+    auto: 自動
+    cover: 拡大して埋める（トリミング）
+    fill: 引き伸ばす
+  repeats:
+    all: すべてのメディアをループ再生
+    one: このメディアをループ再生
+sync:
+  title: 字幕の表示タイミング
+  earlier: 早める
+  later: 遅らせる
+units:
+  mbps: "{value} Mbps"
+  kbps: "{value} kbps"
+  gb: "{value} GB"
+  mb: "{value} MB"
+  khz: "{value} kHz"
+  px: "{value} px"
+  seconds: "{value} 秒"
+cast:
+  title: デバイスにキャスト
+  none: 利用できるデバイスはありません
+  duplicate: 画面を複製
+  auto: 自動キャスト
+  remote: リモコン
+  endAsk: このデバイスでセッションを終了しますか？
+  disconnect: 切断
+record:
+  record: 録画
+  cancel: 録画をキャンセル
+  forbidden: 権限が不足しています
+  error: "エラー：{message}"
+stats:
+  playback: 再生
+  origin: 元のメディア
+  transcoding: トランスコード
+  method: 方式
+  direct: ダイレクト再生
+  player: プレーヤー
+  browser: ブラウザー
+  resolutionPlayed: 再生中の解像度
+  droppedFrames: 欠落フレーム
+  buffer: バッファー
+  speed: 速度
+  container: コンテナー
+  size: サイズ
+  totalBitrate: 総ビットレート
+  videoCodec: ビデオコーデック
+  videoProfile: ビデオプロファイル
+  resolution: 解像度
+  videoBitrate: ビデオビットレート
+  videoRange: ダイナミックレンジ
+  fps: フレームレート
+  audioCodec: 音声コーデック
+  channels: チャンネル
+  sampleRate: サンプルレート
+  audioBitrate: 音声ビットレート
+  bitrateCap: ビットレートの上限
+  maxWidth: 最大幅
+  reason: 理由
+  reasonBitrate: ビットレートまたはサイズの制限
+  reasonBurn: 音声トラックまたは字幕の焼き込み
+lyrics:
+  none: 歌詞はありません
+slideshow:
+  download: ダウンロード
+chapters:
+  number: "チャプター {number}"
+error:
+  title: 再生エラー
+  body: このメディアは再生できません。
+  retry: 再試行

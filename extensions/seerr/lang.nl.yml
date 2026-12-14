@@ -1,0 +1,66 @@
+rows:
+  trending: "Trends · Seerr"
+  movies: "Populaire films · Seerr"
+  tv: "Populaire series · Seerr"
+  upcoming: "Binnenkort films · Seerr"
+  upcomingTv: "Binnenkort series · Seerr"
+  requests: "Mijn aanvragen · Seerr"
+  search: "Aan te vragen · Seerr"
+  recommendations: "Aanbevelingen · Seerr"
+  similar: "Vergelijkbaar · Seerr"
+  filmography: "Filmografie aan te vragen · Seerr"
+status:
+  none: "Niet aangevraagd"
+  requested: "Aangevraagd"
+  processing: "Wordt verwerkt"
+  partial: "Gedeeltelijk beschikbaar"
+  available: "Beschikbaar"
+requestState:
+  pending: "Wacht op goedkeuring"
+  approved: "Goedgekeurd"
+  declined: "Afgewezen"
+  failed: "Mislukt"
+  completed: "Voltooid"
+duration:
+  hours: "{count} u"
+  minutes: "{count} min"
+seasonCount:
+  one: "{count} seizoen"
+  other: "{count} seizoenen"
+seasonNumber: "Seizoen {number}"
+episodeCount:
+  one: "{count} aflevering"
+  other: "{count} afleveringen"
+seasonsOf: "seizoenen {list}"
+allSeasons: "Alle seizoenen"
+requestSeasons: "Seizoenen aanvragen"
+requestMore: "Meer aanvragen"
+request: "Aanvragen"
+cancel: "Annuleren"
+sent: "Aanvraag verzonden."
+noAccount: "Geen Seerr-account met jouw naam."
+requestFailed: "De aanvraag is mislukt."
+unreachable: "Seerr antwoordt niet."
+requests: "Aanvragen"
+myRequests: "Mijn aanvragen"
+noRequests: "Geen aanvragen."
+notFound: "Pagina niet gevonden."
+cast: "Cast"
+recommendations: "Aanbevelingen"
+similar: "Vergelijkbaar"
+manifest:
+  name: "Seerr"
+  description: "De rijen van Seerr op het startscherm, de resultaten naast het zoeken, de aanvraagstatus op de posters, en de aanbevelingen en filmografie naast films, series en personen."
+  settings:
+    url:
+      label: "Adres van Seerr"
+      help: "http://seerr:5055"
+    api_key:
+      label: "API-sleutel Seerr"
+    home_rows:
+      label: "Rijen op het startscherm"
+      help: "Uit trending, movies, tv, upcoming, upcoming-tv, requests"
+    search:
+      label: "Zoeken in Seerr naast de mediabibliotheek"
+    item_sections:
+      label: "Secties bij films, series en personen"

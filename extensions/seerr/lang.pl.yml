@@ -1,0 +1,70 @@
+rows:
+  trending: "Trendy · Seerr"
+  movies: "Popularne filmy · Seerr"
+  tv: "Popularne seriale · Seerr"
+  upcoming: "Nadchodzące filmy · Seerr"
+  upcomingTv: "Nadchodzące seriale · Seerr"
+  requests: "Moje prośby · Seerr"
+  search: "Do zamówienia · Seerr"
+  recommendations: "Rekomendacje · Seerr"
+  similar: "Podobne · Seerr"
+  filmography: "Filmografia do zamówienia · Seerr"
+status:
+  none: "Nie zamówiono"
+  requested: "Zamówiono"
+  processing: "W trakcie przetwarzania"
+  partial: "Częściowo dostępne"
+  available: "Dostępne"
+requestState:
+  pending: "Oczekuje na zatwierdzenie"
+  approved: "Zatwierdzona"
+  declined: "Odrzucona"
+  failed: "Nieudana"
+  completed: "Zakończona"
+duration:
+  hours: "{count} h"
+  minutes: "{count} min"
+seasonCount:
+  one: "{count} sezon"
+  few: "{count} sezony"
+  many: "{count} sezonów"
+  other: "{count} sezonu"
+seasonNumber: "Sezon {number}"
+episodeCount:
+  one: "{count} odcinek"
+  few: "{count} odcinki"
+  many: "{count} odcinków"
+  other: "{count} odcinka"
+seasonsOf: "sezony {list}"
+allSeasons: "Wszystkie sezony"
+requestSeasons: "Zamów sezony"
+requestMore: "Zamów więcej"
+request: "Zamów"
+cancel: "Anuluj"
+sent: "Prośba wysłana."
+noAccount: "Żadne konto Seerr nie należy do Ciebie."
+requestFailed: "Prośba nie powiodła się."
+unreachable: "Seerr nie odpowiada."
+requests: "Prośby"
+myRequests: "Moje prośby"
+noRequests: "Brak próśb."
+notFound: "Nie znaleziono strony."
+cast: "Obsada"
+recommendations: "Rekomendacje"
+similar: "Podobne"
+manifest:
+  name: "Seerr"
+  description: "Sekcje Seerr na stronie głównej, jego wyniki obok wyszukiwania, status zamówienia na plakatach oraz jego rekomendacje i filmografia obok filmów, seriali i osób."
+  settings:
+    url:
+      label: "Adres Seerr"
+      help: "http://seerr:5055"
+    api_key:
+      label: "Klucz API Seerr"
+    home_rows:
+      label: "Sekcje strony głównej"
+      help: "Spośród trending, movies, tv, upcoming, upcoming-tv, requests"
+    search:
+      label: "Szukaj w Seerr obok biblioteki multimediów"
+    item_sections:
+      label: "Sekcje przy filmach, serialach i osobach"

@@ -1,0 +1,8 @@
+manifest:
+  name: "Kartlarda fragmanlar"
+  description: "Odak veya imleç bir kartta kaldığı sürece, kartın üzerinde açılan büyük bir panelde YouTube fragmanını oynatır, Netflix'teki gibi."
+  settings:
+    delay:
+      label: "Fragmandan önceki gecikme (ms)"
+    sound:
+      label: "Fragmanı sesli oynat"

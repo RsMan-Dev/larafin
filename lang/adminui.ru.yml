@@ -1,0 +1,166 @@
+layout:
+  nav: Администрирование
+  sections: Разделы
+  links:
+    dashboard: Панель управления
+    general: Общие настройки
+    users: Пользователи
+    libraries: Медиатеки
+    playback: Воспроизведение
+    devices: Устройства
+    activity: Активность
+    networking: Сеть
+    keys: "Ключи API"
+    tasks: Запланированные задачи
+    extensions: Расширения
+    livetv: Эфир ТВ
+    livetvDvr: Записи
+    logs: Журналы
+    backups: Резервные копии
+    metadata: Управление метаданными
+sessions:
+  title: Активные устройства
+  empty: Нет активных устройств
+  paused: " (на паузе)"
+  playPause: Воспроизведение / пауза
+  stop: Остановить воспроизведение
+  message: Отправить сообщение
+  messageFor: "Сообщение для {device}"
+  send: Отправить
+storage:
+  title: Хранилище
+  pathsTitle: Пути и хранилище
+  programData: Данные программы
+  web: Папка веб-интерфейса
+  imageCache: Кэш изображений
+  cache: Кэш
+  logs: Журналы
+  metadata: Метаданные
+  transcoding: Транскодирование
+  usage: "Занято: {used}, свободно: {free}"
+  unknown: Неизвестно
+  gb: "{size} ГБ"
+library:
+  titles:
+    add: Добавить медиатеку
+    rename: Переименовать
+    delete: Удалить медиатеку
+    paths: Управление папками
+    options: Параметры медиатеки
+  kinds:
+    movies: Фильмы
+    tvshows: Сериалы
+    music: Музыка
+    boxsets: Коллекции
+  deleteConfirm: "Удалить медиатеку «{name}»?"
+  contentType: Тип контента
+  folderPath: Путь к папке
+  removePath: "Убрать {path}"
+  newPath: Новый путь
+libraryOptions:
+  default: По умолчанию
+  providers: Источники
+  metadataReaders: Читатели локальных метаданных
+  metadataSavers: Сохранение метаданных
+  metadataFetchers: Источники метаданных
+  imageFetchers: Источники изображений
+  saveProviders: Сохранять данные источников
+  enabled: Включить медиатеку
+  enablePhotos: Показывать фотографии
+  realtimeMonitor: Включить отслеживание в реальном времени
+  preferredLanguage: Предпочитаемый язык метаданных
+  countryCode: Страна/регион
+  refreshDays: "Автоматически обновлять метаданные каждые N дней (0 = никогда)"
+  saveLocal: Сохранять изображения и метаданные в папках с медиа
+  internetProviders: Использовать интернет-источники
+  seasonZero: Отображаемое название сезона 0
+  groupSeries: Автоматически объединять сериалы, разложенные по нескольким папкам
+  embeddedEpisodes: Предпочитать сведения о сериях из метаданных файла, а не из имён файлов
+  addToCollection: "Автоматически добавлять в коллекцию (минимум два фильма из одного набора)"
+  embeddedTitles: Предпочитать названия из метаданных файла, а не из имён файлов
+  chapterImages: Извлекать изображения глав
+  chapterImagesScan: Извлекать изображения глав при сканировании
+  trickplay: Извлекать изображения trickplay
+  trickplayScan: Извлекать изображения trickplay при сканировании
+  trickplaySave: Сохранять trickplay в папках с медиа
+  subtitlesSave: Сохранять субтитры в папках с медиа
+  lyricsSave: Сохранять тексты песен в папках с медиа
+  skipEmbeddedSubs: Пропускать субтитры, если во видео уже есть встроенные
+  skipAudioMatch: Пропускать субтитры, если аудиодорожка на языке загрузки
+  perfectMatch: Требовать точного совпадения субтитров
+  embeddedSubs: Разрешённые встроенные субтитры
+  allowAll: Все
+  allowText: Только текстовые
+  allowImage: Только графические
+  preferArtists: Предпочитать тег ARTISTS, если он есть
+config:
+  save: Сохранить
+  error: "Ошибка: {message}"
+nfo:
+  userId: Сохранять данные просмотра в NFO для
+  releaseDate: Формат даты выхода в NFO
+  imagePaths: Сохранять пути к изображениям в NFO
+  pathSubstitution: Включить подстановку путей
+  extraThumbs: Копировать extrafanart в extrathumbs
+trigger:
+  title: Добавить триггер
+  triggerType: Тип триггера
+  dayOfWeek: День
+  time: Время
+  interval: Интервал
+  maxRuntime: "Максимальная длительность в часах (0 = без ограничения)"
+  types:
+    daily: Ежедневно
+    weekly: Еженедельно
+    interval: Интервал
+    startup: При запуске сервера
+  days:
+    Sunday: Воскресенье
+    Monday: Понедельник
+    Tuesday: Вторник
+    Wednesday: Среда
+    Thursday: Четверг
+    Friday: Пятница
+    Saturday: Суббота
+  label:
+    every: "Каждые {duration}"
+    daily: "Каждый день в {time}"
+    weekly: "Каждый {day} в {time}"
+    limited: ", ограничено {duration}"
+  hours: "{n} ч"
+  minutes: "{n} мин"
+folder:
+  title: Выбор папки
+  path: Путь
+  go: Перейти
+  browse: Обзор
+  browseServer: Обзор сервера
+mapping:
+  title: Сопоставление каналов
+  none: Нет
+provider:
+  title: "Добавить источник программы передач (XMLTV)"
+  address: Адрес или путь к файлу XMLTV
+  pickTitle: Файл XMLTV
+tuner:
+  titles:
+    add: Добавить тюнер
+    edit: Изменить тюнер
+  type: Тип тюнера
+  m3u: Тюнер M3U (IPTV)
+  deviceAddress: Адрес устройства
+  m3uAddress: Адрес или путь к списку M3U
+  m3uFile: Файл списка M3U
+  displayName: Отображаемое имя (необязательно)
+  tunerCount: "Количество одновременных тюнеров (0: без ограничения)"
+  userAgent: "User-Agent (необязательно)"
+  maxBitrate: "Резервный максимальный видеобитрейт (бит/с, 0: без ограничения)"
+  importFavoritesOnly: Импортировать только избранные каналы
+  readAtNativeFramerate: Читать поток с его собственной частотой кадров
+  readAtNativeFramerateHelp: Включите для файла или потока, которые передаются быстрее реального времени.
+  enableStreamLooping: Повторять поток по кругу
+  enableStreamLoopingHelp: Для потока, который заканчивается, как файл.
+  ignoreDts: Игнорировать DTS потока
+  allowStreamSharing: Разрешить совместный доступ к потоку для зрителей
+  allowHwTranscoding: Разрешить аппаратное транскодирование
+  allowFmp4: Разрешить контейнер fMP4 для транскодирования

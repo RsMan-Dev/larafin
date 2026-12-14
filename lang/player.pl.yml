@@ -1,0 +1,130 @@
+controls:
+  position: Pozycja
+  positionOf: "{time} z {total}"
+  volume: Głośność
+  play: Odtwórz
+  pause: Pauza
+  shuffle: Losowo
+  repeat: Powtarzaj
+  stop: Zatrzymaj
+  more: Więcej
+  lyrics: Tekst piosenki
+  lyricsPage: Strona tekstu piosenki
+  queue: Kolejka
+  nowPlaying: Odtwarzane teraz
+  rewind: Cofnij o 10 sekund
+  forward: Przewiń o 30 sekund
+  mute: Wycisz
+  unmute: Wyłącz wyciszenie
+  fullscreen: Pełny ekran
+  exitFullscreen: Wyjdź z pełnego ekranu
+  pip: Obraz w obrazie
+  speed: Prędkość odtwarzania
+  settings: Ustawienia odtwarzania
+  chapters: Rozdziały
+  chapterPrevious: Poprzedni rozdział
+  chapterNext: Następny rozdział
+  subtitles: Napisy
+  audioTracks: Ścieżki audio
+  nextEpisode: Następny odcinek
+  previousEpisode: Poprzedni odcinek
+  nextEpisodeIn: "Następny odcinek za {seconds} s"
+  skip: Pomiń
+  skipIntro: Pomiń czołówkę
+  skipOutro: Pomiń napisy końcowe
+queue:
+  empty: Kolejka jest pusta
+  nothing: Nic nie jest odtwarzane
+  repeat: Powtarzanie
+  mute: Wyciszenie
+  unmute: Wyłącz wyciszenie
+  saveAsPlaylist: Zapisz jako playlistę
+menu:
+  speed: Prędkość
+tracks:
+  audio: Audio
+  subtitles: Napisy
+  track: "Ścieżka {index}"
+settings:
+  title: Ustawienia
+  auto: Auto
+  stats: Informacje o odtwarzaniu
+  quality: Jakość
+  qualityCurrent: "Jakość: {value}"
+  aspect: Proporcje obrazu
+  aspectCurrent: "Proporcje obrazu: {value}"
+  speedCurrent: "Prędkość odtwarzania: {value}"
+  repeatMode: Tryb powtarzania
+  repeatCurrent: "Tryb powtarzania: {value}"
+  aspects:
+    auto: Auto
+    cover: Wypełnij (przytnij)
+    fill: Rozciągnij
+  repeats:
+    all: Powtarzaj wszystkie multimedia w pętli
+    one: Powtarzaj ten plik multimedialny w pętli
+sync:
+  title: Przesunięcie napisów
+  earlier: Wcześniej
+  later: Później
+units:
+  mbps: "{value} Mb/s"
+  kbps: "{value} kb/s"
+  gb: "{value} GB"
+  mb: "{value} MB"
+  khz: "{value} kHz"
+  px: "{value} px"
+  seconds: "{value} s"
+cast:
+  title: Przesyłaj na urządzenie
+  none: Brak dostępnych urządzeń
+  duplicate: Duplikuj ekran
+  auto: Automatyczne przesyłanie
+  remote: Pilot
+  endAsk: Zakończyć sesję na tym urządzeniu?
+  disconnect: Rozłącz
+record:
+  record: Nagraj
+  cancel: Anuluj nagrywanie
+  forbidden: Niewystarczające uprawnienia
+  error: "Błąd: {message}"
+stats:
+  playback: Odtwarzanie
+  origin: Multimedia źródłowe
+  transcoding: Transkodowanie
+  method: Metoda
+  direct: Odtwarzanie bezpośrednie
+  player: Odtwarzacz
+  browser: Przeglądarka
+  resolutionPlayed: Odtwarzana rozdzielczość
+  droppedFrames: Pominięte klatki
+  buffer: Bufor
+  speed: Prędkość
+  container: Kontener
+  size: Rozmiar
+  totalBitrate: Całkowita przepływność
+  videoCodec: Kodek wideo
+  videoProfile: Profil wideo
+  resolution: Rozdzielczość
+  videoBitrate: Przepływność wideo
+  videoRange: Zakres dynamiki
+  fps: klatki/s
+  audioCodec: Kodek audio
+  channels: Kanały
+  sampleRate: Częstotliwość próbkowania
+  audioBitrate: Przepływność audio
+  bitrateCap: Limit przepływności
+  maxWidth: Maks. szerokość
+  reason: Powód
+  reasonBitrate: Ograniczona przepływność lub rozmiar
+  reasonBurn: Ścieżka audio lub napisy wypalone w obrazie
+lyrics:
+  none: Brak tekstu piosenki
+slideshow:
+  download: Pobierz
+chapters:
+  number: "Rozdział {number}"
+error:
+  title: Błąd odtwarzania
+  body: Tego multimediów nie można odtworzyć.
+  retry: Ponów

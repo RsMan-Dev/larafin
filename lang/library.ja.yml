@@ -1,0 +1,185 @@
+browse:
+  range: "{from}-{to} / {total}"
+  playAll: すべて再生
+  shuffle: シャッフル
+  sort: 並べ替え
+  filters: フィルター
+  alphabet: アルファベット
+  genresCount:
+    other: "{count} ジャンル"
+sort:
+  name: 名前
+  communityRating: コミュニティの評価
+  criticRating: 批評家の評価
+  dateAdded: 追加日
+  datePlayed: 再生日
+  officialRating: 年齢区分
+  playCount: 再生回数
+  premiereDate: 公開日
+  runtime: 再生時間
+  album: アルバム
+  albumArtist: アルバムのアーティスト
+  artist: アーティスト
+  series: シリーズ
+  ascending: 昇順
+  descending: 降順
+filters:
+  status: ステータス
+  features: 機能
+  videoType: 動画の種類
+  seriesStatus: シリーズのステータス
+  genres: ジャンル
+  ratings: 年齢区分
+  tags: タグ
+  years: 年
+  unplayed: 未視聴
+  played: 視聴済み
+  resumable: 続きから視聴
+  favorites: お気に入り
+  subtitles: 字幕
+  trailer: 予告編
+  bonus: 特典
+  themeSong: テーマソング
+  themeVideo: テーマ動画
+  continuing: 放送中
+  ended: 終了
+sections:
+  resume: 視聴を続ける
+  latest: 最新の追加
+  recentlyPlayed: 最近再生
+  mostPlayed: よく再生
+  favoriteAlbums: お気に入りのアルバム
+  favoriteArtists: お気に入りのアーティスト
+  favoriteSongs: お気に入りの曲
+  unknownDate: 日付不明
+  today: 今日
+  tomorrow: 明日
+tabs:
+  movies: 映画
+  suggestions: 候補
+  favorites: お気に入り
+  collections: コレクション
+  genres: ジャンル
+  series: シリーズ
+  upcoming: 近日公開
+  networks: 放送局
+  episodes: エピソード
+  albums: アルバム
+  albumArtists: アルバムのアーティスト
+  artists: アーティスト
+  playlists: プレイリスト
+  songs: 曲
+  homeVideos: 動画と写真
+  folders: フォルダー
+selection:
+  addToCollection: コレクションに追加
+  addToPlaylist: プレイリストに追加
+  newName: 新しい名前
+  create: 作成
+  count: "{count} 件選択中"
+  selectAll: すべて選択
+  mergeVersions: バージョンをまとめる
+  mergeMin: 2 件以上選択してください。
+  refreshMetadata: メタデータを更新
+card:
+  played: 視聴済み
+  unplayed: 未視聴
+  favorite: お気に入り
+  more: その他
+  playNamed: "{name} を再生"
+  markPlayed: 視聴済みにする
+  markUnplayed: 未視聴にする
+  addFavorite: お気に入りに追加
+  unfavorite: お気に入りから削除
+  showSeries: シリーズを表示
+  options: オプション
+  rename: 名前を変更
+  manageLibrary: ライブラリを管理
+  managePaths: フォルダーを管理
+  scan: スキャン
+  kinds:
+    movies: 映画
+    tvshows: シリーズ
+    music: 音楽
+    boxsets: コレクション
+    other: その他
+view:
+  settings: 表示の設定
+  grid: グリッド表示
+  list: リスト表示
+  imageType: 画像の種類
+  image:
+    primary: "メイン（ポスター）"
+    banner: バナー
+    disc: ディスク
+    logo: ロゴ
+    thumb: サムネイル
+  showTitle: タイトルを表示
+  showYear: 年を表示
+  cardLayout: カードのレイアウト
+livetv:
+  title: ライブTV
+  programs: 番組
+  guide: 番組表
+  channels: チャンネル
+  recordings: 録画
+  schedule: スケジュール
+  series: シリーズ
+  airing: 放送中
+  upcoming: 近日放送
+  episodes: エピソード
+  movies: 映画
+  sports: スポーツ
+  kids: キッズ
+  news: ニュース
+  recordingNow: 録画中
+  recordingFolders: 録画フォルダー
+  watch: 視聴
+  record: 録画
+  recordSeries: シリーズを録画
+  recordingOptions: 録画のオプション
+  cancelRecording: 録画をキャンセル
+  cancelSeries: シリーズの録画をキャンセル
+  editSeries: シリーズを編集
+  editRecording: 録画を編集
+  moreChannels: その他のチャンネル
+  noRecording: 録画の予約はありません
+  noSeries: シリーズの予約はありません
+  allChannels: すべてのチャンネル
+  newEpisodes: 新しいエピソード
+  allEpisodes: すべてのエピソード
+  newEpisodesOnly: 新しいエピソードのみ
+  skipInLibrary: ライブラリにあるエピソードをスキップ
+  anyTime: いつでも
+  keep: 保持
+  preMargin: "開始前の余白（分）"
+  postMargin: "終了後の余白（分）"
+  maxRecordings: "録画の最大数（0：無制限）"
+  error: "エラー：{error}"
+  days:
+    monday: 月曜日
+    tuesday: 火曜日
+    wednesday: 水曜日
+    thursday: 木曜日
+    friday: 金曜日
+    saturday: 土曜日
+    sunday: 日曜日
+  keepUntil:
+    untilDeleted: 手動で削除するまで
+    untilSpaceNeeded: 空き容量が必要になるまで
+    untilWatched: 視聴するまで
+reader:
+  toc: 目次
+  theme: テーマ
+  smaller: 文字を小さく
+  larger: 文字を大きく
+  fullscreen: 全画面表示
+  exitFullscreen: 全画面表示を終了
+  prevPage: 前のページ
+  nextPage: 次のページ
+  rtl: 右から左へ読む
+  doublePage: 見開き表示
+  pageAlt: "{n} ページ"
+  unreadable: 読み込めないアーカイブ
+  loadingArchive: "アーカイブを読み込んでいます…"
+  openFailed: この文書を開けませんでした。

@@ -1,0 +1,22 @@
+manifest:
+  name: "Segmentos"
+  description: "Introducciones, resúmenes, créditos y avances: según los nombres de los capítulos del archivo, TheIntroDB (TMDB) y SkipDB (IMDb), y luego comparando los primeros minutos de los episodios de una temporada y localizando los créditos por sus imágenes oscuras."
+  settings:
+    chapters:
+      label: "Leer los nombres de los capítulos"
+    theintrodb:
+      label: "Consultar TheIntroDB"
+    theintrodb_key:
+      label: "Clave de API de TheIntroDB (opcional)"
+    skipdb:
+      label: "Consultar SkipDB"
+    fingerprints:
+      label: "Comparar las imágenes de los episodios de una temporada"
+    intro_minutes:
+      label: "Minutos buscados para la introducción"
+    credits_minutes:
+      label: "Minutos buscados para los créditos"
+    min_intro_seconds:
+      label: "Introducción más corta (segundos)"
+  tasks:
+    detect: "Detectar introducciones y créditos a partir de las imágenes"

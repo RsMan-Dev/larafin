@@ -1,0 +1,166 @@
+layout:
+  nav: Administracja
+  sections: Sekcje
+  links:
+    dashboard: Panel sterowania
+    general: Ustawienia ogólne
+    users: Użytkownicy
+    libraries: Biblioteki
+    playback: Odtwarzanie
+    devices: Urządzenia
+    activity: Aktywność
+    networking: Sieć
+    keys: "Klucze API"
+    tasks: Zaplanowane zadania
+    extensions: Rozszerzenia
+    livetv: Live TV
+    livetvDvr: Nagrania
+    logs: Dzienniki
+    backups: Kopie zapasowe
+    metadata: Menedżer metadanych
+sessions:
+  title: Aktywne urządzenia
+  empty: Brak aktywnych urządzeń
+  paused: " (wstrzymane)"
+  playPause: "Odtwarzanie / pauza"
+  stop: Zatrzymaj odtwarzanie
+  message: Wyślij wiadomość
+  messageFor: "Wiadomość dla {device}"
+  send: Wyślij
+storage:
+  title: Pamięć masowa
+  pathsTitle: Ścieżki i pamięć
+  programData: Dane programu
+  web: Folder web
+  imageCache: Pamięć podręczna obrazów
+  cache: Pamięć podręczna
+  logs: Dzienniki
+  metadata: Metadane
+  transcoding: Transkodowanie
+  usage: "{used} zajęte, {free} wolne"
+  unknown: Nieznana przestrzeń
+  gb: "{size} GB"
+library:
+  titles:
+    add: Dodaj bibliotekę
+    rename: Zmień nazwę
+    delete: Usuń bibliotekę
+    paths: Zarządzaj folderami
+    options: Opcje biblioteki
+  kinds:
+    movies: Filmy
+    tvshows: Seriale
+    music: Muzyka
+    boxsets: Kolekcje
+  deleteConfirm: "Usunąć bibliotekę „{name}”?"
+  contentType: Typ zawartości
+  folderPath: Ścieżka folderu
+  removePath: "Usuń {path}"
+  newPath: Nowa ścieżka
+libraryOptions:
+  default: Domyślne
+  providers: Dostawcy
+  metadataReaders: Czytniki lokalnych metadanych
+  metadataSavers: Zapisywacze metadanych
+  metadataFetchers: Źródła metadanych
+  imageFetchers: Źródła obrazów
+  saveProviders: Zapisuj dostawców
+  enabled: Włącz bibliotekę
+  enablePhotos: Pokazuj zdjęcia
+  realtimeMonitor: Włącz monitorowanie w czasie rzeczywistym
+  preferredLanguage: Preferowany język metadanych
+  countryCode: Kraj/region
+  refreshDays: "Automatycznie odświeżaj metadane co N dni (0 = nigdy)"
+  saveLocal: Zapisuj obrazy i metadane w folderach multimediów
+  internetProviders: Używaj dostawców internetowych
+  seasonZero: Nazwa wyświetlana sezonu 0
+  groupSeries: Automatycznie grupuj seriale rozłożone na kilka folderów
+  embeddedEpisodes: Preferuj informacje o odcinku z metadanych wbudowanych zamiast nazw plików
+  addToCollection: "Automatycznie dodawaj do kolekcji (co najmniej dwa filmy z tego samego zestawu)"
+  embeddedTitles: Preferuj tytuły wbudowane zamiast nazw plików
+  chapterImages: Wyodrębniaj obrazy rozdziałów
+  chapterImagesScan: Wyodrębniaj obrazy rozdziałów podczas skanowania
+  trickplay: Wyodrębniaj obrazy trickplay
+  trickplayScan: Wyodrębniaj obrazy trickplay podczas skanowania
+  trickplaySave: Zapisuj trickplay w folderach multimediów
+  subtitlesSave: Zapisuj napisy w folderach multimediów
+  lyricsSave: Zapisuj teksty piosenek w folderach multimediów
+  skipEmbeddedSubs: Pomiń napisy, jeśli wideo zawiera napisy wbudowane
+  skipAudioMatch: Pomiń napisy, jeśli ścieżka audio jest w języku pobierania
+  perfectMatch: Wymagaj idealnego dopasowania napisów
+  embeddedSubs: Dozwolone napisy wbudowane
+  allowAll: Wszystkie
+  allowText: Tylko tekstowe
+  allowImage: Tylko obrazowe
+  preferArtists: Preferuj znacznik ARTISTS, gdy istnieje
+config:
+  save: Zapisz
+  error: "Błąd: {message}"
+nfo:
+  userId: Zapisuj dane odtwarzania w plikach NFO dla
+  releaseDate: Format daty premiery w plikach NFO
+  imagePaths: Zapisuj ścieżki obrazów w plikach NFO
+  pathSubstitution: Włącz podstawianie ścieżek
+  extraThumbs: Kopiuj extrafanart do extrathumbs
+trigger:
+  title: Dodaj wyzwalacz
+  triggerType: Typ wyzwalacza
+  dayOfWeek: Dzień
+  time: Godzina
+  interval: Interwał
+  maxRuntime: "Maksymalny czas działania w godzinach (0 = bez limitu)"
+  types:
+    daily: Codziennie
+    weekly: Co tydzień
+    interval: Interwał
+    startup: Przy uruchomieniu serwera
+  days:
+    Sunday: Niedziela
+    Monday: Poniedziałek
+    Tuesday: Wtorek
+    Wednesday: Środa
+    Thursday: Czwartek
+    Friday: Piątek
+    Saturday: Sobota
+  label:
+    every: "Co {duration}"
+    daily: "Codziennie o {time}"
+    weekly: "Co tydzień ({day}) o {time}"
+    limited: ", limit {duration}"
+  hours: "{n} godz."
+  minutes: "{n} min"
+folder:
+  title: Wybierz folder
+  path: Ścieżka
+  go: Przejdź
+  browse: Przeglądaj
+  browseServer: Przeglądaj serwer
+mapping:
+  title: Mapowanie kanałów
+  none: Brak
+provider:
+  title: "Dodaj dostawcę przewodnika (XMLTV)"
+  address: Adres lub ścieżka pliku XMLTV
+  pickTitle: Plik XMLTV
+tuner:
+  titles:
+    add: Dodaj tuner
+    edit: Edytuj tuner
+  type: Typ tunera
+  m3u: Tuner M3U (IPTV)
+  deviceAddress: Adres urządzenia
+  m3uAddress: Adres lub ścieżka listy M3U
+  m3uFile: Plik listy M3U
+  displayName: Wyświetlana nazwa (opcjonalnie)
+  tunerCount: "Liczba jednoczesnych tunerów (0: bez limitu)"
+  userAgent: "Agent użytkownika (opcjonalnie)"
+  maxBitrate: "Zapasowa maksymalna przepływność wideo (bit/s, 0: bez limitu)"
+  importFavoritesOnly: Importuj tylko ulubione kanały
+  readAtNativeFramerate: Odczytuj strumień w jego natywnej liczbie klatek
+  readAtNativeFramerateHelp: Włącz dla pliku lub strumienia podawanego szybciej niż w czasie rzeczywistym.
+  enableStreamLooping: Odtwarzaj strumień w pętli
+  enableStreamLoopingHelp: Dla strumienia, który się kończy, jak plik.
+  ignoreDts: Ignoruj DTS strumienia
+  allowStreamSharing: Udostępniaj strumień widzom
+  allowHwTranscoding: Zezwalaj na transkodowanie sprzętowe
+  allowFmp4: Zezwalaj na kontener fMP4 do transkodowania

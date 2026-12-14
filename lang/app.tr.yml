@@ -1,0 +1,115 @@
+shell:
+  home: Ana Sayfa
+  favorites: Favoriler
+  media: Medya
+  admin: Yönetim
+  user: Kullanıcı
+  logout: Oturumu Kapat
+  menu: Menü
+  search: Ara
+  preferences: Tercihler
+  account: Hesap
+  dashboard: Kontrol Paneli
+  users: Kullanıcılar
+  libraries: Kitaplıklar
+  playback: Oynatma
+  tasks: Zamanlanmış Görevler
+  activity: Etkinlik
+  adminGroups:
+    server: Sunucu
+    devices: Cihazlar
+    livetv: Canlı TV
+    advanced: Gelişmiş
+    plugins: Eklentiler
+home:
+  myMedia: Medyalarım
+  resume: Devam Et
+  resumeAudio: Dinlemeye Devam Et
+  resumeBook: Okumaya Devam Et
+  nextUp: Sırada
+  latest: "{name}, son eklenenler"
+  noFavorites: Favori yok
+search:
+  title: Ara
+  placeholder: "Başlıklar, kişiler, albümler…"
+  suggestions: Öneriler
+  noResults: Sonuç yok
+login:
+  title: Oturum Aç
+  users: Kullanıcılar
+  user: Kullanıcı
+  password: Şifre
+  remember: Beni hatırla
+  submit: Oturum Aç
+  quick: Hızlı bağlantı
+  forgot: Şifrenizi mi unuttunuz?
+  failed: "Kullanıcı adı veya şifre hatalı."
+  quickCode: Hızlı bağlantı kodu
+  quickHelp: "Bu kodu zaten oturum açmış bir cihaza girin (Ayarlar > Hızlı bağlantı)."
+  quickApproved: "Kod onaylandı, oturum açılıyor…"
+wizard:
+  finish: Bitir
+  finishTitle: Tamamlandı
+  finishText: "Sunucunuz yapılandırıldı. Az önce oluşturduğunuz hesapla oturum açın."
+  libraries: Kitaplıklar
+  addLibrary: Kitaplık ekle
+  remoteAccess: Uzaktan erişim
+  allowRemote: Bu sunucuya uzaktan bağlantılara izin ver
+  portMapping: Otomatik bağlantı noktası eşlemesini etkinleştir
+  metadata: Meta veri dili
+  metadataHelp: İndirilen medya bilgilerinin dilini ve ülkesini seçin.
+  metadataLanguage: Tercih edilen dil
+  metadataCountry: Ülke/Bölge
+  welcome: "larafin'e hoş geldiniz"
+  welcomeText: Sunucunuzu yapılandırmak için birkaç adım var. Önce dilinizi seçerek başlayın.
+  displayLanguage: Görüntüleme dili
+  profile: Profiliniz
+  username: Kullanıcı adı
+  password: Şifre
+  passwordAgain: Şifre tekrarı
+  passwordMismatch: Şifreler eşleşmiyor.
+types:
+  movies: Filmler
+  series: Diziler
+  episodes: Bölümler
+  collections: Koleksiyonlar
+  artists: Sanatçılar
+  albums: Albümler
+  people: Kişiler
+  tracks: Parçalar
+  videos: Videolar
+notifications:
+  newMovie: Yeni film
+  newEpisode: Yeni bölüm
+  newTrack: Yeni parça
+  newVideo: Yeni video
+  newItem: Yeni öğe
+  restarting: Sunucu yeniden başlatılıyor
+  stopping: Sunucu durduruluyor
+syncplay:
+  title: SyncPlay
+  settings: SyncPlay ayarları
+  drift: Oynatma kaymasını düzeltme
+  noGroup: Kullanılabilir grup yok
+  create: Yeni grup oluştur
+  leave: Gruptan ayrıl
+  groupGone: Bu grup artık yok.
+  createDenied: Grup oluşturma izniniz yok.
+  joinDenied: Bu gruba katılma izniniz yok.
+  libraryDenied: Bu grubun medyalarına erişim izniniz yok.
+  userJoined: "{user} gruba katıldı."
+  userLeft: "{user} gruptan ayrıldı."
+  useSpeed: SpeedToSync kullan
+  useSkip: SkipToSync kullan
+  speedMin: SpeedToSync için en düşük gecikme (ms)
+  speedMax: SpeedToSync için en yüksek gecikme (ms)
+  speedDuration: SpeedToSync süresi (ms)
+  skipMin: SkipToSync için en düşük gecikme (ms)
+  extraOffset: Ek zaman kaydırma (ms)
+items:
+  endsAt: "{time} saatinde bitecek"
+  inProduction: Yapımda
+  hoursMinutes: "{hours} sa {minutes} dk"
+  minutes: "{minutes} dk"
+errors:
+  forbidden: "İşlem reddedildi (403): son yönetici veya yetersiz izin."

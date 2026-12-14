@@ -1,0 +1,422 @@
+automatic: 自動
+unlimited: 無制限
+activity:
+  title: アクティビティ
+  all: すべて
+  users: ユーザー
+  system: システム
+  range: "{from}-{to} / {total}"
+  previousPage: 前のページ
+  nextPage: 次のページ
+  time: 時刻
+  level: レベル
+  user: ユーザー
+  overview: 概要
+backups:
+  title: バックアップ
+  createTitle: バックアップを作成
+  create: 作成
+  restore: 復元
+  restoreTitle: バックアップを復元しますか？
+  restoreText: サーバーが再起動し、データがバックアップの内容に置き換えられます。
+  none: バックアップはありません
+  version: "バージョン {version}"
+  created: バックアップを作成しました
+  restoring: "復元をリクエストしました：サーバーが再起動します"
+  parts:
+    database: データベース
+    metadata: メタデータ
+    subtitles: 字幕
+    trickplay: トリックプレイ画像
+dashboard:
+  title: ダッシュボード
+  server: サーバー
+  version: "バージョン {version}"
+  scanLibraries: すべてのライブラリをスキャン
+  scanDone: ライブラリのスキャンを開始しました
+  restart: 再起動
+  restartTitle: サーバーを再起動しますか？
+  restartText: 再生中のプレーヤーと接続中のデバイスは中断されます。
+  restartDone: 再起動をリクエストしました
+  shutdown: 停止
+  shutdownTitle: サーバーを停止しますか？
+  shutdownText: サーバーは手動で起動し直す必要があります。
+  shutdownDone: 停止をリクエストしました
+  itemCounts: アイテムの統計
+  movies: 映画
+  series: シリーズ
+  episodes: エピソード
+  albums: アルバム
+  songs: 曲
+  musicVideos: ミュージックビデオ
+  artists: アーティスト
+  books: 書籍
+  programs: 番組
+  trailers: 予告編
+  boxSets: コレクション
+  activeDevices: アクティブなデバイス
+  noActiveDevice: 再生中のデバイスはありません
+  manageDevices: デバイスを管理
+  runningTasks: 実行中のタスク
+  alerts: 警告
+  recentActivity: 最近のアクティビティ
+  viewAll: すべて表示
+  paths: パス
+  webPath: Web フォルダー
+  cachePath: キャッシュ
+  logPath: ログ
+  internalMetadataPath: メタデータ
+  transcodingPath: トランスコード
+devices:
+  title: デバイス
+  removeAll: すべて削除
+  allDevices: すべてのデバイス
+  deleteTitle: "{name} を削除しますか？"
+  deleteText: デバイスは切断されます。現在お使いのデバイスは残ります。
+  nameLabel: デバイス名
+  rename: 名前を変更
+  lastActivity: "最終アクティビティ：{when}"
+extensions:
+  title: 拡張機能
+  none: インストールされた拡張機能はありません。
+  enabled: 有効
+  settings: 設定
+  builtin: 組み込み
+  tasks: タスク
+  missing: 拡張機能が見つかりません。
+general:
+  title: 一般設定
+  sections:
+    languages: 言語
+    paths: パス
+    performance: パフォーマンス
+  server: サーバー
+  appearance: 外観
+  branding: ブランディング
+  splash: 起動画面
+  serverName: サーバー名
+  uiLanguage: サーバーのテキストの言語
+  uiLanguageHelp: "サーバーが自ら書くテキストの言語です（例：デバイスが指定しない場合の音声トラックの言語名）。インターフェースは各ユーザーの表示言語に従い、未設定の場合はブラウザーの言語に従います。"
+  quickConnect: クイック接続を許可
+  quickConnectHelp: "別のデバイスから、表示された短いコードを使ってこのサーバーに接続できるようにします。"
+  metadataLanguage: 優先メタデータ言語
+  metadataLanguageHelp: "インターネットから取得するタイトルと概要で優先される言語です。"
+  metadataCountry: メタデータの国/地域
+  metadataCountryHelp: "年齢区分と公開日に使う国です。"
+  cachePath: キャッシュのフォルダー
+  cachePathHelp: "サーバーがキャッシュファイルを保存するフォルダーです。"
+  metadataPath: メタデータのフォルダー
+  metadataPathHelp: "ダウンロードしたメタデータと画像を保存するフォルダーです。"
+  scanConcurrency: ライブラリの同時スキャン数
+  scanConcurrencyHelp: "同時にスキャンできるライブラリの最大数です。空欄の場合はサーバーが決めます。"
+  refreshConcurrency: メタデータの同時更新数
+  refreshConcurrencyHelp: "同時に実行できるメタデータ更新の最大数です。空欄の場合はサーバーが決めます。"
+  imageConcurrency: 画像の同時エンコード数
+  imageConcurrencyHelp: "同時に実行できる画像エンコードの最大数です。空欄の場合は CPU コア数に応じた上限になります。"
+  loginDisclaimer: ログインページの注意書き
+  loginDisclaimerHelp: "ログインフォームの下に表示される文章です。"
+  customCss: カスタム CSS
+  customCssHelp: "Web インターフェースのすべてのページに追加される CSS です。"
+  theme: Web インターフェースのテーマ
+  classic: クラシック
+keys:
+  title: APIキー
+  newKey: 新しいAPIキー
+  appName: アプリケーション名
+  key: APIキー
+  app: アプリケーション
+  published: 発行日
+  revokeAria: "{app} を取り消す"
+  confirmTitle: 確認
+  revokeText: "{app} のキーを取り消しますか？"
+  revoke: 取り消す
+  create: 作成
+  none: APIキーはありません
+libraries:
+  title: ライブラリ
+  folders: メディアフォルダー
+  display: 表示
+  metadata: メタデータ
+  nfo: NFO
+  error: "エラー：{error}"
+  add: ライブラリを追加
+  refreshAll: すべてのメディアフォルダーを更新
+  folderView: フォルダーごとの表示で、メディアフォルダーの内容をすべて表示します
+  specials: スペシャルエピソードを放送されたシーズンと一緒に表示
+  groupMovies: 映画をコレクションにまとめる
+  groupMoviesHelp: "映画の一覧で、同じコレクションの映画を 1 つのグループとして表示します。"
+  groupShows: シリーズをコレクションにまとめる
+  externalSuggestions: 候補に外部コンテンツを含める
+  externalSuggestionsHelp: "予告編と Live TV の番組を候補に表示できるようにします。"
+  chapterDuration: ダミーのチャプターの間隔（秒、0 = 無効）
+  chapterResolution: ダミーのチャプター画像の解像度
+  chapterResolutionHelp: "チャプター画像の高さ：MatchSource、P144、P240、P360、P480、P720、P1080、P1440、P2160 のいずれか。"
+  country: 国/地域
+  metadataLanguage: 優先メタデータ言語
+libraryOptions:
+  enablePhotosHelp: "このライブラリにある写真を表示します。"
+  realtimeMonitorHelp: "スキャンを待たず、ファイルの変更をリアルタイムで検出します。"
+  saveLocalHelp: "他のツールから読めるよう、NFO ファイルをメディアの隣に書き出します。"
+  internetProvidersHelp: "インターネットのプロバイダーからメタデータを取得します。無効の場合は、ローカルのメタデータのみ使用します。"
+  embeddedTitlesHelp: "メディアファイルに保存されたタイトルを使用します。"
+  chapterImagesHelp: "メディアの各チャプターの画像を作成します。"
+  chapterImagesScanHelp: "初回利用時ではなく、スキャン中にチャプター画像を作成します。"
+  trickplayHelp: "動画内の検索時に表示されるプレビューのサムネイルを生成します。"
+  trickplayScanHelp: "初回利用時ではなく、スキャン中に生成します。"
+  trickplaySaveHelp: "トリックプレイ画像をメディアファイルの隣に保存します。"
+  subtitlesSaveHelp: "ダウンロードした字幕をメディアファイルの隣に保存します。"
+  lyricsSaveHelp: "歌詞を音声ファイルの隣に保存します。"
+  skipEmbeddedSubsHelp: "メディアに埋め込み字幕がある場合は、外部字幕をダウンロードしません。"
+  skipAudioMatchHelp: "音声トラックがすでに優先言語の場合は、字幕をダウンロードしません。"
+  perfectMatchHelp: "メディアに完全に一致する字幕のみを受け入れます。"
+  preferArtistsHelp: "一部の音声ファイルの標準外のタグからアーティストを読み取ります。"
+  groupSeriesHelp: "エピソードが複数のフォルダーに分かれているシリーズをまとめます。"
+  embeddedEpisodesHelp: "メディアファイルからエピソードのタイトルと説明を読み取ります。"
+  preferredLanguageHelp: "タイトルと概要で最初に使う言語です。"
+  countryCodeHelp: "年齢区分と公開日に使う国です。"
+  embeddedSubsHelp: "メディアに埋め込まれた字幕のうち使用する種類です：テキスト、画像、またはなし。"
+  seasonZeroHelp: "スペシャル（シーズン 0）の表示名です。"
+liveTv:
+  title: ライブTV
+  tuners: チューナー
+  addTuner: チューナーを追加
+  noTuner: チューナーはありません。
+  reset: リセット
+  tunerReset: チューナーをリセットしました
+  guides: 番組表プロバイダー
+  addProvider: プロバイダーを追加
+  noProvider: 番組表プロバイダーはありません。
+  mapChannels: チャンネルのマッピング
+  confirmTitle: 確認
+  deleteText: この項目を削除しますか？
+liveTvRecordings:
+  title: 録画
+  recordingFolder: 録画フォルダー
+  movieFolder: 映画フォルダー（任意）
+  seriesFolder: シリーズフォルダー（任意）
+  pickTitle: サーバーのフォルダー
+  browse: 参照
+  prePadding: 開始前の余白（秒）
+  postPadding: 終了後の余白（秒）
+  subfolders: 番組ごとにサブフォルダーを作成
+  nfo: NFO メタデータを保存
+  images: 画像を保存
+logs:
+  title: ログ
+  pick: 一覧からログを選択してください。
+  megabytes: "{size} MB"
+  kilobytes: "{size} KB"
+metadataManager:
+  title: メタデータマネージャー
+  pickItem: ツリーからアイテムを選択してください。
+  changed: "「{name}」を変更しました"
+  editMetadata: メタデータを編集
+  editImages: 画像を編集
+  identify: 識別
+  subtitles: 字幕
+  expand: 展開
+  collapse: 折りたたむ
+nfo:
+  userIdHelp: "再生データを NFO ファイルに書き込むユーザーです。"
+  releaseDateHelp: "NFO ファイルに書き込む公開日の形式です（例：yyyy-MM-dd）。"
+  imagePathsHelp: "画像のパスを NFO ファイルに書き込みます。"
+  pathSubstitutionHelp: "サーバーに設定されたパスの置換を使って、メディアのパスを書き換えます。"
+  extraThumbsHelp: "extrafanart の画像も extrathumbs として保存し、Kodi テーマとの互換性を保ちます。"
+networking:
+  title: ネットワーク
+  sections:
+    address: アドレス
+    ports: ポート
+    protocols: プロトコル
+    remote: リモートアクセス
+    filter: IP フィルター
+  baseUrl: サーバーのベース URL
+  baseUrlHelp: "リバースプロキシの背後にある場合のパスの接頭辞です（例：/jellyfin）。空欄の場合はサイトのルートです。"
+  localHttpPort: ローカル HTTP ポート
+  localHttpPortHelp: "このマシンで HTTP を待ち受けるポートです。"
+  localHttpsPort: ローカル HTTPS ポート
+  localHttpsPortHelp: "このマシンで HTTPS を待ち受けるポートです。"
+  publicHttpPort: 公開 HTTP ポート
+  publicHttpPortHelp: "クライアントがサーバーに接続するためのポートです。ルーターまたはプロキシで設定されたものを指定します。"
+  publicHttpsPort: 公開 HTTPS ポート
+  publicHttpsPortHelp: "クライアントが HTTPS で接続するためのポートです。ルーターまたはプロキシで設定されたものを指定します。"
+  enableHttps: HTTPS を有効にする
+  enableHttpsHelp: "HTTPS も提供します。証明書が必要です。"
+  requireHttps: HTTPS を必須にする
+  requireHttpsHelp: "HTTP のリクエストを HTTPS にリダイレクトします。"
+  enableIpv4: IPv4 を有効にする
+  enableIpv6: IPv6 を有効にする
+  enableUpnp: UPnP によるポート転送を有効にする
+  enableUpnpHelp: "ルーターに UPnP でポートを自動的に開けるよう要求します。"
+  autoDiscovery: ローカルネットワークでの自動検出を有効にする
+  autoDiscoveryHelp: "ローカルネットワークのクライアントからの検出要求に応答します。"
+  remoteAccess: リモート接続を許可
+  remoteAccessHelp: "無効の場合は、ローカルネットワークからの接続のみ受け付けます。"
+  localSubnets: ローカルネットワークのサブネット
+  localSubnetsHelp: "ローカルとみなすサブネットです。カンマ区切りで指定します（例：192.168.1.0/24）。"
+  localAddresses: ローカルネットワークのアドレス
+  localAddressesHelp: "ローカルネットワーク上でのこのサーバーのアドレスです。カンマ区切りで指定します。"
+  knownProxies: 既知のプロキシ
+  knownProxiesHelp: "転送ヘッダーを信頼するプロキシです。カンマ区切りで指定します。"
+  publishedByRequest: リクエストに応じてサーバーのアドレスを公開
+  publishedByRequestHelp: "クライアントが接続に使ったサーバーのアドレスを通知します。"
+  publishedBySubnet: サブネットごとに公開するアドレス
+  publishedBySubnetHelp: "「サブネット=アドレス」の組を 1 行に 1 つずつ、カンマ区切りで指定します（例：192.168.1.0/24=server.local）。"
+  ignoreVirtual: 仮想インターフェースを無視
+  ignoreVirtualHelp: "アドレスの検出時に、Docker や VPN などの仮想インターフェースを無視します。"
+  virtualNames: 仮想インターフェースの名前
+  virtualNamesHelp: "仮想インターフェースとして扱う名前です。カンマ区切りで指定します。"
+  ipFilter: フィルターする IP アドレス（カンマ区切り）
+  ipFilterHelp: "アドレスまたはサブネット（例：10.0.0.0/8）。"
+  ipFilterBlock: 一覧のアドレスを許可ではなく拒否する
+playback:
+  title: 再生
+  sections:
+    hardware: ハードウェア
+    quality: 画質
+    throttling: 速度制限
+    files: ファイル
+  tabs:
+    transcoding: トランスコード
+    resume: 再開
+    streaming: ストリーミング
+    trickplay: トリックプレイ
+  hardwareAcceleration: ハードウェアアクセラレーション
+  hardwareAccelerationHelp: "トランスコードに使うハードウェアエンジンです。お使いのマシンが備えているものだけを選んでください。"
+  noAcceleration: なし
+  enableHardwareEncoding: ハードウェアエンコードを有効にする
+  enableHardwareEncodingHelp: "上で選んだハードウェアで映像をエンコードします。"
+  threadCount: エンコードのスレッド数（-1 = 自動）
+  threadCountHelp: "FFmpeg が使うスレッド数です。空欄の場合はサーバーが決めます。"
+  encoderPreset: エンコーダーのプリセット
+  encoderPresetHelp: "速度とサイズのトレードオフです。遅いプリセットは、同じ画質でファイルを小さくします（例：veryfast、medium）。"
+  h264Crf: H.264 CRF
+  h264CrfHelp: "値が小さいほど画質が良くなり、ファイルは大きくなります。一般的な範囲は 18 ～ 28 です。"
+  h265Crf: H.265 CRF
+  h265CrfHelp: "値が小さいほど画質が良くなり、ファイルは大きくなります。"
+  allowHevc: HEVC エンコードを許可
+  allowHevcHelp: "要求するクライアントに HEVC（H.265）の出力を許可します。ハードウェアが対応している場合にのみ有用です。"
+  allowAv1: AV1 エンコードを許可
+  allowAv1Help: "AV1 の出力を許可します。ハードウェアが対応している場合にのみ有用です。"
+  tonemapping: トーンマッピングを有効にする
+  tonemappingHelp: "トランスコード時に HDR 映像を SDR に変換します。"
+  subtitleExtraction: 字幕の抽出を有効にする
+  subtitleExtractionHelp: "埋め込み字幕を抽出し、別々に提供します。"
+  throttling: トランスコードの速度制限を有効にする
+  throttlingHelp: "クライアントが十分に先読みしている場合、トランスコードを一時停止します。"
+  throttleDelay: 速度制限の遅延（秒）
+  throttleDelayHelp: "速度を落とす前に、トランスコードが再生より先行してよい秒数です。"
+  segmentDeletion: 古いセグメントを削除
+  segmentDeletionHelp: "ディスク容量を空けるため、再生済みのセグメントを削除します。"
+  segmentKeep: セグメントの保持時間（秒）
+  segmentKeepHelp: "削除されるまでに再生済みのセグメントを保持する秒数です。"
+  tempPath: トランスコードの一時フォルダー
+  tempPathHelp: "トランスコードの一時ファイルのフォルダーです。十分な空き容量が必要です。"
+  minResumePct: 再開位置を保存する最小の割合
+  minResumePctHelp: "この割合より前で止めた再生は、再開位置として保存されません。"
+  maxResumePct: 再開位置を保存する最大の割合
+  maxResumePctHelp: "この割合を超えるとメディアは視聴済みとみなされ、再開位置は保存されません。"
+  minResumeDuration: 再開位置を保存する最小の長さ（秒）
+  minResumeDurationHelp: "これより短いメディアには再開位置を保存しません。"
+  remoteBitrate: リモートクライアントの最大ビットレート（bit/s、0 = 制限なし）
+  remoteBitrateHelp: "帯域幅を節約するため、リモート接続にのみ適用されます。"
+  trickHwAcceleration: トリックプレイ生成のハードウェアアクセラレーション
+  trickHwAccelerationHelp: "トリックプレイ画像の生成時に、トランスコードで選んだハードウェアでデコードします。"
+  trickHwEncoding: トリックプレイ生成のハードウェアエンコード
+  trickHwEncodingHelp: "トランスコードで選んだハードウェアでトリックプレイ画像をエンコードします。"
+  keyFramesOnly: キーフレームのみを抽出
+  keyFramesOnlyHelp: "キーフレームのみを読み込みます。生成は速くなりますが、位置の精度は下がります。"
+  scanBehavior: スキャン中の動作
+  scanBehaviorHelp: "ブロック：スキャンはトリックプレイの生成が終わるまで待ちます。非ブロック：バックグラウンドで生成します。"
+  nonBlocking: 非ブロック
+  blocking: ブロック
+  processPriority: プロセスの優先度
+  processPriorityHelp: "生成プロセスの CPU 優先度です。低くすると再生に処理能力を多く残します。"
+  priorityIdle: 低
+  priorityBelowNormal: 標準より低い
+  priorityNormal: 標準
+  priorityAboveNormal: 標準より高い
+  priorityHigh: 高
+  interval: 画像の間隔（ミリ秒）
+  widths: 画像の幅（カンマ区切り）
+  widthsHelp: "解像度ごとに生成するトリックプレイ画像のピクセル幅です（例：320、480）。"
+  tileWidth: モザイクの 1 行あたりの画像数
+  tileHeight: モザイクの行数
+  qscale: FFmpeg の品質
+  qscaleHelp: "FFmpeg の画像品質の尺度です。値が小さいほど画質が良くなります。"
+  jpegQuality: JPEG の品質
+  jpegQualityHelp: "画像の JPEG 品質です。1（最低）から 100（最高）まで。"
+  processThreads: 生成のスレッド数
+  processThreadsHelp: "生成プロセスごとのスレッド数です。多いほど速くなりますが、CPU の負荷は増えます。"
+user:
+  title: ユーザー
+  newTitle: 新しいユーザー
+  tabs:
+    profile: プロフィール
+    access: アクセス
+    parental: ペアレンタルコントロール
+    password: パスワード
+  password: パスワード
+  confirmPassword: 確認
+  newPassword: 新しいパスワード
+  passwordMismatch: 2 つのパスワードが一致しません。
+  clearPassword: パスワードを消去
+  create: 作成
+  allowAdmin: このユーザーにサーバーの管理を許可
+  disable: このユーザーを無効にする
+  bitrateLimit: リモートクライアントの最大ビットレート（bit/s、0 = 無制限）
+  loginAttempts: ロックまでのログイン試行回数（-1 = なし）
+  maxSessions: 同時アクティブセッションの最大数（0 = 無制限）
+  enableAllFolders: すべてのメディアフォルダーを有効にする
+  enableAllDevices: すべてのデバイスを有効にする
+  maxRating: 最大の年齢区分
+  noLimit: 制限なし
+  blockUnrated: 未分類のタイプをブロック
+  allowedTags: 許可するタグ
+  blockedTags: ブロックするタグ
+  schedules: 時間帯
+  schedule: "{day} {start} 時～ {end} 時"
+  day: 曜日
+  start: 開始（時）
+  end: 終了（時）
+  addSchedule: 時間帯を追加
+  removeSchedule: 時間帯を削除
+  days:
+    everyday: 毎日
+    weekdays: 平日
+    weekend: 週末
+    sunday: 日曜日
+    monday: 月曜日
+    tuesday: 火曜日
+    wednesday: 水曜日
+    thursday: 木曜日
+    friday: 金曜日
+    saturday: 土曜日
+  flags:
+    remoteAccess: このサーバーへのリモート接続を許可
+    media: メディアの再生を許可
+    audioTranscoding: 音声のトランスコードが必要な再生を許可
+    videoTranscoding: 映像のトランスコードが必要な再生を許可
+    remux: リマックスによる再生を許可
+    contentDeletion: コンテンツの削除を許可
+    remoteControl: 他のユーザーの操作を許可
+    sharedDevice: 共有デバイスの操作を許可
+users:
+  title: ユーザー
+  administrator: 管理者
+  disabled: 無効
+  lastActivity: "最終アクティビティ：{date}"
+  neverLoggedIn: ログインしたことがありません
+  newUser: 新しいユーザー
+  options: "{name} のオプション"
+  access: アクセス
+  confirmTitle: 確認
+  deleteText: "ユーザー {name} を削除しますか？"
+tasks:
+  title: スケジュールされたタスク
+  error: "エラー：{error}"
+  running: 実行中
+  stopAria: "{name} を停止"
+  startAria: "{name} を開始"
+  removeTrigger: トリガーを削除
+  noTrigger: トリガーはありません。

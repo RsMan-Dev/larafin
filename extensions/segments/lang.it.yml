@@ -1,0 +1,22 @@
+manifest:
+  name: "Segmenti"
+  description: "Introduzioni, riepiloghi, titoli di coda e anteprime: in base ai nomi dei capitoli del file, TheIntroDB (TMDB) e SkipDB (IMDb), poi confrontando i primi minuti degli episodi di una stagione e riconoscendo i titoli di coda dalle immagini scure."
+  settings:
+    chapters:
+      label: "Leggi i nomi dei capitoli"
+    theintrodb:
+      label: "Interroga TheIntroDB"
+    theintrodb_key:
+      label: "Chiave API TheIntroDB (facoltativa)"
+    skipdb:
+      label: "Interroga SkipDB"
+    fingerprints:
+      label: "Confronta le immagini degli episodi di una stagione"
+    intro_minutes:
+      label: "Minuti cercati per l'introduzione"
+    credits_minutes:
+      label: "Minuti cercati per i titoli di coda"
+    min_intro_seconds:
+      label: "Introduzione più breve (secondi)"
+  tasks:
+    detect: "Rileva introduzioni e titoli di coda dalle immagini"

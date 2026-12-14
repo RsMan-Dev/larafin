@@ -1,0 +1,51 @@
+more: "Mostra altro"
+recommendAgain: "Consiglia di nuovo"
+stopRecommending: "Non consigliare più"
+manifest:
+  name: "Consigli"
+  description: "Sezioni scelte per ogni utente in base a ciò che ha guardato, apprezzato e lasciato, mescolate alle sezioni della libreria; la popolarità proviene da TMDB."
+  settings:
+    shelves:
+      label: "Sezioni"
+      help: "Una per riga, `tipo [numero o fonti] | titolo` ({} è il soggetto); il piano le ordina per pertinenza, alternando i tipi. Una volta: for-you, new, gems, start, short, movies, popular <fonti>. Per soggetto apprezzato dall'utente, con un numero o * per tutti (massimo 50): because, genre, person, studio, tag, decade, combo (un genere in un decennio). Fonti: trending, popular, top, netflix, prime, disney, canal, apple, max, paramount, crunchyroll, oppure un identificativo di fornitore TMDB, ognuna con un *peso facoltativo."
+    pinned:
+      label: "Tenute in alto"
+      help: "Sezioni della home che restano per prime, nell'ordine dell'utente; le altre vengono mescolate. Tra smallLibraryTiles, resume, resumeaudio, resumebook, livetv, nextup, latestmedia"
+    per_page:
+      label: "Sezioni per pagina"
+    tmdb_key:
+      label: "Chiave API TMDB o token di lettura"
+    region:
+      label: "Regione"
+    language:
+      label: "Lingua"
+    popularity_sources:
+      label: "Popolarità in ogni punteggio"
+      help: "Fonti, come nelle sezioni"
+    temperature:
+      label: "Casualità"
+      help: "0: sempre il migliore per primo; più alto, varia di più da un giorno all'altro"
+    diversity:
+      label: "Diversità in una sezione"
+    affinity:
+      label: "Peso: gusti dell'utente"
+    quality:
+      label: "Peso: valutazione"
+    recency:
+      label: "Peso: aggiunta di recente"
+    popularity:
+      label: "Peso: popolarità"
+    fatigue:
+      label: "Peso: mostrato ma non guardato"
+    genre:
+      label: "Gusti: generi"
+    tag:
+      label: "Gusti: etichette"
+    person:
+      label: "Gusti: attori e registi"
+    studio:
+      label: "Gusti: studi"
+    decade:
+      label: "Gusti: decennio"
+    half_life:
+      label: "Giorni perché una visione conti per metà"

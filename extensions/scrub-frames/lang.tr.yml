@@ -1,0 +1,12 @@
+manifest:
+  name: "Video önizleme kareleri"
+  description: "Barda hedeflenen konumun önündeki ve arkasındaki küçük kareler, Netflix'teki gibi. Öğe başına küçük bir AV1 videosu olarak saklanır (saat başına yaklaşık 170 KB); öğe ilk oynatıldığında, her seferinde bir video olarak oluşturulur."
+  settings:
+    step:
+      label: "Kareler arasındaki saniye"
+    count:
+      label: "Her iki yanda kare"
+    width:
+      label: "Bir karenin genişliği (piksel)"
+  tasks:
+    strips: "İstenen kareleri oluştur"

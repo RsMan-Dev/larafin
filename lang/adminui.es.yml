@@ -1,0 +1,166 @@
+layout:
+  nav: Administración
+  sections: Secciones
+  links:
+    dashboard: Panel
+    general: Ajustes generales
+    users: Usuarios
+    libraries: Bibliotecas
+    playback: Reproducción
+    devices: Dispositivos
+    activity: Actividad
+    networking: Red
+    keys: "Claves de API"
+    tasks: Tareas programadas
+    extensions: Extensiones
+    livetv: TV en vivo
+    livetvDvr: Grabaciones
+    logs: Registros
+    backups: Copias de seguridad
+    metadata: Gestor de metadatos
+sessions:
+  title: Dispositivos activos
+  empty: No hay dispositivos activos
+  paused: " (en pausa)"
+  playPause: Reproducir / pausar
+  stop: Detener la reproducción
+  message: Enviar un mensaje
+  messageFor: "Mensaje para {device}"
+  send: Enviar
+storage:
+  title: Almacenamiento
+  pathsTitle: Rutas y almacenamiento
+  programData: Datos del programa
+  web: Carpeta web
+  imageCache: Caché de imágenes
+  cache: Caché
+  logs: Registros
+  metadata: Metadatos
+  transcoding: Transcodificación
+  usage: "{used} usados, {free} libres"
+  unknown: Espacio desconocido
+  gb: "{size} GB"
+library:
+  titles:
+    add: Añadir una biblioteca
+    rename: Cambiar nombre
+    delete: Eliminar la biblioteca
+    paths: Gestionar las carpetas
+    options: Opciones de la biblioteca
+  kinds:
+    movies: Películas
+    tvshows: Series
+    music: Música
+    boxsets: Colecciones
+  deleteConfirm: "¿Eliminar la biblioteca «{name}»?"
+  contentType: Tipo de contenido
+  folderPath: Ruta de la carpeta
+  removePath: "Quitar {path}"
+  newPath: Nueva ruta
+libraryOptions:
+  default: Predeterminado
+  providers: Proveedores
+  metadataReaders: Lectores de metadatos locales
+  metadataSavers: Guardado de metadatos
+  metadataFetchers: Fuentes de metadatos
+  imageFetchers: Fuentes de imágenes
+  saveProviders: Guardar los proveedores
+  enabled: Activar la biblioteca
+  enablePhotos: Mostrar las fotos
+  realtimeMonitor: Activar la supervisión en tiempo real
+  preferredLanguage: Idioma de metadatos preferido
+  countryCode: País/Región
+  refreshDays: "Actualizar los metadatos automáticamente cada N días (0 = nunca)"
+  saveLocal: Guardar las imágenes y los metadatos en las carpetas de medios
+  internetProviders: Usar los proveedores en línea
+  seasonZero: Nombre visible de la temporada 0
+  groupSeries: Agrupar automáticamente las series repartidas en varias carpetas
+  embeddedEpisodes: Preferir la información de episodio integrada a los nombres de archivo
+  addToCollection: "Añadir automáticamente a una colección (al menos dos películas de la misma saga)"
+  embeddedTitles: Preferir los títulos integrados a los nombres de archivo
+  chapterImages: Extraer las imágenes de capítulos
+  chapterImagesScan: Extraer las imágenes de capítulos durante el análisis
+  trickplay: Extraer las imágenes trickplay
+  trickplayScan: Extraer las imágenes trickplay durante el análisis
+  trickplaySave: Guardar el trickplay en las carpetas de medios
+  subtitlesSave: Guardar los subtítulos en las carpetas de medios
+  lyricsSave: Guardar la letra en las carpetas de medios
+  skipEmbeddedSubs: Omitir los subtítulos si el vídeo ya incluye subtítulos integrados
+  skipAudioMatch: Omitir los subtítulos si la pista de audio está en el idioma de descarga
+  perfectMatch: Exigir una coincidencia perfecta de los subtítulos
+  embeddedSubs: Subtítulos integrados permitidos
+  allowAll: Todos
+  allowText: Solo texto
+  allowImage: Solo imágenes
+  preferArtists: Preferir la etiqueta ARTISTS cuando exista
+config:
+  save: Guardar
+  error: "Error: {message}"
+nfo:
+  userId: Guardar los datos de reproducción en los NFO de
+  releaseDate: Formato de la fecha de estreno en los NFO
+  imagePaths: Guardar las rutas de las imágenes en los NFO
+  pathSubstitution: Activar la sustitución de rutas
+  extraThumbs: Copiar los extrafanart en extrathumbs
+trigger:
+  title: Añadir un disparador
+  triggerType: Tipo de disparador
+  dayOfWeek: Día
+  time: Hora
+  interval: Intervalo
+  maxRuntime: "Duración máxima en horas (0 = ilimitada)"
+  types:
+    daily: Diario
+    weekly: Semanal
+    interval: Intervalo
+    startup: Al iniciar el servidor
+  days:
+    Sunday: Domingo
+    Monday: Lunes
+    Tuesday: Martes
+    Wednesday: Miércoles
+    Thursday: Jueves
+    Friday: Viernes
+    Saturday: Sábado
+  label:
+    every: "Cada {duration}"
+    daily: "Cada día a las {time}"
+    weekly: "Cada {day} a las {time}"
+    limited: ", limitado a {duration}"
+  hours: "{n} h"
+  minutes: "{n} min"
+folder:
+  title: Elegir una carpeta
+  path: Ruta
+  go: Ir
+  browse: Explorar
+  browseServer: Explorar el servidor
+mapping:
+  title: Asignación de canales
+  none: Ninguno
+provider:
+  title: "Añadir un proveedor de guía (XMLTV)"
+  address: Dirección o ruta del archivo XMLTV
+  pickTitle: Archivo XMLTV
+tuner:
+  titles:
+    add: Añadir un sintonizador
+    edit: Editar el sintonizador
+  type: Tipo de sintonizador
+  m3u: Sintonizador M3U (IPTV)
+  deviceAddress: Dirección del dispositivo
+  m3uAddress: Dirección o ruta de la lista M3U
+  m3uFile: Archivo de la lista M3U
+  displayName: Nombre visible (opcional)
+  tunerCount: "Número de sintonizadores simultáneos (0: ilimitado)"
+  userAgent: "Agente de usuario (opcional)"
+  maxBitrate: "Tasa de bits de vídeo máxima de reserva (bit/s, 0: sin límite)"
+  importFavoritesOnly: Importar solo los canales favoritos
+  readAtNativeFramerate: Leer el flujo a su velocidad nativa
+  readAtNativeFramerateHelp: Actívalo para un archivo o un flujo servido más rápido que el tiempo real.
+  enableStreamLooping: Repetir el flujo en bucle
+  enableStreamLoopingHelp: Para un flujo que termina, como un archivo.
+  ignoreDts: Ignorar los DTS del flujo
+  allowStreamSharing: Compartir el flujo entre espectadores
+  allowHwTranscoding: Permitir la transcodificación por hardware
+  allowFmp4: Permitir el contenedor fMP4 para la transcodificación

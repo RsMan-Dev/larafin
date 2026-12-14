@@ -1,0 +1,166 @@
+layout:
+  nav: Yönetim
+  sections: Bölümler
+  links:
+    dashboard: Kontrol Paneli
+    general: Genel ayarlar
+    users: Kullanıcılar
+    libraries: Kitaplıklar
+    playback: Oynatma
+    devices: Cihazlar
+    activity: Etkinlik
+    networking: Ağ
+    keys: "API anahtarları"
+    tasks: Zamanlanmış görevler
+    extensions: Eklentiler
+    livetv: Canlı TV
+    livetvDvr: Kayıtlar
+    logs: Günlükler
+    backups: Yedeklemeler
+    metadata: Meta veri yöneticisi
+sessions:
+  title: Etkin cihazlar
+  empty: Etkin cihaz yok
+  paused: " (duraklatıldı)"
+  playPause: Oynat / duraklat
+  stop: Oynatmayı durdur
+  message: Mesaj gönder
+  messageFor: "{device} için mesaj"
+  send: Gönder
+storage:
+  title: Depolama
+  pathsTitle: Yollar ve depolama
+  programData: Program verileri
+  web: Web klasörü
+  imageCache: Resim önbelleği
+  cache: Önbellek
+  logs: Günlükler
+  metadata: Meta veriler
+  transcoding: Transkodlama
+  usage: "{used} kullanıldı, {free} boş"
+  unknown: Alan bilinmiyor
+  gb: "{size} GB"
+library:
+  titles:
+    add: Kitaplık ekle
+    rename: Yeniden adlandır
+    delete: Kitaplığı sil
+    paths: Klasörleri yönet
+    options: Kitaplık seçenekleri
+  kinds:
+    movies: Filmler
+    tvshows: Diziler
+    music: Müzik
+    boxsets: Koleksiyonlar
+  deleteConfirm: "“{name}” kitaplığı silinsin mi?"
+  contentType: İçerik türü
+  folderPath: Klasör yolu
+  removePath: "{path} yolunu kaldır"
+  newPath: Yeni yol
+libraryOptions:
+  default: Varsayılan
+  providers: Sağlayıcılar
+  metadataReaders: Yerel meta veri okuyucular
+  metadataSavers: Meta veri kaydediciler
+  metadataFetchers: Meta veri kaynakları
+  imageFetchers: Resim kaynakları
+  saveProviders: Sağlayıcıları kaydet
+  enabled: Kitaplığı etkinleştir
+  enablePhotos: Fotoğrafları göster
+  realtimeMonitor: Gerçek zamanlı izlemeyi etkinleştir
+  preferredLanguage: Tercih edilen meta veri dili
+  countryCode: Ülke/Bölge
+  refreshDays: "Meta verileri her N günde bir otomatik yenile (0 = hiçbir zaman)"
+  saveLocal: Resimleri ve meta verileri medya klasörlerine kaydet
+  internetProviders: Çevrimiçi sağlayıcıları kullan
+  seasonZero: 0. sezonun görünen adı
+  groupSeries: Birden çok klasöre dağılmış dizileri otomatik grupla
+  embeddedEpisodes: Dosya adları yerine gömülü bölüm bilgilerini tercih et
+  addToCollection: "Otomatik olarak koleksiyona ekle (aynı seriden en az iki film)"
+  embeddedTitles: Dosya adları yerine gömülü başlıkları tercih et
+  chapterImages: Bölüm resimlerini çıkar
+  chapterImagesScan: Tarama sırasında bölüm resimlerini çıkar
+  trickplay: Trickplay resimlerini çıkar
+  trickplayScan: Tarama sırasında trickplay resimlerini çıkar
+  trickplaySave: "Trickplay'i medya klasörlerine kaydet"
+  subtitlesSave: Altyazıları medya klasörlerine kaydet
+  lyricsSave: Şarkı sözlerini medya klasörlerine kaydet
+  skipEmbeddedSubs: Video gömülü altyazı içeriyorsa altyazı indirmeyi atla
+  skipAudioMatch: Ses parçası indirme diliyle aynıysa altyazı indirmeyi atla
+  perfectMatch: Altyazılarda tam eşleşme iste
+  embeddedSubs: İzin verilen gömülü altyazılar
+  allowAll: Tümü
+  allowText: Yalnızca metin
+  allowImage: Yalnızca resim
+  preferArtists: ARTISTS etiketi varsa onu tercih et
+config:
+  save: Kaydet
+  error: "Hata: {message}"
+nfo:
+  userId: "Oynatma verilerini NFO dosyalarına şu kullanıcı için kaydet"
+  releaseDate: NFO dosyalarındaki yayın tarihi biçimi
+  imagePaths: Resim yollarını NFO dosyalarına kaydet
+  pathSubstitution: Yol değiştirmeyi etkinleştir
+  extraThumbs: "extrafanart öğelerini extrathumbs klasörüne kopyala"
+trigger:
+  title: Tetikleyici ekle
+  triggerType: Tetikleyici türü
+  dayOfWeek: Gün
+  time: Saat
+  interval: Aralık
+  maxRuntime: "Saat cinsinden en fazla çalışma süresi (0 = sınırsız)"
+  types:
+    daily: Günlük
+    weekly: Haftalık
+    interval: Aralık
+    startup: Sunucu başladığında
+  days:
+    Sunday: Pazar
+    Monday: Pazartesi
+    Tuesday: Salı
+    Wednesday: Çarşamba
+    Thursday: Perşembe
+    Friday: Cuma
+    Saturday: Cumartesi
+  label:
+    every: "Her {duration}"
+    daily: "Her gün {time}"
+    weekly: "Her {day} {time}"
+    limited: ", {duration} ile sınırlı"
+  hours: "{n} sa"
+  minutes: "{n} dk"
+folder:
+  title: Klasör seç
+  path: Yol
+  go: Git
+  browse: Gözat
+  browseServer: Sunucuda gözat
+mapping:
+  title: Kanal eşleştirme
+  none: Yok
+provider:
+  title: "Kılavuz sağlayıcı ekle (XMLTV)"
+  address: XMLTV dosyasının adresi veya yolu
+  pickTitle: XMLTV dosyası
+tuner:
+  titles:
+    add: Tuner ekle
+    edit: Tuneri düzenle
+  type: Tuner türü
+  m3u: M3U tuner (IPTV)
+  deviceAddress: Cihaz adresi
+  m3uAddress: M3U listesinin adresi veya yolu
+  m3uFile: M3U liste dosyası
+  displayName: "Görünen ad (isteğe bağlı)"
+  tunerCount: "Eş zamanlı tuner sayısı (0: sınırsız)"
+  userAgent: "Kullanıcı aracısı (isteğe bağlı)"
+  maxBitrate: "Yedek en yüksek video bit hızı (bit/sn, 0: sınırsız)"
+  importFavoritesOnly: Yalnızca favori kanalları içe aktar
+  readAtNativeFramerate: Akışı kendi kare hızında oku
+  readAtNativeFramerateHelp: Gerçek zamandan hızlı sunulan bir dosya veya akış için etkinleştirin.
+  enableStreamLooping: Akışı döngüde yeniden oku
+  enableStreamLoopingHelp: Dosya gibi biten bir akış için.
+  ignoreDts: Akıştaki DTS değerlerini yok say
+  allowStreamSharing: Akışı izleyiciler arasında paylaş
+  allowHwTranscoding: Donanım transkodlamasına izin ver
+  allowFmp4: Transkodlama için fMP4 kapsayıcısına izin ver

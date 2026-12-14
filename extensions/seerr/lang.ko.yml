@@ -1,0 +1,64 @@
+rows:
+  trending: "트렌드 · Seerr"
+  movies: "인기 영화 · Seerr"
+  tv: "인기 시리즈 · Seerr"
+  upcoming: "개봉 예정 영화 · Seerr"
+  upcomingTv: "방영 예정 시리즈 · Seerr"
+  requests: "내 요청 · Seerr"
+  search: "요청 가능 · Seerr"
+  recommendations: "추천 · Seerr"
+  similar: "비슷한 작품 · Seerr"
+  filmography: "요청 가능한 필모그래피 · Seerr"
+status:
+  none: "요청 안 됨"
+  requested: "요청됨"
+  processing: "처리 중"
+  partial: "일부 사용 가능"
+  available: "사용 가능"
+requestState:
+  pending: "승인 대기 중"
+  approved: "승인됨"
+  declined: "거부됨"
+  failed: "실패함"
+  completed: "완료됨"
+duration:
+  hours: "{count}시간"
+  minutes: "{count}분"
+seasonCount:
+  other: "시즌 {count}개"
+seasonNumber: "시즌 {number}"
+episodeCount:
+  other: "에피소드 {count}개"
+seasonsOf: "시즌 {list}"
+allSeasons: "모든 시즌"
+requestSeasons: "시즌 요청"
+requestMore: "더 요청"
+request: "요청"
+cancel: "취소"
+sent: "요청을 보냈습니다."
+noAccount: "이름이 일치하는 Seerr 계정이 없습니다."
+requestFailed: "요청에 실패했습니다."
+unreachable: "Seerr가 응답하지 않습니다."
+requests: "요청"
+myRequests: "내 요청"
+noRequests: "요청이 없습니다."
+notFound: "페이지를 찾을 수 없습니다."
+cast: "출연진"
+recommendations: "추천"
+similar: "비슷한 작품"
+manifest:
+  name: "Seerr"
+  description: "홈 화면의 Seerr 섹션, 검색 옆의 Seerr 결과, 포스터의 요청 상태, 영화·시리즈·인물 옆의 추천과 필모그래피를 보여줍니다."
+  settings:
+    url:
+      label: "Seerr 주소"
+      help: "http://seerr:5055"
+    api_key:
+      label: "Seerr API 키"
+    home_rows:
+      label: "홈 화면 섹션"
+      help: "trending, movies, tv, upcoming, upcoming-tv, requests 중에서 선택"
+    search:
+      label: "라이브러리 옆에서 Seerr 검색"
+    item_sections:
+      label: "영화, 시리즈, 인물의 섹션"

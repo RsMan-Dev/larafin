@@ -1,0 +1,124 @@
+status:
+  newMovie: "Yeni film"
+  newSeries: "Yeni dizi"
+  newEpisode: "Yeni bölüm"
+  justAdded: "Yeni eklendi"
+  ended: "Bitti"
+  returning: "Devam ediyor"
+languages:
+  dual: "Çift"
+  multi: "Çoklu"
+quality:
+  lowRes: "Düşük çözünürlük"
+  versions: "{count} sürüm"
+  bitrate: "{value} Mbit/s"
+playback:
+  notDirectPlay: "Doğrudan oynatma yok"
+people:
+  years: "{count} yaş"
+manifest:
+  name: "Afiş rozetleri"
+  description: "Jellyfin Enhanced'ın tüm afiş rozetleri: kalite, diller, türler, puanlar, yaş derecelendirmesi, kişiler, stüdyolar, özel etiketler, durum ve doğrudan oynatma; her biri istediğiniz köşede."
+  settings:
+    quality:
+      label: "Kalite"
+    quality_corner:
+      label: "Kalite köşesi"
+      help: "tl, tr, bl veya br"
+    quality_resolution:
+      label: "Kalite: çözünürlük"
+    quality_source:
+      label: "Kalite: kaynak"
+    quality_range:
+      label: "Kalite: HDR ve Dolby Vision"
+    quality_special:
+      label: "Kalite: IMAX ve 3D"
+    quality_codec:
+      label: "Kalite: video codec'i"
+    quality_audio:
+      label: "Kalite: ses"
+    quality_edition:
+      label: "Kalite: baskı"
+    quality_runtime:
+      label: "Kalite: süre"
+    quality_aspect:
+      label: "Kalite: en-boy oranı"
+    quality_framerate:
+      label: "Kalite: saniyedeki kare sayısı"
+    quality_versions:
+      label: "Kalite: sürüm sayısı"
+    quality_bitrate:
+      label: "Kalite: bit hızı"
+    quality_hide_sdr:
+      label: "Kalite: SDR'yi gizle"
+    languages:
+      label: "Diller"
+    languages_corner:
+      label: "Diller köşesi"
+      help: "tl, tr, bl veya br"
+    languages_audio:
+      label: "Diller: ses"
+    languages_subtitles:
+      label: "Diller: altyazılar"
+    languages_style:
+      label: "Diller: stil"
+      help: "bayraklar veya kodlar"
+    languages_max:
+      label: "Diller: en çok gösterilen"
+    languages_count:
+      label: "Diller: çift ve çoklu"
+    genres:
+      label: "Türler"
+    genres_corner:
+      label: "Türler köşesi"
+      help: "tl, tr, bl veya br"
+    genres_max:
+      label: "Türler: en çok gösterilen"
+    ratings:
+      label: "Puanlar"
+    ratings_corner:
+      label: "Puanlar köşesi"
+      help: "tl, tr, bl veya br"
+    ratings_community:
+      label: "Puanlar: topluluk"
+    ratings_critic:
+      label: "Puanlar: eleştirmenler"
+    ratings_min:
+      label: "Puanlar: şunun altında gizle"
+    age:
+      label: "Yaş derecelendirmesi"
+    age_corner:
+      label: "Yaş derecelendirmesi köşesi"
+      help: "tl, tr, bl veya br"
+    people:
+      label: "Kişiler"
+    people_corner:
+      label: "Kişiler köşesi"
+      help: "tl, tr, bl veya br"
+    logos:
+      label: "Stüdyolar"
+    logos_corner:
+      label: "Stüdyolar köşesi"
+      help: "tl, tr, bl veya br"
+    custom:
+      label: "Özel etiketler"
+    custom_corner:
+      label: "Özel etiketler köşesi"
+      help: "tl, tr, bl veya br"
+    custom_rules:
+      label: "Özel etiketler: kurallar"
+      help: "Her satıra bir kural: etiket=Görünen ad"
+    status:
+      label: "Durum"
+    status_corner:
+      label: "Durum köşesi"
+      help: "tl, tr, bl veya br"
+    status_new_days:
+      label: "Durum: yeni (gün)"
+    status_added_days:
+      label: "Durum: yeni eklendi (gün)"
+    playback:
+      label: "Doğrudan oynatma"
+    playback_corner:
+      label: "Doğrudan oynatma köşesi"
+      help: "tl, tr, bl veya br"

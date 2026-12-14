@@ -1,0 +1,185 @@
+browse:
+  range: "{from}-{to} / 共 {total}"
+  playAll: 全部播放
+  shuffle: 随机播放
+  sort: 排序
+  filters: 筛选
+  alphabet: 字母索引
+  genresCount:
+    other: "{count} 个类型"
+sort:
+  name: 名称
+  communityRating: 社区评分
+  criticRating: 影评人评分
+  dateAdded: 添加日期
+  datePlayed: 播放日期
+  officialRating: 分级
+  playCount: 播放次数
+  premiereDate: 首映日期
+  runtime: 时长
+  album: 专辑
+  albumArtist: 专辑艺术家
+  artist: 艺术家
+  series: 剧集
+  ascending: 升序
+  descending: 降序
+filters:
+  status: 状态
+  features: 功能
+  videoType: 视频类型
+  seriesStatus: 剧集状态
+  genres: 类型
+  ratings: 分级
+  tags: 标签
+  years: 年份
+  unplayed: 未播放
+  played: 已播放
+  resumable: 可继续播放
+  favorites: 收藏
+  subtitles: 字幕
+  trailer: 预告片
+  bonus: 花絮
+  themeSong: 主题曲
+  themeVideo: 主题视频
+  continuing: 连载中
+  ended: 已完结
+sections:
+  resume: 继续播放
+  latest: 最新添加
+  recentlyPlayed: 最近播放
+  mostPlayed: 播放最多
+  favoriteAlbums: 收藏的专辑
+  favoriteArtists: 收藏的艺术家
+  favoriteSongs: 收藏的曲目
+  unknownDate: 日期未知
+  today: 今天
+  tomorrow: 明天
+tabs:
+  movies: 电影
+  suggestions: 推荐
+  favorites: 收藏
+  collections: 合集
+  genres: 类型
+  series: 剧集
+  upcoming: 即将播出
+  networks: 电视网
+  episodes: 集
+  albums: 专辑
+  albumArtists: 专辑艺术家
+  artists: 艺术家
+  playlists: 播放列表
+  songs: 曲目
+  homeVideos: 视频和照片
+  folders: 文件夹
+selection:
+  addToCollection: 添加到合集
+  addToPlaylist: 添加到播放列表
+  newName: 新名称
+  create: 创建
+  count: "已选择 {count} 项"
+  selectAll: 全选
+  mergeVersions: 合并版本
+  mergeMin: 请至少选择两个项目。
+  refreshMetadata: 刷新元数据
+card:
+  played: 已播放
+  unplayed: 未播放
+  favorite: 收藏
+  more: 更多
+  playNamed: "播放 {name}"
+  markPlayed: 标记为已播放
+  markUnplayed: 标记为未播放
+  addFavorite: 添加到收藏
+  unfavorite: 取消收藏
+  showSeries: 查看剧集
+  options: 选项
+  rename: 重命名
+  manageLibrary: 管理媒体库
+  managePaths: 管理文件夹
+  scan: 扫描
+  kinds:
+    movies: 电影
+    tvshows: 剧集
+    music: 音乐
+    boxsets: 合集
+    other: 其他
+view:
+  settings: 视图设置
+  grid: 网格视图
+  list: 列表视图
+  imageType: 图片类型
+  image:
+    primary: "主图（海报）"
+    banner: 横幅
+    disc: 光盘
+    logo: 徽标
+    thumb: 缩略图
+  showTitle: 显示标题
+  showYear: 显示年份
+  cardLayout: 卡片布局
+livetv:
+  title: 直播电视
+  programs: 节目
+  guide: 节目指南
+  channels: 频道
+  recordings: 录制
+  schedule: 节目表
+  series: 剧集
+  airing: 正在播出
+  upcoming: 即将播出的节目
+  episodes: 集
+  movies: 电影
+  sports: 体育
+  kids: 少儿
+  news: 新闻
+  recordingNow: 正在录制
+  recordingFolders: 录制文件夹
+  watch: 观看
+  record: 录制
+  recordSeries: 录制剧集
+  recordingOptions: 录制选项
+  cancelRecording: 取消录制
+  cancelSeries: 取消剧集录制
+  editSeries: 编辑剧集录制
+  editRecording: 编辑录制
+  moreChannels: 更多频道
+  noRecording: 没有已计划的录制
+  noSeries: 没有已计划的剧集录制
+  allChannels: 所有频道
+  newEpisodes: 新集
+  allEpisodes: 所有集
+  newEpisodesOnly: 仅新集
+  skipInLibrary: 跳过媒体库中已有的集
+  anyTime: 任意时间
+  keep: 保留
+  preMargin: "前置时间（分钟）"
+  postMargin: "后置时间（分钟）"
+  maxRecordings: "最大录制数（0：不限）"
+  error: "错误：{error}"
+  days:
+    monday: 星期一
+    tuesday: 星期二
+    wednesday: 星期三
+    thursday: 星期四
+    friday: 星期五
+    saturday: 星期六
+    sunday: 星期日
+  keepUntil:
+    untilDeleted: 直到手动删除
+    untilSpaceNeeded: 直到空间不足
+    untilWatched: 直到观看后
+reader:
+  toc: 目录
+  theme: 主题
+  smaller: 缩小文字
+  larger: 放大文字
+  fullscreen: 全屏
+  exitFullscreen: 退出全屏
+  prevPage: 上一页
+  nextPage: 下一页
+  rtl: 从右到左阅读
+  doublePage: 双页
+  pageAlt: "第 {n} 页"
+  unreadable: 无法读取的压缩包
+  loadingArchive: "正在加载压缩包…"
+  openFailed: 无法打开此文档。

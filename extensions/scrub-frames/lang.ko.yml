@@ -1,0 +1,12 @@
+manifest:
+  name: "영상 미리보기 이미지"
+  description: "Netflix처럼 탐색 막대에서 목표 위치 앞뒤의 영상 미리보기를 작은 이미지로 보여줍니다. 항목마다 아주 작은 AV1 동영상 하나로 저장되며(시간당 약 170 KB), 항목을 처음 재생할 때 한 번에 하나씩 만들어집니다."
+  settings:
+    step:
+      label: "이미지 사이 간격(초)"
+    count:
+      label: "각 방향의 이미지 수"
+    width:
+      label: "이미지 너비(픽셀)"
+  tasks:
+    strips: "요청된 이미지 만들기"

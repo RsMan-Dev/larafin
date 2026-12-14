@@ -1,0 +1,51 @@
+more: "查看更多"
+recommendAgain: "再次推荐"
+stopRecommending: "不再推荐"
+manifest:
+  name: "推荐"
+  description: "根据每位用户看过、喜欢和放弃的内容，为其选择推荐板块，并与媒体库板块混合；热门度来自 TMDB。"
+  settings:
+    shelves:
+      label: "板块"
+      help: "每行一个，`类型 [数量或来源] | 标题`（{} 代表主题）；计划按相关度排序，并交替不同类型。仅一次：for-you、new、gems、start、short、movies、popular <来源>。按用户喜欢的主题：because、genre、person、studio、tag、decade、combo（某类型在某年代）。数量可为具体数字，或 * 表示全部（最多 50）。来源：trending、popular、top、netflix、prime、disney、canal、apple、max、paramount、crunchyroll，或 TMDB 提供方 ID，每个均可附加可选的 *权重。"
+    pinned:
+      label: "置顶"
+      help: "保持在最前的首页分区，顺序由用户决定；其余分区混合排列。可选值：smallLibraryTiles、resume、resumeaudio、resumebook、livetv、nextup、latestmedia"
+    per_page:
+      label: "每页板块数"
+    tmdb_key:
+      label: "TMDB API 密钥或读取令牌"
+    region:
+      label: "地区"
+    language:
+      label: "语言"
+    popularity_sources:
+      label: "每个分数中的热门度"
+      help: "来源，与板块中相同"
+    temperature:
+      label: "随机性"
+      help: "0：始终最佳内容优先；数值越高，每天的结果变化越大"
+    diversity:
+      label: "板块内多样性"
+    affinity:
+      label: "权重：用户喜好"
+    quality:
+      label: "权重：评分"
+    recency:
+      label: "权重：近期添加"
+    popularity:
+      label: "权重：热门度"
+    fatigue:
+      label: "权重：已展示但未观看"
+    genre:
+      label: "喜好：类型"
+    tag:
+      label: "喜好：标签"
+    person:
+      label: "喜好：演员和导演"
+    studio:
+      label: "喜好：制作公司"
+    decade:
+      label: "喜好：年代"
+    half_life:
+      label: "一次观看计入一半权重所需天数"

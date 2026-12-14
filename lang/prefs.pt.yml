@@ -1,0 +1,219 @@
+options:
+  anyLanguage: Qualquer idioma
+  auto: Automático
+  default: Padrão
+languages:
+  english: Inglês
+  japanese: Japonês
+  spanish: Espanhol
+  german: Alemão
+display:
+  themes:
+    dark: Escuro
+    light: Claro
+  sameAsLanguage: Igual ao idioma
+  layouts:
+    desktop: Computador
+    tv: TV
+    mobile: Celular
+    experimental: Experimental
+  screensavers:
+    backdrop: "Papéis de parede"
+    logo: Logo
+  headings:
+    localization: Localização
+    display: Exibição
+    nextUp: A seguir
+  deviceOnly: Específico deste dispositivo.
+  language: "Idioma de exibição"
+  dateTimeLocale: "Formato de data e hora"
+  layout: "Modo de exibição"
+  theme: Tema
+  dashboardTheme: "Tema do painel"
+  customCss: CSS personalizado
+  customCssHelp: Aplicado em todos os seus dispositivos.
+  localCustomCss: CSS personalizado deste dispositivo
+  screensaver: Protetor de tela
+  backdropInterval: Intervalo
+  backdropIntervalHelp: segundos entre dois papéis de parede, mínimo 1
+  screensaverTime: "Atraso do protetor de tela (segundos)"
+  screensaverTimeHelp: segundos, mínimo 5
+  fastAnimations: Animações rápidas
+  blurhash: Mostrar prévias borradas enquanto as imagens carregam
+  detailsBanner: Mostrar o banner nas páginas de detalhes
+  libraryPageSize: Itens por página nas bibliotecas
+  libraryPageSizeHelp: 0 desativa a paginação.
+  enableBackdrops: Mostrar as imagens de fundo
+  enableThemeSongs: Tocar as músicas-tema
+  enableThemeVideos: Reproduzir os vídeos-tema
+  missingEpisodes: Mostrar os episódios ausentes
+  maxDaysForNextUp: "Dias máximos em « A seguir »"
+  rewatchingInNextUp: Sugerir rever séries concluídas
+  episodeImagesInNextUp: "Usar a imagem do episódio em « A seguir » e « Continuar assistindo »"
+playback:
+  channels:
+    stereo: Estéreo
+  actions:
+    none: Nenhuma
+    askToSkip: Perguntar para pular
+    skip: Pular automaticamente
+  headings:
+    audio: Configurações de áudio
+    bitrate: Taxa de bits de vídeo
+    playback: Reprodução
+    segments: Segmentos de mídia
+    advanced: Avançado
+  preferredAudio: Idioma de áudio preferido
+  defaultAudioTrack: Usar a faixa de áudio padrão, independentemente do idioma
+  rememberAudio: Lembrar a escolha de áudio
+  rememberAudioHelp: Reutiliza a faixa de áudio do episódio anterior da série.
+  rememberSubtitles: Lembrar a escolha de legendas
+  maxAudioChannels: Máximo de canais de áudio
+  normalizeAudio: Normalizar o volume do áudio
+  maxBitrateHome: Taxa de bits máxima em casa
+  maxBitrateInternet: Taxa de bits máxima na internet
+  maxChromecastBitrate: Taxa de bits máxima do Chromecast
+  maxResolution: Resolução máxima
+  screenResolution: Resolução da tela
+  limitSupportedResolution: Limitar a resolução de vídeo suportada
+  limitSupportedResolutionHelp: Trata a resolução máxima como um limite do que o dispositivo reproduz, e não apenas do que é transcodificado.
+  musicQuality: Qualidade da música
+  autoPlayNext: Reproduzir automaticamente o próximo episódio
+  cinemaMode: Modo cinema
+  cinemaModeHelp: Reproduz os trailers e as introduções antes do filme.
+  nextVideoOverlay: Mostrar a sobreposição « próximo »
+  externalPlayers: Permitir players externos
+  skipBack: Duração do retrocesso
+  skipForward: "Duração do avanço"
+  segments:
+    intro: Introdução
+    outro: Créditos
+    recap: Resumo
+    preview: Prévia
+    commercial: Comercial
+  enableDts: Ativar DTS (DCA)
+  enableTrueHd: Ativar TrueHD
+  allowHi10p: Permitir H.264 Hi10P
+  preferFmp4: Preferir o contêiner fMP4 para HLS
+  limitSegmentLength: Limitar o tamanho dos segmentos
+  alwaysRemuxFlac: Sempre remuxar o FLAC
+  alwaysRemuxMp3: Sempre remuxar o MP3
+  disableVbrAudio: Desativar a codificação de áudio VBR
+  transcodeVideoCodec: Codec de vídeo preferido para a transcodificação
+  transcodeAudioCodec: Codec de áudio preferido para a transcodificação
+subtitles:
+  modes:
+    smart: Inteligente
+    onlyForced: Somente forçadas
+    always: Sempre
+  burn:
+    onlyImage: Somente formatos de imagem
+    complex: Todos os formatos complexos
+    all: Todas
+  sizes:
+    small: Pequena
+    normal: Normal
+    large: Grande
+    extraLarge: Muito grande
+    huge: Enorme
+  weights:
+    normal: Normal
+    bold: Negrito
+  fonts:
+    monospace: Monoespaçada
+    serif: Com serifa
+    sansSerif: Sem serifa
+    cursive: Cursiva
+    fantasy: Fantasia
+  shadows:
+    none: Nenhuma
+    raised: Elevada
+    depressed: Deprimida
+    uniform: Contorno
+  headings:
+    subtitles: Legendas
+    style: Estilo
+  preferredLanguage: Idioma preferido das legendas
+  mode: Modo das legendas
+  modeHelp: As legendas são carregadas de acordo com as marcas padrão e forçada dos metadados incorporados. Os idiomas preferidos são usados quando há várias opções disponíveis.
+  burnIn: Incorporar as legendas ao vídeo
+  burnInHelp: Evita a transcodificação do áudio quando uma legenda precisa ser incorporada.
+  alwaysBurnIn: Sempre incorporar ao transcodificar
+  pgsRendering: Renderizar as legendas PGS no navegador
+  size: Tamanho
+  weight: Peso
+  font: Fonte
+  textColor: Cor do texto
+  backgroundColor: Cor do fundo
+  shadow: Sombra
+  verticalPosition: "Posição vertical (% a partir da base)"
+  preview: Prévia do estilo
+  sample: "Esta é uma legenda de exemplo."
+controls:
+  heading: Controles
+  gamepad: Ativar controle de jogo
+  smoothScroll: Rolagem suave
+  smoothScrollHelp: Pode deixar dispositivos mais simples mais lentos.
+home:
+  sections:
+    myMedia: Minha mídia
+    resume: Continuar assistindo
+    resumeAudio: Continuar ouvindo
+    resumeBook: Continuar lendo
+    liveTv: TV ao vivo
+    nextUp: A seguir
+    latestMedia: Mídia adicionada recentemente
+  landing:
+    movies: Filmes
+    tvshows: Séries
+    music: Álbuns
+    suggestions: Sugestões
+    favorites: Favoritos
+    collections: Coleções
+    genres: Gêneros
+    playlists: Playlists
+  hidePlayed: "Ocultar o conteúdo já assistido em « Adicionados recentemente »"
+  homeSection: "Seção {n} da página inicial"
+  headings:
+    sections: Seções
+    landing: Visualização padrão de cada biblioteca
+  libraries: "Minha mídia: ordem e pastas ocultas"
+  hideLibrary: "Ocultar {name}"
+  up: Subir
+  down: Descer
+menu:
+  profile: Perfil
+  display: Exibição
+  home: "Tela inicial"
+  playback: Reprodução
+  subtitles: Legendas
+  controls: Controles
+  quickConnect: Conexão rápida
+  appSettings: "Configurações do aplicativo"
+  selectServer: Trocar de servidor
+  dashboard: Painel
+  signOut: Sair
+profile:
+  avatar: Avatar
+  password: Senha
+  currentPassword: Senha atual
+  newPassword: Nova senha
+quickConnect:
+  heading: Conexão rápida
+  help: "Para usar a conexão rápida, pressione o botão 'Conexão rápida' no dispositivo que você quer conectar e digite o código mostrado abaixo."
+  code: Código de conexão rápida
+  authorize: Autorizar
+  authorized: Dispositivo autorizado.
+forgot:
+  title: Esqueci a senha
+  username: Nome de usuário
+  sendPin: Enviar o código PIN
+  invalidPin: "Código PIN inválido ou expirado."
+  pinSent: "Um código PIN foi gravado no arquivo {file} do servidor (válido até {date}). Digite-o aqui."
+  pin: Código PIN
+  validate: Validar
+  done: "Sua senha agora é o código PIN que você digitou. Altere-a no seu perfil depois de entrar."
+  backToLogin: Voltar ao login
+  refusals:
+    inNetwork: "A redefinição só é possível a partir da rede local."
+    contactAdmin: "Conta não encontrada: entre em contato com o administrador do servidor."

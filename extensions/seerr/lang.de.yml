@@ -1,0 +1,66 @@
+rows:
+  trending: "Trends · Seerr"
+  movies: "Beliebte Filme · Seerr"
+  tv: "Beliebte Serien · Seerr"
+  upcoming: "Kommende Filme · Seerr"
+  upcomingTv: "Kommende Serien · Seerr"
+  requests: "Meine Anfragen · Seerr"
+  search: "Zu beantragen · Seerr"
+  recommendations: "Empfehlungen · Seerr"
+  similar: "Ähnliche · Seerr"
+  filmography: "Filmografie zu beantragen · Seerr"
+status:
+  none: "Nicht angefragt"
+  requested: "Angefragt"
+  processing: "Wird bearbeitet"
+  partial: "Teilweise verfügbar"
+  available: "Verfügbar"
+requestState:
+  pending: "Wartet auf Freigabe"
+  approved: "Freigegeben"
+  declined: "Abgelehnt"
+  failed: "Fehlgeschlagen"
+  completed: "Abgeschlossen"
+duration:
+  hours: "{count} Std."
+  minutes: "{count} Min."
+seasonCount:
+  one: "{count} Staffel"
+  other: "{count} Staffeln"
+seasonNumber: "Staffel {number}"
+episodeCount:
+  one: "{count} Episode"
+  other: "{count} Episoden"
+seasonsOf: "Staffeln {list}"
+allSeasons: "Alle Staffeln"
+requestSeasons: "Staffeln anfragen"
+requestMore: "Mehr anfragen"
+request: "Anfragen"
+cancel: "Abbrechen"
+sent: "Anfrage gesendet."
+noAccount: "Kein Seerr-Konto trägt deinen Namen."
+requestFailed: "Die Anfrage ist fehlgeschlagen."
+unreachable: "Seerr antwortet nicht."
+requests: "Anfragen"
+myRequests: "Meine Anfragen"
+noRequests: "Keine Anfragen."
+notFound: "Seite nicht gefunden."
+cast: "Besetzung"
+recommendations: "Empfehlungen"
+similar: "Ähnliche"
+manifest:
+  name: "Seerr"
+  description: "Die Reihen von Seerr auf der Startseite, seine Ergebnisse neben der Suche, sein Anfragestatus auf den Plakaten sowie seine Empfehlungen und Filmografie neben Filmen, Serien und Personen."
+  settings:
+    url:
+      label: "Adresse von Seerr"
+      help: "http://seerr:5055"
+    api_key:
+      label: "Seerr-API-Schlüssel"
+    home_rows:
+      label: "Reihen der Startseite"
+      help: "Aus trending, movies, tv, upcoming, upcoming-tv, requests"
+    search:
+      label: "In Seerr suchen neben der Medienbibliothek"
+    item_sections:
+      label: "Bereiche bei Filmen, Serien und Personen"

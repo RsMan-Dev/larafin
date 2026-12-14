@@ -1,0 +1,217 @@
+details:
+  hero:
+    resumeAt: "Продолжить с {time}"
+    fromStart: С начала
+    download: Скачать
+    played: Просмотрено
+    favorite: Избранное
+    moreOptions: Другие параметры
+    critics: Критика
+    collapse: Свернуть
+    expand: Развернуть
+  info:
+    genre:
+      one: Жанр
+      few: Жанра
+      many: Жанров
+      other: Жанры
+    albumArtists: Исполнители
+    director: Режиссёр
+    writers: Сценаристы
+    studios: Студии
+    bornOn: "Родился(-ась) {date}"
+    birthPlace: "Место рождения:"
+    mediaInfo: Сведения о медиа
+    container: Контейнер
+    path: Путь
+    absent: Отсутствует
+    bitrate: Битрейт
+    resolution: Разрешение
+    codecs: Кодеки
+  actions:
+    trailer: Трейлер
+    shuffle: Перемешать
+    instantMix: Мгновенный микс
+    cancelRecord: Отменить запись
+    record: Записать
+    recordSeries: Записать сериал
+  sources:
+    version: Версия
+    video: Видеопоток
+    audio: Аудиопоток
+    subtitles: Субтитры
+    off: Выключены
+  music:
+    tracks: Треки
+    disc: "Диск {disc}"
+    appearsOn: Входит в
+    moreFrom: "Другое от {name}"
+  extras:
+    bonus: Бонус
+    parts: Дополнительные части
+    schedule: Расписание
+  cast:
+    title: Актёры и съёмочная группа
+  series:
+    nextUp: Далее
+    seasons: Сезоны
+  collection:
+    groups:
+      movies: Фильмы
+      series: Сериалы
+      episodes: Серии
+      albums: Альбомы
+      books: Книги
+      collections: Коллекции
+    videos: Видео
+    content: Содержимое
+    move: "Переместить {name}"
+    more: "Ещё для {name}"
+menu:
+  slideshow: Слайд-шоу
+  playFromHere: Воспроизвести отсюда
+  stop: Остановить воспроизведение
+  clearQueue: Очистить очередь
+  enqueue: Добавить в очередь
+  playNext: Воспроизвести далее
+  shuffle: Перемешать
+  instantMix: Мгновенный микс
+  select: Выбрать
+  addToCollection: Добавить в коллекцию
+  addToPlaylist: Добавить в плейлист
+  addFailed: Не удалось добавить.
+  downloadAll: Скачать все
+  download: Скачать
+  copyStreamUrl: Копировать URL потока
+  deletePlaylist: Удалить плейлист
+  deleteFailed: Не удалось удалить.
+  deleteItems: Удалить элементы
+  deleteFile: Файл будет удалён с диска и из вашей медиатеки. Продолжить?
+  deleteSeries: Сериал, все его серии и их файлы будут удалены с диска и из вашей медиатеки. Продолжить?
+  deleteCount:
+    one: "Будет удалён {count} элемент с диска и из вашей медиатеки. Продолжить?"
+    few: "Будут удалены {count} элемента с диска и из вашей медиатеки. Продолжить?"
+    many: "Будут удалены {count} элементов с диска и из вашей медиатеки. Продолжить?"
+    other: "Будут удалены {count} элемента с диска и из вашей медиатеки. Продолжить?"
+  editPlaylist: Изменить плейлист
+  editMetadata: Изменить метаданные
+  editImages: Изменить изображения
+  editSubtitles: Изменить субтитры
+  editLyrics: Изменить текст песни
+  identify: Идентифицировать
+  mediaInfo: Подробнее о медиа
+  record: "Запись / управление записью"
+  refreshMetadata: Обновить метаданные
+  removeFromPlaylist: Убрать из плейлиста
+  moveTop: Переместить в начало
+  moveBottom: Переместить в конец
+  removeFromCollection: Убрать из коллекции
+  viewAlbum: Открыть альбом
+  viewArtist: Открыть исполнителя
+  viewLyrics: Открыть текст песни
+  playlistPublic: Публичный плейлист
+  destination: Назначение
+  create: Создать
+  newPlaylist: Новый плейлист
+  newCollection: Новая коллекция
+  refresh:
+    scan: Искать новые или изменённые файлы
+    missing: Искать отсутствующие метаданные
+    all: Заменить все метаданные
+    mode: Режим
+    replaceImages: Заменить существующие изображения
+    replaceTrickplay: Заменить существующие изображения trickplay
+  media:
+    source: Источник
+    none: Нет сведений.
+    copy: Копировать
+editor:
+  loadFailed: Не удалось загрузить.
+  metadata:
+    title: "Изменить метаданные: {name}"
+    saveFailed: "Не удалось сохранить ({message})."
+    originalTitle: Оригинальное название
+    sortTitle: Название для сортировки
+    releaseDate: Дата выхода
+    year: Год
+    endDate: Дата окончания
+    status: Статус
+    continuing: Продолжается
+    ended: Завершён
+    unreleased: Не вышел
+    number: Номер
+    parentNumber: Номер сезона / диска
+    communityRating: Оценка зрителей
+    criticRating: Оценка критиков
+    officialRating: Возрастной рейтинг
+    taglines: Слоганы
+    overview: Описание
+    genres: Жанры
+    tags: Теги
+    studios: Студии
+    providerId: "Идентификатор {name}"
+  identify:
+    title: "Идентифицировать: {name}"
+    hint: "Введите хотя бы один параметр, чтобы найти элемент в сети."
+    year: Год
+    providerId: "Идентификатор {name}"
+    replaceImages: Заменить существующие изображения
+    none: Нет результатов.
+    searchFailed: "Не удалось выполнить поиск ({message})."
+    applyFailed: "Не удалось применить ({message})."
+  images:
+    title: "Изображения: {name}"
+    failed: "Ошибка ({message})."
+    kinds:
+      primary: Основное
+      backdrop: Фон
+      logo: Логотип
+      thumb: Миниатюра
+      banner: Баннер
+      art: Арт
+      disc: Диск
+    earlier: Переместить раньше
+    later: Переместить позже
+    kb: "{size} КБ"
+    upload: Загрузить файл
+    remote: Из интернета
+    pick: Выбрать изображение
+    source: Источник
+    all: Все
+    allLanguages: Все языки
+    searchFailed: Не удалось выполнить поиск.
+    none: Изображения не найдены.
+  subtitles:
+    title: "Субтитры: {name}"
+    failed: "Ошибка ({message})."
+    track: "Дорожка {index}"
+    external: Внешние
+    embedded: Встроенные в файл
+    none: Нет субтитров.
+    language: Язык
+    upload: Загрузить файл
+    notFound: Субтитры не найдены.
+  lyrics:
+    title: "Текст песни: {name}"
+    failed: "Ошибка ({message})."
+    none: Нет текста песни.
+    upload: Загрузить файл
+    notFound: Текст песни не найден.
+  merge:
+    title: "Версии: {name}"
+    failed: "Ошибка ({message})."
+    searchFailed: "Не удалось выполнить поиск ({message})."
+    merge: Объединить версии
+    count:
+      one: "Этот элемент объединяет {count} версию."
+      few: "Этот элемент объединяет {count} версии."
+      many: "Этот элемент объединяет {count} версий."
+      other: "Этот элемент объединяет {count} версии."
+    split: Разделить версии
+    hint: Найдите другие файлы, которые нужно объединить с этим элементом.
+    term: Поиск
+    none: Нет результатов.
+page:
+  moreEpisodes: Другие серии сезона
+  guests: Гости
+  similar: Похожие

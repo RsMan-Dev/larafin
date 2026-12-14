@@ -1,0 +1,130 @@
+controls:
+  position: 位置
+  positionOf: "{time} / {total}"
+  volume: 音量
+  play: 播放
+  pause: 暂停
+  shuffle: 随机播放
+  repeat: 重复
+  stop: 停止
+  more: 更多
+  lyrics: 歌词
+  lyricsPage: 歌词页面
+  queue: 播放队列
+  nowPlaying: 正在播放
+  rewind: 后退 10 秒
+  forward: 快进 30 秒
+  mute: 静音
+  unmute: 取消静音
+  fullscreen: 全屏
+  exitFullscreen: 退出全屏
+  pip: 画中画
+  speed: 播放速度
+  settings: 播放设置
+  chapters: 章节
+  chapterPrevious: 上一章
+  chapterNext: 下一章
+  subtitles: 字幕
+  audioTracks: 音轨
+  nextEpisode: 下一集
+  previousEpisode: 上一集
+  nextEpisodeIn: "{seconds} 秒后播放下一集"
+  skip: 跳过
+  skipIntro: 跳过片头
+  skipOutro: 跳过片尾
+queue:
+  empty: 播放队列为空
+  nothing: 当前没有播放内容
+  repeat: 重复
+  mute: 静音
+  unmute: 取消静音
+  saveAsPlaylist: 保存为播放列表
+menu:
+  speed: 速度
+tracks:
+  audio: 音频
+  subtitles: 字幕
+  track: "轨道 {index}"
+settings:
+  title: 设置
+  auto: 自动
+  stats: 播放数据
+  quality: 画质
+  qualityCurrent: "画质：{value}"
+  aspect: 画面比例
+  aspectCurrent: "画面比例：{value}"
+  speedCurrent: "播放速度：{value}"
+  repeatMode: 重复模式
+  repeatCurrent: "重复模式：{value}"
+  aspects:
+    auto: 自动
+    cover: 填充（裁剪）
+    fill: 拉伸
+  repeats:
+    all: 循环播放所有媒体
+    one: 循环播放此媒体
+sync:
+  title: 字幕延迟
+  earlier: 提前
+  later: 延后
+units:
+  mbps: "{value} Mbps"
+  kbps: "{value} kbps"
+  gb: "{value} GB"
+  mb: "{value} MB"
+  khz: "{value} kHz"
+  px: "{value} px"
+  seconds: "{value} 秒"
+cast:
+  title: 投射到设备
+  none: 没有可用设备
+  duplicate: 复制显示
+  auto: 自动投射
+  remote: 遥控器
+  endAsk: 要结束此设备上的会话吗？
+  disconnect: 断开连接
+record:
+  record: 录制
+  cancel: 取消录制
+  forbidden: 权限不足
+  error: "错误：{message}"
+stats:
+  playback: 播放
+  origin: 原始媒体
+  transcoding: 转码
+  method: 方式
+  direct: 直接播放
+  player: 播放器
+  browser: 浏览器
+  resolutionPlayed: 播放分辨率
+  droppedFrames: 丢帧
+  buffer: 缓冲
+  speed: 速度
+  container: 容器
+  size: 大小
+  totalBitrate: 总比特率
+  videoCodec: 视频编解码器
+  videoProfile: 视频配置文件
+  resolution: 分辨率
+  videoBitrate: 视频比特率
+  videoRange: 动态范围
+  fps: 帧率
+  audioCodec: 音频编解码器
+  channels: 声道
+  sampleRate: 采样率
+  audioBitrate: 音频比特率
+  bitrateCap: 比特率上限
+  maxWidth: 最大宽度
+  reason: 原因
+  reasonBitrate: 比特率或大小受限
+  reasonBurn: 音轨或字幕已烧录
+lyrics:
+  none: 没有歌词
+slideshow:
+  download: 下载
+chapters:
+  number: "第 {number} 章"
+error:
+  title: 播放错误
+  body: 此媒体无法播放。
+  retry: 重试

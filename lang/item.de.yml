@@ -1,0 +1,211 @@
+details:
+  hero:
+    resumeAt: "Fortsetzen bei {time}"
+    fromStart: Von vorn beginnen
+    download: Herunterladen
+    played: Gesehen
+    favorite: Favorit
+    moreOptions: Weitere Optionen
+    critics: Kritik
+    collapse: Weniger anzeigen
+    expand: Mehr anzeigen
+  info:
+    genre:
+      one: Genre
+      other: Genres
+    albumArtists: Künstler
+    director: Regie
+    writers: Drehbuch
+    studios: Studios
+    bornOn: "Geboren am {date}"
+    birthPlace: "Geburtsort:"
+    mediaInfo: Medieninfos
+    container: Container
+    path: Pfad
+    absent: Fehlt
+    bitrate: Bitrate
+    resolution: Auflösung
+    codecs: Codecs
+  actions:
+    trailer: Trailer
+    shuffle: Zufällig
+    instantMix: Sofortmix
+    cancelRecord: Aufnahme abbrechen
+    record: Aufnehmen
+    recordSeries: Serie aufnehmen
+  sources:
+    version: Version
+    video: Videostream
+    audio: Audiostream
+    subtitles: Untertitel
+    off: Aus
+  music:
+    tracks: Titel
+    disc: "Disc {disc}"
+    appearsOn: Erscheint auf
+    moreFrom: "Mehr von {name}"
+  extras:
+    bonus: Bonus
+    parts: Zusätzliche Teile
+    schedule: Programm
+  cast:
+    title: "Besetzung & Team"
+  series:
+    nextUp: Als Nächstes
+    seasons: Staffeln
+  collection:
+    groups:
+      movies: Filme
+      series: Serien
+      episodes: Episoden
+      albums: Alben
+      books: Bücher
+      collections: Sammlungen
+    videos: Videos
+    content: Inhalt
+    move: "{name} verschieben"
+    more: "Mehr von {name}"
+menu:
+  slideshow: Diashow
+  playFromHere: Ab hier abspielen
+  stop: Wiedergabe beenden
+  clearQueue: Warteschlange leeren
+  enqueue: Zur Warteschlange hinzufügen
+  playNext: Als Nächstes abspielen
+  shuffle: Zufällig
+  instantMix: Sofortmix
+  select: Auswählen
+  addToCollection: Zu Sammlung hinzufügen
+  addToPlaylist: Zu Wiedergabeliste hinzufügen
+  addFailed: Das Hinzufügen ist fehlgeschlagen.
+  downloadAll: Alle herunterladen
+  download: Herunterladen
+  copyStreamUrl: Stream-URL kopieren
+  deletePlaylist: Wiedergabeliste löschen
+  deleteFailed: Das Löschen ist fehlgeschlagen.
+  deleteItems: Elemente löschen
+  deleteFile: Dadurch wird die Datei von der Festplatte und aus deiner Bibliothek entfernt. Fortfahren?
+  deleteSeries: Dadurch werden die Serie, alle Episoden und ihre Dateien von der Festplatte und aus deiner Bibliothek entfernt. Fortfahren?
+  deleteCount:
+    one: "Dadurch wird {count} Element von der Festplatte und aus deiner Bibliothek entfernt. Fortfahren?"
+    other: "Dadurch werden {count} Elemente von der Festplatte und aus deiner Bibliothek entfernt. Fortfahren?"
+  editPlaylist: Wiedergabeliste bearbeiten
+  editMetadata: Metadaten bearbeiten
+  editImages: Bilder bearbeiten
+  editSubtitles: Untertitel bearbeiten
+  editLyrics: Liedtexte bearbeiten
+  identify: Identifizieren
+  mediaInfo: Weitere Medieninfos
+  record: "Aufnehmen / Aufnahme verwalten"
+  refreshMetadata: Metadaten aktualisieren
+  removeFromPlaylist: Aus Wiedergabeliste entfernen
+  moveTop: Nach oben setzen
+  moveBottom: Ans Ende setzen
+  removeFromCollection: Aus Sammlung entfernen
+  viewAlbum: Album anzeigen
+  viewArtist: Künstler anzeigen
+  viewLyrics: Liedtexte anzeigen
+  playlistPublic: Öffentliche Wiedergabeliste
+  destination: Ziel
+  create: Erstellen
+  newPlaylist: Neue Wiedergabeliste
+  newCollection: Neue Sammlung
+  refresh:
+    scan: Neue oder geänderte Dateien suchen
+    missing: Fehlende Metadaten suchen
+    all: Alle Metadaten ersetzen
+    mode: Modus
+    replaceImages: Vorhandene Bilder ersetzen
+    replaceTrickplay: Vorhandene Trickplay-Bilder ersetzen
+  media:
+    source: Quelle
+    none: Keine Informationen.
+    copy: Kopieren
+editor:
+  loadFailed: Laden nicht möglich.
+  metadata:
+    title: "Metadaten bearbeiten: {name}"
+    saveFailed: "Speichern nicht möglich ({message})."
+    originalTitle: Originaltitel
+    sortTitle: Sortiertitel
+    releaseDate: Veröffentlichungsdatum
+    year: Jahr
+    endDate: Enddatum
+    status: Status
+    continuing: Laufend
+    ended: Beendet
+    unreleased: Nicht veröffentlicht
+    number: Nummer
+    parentNumber: Staffel- / Disc-Nummer
+    communityRating: Community-Bewertung
+    criticRating: Kritikerbewertung
+    officialRating: Altersfreigabe
+    taglines: Slogans
+    overview: Beschreibung
+    genres: Genres
+    tags: Tags
+    studios: Studios
+    providerId: "{name}-ID"
+  identify:
+    title: "Identifizieren: {name}"
+    hint: "Gib mindestens eine Angabe ein, um den Eintrag online zu suchen."
+    year: Jahr
+    providerId: "{name}-ID"
+    replaceImages: Vorhandene Bilder ersetzen
+    none: Keine Ergebnisse.
+    searchFailed: "Suche nicht möglich ({message})."
+    applyFailed: "Übernehmen nicht möglich ({message})."
+  images:
+    title: "Bilder: {name}"
+    failed: "Fehlgeschlagen ({message})."
+    kinds:
+      primary: Hauptbild
+      backdrop: Hintergrund
+      logo: Logo
+      thumb: Vorschaubild
+      banner: Banner
+      art: Artwork
+      disc: Disc
+    earlier: Nach vorn
+    later: Nach hinten
+    kb: "{size} KB"
+    upload: Datei hochladen
+    remote: Aus dem Internet
+    pick: Bild auswählen
+    source: Quelle
+    all: Alle
+    allLanguages: Alle Sprachen
+    searchFailed: Suche nicht möglich.
+    none: Keine Bilder gefunden.
+  subtitles:
+    title: "Untertitel: {name}"
+    failed: "Fehlgeschlagen ({message})."
+    track: "Spur {index}"
+    external: Extern
+    embedded: In der Datei eingebettet
+    none: Keine Untertitel.
+    language: Sprache
+    upload: Datei hochladen
+    notFound: Keine Untertitel gefunden.
+  lyrics:
+    title: "Liedtexte: {name}"
+    failed: "Fehlgeschlagen ({message})."
+    none: Keine Liedtexte.
+    upload: Datei hochladen
+    notFound: Keine Liedtexte gefunden.
+  merge:
+    title: "Versionen: {name}"
+    failed: "Fehlgeschlagen ({message})."
+    searchFailed: "Suche nicht möglich ({message})."
+    merge: Versionen zusammenführen
+    count:
+      one: "Dieses Element fasst {count} Version zusammen."
+      other: "Dieses Element fasst {count} Versionen zusammen."
+    split: Versionen trennen
+    hint: Suche weitere Dateien, die mit diesem Element zusammengeführt werden sollen.
+    term: Suche
+    none: Keine Ergebnisse.
+page:
+  moreEpisodes: Weitere Episoden dieser Staffel
+  guests: Gäste
+  similar: Ähnliche Inhalte
