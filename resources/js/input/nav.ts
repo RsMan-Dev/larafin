@@ -125,13 +125,15 @@ const shown = (el: HTMLElement) => {
     return x > Math.max(0, box.left) && x < Math.min(window.innerWidth, box.right) && y > Math.max(0, box.top) && y < Math.min(window.innerHeight, box.bottom);
 };
 
-/** The nearest control in `dir`: by the gap between edges, a sideways offset counting double. */
+/** Two controls this close along the move stand on the same line: alignment chooses between them. */
+const LINE = 12;
+
+/** The first control met in `dir`, by the gap between edges; among those on that same line, the best aligned. */
 function nearest(cur: HTMLElement, items: HTMLElement[], [dx, dy]: [number, number], anyLine = false): HTMLElement | undefined {
     // Visibility is checked only on a control about to win: checking every one cost more than the measuring.
     // Across lines (`anyLine`) it must also be on screen: a card scrolled out of another row is not where the eye goes.
     const c = settled(cur);
-    let best: HTMLElement | undefined;
-    let score = Infinity;
+    const found: { el: HTMLElement; gap: number; off: number }[] = [];
     for (const el of items) {
         if (el === cur || el.contains(cur) || cur.contains(el)) continue;
         const r = settled(el);
@@ -139,19 +141,25 @@ function nearest(cur: HTMLElement, items: HTMLElement[], [dx, dy]: [number, numb
         const along = dx ? dx * (r.left + r.width / 2 - (c.left + c.width / 2)) : dy * (r.top + r.height / 2 - (c.top + c.height / 2));
         // Half the smaller size: a neighbour on the same line, a pixel lower, is not below.
         if (along <= (dx ? Math.min(c.width, r.width) : Math.min(c.height, r.height)) / 2) continue;
-        const gap = Math.max(0, dx ? (dx > 0 ? r.left - c.right : c.left - r.right) : dy > 0 ? r.top - c.bottom : c.top - r.bottom);
         const across = dx ? Math.max(0, r.top - c.bottom, c.top - r.bottom) : Math.max(0, r.left - c.right, c.left - r.right);
         // Left and right try the current line first; only when it ends there do they look above and below.
         // The fixed header is a line of its own, even over a card scrolled beneath it.
         if ((dx && across > 0 && !anyLine) || (dx && !el.closest('header') !== !cur.closest('header'))) continue;
-        // Up and down: among cards equally high, the one whose centre lies straight above or below wins, never the first in DOM order.
-        const s = gap + 2 * across + (across ? along / 4 : 0) + (dy ? Math.abs(r.left + r.width / 2 - (c.left + c.width / 2)) / 100 : 0);
-        if (s < score && near(el) && (!anyLine || shown(el))) {
-            score = s;
-            best = el;
-        }
+        const gap = Math.max(0, dx ? (dx > 0 ? r.left - c.right : c.left - r.right) : dy > 0 ? r.top - c.bottom : c.top - r.bottom);
+        // Among cards equally near, the one whose centre lies straight ahead wins, never the first in DOM order.
+        const off = across + (dx ? Math.abs(r.top + r.height / 2 - (c.top + c.height / 2)) : Math.abs(r.left + r.width / 2 - (c.left + c.width / 2))) / 100;
+        found.push({ el, gap, off });
     }
-    return best;
+    found.sort((a, b) => a.gap - b.gap);
+    let line = Infinity;
+    let best: (typeof found)[number] | undefined;
+    for (const f of found) {
+        if (f.gap > line + LINE) break;
+        if (!near(f.el) || (anyLine && !shown(f.el))) continue;
+        line = Math.min(line, f.gap);
+        if (!best || f.off < best.off) best = f;
+    }
+    return best?.el;
 }
 
 const follow = (el: HTMLElement, repeat: boolean) => {

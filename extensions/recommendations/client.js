@@ -22,7 +22,7 @@ function more(host, next) {
 
 function hide(host, el, item) {
     if (!item || !['Movie', 'Series'].includes(item.Type)) return;
-    const button = Object.assign(document.createElement('button'), { type: 'button', className: 'btn mx-auto my-4 block' });
+    const button = Object.assign(document.createElement('button'), { type: 'button', className: 'btn' });
     button.dataset.nav = '';
     const show = (r) => r.ok && r.json().then(({ hidden }) => (button.textContent = host.t(hidden ? 'recommendAgain' : 'stopRecommending')));
     host.fetch(`/hidden/${item.Id}`).then((r) => (r.ok ? show(r) : button.remove()), () => button.remove());
@@ -89,5 +89,5 @@ export default function (host) {
         return [...top, ...placed(first), ...(pages().length ? loose : []), ...[].concat(...later.map(placed)), ...tail];
     }, 100);
 
-    host.slot('item.sections', (el, item) => hide(host, el, item));
+    host.slot('item.actions', (el, item) => hide(host, el, item));
 }
