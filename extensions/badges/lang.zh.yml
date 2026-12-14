@@ -1,0 +1,124 @@
+status:
+  newMovie: "新电影"
+  newSeries: "新剧集"
+  newEpisode: "新一集"
+  justAdded: "刚刚添加"
+  ended: "已完结"
+  returning: "连载中"
+languages:
+  dual: "双语"
+  multi: "多语"
+quality:
+  lowRes: "低分辨率"
+  versions: "{count} 个版本"
+  bitrate: "{value} Mbit/s"
+playback:
+  notDirectPlay: "无法直接播放"
+people:
+  years: "{count} 岁"
+manifest:
+  name: "海报角标"
+  description: "Jellyfin Enhanced 的全部海报角标：画质、语言、类型、评分、年龄分级、人物、工作室、自定义标签、状态和直接播放，各自显示在你选择的角落。"
+  settings:
+    quality:
+      label: "画质"
+    quality_corner:
+      label: "画质的位置"
+      help: "tl、tr、bl 或 br"
+    quality_resolution:
+      label: "画质：分辨率"
+    quality_source:
+      label: "画质：来源"
+    quality_range:
+      label: "画质：HDR 和 Dolby Vision"
+    quality_special:
+      label: "画质：IMAX 和 3D"
+    quality_codec:
+      label: "画质：视频编码"
+    quality_audio:
+      label: "画质：音频"
+    quality_edition:
+      label: "画质：版本类型"
+    quality_runtime:
+      label: "画质：时长"
+    quality_aspect:
+      label: "画质：画面比例"
+    quality_framerate:
+      label: "画质：帧率"
+    quality_versions:
+      label: "画质：版本数量"
+    quality_bitrate:
+      label: "画质：比特率"
+    quality_hide_sdr:
+      label: "画质：隐藏 SDR"
+    languages:
+      label: "语言"
+    languages_corner:
+      label: "语言的位置"
+      help: "tl、tr、bl 或 br"
+    languages_audio:
+      label: "语言：音频"
+    languages_subtitles:
+      label: "语言：字幕"
+    languages_style:
+      label: "语言：样式"
+      help: "旗帜或代码"
+    languages_max:
+      label: "语言：最多显示"
+    languages_count:
+      label: "语言：双语和多语"
+    genres:
+      label: "类型"
+    genres_corner:
+      label: "类型的位置"
+      help: "tl、tr、bl 或 br"
+    genres_max:
+      label: "类型：最多显示"
+    ratings:
+      label: "评分"
+    ratings_corner:
+      label: "评分的位置"
+      help: "tl、tr、bl 或 br"
+    ratings_community:
+      label: "评分：社区"
+    ratings_critic:
+      label: "评分：影评人"
+    ratings_min:
+      label: "评分：低于此值时隐藏"
+    age:
+      label: "年龄分级"
+    age_corner:
+      label: "年龄分级的位置"
+      help: "tl、tr、bl 或 br"
+    people:
+      label: "人物"
+    people_corner:
+      label: "人物的位置"
+      help: "tl、tr、bl 或 br"
+    logos:
+      label: "工作室"
+    logos_corner:
+      label: "工作室的位置"
+      help: "tl、tr、bl 或 br"
+    custom:
+      label: "自定义标签"
+    custom_corner:
+      label: "自定义标签的位置"
+      help: "tl、tr、bl 或 br"
+    custom_rules:
+      label: "自定义标签：规则"
+      help: "每行一条规则：标签=显示文字"
+    status:
+      label: "状态"
+    status_corner:
+      label: "状态的位置"
+      help: "tl、tr、bl 或 br"
+    status_new_days:
+      label: "状态：新内容持续天数"
+    status_added_days:
+      label: "状态：刚刚添加持续天数"
+    playback:
+      label: "直接播放"
+    playback_corner:
+      label: "直接播放的位置"
+      help: "tl、tr、bl 或 br"

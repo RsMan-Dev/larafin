@@ -1,0 +1,51 @@
+more: "Mehr anzeigen"
+recommendAgain: "Wieder empfehlen"
+stopRecommending: "Nicht mehr empfehlen"
+manifest:
+  name: "Empfehlungen"
+  description: "Für jeden Benutzer ausgewählte Reihen, je nachdem, was er angesehen, gemocht und abgebrochen hat, gemischt mit den Reihen der Mediathek; die Beliebtheit stammt von TMDB."
+  settings:
+    shelves:
+      label: "Reihen"
+      help: "Eine pro Zeile, `Typ [Anzahl oder Quellen] | Titel` ({} ist das Thema); der Plan ordnet sie nach Relevanz und wechselt die Typen ab. Einmal: for-you, new, gems, start, short, movies, popular <Quellen>. Pro vom Benutzer gemochtem Thema, mit einer Anzahl oder * für alle (höchstens 50): because, genre, person, studio, tag, decade, combo (ein Genre in einem Jahrzehnt). Quellen: trending, popular, top, netflix, prime, disney, canal, apple, max, paramount, crunchyroll oder eine TMDB-Anbieter-ID, jeweils mit optionalem *Gewicht."
+    pinned:
+      label: "Oben behalten"
+      help: "Bereiche der Startseite, die in der Reihenfolge des Benutzers zuerst bleiben; die anderen werden gemischt. Aus smallLibraryTiles, resume, resumeaudio, resumebook, livetv, nextup, latestmedia"
+    per_page:
+      label: "Reihen pro Seite"
+    tmdb_key:
+      label: "TMDB-API-Schlüssel oder Lesetoken"
+    region:
+      label: "Region"
+    language:
+      label: "Sprache"
+    popularity_sources:
+      label: "Beliebtheit in jeder Bewertung"
+      help: "Quellen, wie bei den Reihen"
+    temperature:
+      label: "Zufall"
+      help: "0: immer das Beste zuerst; höher: wechselt stärker von Tag zu Tag"
+    diversity:
+      label: "Vielfalt innerhalb einer Reihe"
+    affinity:
+      label: "Gewicht: Vorlieben des Benutzers"
+    quality:
+      label: "Gewicht: Bewertung"
+    recency:
+      label: "Gewicht: kürzlich hinzugefügt"
+    popularity:
+      label: "Gewicht: Beliebtheit"
+    fatigue:
+      label: "Gewicht: gezeigt, aber nicht angesehen"
+    genre:
+      label: "Vorlieben: Genres"
+    tag:
+      label: "Vorlieben: Tags"
+    person:
+      label: "Vorlieben: Schauspieler und Regie"
+    studio:
+      label: "Vorlieben: Studios"
+    decade:
+      label: "Vorlieben: Jahrzehnt"
+    half_life:
+      label: "Tage, bis ein Ansehen nur noch halb zählt"
