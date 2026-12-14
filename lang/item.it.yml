@@ -189,6 +189,9 @@ editor:
     language: Lingua
     upload: Carica un file
     notFound: Nessun sottotitolo trovato.
+    download: "Scarica"
+    downloadNamed: "Scarica {name}"
+    hearingImpaired: "Per non udenti"
   lyrics:
     title: "Testi: {name}"
     failed: "Errore ({message})."

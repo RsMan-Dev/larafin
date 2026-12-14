@@ -189,6 +189,9 @@ editor:
     language: Idioma
     upload: Enviar um arquivo
     notFound: Nenhuma legenda encontrada.
+    download: "Baixar"
+    downloadNamed: "Baixar {name}"
+    hearingImpaired: "Para deficientes auditivos"
   lyrics:
     title: "Letras: {name}"
     failed: "Falhou ({message})."

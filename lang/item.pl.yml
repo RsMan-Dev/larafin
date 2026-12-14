@@ -191,6 +191,9 @@ editor:
     language: Język
     upload: Wyślij plik
     notFound: Nie znaleziono napisów.
+    download: "Pobierz"
+    downloadNamed: "Pobierz {name}"
+    hearingImpaired: "Dla niedosłyszących"
   lyrics:
     title: "Tekst piosenki: {name}"
     failed: "Niepowodzenie ({message})."

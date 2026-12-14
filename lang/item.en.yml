@@ -187,6 +187,9 @@ editor:
     language: Language
     upload: Upload a file
     notFound: No subtitles found.
+    download: "Download"
+    downloadNamed: "Download {name}"
+    hearingImpaired: "Hearing impaired"
   lyrics:
     title: "Lyrics: {name}"
     failed: "Failed ({message})."

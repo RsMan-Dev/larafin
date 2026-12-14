@@ -185,6 +185,9 @@ editor:
     language: 言語
     upload: ファイルをアップロード
     notFound: 字幕が見つかりません。
+    download: "ダウンロード"
+    downloadNamed: "{name} をダウンロード"
+    hearingImpaired: "聴覚障害者向け"
   lyrics:
     title: "歌詞：{name}"
     failed: "失敗しました（{message}）。"

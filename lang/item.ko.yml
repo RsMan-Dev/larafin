@@ -185,6 +185,9 @@ editor:
     language: 언어
     upload: 파일 업로드
     notFound: 자막을 찾지 못했습니다.
+    download: "다운로드"
+    downloadNamed: "{name} 다운로드"
+    hearingImpaired: "청각 장애인용"
   lyrics:
     title: "가사: {name}"
     failed: "실패({message})."

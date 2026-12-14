@@ -185,6 +185,9 @@ editor:
     language: 语言
     upload: 上传文件
     notFound: 未找到字幕。
+    download: "下载"
+    downloadNamed: "下载 {name}"
+    hearingImpaired: "听障人士字幕"
   lyrics:
     title: "歌词：{name}"
     failed: "失败（{message}）。"

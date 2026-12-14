@@ -191,6 +191,9 @@ editor:
     language: Язык
     upload: Загрузить файл
     notFound: Субтитры не найдены.
+    download: "Скачать"
+    downloadNamed: "Скачать {name}"
+    hearingImpaired: "Для слабослышащих"
   lyrics:
     title: "Текст песни: {name}"
     failed: "Ошибка ({message})."

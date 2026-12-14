@@ -189,6 +189,9 @@ editor:
     language: Idioma
     upload: Subir un archivo
     notFound: No se ha encontrado ningún subtítulo.
+    download: "Descargar"
+    downloadNamed: "Descargar {name}"
+    hearingImpaired: "Para personas con discapacidad auditiva"
   lyrics:
     title: "Letra: {name}"
     failed: "Error ({message})."

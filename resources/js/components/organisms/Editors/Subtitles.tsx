@@ -1,11 +1,13 @@
 import { For, createResource, createSignal } from 'solid-js';
 import { userId } from '../../../lib/api';
 import { Items_showForUser } from '../../../api/apis/Items';
-import { Subtitles_destroy, Subtitles_searchRemote, Subtitles_upload } from '../../../api/apis/Subtitles';
+import { Subtitles_destroy, Subtitles_downloadRemote, Subtitles_searchRemote, Subtitles_upload } from '../../../api/apis/Subtitles';
+import type { RemoteSubtitle } from '../../../api/types.gen';
 import { Localization_cultures } from '../../../api/apis/Localization';
 import { base64 } from '../../../lib/files';
 import { message } from '../../../lib/errors';
 import Alert from '../../atoms/Alert';
+import Icon from '../../atoms/Icon';
 import Dialog from '../../molecules/Dialog';
 import SelectField from '../../molecules/SelectField';
 import type { EditorProps } from './Dialog';
@@ -16,7 +18,9 @@ export default function Subtitles(props: EditorProps) {
     const [item, { refetch }] = createResource(() => Items_showForUser({ path: { userId: userId(), itemId: id } }));
     const [cultures] = createResource(() => Localization_cultures());
     const [language, setLanguage] = createSignal('fre');
-    const [found, setFound] = createSignal<number | null>(null);
+    const [results, setResults] = createSignal<RemoteSubtitle[] | null>(null);
+    const [downloading, setDownloading] = createSignal<string | null>(null);
+    const [downloaded, setDownloaded] = createSignal<string[]>([]);
     const [error, setError] = createSignal<string | null>(null);
     const [busy, setBusy] = createSignal(false);
     const streams = () => {
@@ -52,6 +56,16 @@ export default function Subtitles(props: EditorProps) {
                 },
             }),
         );
+    const download = (s: RemoteSubtitle) =>
+        run(async () => {
+            setDownloading(s.Id);
+            try {
+                await Subtitles_downloadRemote({ path: { itemId: id, language: s.Id } });
+                setDownloaded((d) => [...d, s.Id]);
+            } finally {
+                setDownloading(null);
+            }
+        });
 
     return (
         <Dialog title={t('item.editor.subtitles.title', { name: props.item.Name })} onClose={props.onClose} footer={<button type="button" data-nav onClick={props.onClose}>{t('common.close')}</button>}>
@@ -82,7 +96,10 @@ export default function Subtitles(props: EditorProps) {
                     class="primary"
                     data-nav
                     disabled={busy()}
-                    onClick={() => void run(async () => setFound((await Subtitles_searchRemote({ path: { itemId: id, language: language() } })).length), false)}
+                    onClick={() => void run(async () => {
+                        setDownloaded([]);
+                        setResults(await Subtitles_searchRemote({ path: { itemId: id, language: language() } }));
+                    }, false)}
                 >
                     {t('common.search')}
                 </button>
@@ -100,7 +117,36 @@ export default function Subtitles(props: EditorProps) {
                     />
                 </label>
             </div>
-            {found() === 0 && <p class="text-soft">{t('item.editor.subtitles.notFound')}</p>}
+            <ul class="max-h-60 overflow-auto">
+                <For each={results() ?? []}>
+                    {(r) => (
+                        <li class="surface flex items-center justify-between space-x-2 px-3 py-2">
+                            <span class="min-w-0">
+                                <span class="block">{r.Name}</span>
+                                <span class="block text-xs text-muted">
+                                    {r.ProviderName} · {r.Format.toUpperCase()}
+                                    {r.HearingImpaired && ` · ${t('item.editor.subtitles.hearingImpaired')}`}
+                                </span>
+                            </span>
+                            {downloaded().includes(r.Id) ? (
+                                <Icon name="check" />
+                            ) : (
+                                <button
+                                    type="button"
+                                    class="primary"
+                                    data-nav
+                                    disabled={downloading() === r.Id}
+                                    aria-label={t('item.editor.subtitles.downloadNamed', { name: r.Name })}
+                                    onClick={() => void download(r)}
+                                >
+                                    {t('item.editor.subtitles.download')}
+                                </button>
+                            )}
+                        </li>
+                    )}
+                </For>
+            </ul>
+            {results()?.length === 0 && <p class="text-soft">{t('item.editor.subtitles.notFound')}</p>}
         </Dialog>
     );
 }
