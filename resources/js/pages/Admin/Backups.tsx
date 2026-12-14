@@ -42,7 +42,7 @@ export default function Backups() {
 
     return (
         <AdminLayout section="backups" title={t('admin.backups.title')}>
-            <div class="grid max-w-3xl gap-4">
+            <div class="grid max-w-6xl mx-auto gap-4">
                 <Alert text={error() || (backups.error && message(backups.error))} />
                 <Show when={notice()}>
                     <p role="status" class="text-sm text-soft">{notice()}</p>

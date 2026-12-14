@@ -1,10 +1,14 @@
-/* Settings and admin forms: one column, two from 48rem; `.wide`, alerts and the blocks below span both. Grid gaps are split because Chrome 61 has no grid `gap`. */
+/* Settings and admin forms, centred up to 72rem: one column, two from 48rem, three from 90rem; `.wide`, alerts and the blocks below span all. Grid gaps are split because Chrome 61 has no grid `gap`. */
 .form-grid {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     grid-column-gap: 2rem;
     grid-row-gap: 1.5rem;
     align-items: start;
+    max-width: 72rem;
+    margin-left: auto;
+    margin-right: auto;
+    width: 100%;
 }
 .form-grid > .wide,
 .form-grid > .alert,
@@ -16,6 +20,11 @@
 @media (min-width: 48rem) {
     .form-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+@media (min-width: 90rem) {
+    .form-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
     }
 }
 /* A title opens a group: more space above it than between rows, none at the top. */
@@ -48,6 +57,11 @@
 @media (min-width: 48rem) {
     .form-checks {
         grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+@media (min-width: 90rem) {
+    .form-checks {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
     }
 }
 /* The bar under a form: its button fills the width, so arrow down reaches it from any column. */

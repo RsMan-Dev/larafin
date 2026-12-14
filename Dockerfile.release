@@ -15,7 +15,7 @@ COPY dist/${TARGETARCH}/resources resources
 ENV APP_ENV=production APP_DEBUG=false SERVER_PORT=8096 SESSION_LIFETIME=43200 \
     MALLOC_CONF=narenas:8,dirty_decay_ms:1000,muzzy_decay_ms:0 \
     FFMPEG=/usr/lib/jellyfin-ffmpeg/ffmpeg FFPROBE=/usr/lib/jellyfin-ffmpeg/ffprobe \
-    MEDIA_ROOT=/media JELLYFIN_CONFIG_DIR=/jellyfin-config
+    MEDIA_ROOT=/media JELLYFIN_CONFIG_DIR=/jellyfin-config LOG_CHANNEL=daily,stderr
 VOLUME /app/storage
 EXPOSE 8096
 ENTRYPOINT ["larafin"]

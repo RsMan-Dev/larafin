@@ -113,7 +113,7 @@ function Fields(props: Props & { value: Obj }) {
     };
 
     return (
-        <form class="form-grid min-w-0 max-w-3xl" onSubmit={submit}>
+        <form class="form-grid min-w-0" onSubmit={submit}>
             <For each={shown()}>
                 {(b) =>
                     Array.isArray(b) ? (

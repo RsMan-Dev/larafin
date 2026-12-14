@@ -1,0 +1,36 @@
+/* Page frame: the side bar and the header share one row, only the content scrolls (see AppShell). */
+.shell {
+    display: flex;
+    height: 100vh;
+    overflow: hidden;
+}
+.shell-main {
+    position: relative;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+}
+.shell-scroll {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+}
+.shell-drawer {
+    overflow-x: hidden;
+}
+/* Pinned side bar: in the row from 768px, the drawer and its veil are not used. */
+@media (min-width: 768px) {
+    html:not([data-layout='tv']) .shell-pinned .shell-drawer {
+        position: static;
+        flex: none;
+        width: 16rem;
+        max-width: none;
+        visibility: visible;
+        transform: none;
+    }
+    html:not([data-layout='tv']) .shell-pinned .shell-veil {
+        display: none;
+    }
+}

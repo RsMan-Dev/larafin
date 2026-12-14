@@ -1,5 +1,6 @@
 .drawer-entry {
     @apply flex items-center rounded-md px-4 py-2.5 text-sm text-soft outline-none transition-colors;
+    min-width: 0;
 }
 .drawer-entry:hover,
 html[data-pointer]:not([data-layout='tv']) .drawer-entry:focus {

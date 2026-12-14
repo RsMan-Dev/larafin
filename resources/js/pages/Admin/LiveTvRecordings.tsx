@@ -37,7 +37,7 @@ export default function LiveTvRecordings() {
 
     return (
         <AdminLayout section="livetv-dvr" title={t('admin.liveTvRecordings.title')}>
-            <div class="form-grid max-w-3xl">
+            <div class="form-grid">
                 <Alert text={error() ?? (config.error ? message(config.error) : null)} />
                 {PATHS.map(([key, label]) => (
                     <div class="wide flex items-end space-x-2">

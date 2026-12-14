@@ -2,6 +2,7 @@ import { router } from '../lib/inertia';
 import { localPref } from '../lib/prefs';
 import { isTv } from '../hooks/appearance';
 import { glideTo, heading, installCursor, stopGlides } from './glide';
+import { scroller } from '../lib/scroller';
 
 const DIRS: Record<string, [number, number]> = {
     ArrowUp: [0, -1],
@@ -216,10 +217,12 @@ const aimAt = (el: HTMLElement) => {
         else if (need > box.width) dx = Math.min(need - box.width, left - pad);
         if (dx) glideTo(row, to.x + dx, to.y);
     }
-    const page = heading(window);
+    const frame = scroller();
+    const view = frame instanceof Element ? { top: frame.getBoundingClientRect().top, h: frame.clientHeight, at: frame.scrollTop } : { top: 0, h: window.innerHeight, at: window.scrollY };
+    const page = heading(frame);
     // The header goes back to the top; anything else is centred, as webOS's scrollIntoView left the top row half under the header.
-    const top = el.closest('header') ? 0 : window.scrollY + r.top + r.height / 2 - window.innerHeight / 2;
-    glideTo(window, page.x, top);
+    const top = el.closest('header') ? 0 : view.at + r.top - view.top + r.height / 2 - view.h / 2;
+    glideTo(frame, page.x, top);
 };
 
 const unlock = (el: HTMLElement) => {
@@ -275,7 +278,8 @@ function onKey(e: KeyboardEvent) {
     // One move per frame: a held key on a slow TV must not pile up layouts.
     if (moving || (e.repeat && e.timeStamp - lastMove < REPEAT_MS)) return;
     // A held key waits for the page to come within a quarter screen: the ring holds the centre, but the cards under it must not fall far behind.
-    if (e.repeat && isTv() && Math.abs(heading(window).y - window.scrollY) > window.innerHeight / 4) return;
+    const frame = scroller();
+    if (e.repeat && isTv() && Math.abs(heading(frame).y - (frame instanceof Element ? frame.scrollTop : window.scrollY)) > window.innerHeight / 4) return;
     lastMove = e.timeStamp;
     held = e.repeat;
     moving = true;
@@ -358,7 +362,7 @@ export function installNav(url: string) {
             // In the webOS app the page sits in an iframe: until the page asks for the focus, no key reaches it.
             window.focus();
             el.focus({ preventScroll: true });
-            window.scrollTo(0, 0);
+            scroller().scrollTo(0, 0);
         }
         if (waited < 3000) timer = window.setTimeout(autofocus, 100);
     };

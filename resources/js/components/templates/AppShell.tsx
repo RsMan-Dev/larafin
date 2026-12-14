@@ -33,12 +33,22 @@ const VIEW_ICONS: Record<string, string> = {
 };
 
 const ADMIN: [string, string, string][] = [
-    ['/web/admin', 'app.shell.dashboard', 'dashboard'],
-    ['/web/admin/users', 'app.shell.users', 'group'],
-    ['/web/admin/libraries', 'app.shell.libraries', 'video_library'],
-    ['/web/admin/playback', 'app.shell.playback', 'play_circle'],
-    ['/web/admin/tasks', 'app.shell.tasks', 'schedule'],
-    ['/web/admin/activity', 'app.shell.activity', 'history'],
+    ['/web/admin', 'adminui.layout.links.dashboard', 'dashboard'],
+    ['/web/admin/general', 'adminui.layout.links.general', 'settings'],
+    ['/web/admin/users', 'adminui.layout.links.users', 'group'],
+    ['/web/admin/libraries', 'adminui.layout.links.libraries', 'video_library'],
+    ['/web/admin/playback', 'adminui.layout.links.playback', 'play_circle'],
+    ['/web/admin/devices', 'adminui.layout.links.devices', 'devices'],
+    ['/web/admin/activity', 'adminui.layout.links.activity', 'history'],
+    ['/web/admin/networking', 'adminui.layout.links.networking', 'lan'],
+    ['/web/admin/keys', 'adminui.layout.links.keys', 'key'],
+    ['/web/admin/tasks', 'adminui.layout.links.tasks', 'schedule'],
+    ['/web/admin/extensions', 'adminui.layout.links.extensions', 'extension'],
+    ['/web/admin/livetv', 'adminui.layout.links.livetv', 'live_tv'],
+    ['/web/admin/livetv-dvr', 'adminui.layout.links.livetvDvr', 'fiber_manual_record'],
+    ['/web/admin/logs', 'adminui.layout.links.logs', 'article'],
+    ['/web/admin/backups', 'adminui.layout.links.backups', 'backup'],
+    ['/web/admin/metadata', 'adminui.layout.links.metadata', 'edit_note'],
 ];
 
 /** The media views, fetched once per session. */
@@ -64,7 +74,7 @@ function Entry(props: { href: string; icon: string; label: string; exact?: boole
             aria-current={here() ? 'page' : undefined}
         >
             <Icon name={props.icon} class="mr-4 text-muted" />
-            {props.label}
+            <span class="truncate">{props.label}</span>
         </Link>
     );
 }
@@ -95,12 +105,13 @@ function Tabs(props: { tabs: Tab[]; class: string }) {
     );
 }
 
-/** The page frame: fixed top bar, side drawer, and padded content. */
+/** The page frame: a row of side bar and main; the header floats over the top of the scrolling content. `pinned` keeps the side bar in the row from 768px. */
 export default function AppShell(props: {
     title?: string;
     tabs?: Tab[];
     back?: boolean;
     transparent?: boolean;
+    pinned?: boolean;
     children?: JSX.Element;
 }) {
     const page = usePage<SharedProps>();
@@ -125,87 +136,18 @@ export default function AppShell(props: {
     }));
 
     onMount(() => {
+        // A pinned bar is never opened, so its media list loads with the page.
+        if (props.pinned) void loadViews().then(setViews);
         makeEventListener(window, 'keydown', (e) => {
             if (e.key === 'Escape' || (e.key === 'ArrowRight' && isTv())) setOpen(false);
         });
     });
 
     return (
-        <div class="min-h-screen text-soft">
-            <div ref={top} class="pointer-events-none absolute inset-x-0 top-0 h-2" />
-            <header
-                class="fixed inset-x-0 top-0 z-40"
-                style={{
-                    background: !atTop()
-                        ? 'rgba(var(--c-header),.95)'
-                        : props.transparent
-                          ? 'linear-gradient(180deg, rgba(0,0,0,.6), transparent)'
-                          : 'linear-gradient(180deg, rgba(var(--c-header),.95) 30%, rgba(var(--c-header),.5) 55%, transparent 90%)',
-                }}
-            >
-                <div class="flex h-20 items-center px-4">
-                    <div class="flex items-center space-x-1">
-                        {(props.back || isTv()) && (
-                            <>
-                                <Show when={props.back}>
-                                    <button type="button" class="icon mx-1" data-nav aria-label={t('common.back')} onClick={() => router.back()}>
-                                        <Icon name="arrow_back" />
-                                    </button>
-                                </Show>
-                                <Link href="/web" class="btn icon mx-1" data-nav aria-label={t('app.shell.home')}>
-                                    <Icon name="home" />
-                                </Link>
-                            </>
-                        )}
-                        <button type="button" class={`icon mx-1 ${isTv() ? 'hidden' : ''}`} data-nav data-drawer-open aria-label={t('app.shell.menu')} onClick={() => setOpen(true)}>
-                            <Icon name="menu" />
-                        </button>
-                        <Show
-                            when={props.title}
-                            fallback={
-                                <Link href="/web" class="focusable ml-2 rounded" data-nav aria-label={t('app.shell.home')}>
-                                    <Logo />
-                                </Link>
-                            }
-                        >
-                            <h1 class="ml-2 truncate text-lg font-normal">{props.title}</h1>
-                        </Show>
-                    </div>
-                    <Tabs tabs={props.tabs ?? []} class="hidden flex-1 justify-center space-x-2 md:flex" />
-                    <div class="ml-auto flex items-center space-x-1">
-                        <SyncPlayButton class="btn icon mx-1" />
-                        <Show when={!isTv()}>
-                            <CastMenu />
-                        </Show>
-                        <Link href="/web/search" class="btn icon mx-1" data-nav aria-label={t('app.shell.search')}>
-                            <Icon name="search" />
-                        </Link>
-                        <Link
-                            href="/web/preferences"
-                            class="focusable mr-4 ml-1 grid h-8 w-8 place-items-center rounded-full border border-line"
-                            data-nav
-                            aria-label={t('app.shell.preferences')}
-                        >
-                            <Icon name="person" size={20} />
-                        </Link>
-                        <Show when={isTv()}>
-                            <Clock />
-                        </Show>
-                    </div>
-                </div>
-                <Show when={props.tabs}>
-                    <Tabs
-                        tabs={props.tabs ?? []}
-                        class="scroller flex h-12 items-center overflow-x-auto md:hidden"
-                    />
-                </Show>
-            </header>
-
-            <main class={`anim-fade px-[3.3vw] pt-22 pb-12 ${props.tabs ? 'max-md:pt-35' : ''}`}>{props.children}</main>
-            <AudioBar />
-
+        <div class={`shell text-soft${props.pinned ? ' shell-pinned' : ''}`}>
             <div
-                class={`fixed inset-0 z-50 bg-black/40 transition-opacity duration-[240ms] ease-out ${open() ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
+                class="shell-veil fixed inset-0 z-50 bg-black/40 transition-opacity duration-[240ms] ease-out"
+                classList={{ 'opacity-100': open(), 'pointer-events-none opacity-0': !open() }}
                 onClick={() => setOpen(false)}
             />
             {/* Kept mounted so the slide-out plays; visibility (not inert: Chrome 61) keeps its links out of focus once closed. */}
@@ -213,8 +155,8 @@ export default function AppShell(props: {
                 ref={drawer}
                 onTransitionEnd={focusDrawer}
                 data-drawer
-                class={`fixed inset-y-0 left-0 z-50 flex w-80 max-w-[85vw] flex-col overflow-y-auto bg-header/90 p-3 transition-[transform,visibility] duration-[240ms] ease-out ${open() ? 'translate-x-0' : 'invisible -translate-x-full'}`}
-                aria-hidden={open() ? undefined : 'true'}
+                class={`shell-drawer fixed inset-y-0 left-0 z-50 flex w-80 max-w-[85vw] flex-col overflow-y-auto bg-header/90 p-3 transition-[transform,visibility] duration-[240ms] ease-out ${open() ? 'translate-x-0' : 'invisible -translate-x-full'}`}
+                aria-hidden={open() || props.pinned ? undefined : 'true'}
                 onClick={(e) => {
                     if ((e.target as Element).closest('a,button')) setOpen(false);
                 }}
@@ -237,7 +179,7 @@ export default function AppShell(props: {
                 {page.props.is_admin && (
                     <section>
                         <h2 class="label px-4 pt-4 pb-1">{t('app.shell.admin')}</h2>
-                        <For each={ADMIN}>{([href, label, icon]) => <Entry href={href} icon={icon} label={t(label)} />}</For>
+                        <For each={ADMIN}>{([href, label, icon]) => <Entry href={href} icon={icon} label={t(label)} exact={href === '/web/admin'} />}</For>
                     </section>
                 )}
                 <section>
@@ -257,6 +199,83 @@ export default function AppShell(props: {
                     </button>
                 </section>
             </aside>
+            <main class="shell-main">
+                <header
+                    class="absolute inset-x-0 top-0 z-40"
+                    style={{
+                        background: !atTop()
+                            ? 'rgba(var(--c-header),.95)'
+                            : props.transparent
+                              ? 'linear-gradient(180deg, rgba(0,0,0,.6), transparent)'
+                              : 'linear-gradient(180deg, rgba(var(--c-header),.95) 30%, rgba(var(--c-header),.5) 55%, transparent 90%)',
+                    }}
+                >
+                    <div class="flex h-20 items-center px-4">
+                        <div class="flex items-center space-x-1">
+                            {(props.back || isTv()) && (
+                                <>
+                                    <Show when={props.back}>
+                                        <button type="button" class="icon mx-1" data-nav aria-label={t('common.back')} onClick={() => router.back()}>
+                                            <Icon name="arrow_back" />
+                                        </button>
+                                    </Show>
+                                    <Link href="/web" class="btn icon mx-1" data-nav aria-label={t('app.shell.home')}>
+                                        <Icon name="home" />
+                                    </Link>
+                                </>
+                            )}
+                            <button type="button" class={`icon mx-1 ${isTv() ? 'hidden' : ''} ${props.pinned ? 'md:hidden' : ''}`} data-nav data-drawer-open aria-label={t('app.shell.menu')} onClick={() => setOpen(true)}>
+                                <Icon name="menu" />
+                            </button>
+                            <Show
+                                when={props.title}
+                                fallback={
+                                    <Link href="/web" class="focusable ml-2 rounded" data-nav aria-label={t('app.shell.home')}>
+                                        <Logo />
+                                    </Link>
+                                }
+                            >
+                                <h1 class="ml-2 truncate text-lg font-normal">{props.title}</h1>
+                            </Show>
+                        </div>
+                        <Tabs tabs={props.tabs ?? []} class="hidden flex-1 justify-center space-x-2 md:flex" />
+                        <div class="ml-auto flex items-center space-x-1">
+                            <SyncPlayButton class="btn icon mx-1" />
+                            <Show when={!isTv()}>
+                                <CastMenu />
+                            </Show>
+                            <Link href="/web/search" class="btn icon mx-1" data-nav aria-label={t('app.shell.search')}>
+                                <Icon name="search" />
+                            </Link>
+                            <Link
+                                href="/web/preferences"
+                                class="focusable mr-4 ml-1 grid h-8 w-8 place-items-center rounded-full border border-line"
+                                data-nav
+                                aria-label={t('app.shell.preferences')}
+                            >
+                                <Icon name="person" size={20} />
+                            </Link>
+                            <Show when={isTv()}>
+                                <Clock />
+                            </Show>
+                        </div>
+                    </div>
+                    <Show when={props.tabs}>
+                        <Tabs
+                            tabs={props.tabs ?? []}
+                            class="scroller flex h-12 items-center overflow-x-auto md:hidden"
+                        />
+                    </Show>
+                </header>
+                <main
+                    class={`shell-scroll anim-fade px-[3.3vw] pt-22 pb-12 ${props.tabs ? 'max-md:pt-35' : ''}`}
+                    data-scroller
+                >
+                    <div ref={top} class="pointer-events-none absolute inset-x-0 top-0 h-2" />
+                    {props.children}
+                </main>
+            </main>
+            <AudioBar />
             <Screensaver />
         </div>
     );

@@ -3,6 +3,7 @@ import { ErrorBoundary, batch, lazy, createComponent, createSignal, splitProps, 
 import { render } from 'solid-js/web';
 import { keepToken, keptToken, lastPage, tokenHeader, tokenMode } from './framed';
 import { message } from './errors';
+import { scroller } from './scroller';
 
 export type Page<P = Record<string, unknown>> = {
     component: string;
@@ -76,14 +77,15 @@ async function show(page: Page, opts: VisitOptions, push: boolean): Promise<void
         const depth = ((history.state as { depth?: number } | null)?.depth ?? 0) + (opts.replace || same ? 0 : 1);
         history[opts.replace || same ? 'replaceState' : 'pushState']({ page, depth }, '', page.url);
     }
-    if (!opts.preserveScroll) scrollTo(0, 0);
+    if (!opts.preserveScroll) scroller().scrollTo(0, 0);
 }
 
 async function visit(href: string, opts: VisitOptions & { method?: string; data?: object } = {}): Promise<void> {
     controller?.abort();
     const mine = (controller = new AbortController());
     starts.forEach((start) => start());
-    history.replaceState({ ...history.state, scroll: [scrollX, scrollY] }, '');
+    const frame = scroller();
+    history.replaceState({ ...history.state, scroll: frame instanceof Element ? [frame.scrollLeft, frame.scrollTop] : [scrollX, scrollY] }, '');
     const xsrf = document.cookie.match(/(?:^|; )XSRF-TOKEN=([^;]*)/)?.[1];
     const headers: Record<string, string> = {
         Accept: 'text/html, application/xhtml+xml',
@@ -165,7 +167,7 @@ export async function start(el: HTMLElement, resolver: Resolve): Promise<void> {
         if (!saved?.page) return;
         controller?.abort();
         starts.forEach((s) => s());
-        void show(saved.page, { preserveScroll: true }, false).then(() => saved.scroll && scrollTo(...saved.scroll));
+        void show(saved.page, { preserveScroll: true }, false).then(() => saved.scroll && scroller().scrollTo(saved.scroll[0], saved.scroll[1]));
     });
 }
 

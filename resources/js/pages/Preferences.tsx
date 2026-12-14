@@ -40,7 +40,7 @@ export default function Preferences(props: { section: keyof typeof PAGES | null 
         <AppShell title={props.section ? t(TITLES[props.section]) : t('common.settings')}>
             <Show when={props.section} fallback={<Menu name={page.props.name} isAdmin={page.props.is_admin} />}>
                 {(section) => (
-                    <div class="mx-auto max-w-2xl">
+                    <div class="mx-auto max-w-6xl">
                         <Dynamic component={PAGES[section()]} />
                     </div>
                 )}
