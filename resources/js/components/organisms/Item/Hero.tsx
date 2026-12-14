@@ -9,6 +9,7 @@ import Actions from './Actions';
 import { playHref, playIds, rememberPicks } from './playback';
 import type { Outcome } from '../ItemMenu';
 import { openItemMenu } from '../ItemMenu/open';
+import Slot from '../../../extensions/Slot';
 import '../../../platform/playLink';
 
 const PLAY = 'focusable flex h-[3rem] items-center rounded-full border border-line bg-soft px-[1.6rem] font-semibold text-black';
@@ -193,6 +194,7 @@ export default function Hero(props: {
                     >
                         <Icon name="more_vert" />
                     </button>
+                    <Slot name="item.actions" ctx={it()} />
                 </div>
             </div>
             <Show when={taglines(it())?.[0]}>{(t) => <p class="mt-8 italic text-muted">{String(t())}</p>}</Show>

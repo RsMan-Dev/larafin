@@ -1,5 +1,5 @@
 .seerr-tag { display: inline-block; padding: 0.1rem 0.5rem; border-radius: 999px; font-size: 0.7rem; font-weight: bold; }
-.seerr-tag-0, .seerr-tag-1 { background: rgb(var(--c-accent)); color: rgb(var(--c-on-accent)); }
+.seerr-tag-0, .seerr-tag-1 { background: #6b7280; color: #fff; }
 .seerr-tag-2 { background: #f59e0b; color: #1c1917; }
 .seerr-tag-3 { background: #0ea5e9; color: #fff; }
 .seerr-tag-4, .seerr-tag-5 { background: #16a34a; color: #fff; }
@@ -15,8 +15,14 @@
 .seerr-overview { max-width: 60rem; margin: 1.5rem auto; color: rgb(var(--c-soft)); line-height: 1.6; }
 @media (max-width: 767px) { .seerr-title { font-size: 2.4rem; } }
 .seerr-requests li { margin: 0.25rem 0; }
-.seerr-seasons-list { display: flex; flex-direction: column; min-width: 18rem; }
-.seerr-seasons-list > * + * { margin-top: 0.5rem; }
+.seerr-seasons-list { display: flex; flex-direction: column; min-width: 18rem; max-height: 60vh; overflow: auto; }
+.seerr-season { display: flex; align-items: center; min-height: 2.75rem; cursor: pointer; }
+.seerr-season > span { margin-left: 0.75rem; }
+.seerr-season > .seerr-tag { margin-left: auto; }
+.seerr-season-all { border-bottom: 1px solid rgb(var(--c-line)); }
+.seerr-season-count { color: rgb(var(--c-soft)); }
+.seerr-more { display: flex; align-items: center; height: 3rem; margin-left: 0.75rem; border-radius: 999px; border: 1px solid rgb(var(--c-line)); background: rgb(var(--c-soft)); padding: 0 1.6rem; font-weight: 600; color: #000; cursor: pointer; }
+.seerr-more-tag { margin-left: 0.75rem; }
 .seerr-page { position: relative; }
 .seerr-hero .stack { align-items: center; }
 .seerr-bio { display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }

@@ -15,19 +15,18 @@ const pics = new WeakMap();
 const none = () => {};
 const all = (undos) => () => undos.forEach((u) => u && u());
 const tag = (name, className, text) => Object.assign(document.createElement(name), className ? { className } : {}, text ? { textContent: text } : {});
-/** A button-like link that the app's router visits. */
-const anchor = (host, text, href) => {
-    const a = Object.assign(tag('a', 'btn', text), { href });
-    a.onclick = (e) => (e.preventDefault(), host.visit(a.href));
-    return a;
-};
-/** A labelled native checkbox drawn as a switch (atoms/switch.css). */
+/** A labelled native checkbox drawn as a switch (atoms/switch.css), the switch first. */
 const toggle = (text, checked, disabled) => {
     const cb = Object.assign(tag('input', 'switch'), { type: 'checkbox', checked, disabled });
     cb.dataset.nav = '';
-    const label = tag('label', 'switch-field');
-    label.append(tag('span', '', text), cb);
+    const label = tag('label', 'seerr-season');
+    label.append(cb, tag('span', 'seerr-season-name', text));
     return { cb, label };
+};
+/** A season's status from Seerr's media info: 0 when unknown. */
+const seasonStatus = (d, n) => {
+    const season = ((d.mediaInfo && d.mediaInfo.seasons) || []).find((x) => x.seasonNumber === n);
+    return (season && season.status) || 0;
 };
 const json = (host, path) => host.fetch(path, { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : Promise.reject(r.status)));
 const flash = (text) => tag('div', 'alert', text);
@@ -114,65 +113,102 @@ function loaded(host, el, load, draw) {
     );
 }
 
+/** POSTs a request; resolves to the error text, or `''` once it is sent. */
+const send = (host, type, id, seasons) =>
+    host.fetch('/request', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mediaType: type, mediaId: id, seasons }),
+    }).then(
+        (r) => (r.ok ? '' : r.status === 403 ? host.t('noAccount') : host.t('requestFailed')),
+        () => host.t('unreachable'),
+    );
+
+/** Seerr's season picker, a dialog on the body: the checked seasons are requested, then `sent(all)` runs, `all` when no season is left free. Its undo closes it. */
+function askSeasons(host, d, sent) {
+    let open = true;
+    const body = tag('div');
+    const list = tag('div', 'seerr-seasons-list');
+    const seasons = (d.seasons || []).filter((x) => x.seasonNumber > 0).map(({ seasonNumber: n, episodeCount }) => {
+        const taken = seasonStatus(d, n);
+        const s = toggle(host.t('seasonNumber', { number: n }), taken >= 2, taken >= 2);
+        s.label.append(tag('span', 'seerr-season-count', host.t('episodeCount', { count: episodeCount })));
+        if (taken >= 2) s.label.append(tag('span', `seerr-tag seerr-tag-${taken}`, host.t(LABELS[taken])));
+        return { n, ...s };
+    });
+    const free = seasons.filter((s) => !s.cb.disabled);
+    const master = toggle(host.t('allSeasons'), false, false);
+    master.label.classList.add('seerr-season-all');
+    const cancel = tag('button', 'btn', host.t('cancel'));
+    const submit = tag('button', 'btn primary', host.t('request'));
+    const sync = () => {
+        master.cb.checked = free.length > 0 && free.every((s) => s.cb.checked);
+        master.cb.disabled = !free.length;
+        submit.disabled = !free.some((s) => s.cb.checked);
+    };
+    const wrap = tag('div');
+    const close = () => {
+        if (!open) return;
+        open = false;
+        dispose();
+        wrap.remove();
+    };
+    master.cb.onchange = () => (free.forEach((s) => (s.cb.checked = master.cb.checked)), sync());
+    seasons.forEach((s) => (s.cb.onchange = sync));
+    cancel.onclick = close;
+    submit.onclick = () => {
+        submit.disabled = true;
+        const asked = free.filter((s) => s.cb.checked).map((s) => s.n);
+        send(host, 'tv', d.id, asked).then((err) => {
+            if (!open) return;
+            if (err) return (body.lastChild !== list && body.lastChild.remove(), body.append(flash(err)), sync());
+            // The asked seasons now show as requested when the dialog opens again.
+            const info = d.mediaInfo || (d.mediaInfo = {});
+            info.seasons = (info.seasons || []).filter((x) => asked.indexOf(x.seasonNumber) < 0).concat(asked.map((n) => ({ seasonNumber: n, status: 2 })));
+            close();
+            sent(asked.length === free.length);
+        });
+    };
+    list.append(master.label, ...seasons.map((s) => s.label));
+    body.append(list);
+    sync();
+    document.body.append(wrap);
+    const dispose = host.mount(wrap, host.ui.Dialog, { title: host.t('requestSeasons'), onClose: close, children: body, footer: [cancel, submit] });
+    return close;
+}
+
+/** The library's copy of a Seerr title, found by its TMDB id; `null` when absent or when the search fails. */
+function inLibrary(host, d, type) {
+    const kind = type === 'movie' ? 'Movie' : 'Series';
+    const names = [d.title || d.name, d.originalTitle || d.originalName].filter((n, i, all) => n && all.indexOf(n) === i);
+    const find = (name) =>
+        host.api(`/Items?searchTerm=${encodeURIComponent(name)}&IncludeItemTypes=${kind}&Recursive=true&Fields=ProviderIds&Limit=20`, { cache: 'no-cache' })
+            .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
+            .then((b) => (b.Items || []).find((x) => x.ProviderIds && x.ProviderIds.Tmdb === String(d.id)), () => null);
+    return Promise.all(names.map(find)).then((hits) => hits.find(Boolean) || null);
+}
+
 function detail(host, el, type, id) {
     const abort = { aborted: false };
     let undo = none;
     let shut = none;
     const show = (note) => {
         undo();
-        undo = loaded(host, el, () => json(host, `/${type}/${id}`), (box, d) => draw(box, d, note));
-    };
-    /** POSTs the request; `done` gets the error text, or nothing once it is sent. */
-    const send = (d, seasons, done) =>
-        host.fetch('/request', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ mediaType: type, mediaId: d.id, seasons }),
-        }).then(
-            (r) => abort.aborted || (r.ok ? done() : done(r.status === 403 ? host.t('noAccount') : host.t('requestFailed'))),
-            () => !abort.aborted && done(host.t('unreachable')),
+        undo = loaded(
+            host,
+            el,
+            () => json(host, `/${type}/${id}`).then((d) => inLibrary(host, d, type).then((hit) => ({ d, hit }))),
+            (box, { d, hit }) => (hit ? host.visit(`/web/items/${hit.Id}`, { replace: true }) : draw(box, d, note)),
         );
-    /** The season picker, in a dialog on the body; the checked seasons are requested. */
-    const pick = (d) => {
-        const body = tag('div');
-        const list = tag('div', 'seerr-seasons-list');
-        const seasons = (d.seasons || []).filter((x) => x.seasonNumber > 0).map(({ seasonNumber: n }) => {
-            const season = ((d.mediaInfo && d.mediaInfo.seasons) || []).find((x) => x.seasonNumber === n);
-            const taken = (season && season.status) || 0;
-            return { n, ...toggle(host.t('seasonNumber', { number: n }), taken < 2, taken >= 2) };
-        });
-        const free = seasons.filter((s) => !s.cb.disabled);
-        const master = toggle(host.t('allSeasons'), false, false);
-        const cancel = tag('button', 'btn', host.t('cancel'));
-        const submit = tag('button', 'btn primary', host.t('request'));
-        const sync = () => {
-            master.cb.checked = free.length > 0 && free.every((s) => s.cb.checked);
-            master.cb.disabled = !free.length;
-            submit.disabled = !seasons.some((s) => s.cb.checked);
-        };
-        const wrap = tag('div');
-        const close = () => ((shut = none), dispose(), wrap.remove());
-        master.cb.onchange = () => (free.forEach((s) => (s.cb.checked = master.cb.checked)), sync());
-        seasons.forEach((s) => (s.cb.onchange = sync));
-        cancel.onclick = close;
-        submit.onclick = () => {
-            submit.disabled = true;
-            send(d, seasons.filter((s) => s.cb.checked).map((s) => s.n), (err) => (err ? (body.append(flash(err)), sync()) : (close(), show(host.t('sent')))));
-        };
-        list.append(master.label, ...seasons.map((s) => s.label));
-        body.append(list);
-        sync();
-        document.body.append(wrap);
-        const dispose = host.mount(wrap, host.ui.Dialog, { title: host.t('requestSeasons'), onClose: close, children: body, footer: [cancel, submit] });
-        shut = close;
     };
     const form = (d) => {
         const frm = tag('div', 'stack');
         const btn = tag('button', 'btn primary', host.t('request'));
         btn.onclick = () => {
-            if (type === 'tv') return pick(d);
+            if (type === 'tv') return (shut = askSeasons(host, d, () => show(host.t('sent'))));
             btn.disabled = true;
-            send(d, [], (err) => {
+            send(host, type, d.id, []).then((err) => {
+                if (abort.aborted) return;
                 if (!err) return show(host.t('sent'));
                 frm.append(flash(err));
                 btn.disabled = false;
@@ -198,7 +234,6 @@ function detail(host, el, type, id) {
             tag('span', `seerr-tag seerr-tag-${s}`, host.t(LABELS[s] || LABELS[0])),
         );
         if (note) hero.append(flash(note));
-        if (info.jellyfinMediaId) hero.append(anchor(host, host.t('openLibrary'), `/web/items/${info.jellyfinMediaId}`));
         if (s < 5 && !(type === 'movie' && [2, 3].includes(s))) hero.append(form(d));
         box.append(hero, tag('p', 'seerr-overview', d.overview));
         if (reqs.length) {
@@ -298,5 +333,19 @@ export default async function (host) {
                     [...new Map((b.cast || []).filter((m) => !m.mediaInfo || m.mediaInfo.status !== 5).map((m) => [m.id, m])).values()].sort((x, y) => (y.popularity || 0) - (x.popularity || 0)));
             return none;
         });
+    host.slot('item.actions', (el, item) => {
+        const tmdb = item && item.Type === 'Series' && item.ProviderIds && item.ProviderIds.Tmdb;
+        if (!tmdb) return none;
+        return lazy(el, () => json(host, `/tv/${tmdb}`), (box, d) => {
+            if (!(d.seasons || []).some((x) => x.seasonNumber > 0 && seasonStatus(d, x.seasonNumber) < 2)) return;
+            box.className = 'contents';
+            const btn = tag('button', 'focusable seerr-more', host.t('requestMore'));
+            btn.dataset.nav = '';
+            let shut = none;
+            btn.onclick = () => (shut = askSeasons(host, d, (all) => all && box.replaceChild(tag('span', 'seerr-tag seerr-tag-2 seerr-more-tag', host.t(LABELS[2])), btn)));
+            box.append(btn);
+            return () => shut();
+        });
+    });
     host.page((el, path) => page(host, el, path));
 }

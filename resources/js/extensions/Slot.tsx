@@ -19,7 +19,7 @@ function Mount(props: { id: string; use: Render; ctx: unknown; class?: string })
                 } catch (error) {
                     console.error(`extension ${props.id}`, error);
                 }
-                el.replaceChildren();
+                el.textContent = ''; // replaceChildren is Chrome 86+; the WebView runs Chrome 61.
             });
         }),
     );

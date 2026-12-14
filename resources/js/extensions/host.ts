@@ -50,7 +50,7 @@ function hostFor(id: string, texts: { t: (key: string, params?: Params) => strin
         api: (path: string, init?: RequestInit) => fetch(path, { ...init, headers: headers(init) }),
         /** Its settings, those of kind `secret` left out. */
         settings: () => fetch(`/extensions/${id}/settings`, { headers: headers() }).then((r) => (r.ok ? r.json() : {})),
-        visit: (href: string) => router.visit(href),
+        visit: (href: string, options?: { replace?: boolean }) => router.visit(href, options),
         /** Its own texts, from its `lang.<language>.yml`, in the user's language. */
         t: texts.t,
         /** A date in the user's language: `date(value, Intl options)`. */
