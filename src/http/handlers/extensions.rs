@@ -139,6 +139,46 @@ pub async fn youtube(Authenticated(_me): Authenticated<User>, Params((id, key)):
     }
 }
 
+/// `GET /extensions/{id}/youtube/trailer/{item}`: the trailer to play for a movie or series: `local:<id>` for a trailer file
+/// of its own; else as its YouTube key, the first of its TMDB trailers YouTube still serves, those in the server's metadata
+/// language first, else the one its search finds; 202 while it searches, 404 when there is none.
+/// `?remote=1` on the trailer route: the item's own file would not play, its YouTube trailer is wanted.
+#[laravel::query]
+#[derive(schemars::JsonSchema)]
+pub struct Remote {
+    remote: Option<u8>,
+}
+
+pub async fn youtube_trailer(me: Authenticated<User>, Params((id, item)): Params<(String, String)>, laravel::http::Query(only): laravel::http::Query<Remote>, server: Section<Server>) -> laravel::Result<Response> {
+    extensions::get(&id).filter(|e| e.enabled && e.may("youtube")).ok_or_else(|| laravel::abort(404))?;
+    let found = crate::jellyfin::api::extras::visible(&me.0, &item).await?;
+    let own = crate::models::Item::query()
+        .filter(crate::models::Item::owner_id.eq(found.id) & crate::models::Item::extra_type.eq("Trailer") & crate::jellyfin::api::items::visible(&me.0).await?)
+        .order_by(crate::models::Item::sort_name)
+        .first()
+        .await?;
+    if let Some(own) = own.filter(|_| only.remote.unwrap_or(0) == 0) {
+        return Ok(format!("local:{}", own.id.simple()).into_response());
+    }
+    let language = crate::jellyfin::api::metadata::language(&server).await?;
+    let mut trailers = found.remote_trailers.as_deref().map_or(vec![], |t| t.to_vec());
+    trailers.sort_by_key(|t| !t.language.as_deref().is_some_and(|l| language.starts_with(l)));
+    for trailer in trailers {
+        if let Some(key) = youtube_key(&trailer.url)
+            && youtube::alive(key).await
+        {
+            return Ok(key.to_owned().into_response());
+        }
+    }
+    youtube_search(me, Params((id, item)), server).await
+}
+
+/// The video id of a YouTube watch, embed or short link.
+fn youtube_key(url: &str) -> Option<&str> {
+    let rest = ["v=", "/embed/", "youtu.be/"].iter().find_map(|m| url.split_once(m).map(|(_, r)| r))?;
+    rest.get(..11).filter(|k| youtube::valid(k))
+}
+
 /// `GET /extensions/{id}/youtube/search/{item}`: a trailer YouTube's search finds for an item, as its key; 202 while it
 /// searches, 404 when nothing fits.
 pub async fn youtube_search(Authenticated(me): Authenticated<User>, Params((id, item)): Params<(String, String)>, server: Section<Server>) -> laravel::Result<Response> {
@@ -166,4 +206,15 @@ pub async fn run_task(Authenticated(me): Authenticated<User>, Params((id, name))
     let extension = extensions::get(&id).filter(|e| e.manifest.tasks.iter().any(|t| t.name == name)).ok_or_else(|| laravel::abort(404))?;
     laravel::task::spawn(extensions::run_task(extension, name));
     Ok(NoContent)
+}
+
+#[cfg(test)]
+mod youtube_tests {
+    #[test]
+    fn a_youtube_key_is_read_from_watch_embed_and_short_links() {
+        assert_eq!(super::youtube_key("https://www.youtube.com/watch?v=nY7vu0EKWZI&t=3"), Some("nY7vu0EKWZI"));
+        assert_eq!(super::youtube_key("https://www.youtube.com/embed/nY7vu0EKWZI"), Some("nY7vu0EKWZI"));
+        assert_eq!(super::youtube_key("https://youtu.be/nY7vu0EKWZI"), Some("nY7vu0EKWZI"));
+        assert_eq!(super::youtube_key("https://vimeo.com/123"), None);
+    }
 }

@@ -16,6 +16,11 @@ const TIMEOUT: Duration = Duration::from_secs(120);
 /// Merging the two streams copies them: no encoding, a fraction of a second of CPU.
 const FORMAT: &str = "bv*[height<=720][vcodec^=avc1]+ba[ext=m4a]/b[ext=mp4][height<=720]/b[ext=mp4]";
 
+/// One yt-dlp at a time for the whole server: cards passed over in a row would otherwise start a burst YouTube rate-limits.
+static TURN: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
+/// The waits before each of the three new tries when YouTube rate-limits yt-dlp; the turn is kept meanwhile, so the others wait too.
+const BACKOFF: [Duration; 3] = [Duration::from_secs(5), Duration::from_secs(15), Duration::from_secs(45)];
+
 pub enum Video {
     Ready(PathBuf),
     Coming,
@@ -25,6 +30,51 @@ pub enum Video {
 /// YouTube's own word that the video is no more: removed, private, unavailable, not a network or bot check failure.
 fn gone(error: &str) -> bool {
     ["video is unavailable", "Private video", "has been removed", "account associated with this video has been terminated"].iter().any(|s| error.contains(s))
+}
+
+/// YouTube refusing for the number of requests, not for the video.
+fn limited(error: &str) -> bool {
+    ["HTTP Error 429", "Too Many Requests", "rate-limit", "rate limit"].iter().any(|s| error.contains(s))
+}
+
+/// yt-dlp's output for the arguments `args` sets, run in its turn and tried again three times when rate-limited; else its error.
+async fn yt_dlp(args: impl Fn(&mut tokio::process::Command)) -> Result<String, String> {
+    let config = laravel::config().section::<Transcoding>().clone();
+    let _turn = TURN.acquire().await.map_err(|e| e.to_string())?;
+    let mut error = String::new();
+    for wait in std::iter::once(Duration::ZERO).chain(BACKOFF) {
+        tokio::time::sleep(wait).await;
+        let mut command = tokio::process::Command::new(&config.yt_dlp);
+        args(&mut command);
+        command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
+        let done = tokio::time::timeout(TIMEOUT, command.output()).await.map_err(|_| "yt-dlp ran for two minutes".to_owned())?.map_err(|e| e.to_string())?;
+        if done.status.success() {
+            return Ok(String::from_utf8_lossy(&done.stdout).into_owned());
+        }
+        error = String::from_utf8_lossy(&done.stderr).trim().chars().take(500).collect();
+        if !limited(&error) {
+            break;
+        }
+        tracing::info!(%error, "YouTube rate-limits yt-dlp");
+    }
+    Err(error)
+}
+
+/// Whether YouTube still serves `key` to embed: its oEmbed answers 401, 403 or 404 for a video not embeddable, private or
+/// removed, and the key is then marked gone for a day. Unknown (network) counts as served.
+pub async fn alive(key: &str) -> bool {
+    let mark = dir().join(format!("{key}.gone"));
+    if tokio::fs::metadata(&mark).await.and_then(|m| m.modified()).is_ok_and(|at| at.elapsed().is_ok_and(|age| age < RETRY)) {
+        return false;
+    }
+    let url = format!("https://www.youtube.com/oembed?format=json&url=https://www.youtube.com/watch?v={key}");
+    let Ok(answer) = laravel::http::client::get(&url).await else { return true };
+    if ![401, 403, 404].contains(&answer.status().as_u16()) {
+        return true;
+    }
+    drop(tokio::fs::create_dir_all(dir()).await);
+    drop(tokio::fs::write(mark, b"").await);
+    false
 }
 
 /// A YouTube id: eleven letters, digits, `-` or `_`.
@@ -103,17 +153,13 @@ pub async fn search(item: &str, titles: Vec<String>, query: String) -> Found {
 }
 
 async fn find(titles: &[String], query: &str) -> Result<Option<String>, String> {
-    let config = laravel::config().section::<Transcoding>().clone();
-    let mut command = tokio::process::Command::new(&config.yt_dlp);
-    command.args(["--no-config", "--no-warnings", "--flat-playlist", "--print", "%(id)s\t%(duration)s\t%(title)s"]);
     // Plain words: a leading `-` would exclude the word from the search.
-    command.arg(format!("ytsearch5:{} {query}", plain(titles.first().map_or("", String::as_str))));
-    command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
-    let done = tokio::time::timeout(TIMEOUT, command.output()).await.map_err(|_| "yt-dlp ran for two minutes".to_owned())?.map_err(|e| e.to_string())?;
-    if !done.status.success() {
-        return Err(String::from_utf8_lossy(&done.stderr).trim().chars().take(500).collect());
-    }
-    Ok(pick(&String::from_utf8_lossy(&done.stdout), titles))
+    let search = format!("ytsearch5:{} {query}", plain(titles.first().map_or("", String::as_str)));
+    let results = yt_dlp(|command| {
+        command.args(["--no-config", "--no-warnings", "--flat-playlist", "--print", "%(id)s\t%(duration)s\t%(title)s"]).arg(&search);
+    })
+    .await?;
+    Ok(pick(&results, titles))
 }
 
 /// The first result as short as a trailer whose title names the item: an episode, an interview or another title is left.
@@ -143,16 +189,14 @@ async fn download(dir: &Path, key: &str) -> Result<(), String> {
     tokio::fs::create_dir_all(dir).await.map_err(|e| e.to_string())?;
     let config = laravel::config().section::<Transcoding>().clone();
     let part = dir.join(format!("{key}.part.mp4"));
-    let mut command = tokio::process::Command::new(&config.yt_dlp);
-    command.args(["--no-config", "--no-playlist", "--quiet", "--no-warnings", "--no-progress", "-f", FORMAT, "--merge-output-format", "mp4", "-o"]).arg(&part);
-    if config.ffmpeg.contains('/') {
-        command.arg("--ffmpeg-location").arg(&config.ffmpeg);
-    }
-    command.arg(format!("https://www.youtube.com/watch?v={key}")).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped()).kill_on_drop(true);
-    let done = tokio::time::timeout(TIMEOUT, command.output()).await.map_err(|_| "yt-dlp ran for two minutes".to_owned())?.map_err(|e| e.to_string())?;
-    if !done.status.success() {
-        return Err(String::from_utf8_lossy(&done.stderr).trim().chars().take(500).collect());
-    }
+    yt_dlp(|command| {
+        command.args(["--no-config", "--no-playlist", "--quiet", "--no-warnings", "--no-progress", "-f", FORMAT, "--merge-output-format", "mp4", "-o"]).arg(&part);
+        if config.ffmpeg.contains('/') {
+            command.arg("--ffmpeg-location").arg(&config.ffmpeg);
+        }
+        command.arg(format!("https://www.youtube.com/watch?v={key}"));
+    })
+    .await?;
     tokio::fs::rename(&part, dir.join(format!("{key}.mp4"))).await.map_err(|e| e.to_string())
 }
 

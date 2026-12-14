@@ -1,4 +1,5 @@
-import { createResource, createSignal, Show } from 'solid-js';
+import { createMemo, createResource, createSignal, Show } from 'solid-js';
+import { applyFilter } from '../../../extensions/slots';
 import { userId } from '../../../lib/api';
 import { Extras_localTrailersForUser } from '../../../api/apis/Extras';
 import { Recordings_cancelTimer, Recordings_storeSeriesTimer, Recordings_storeTimer, Recordings_timerDefaults, Recordings_timers } from '../../../api/apis/Recordings';
@@ -7,6 +8,22 @@ import { isItem, type Entry } from '../../../lib/items';
 import Icon from '../../atoms/Icon';
 import { t } from '../../../lib/i18n';
 import { instantMix, playIds, shuffle } from './playback';
+
+/** What an action of the details' video zone is: `id` names it, `available` says whether it shows, once known, `run` is its press. */
+export type ItemAction = { id: string; available: boolean | Promise<boolean>; run: () => unknown };
+
+/** An action's button; an extension may replace the action through the `item.action` filter, matching its `id`. */
+function ActionButton(props: { native: ItemAction; item: Entry; icon: string; label: string; fail: (e: unknown) => void }) {
+    const action = createMemo(() => applyFilter<ItemAction>('item.action', props.native, props.item));
+    const [shown] = createResource(action, (a) => Promise.resolve(a.available).catch(() => false));
+    return (
+        <Show when={shown()}>
+            <button type="button" class="icon action" data-nav aria-label={props.label} onClick={() => Promise.resolve().then(() => action().run()).catch(props.fail)}>
+                <Icon name={props.icon} />
+            </button>
+        </Show>
+    );
+}
 
 /** Trailer, shuffle, instant mix and recording buttons, shown by the same rules as the reference page. */
 export default function Actions(props: { item: Entry; fail: (e: unknown) => void }) {
@@ -46,21 +63,21 @@ export default function Actions(props: { item: Entry; fail: (e: unknown) => void
 
     return (
         <>
-            <Show when={(item()?.LocalTrailerCount ?? 0) > 0 || item()?.RemoteTrailers?.length}>
-                <button type="button" class="icon action" data-nav aria-label={t('item.details.actions.trailer')} onClick={run(trailers)}>
-                    <Icon name="movie" />
-                </button>
-            </Show>
-            {!program() && folder() && (
-                <button type="button" class="icon action" data-nav aria-label={t('item.details.actions.shuffle')} onClick={run(() => shuffle(it()))}>
-                    <Icon name="shuffle" />
-                </button>
-            )}
-            {['Audio', 'MusicAlbum', 'MusicGenre', 'MusicArtist'].includes(it().Type) && (
-                <button type="button" class="icon action" data-nav aria-label={t('item.details.actions.instantMix')} onClick={run(() => instantMix(it()))}>
-                    <Icon name="explore" />
-                </button>
-            )}
+            <ActionButton
+                native={{ id: 'trailer', available: (item()?.LocalTrailerCount ?? 0) > 0 || !!item()?.RemoteTrailers?.length, run: trailers }}
+                item={it()}
+                icon="movie"
+                label={t('item.details.actions.trailer')}
+                fail={props.fail}
+            />
+            <ActionButton native={{ id: 'shuffle', available: !program() && !!folder(), run: () => shuffle(it()) }} item={it()} icon="shuffle" label={t('item.details.actions.shuffle')} fail={props.fail} />
+            <ActionButton
+                native={{ id: 'instantMix', available: ['Audio', 'MusicAlbum', 'MusicGenre', 'MusicArtist'].includes(it().Type), run: () => instantMix(it()) }}
+                item={it()}
+                icon="explore"
+                label={t('item.details.actions.instantMix')}
+                fail={props.fail}
+            />
             <Show when={program() && managed()}>
                 <button
                     type="button"

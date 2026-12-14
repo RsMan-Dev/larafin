@@ -1,3 +1,5 @@
+close: "Close"
+popup: "Trailer"
 manifest:
   name: "Trailers on cards"
   description: "Plays the title's local trailer files first, then the YouTube trailer, inside a card while focus or the pointer stays on it, in a wide panel over the card, as on Netflix."

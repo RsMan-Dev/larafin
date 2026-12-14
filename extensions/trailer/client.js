@@ -2,40 +2,31 @@
 const TYPES = ['Movie', 'Series', 'Season', 'Episode'];
 const KEY = /(?:youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/)|youtu\.be\/)([\w-]{11})/;
 const cache = new Map();
-const asked = new Set(); // items already searched on YouTube in this page
+const failed = new Set(); // trailers that would not play in this page
 let active = null; // stops the trailer playing now
 let conf = { delay: 0, sound: true };
+const DEBOUNCE = 400; // ms on a card before its trailer is asked for
 
-/** The trailers of an item: its local files first (`local:<Id>`), then its YouTube ones, already sorted by language on the server. Cached by id; a dead one leaves the list. */
-function trailer(host, id) {
-    if (!cache.has(id)) {
-        const local = host
-            .api(`/Items/${id}/LocalTrailers`)
-            .then((r) => (r.ok ? r.json() : []))
-            .then((items) => items.map((t) => `local:${t.Id}`))
-            .catch((error) => (console.error('trailer', error), []));
-        const youtube = host
-            .api(`/Items?Ids=${id}&Fields=RemoteTrailers&EnableImages=false`)
-            .then((r) => (r.ok ? r.json() : { Items: [] }))
-            .then((body) => {
-                const found = ((body.Items || [])[0] || {}).RemoteTrailers || [];
-                return found.map((t) => KEY.exec(t.Url || '')).filter(Boolean).map((hit) => hit[1]);
-            })
-            .catch((error) => (console.error('trailer', error), []));
-        const key = Promise.all([local, youtube]).then(([own, remote]) => [...own, ...remote]).then((all) => (all.length ? all : searched(host, id)));
-        cache.set(id, key);
+/** The trailer the extension's route picks for an item: `local:<Id>` for a file of its own, else a YouTube key; null when
+ * there is none or, unless `wait`, while the server searches YouTube (the next hover asks again). One request per item:
+ * its answer is kept, a search in progress is not. */
+function resolve(host, id, wait = false, remote = false) {
+    if (remote || !cache.has(id)) {
+        const ask = async () => {
+            for (let tries = 0; tries < (wait ? 20 : 1); tries++) {
+                if (tries) await new Promise((done) => setTimeout(done, 3000));
+                const answer = await host.api(`/extensions/${host.id}/youtube/trailer/${id}${remote ? '?remote=1' : ''}`).catch(() => null);
+                if (answer && answer.status === 202) continue;
+                if (answer && answer.status === 200) return answer.text();
+                if (answer && answer.status === 404) return null;
+                break;
+            }
+            cache.delete(id);
+            return null;
+        };
+        cache.set(id, ask());
     }
     return cache.get(id);
-}
-
-/** A trailer YouTube's search finds for an item with none that plays, once per page; while the server searches, the next hover asks again. */
-function searched(host, id) {
-    asked.add(id);
-    return host
-        .api(`/extensions/${host.id}/youtube/search/${id}`)
-        .then((r) => (r.status === 200 ? r.text() : (r.status === 202 && (asked.delete(id), cache.delete(id)), '')))
-        .then((key) => (/^[\w-]{11}$/.test(key) ? [key] : []))
-        .catch(() => []);
 }
 
 const ratios = new Map();
@@ -45,8 +36,8 @@ function ratio(key) {
         ratios.set(
             key,
             fetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(`https://www.youtube.com/watch?v=${key}`)}`)
-                // Private (403) or removed (404): null, the embed would show its error page without always saying so.
-                .then((r) => (r.ok ? r.json() : r.status === 403 || r.status === 404 ? null : {}))
+                // Not embeddable (401), private (403) or removed (404): null, the embed would show its error page without always saying so.
+                .then((r) => (r.ok ? r.json() : [401, 403, 404].includes(r.status) ? null : {}))
                 .then((o) => (o === null ? null : o.width > 0 && o.height > 0 ? o.width / o.height : 16 / 9))
                 .catch(() => 16 / 9),
         );
@@ -186,7 +177,64 @@ function playVideo(media, src) {
     return video;
 }
 
+/** The trailer of item `id` in a dialog of the app, as the cards play it, each falling to the next as it fails: a file of
+ * the item's own in a video, then the copy yt-dlp keeps on the server, then YouTube's embed; a gone trailer gives way to
+ * the next the route picks. */
+function popup(host, id, first) {
+    const el = document.body.appendChild(document.createElement('div'));
+    const box = Object.assign(document.createElement('div'), { className: 'trailer-popup trailer-wait' });
+    // Focus inside YouTube's frame keeps Escape from the dialog: a close button, focused first, is the way out by remote too.
+    const button = Object.assign(document.createElement('button'), { type: 'button', className: 'btn', textContent: host.t('close'), autofocus: true });
+    let closed = false;
+    let undo = () => {};
+    let url = '';
+    const close = () => ((closed = true), undo(), url && URL.revokeObjectURL(url), el.remove());
+    button.addEventListener('click', close);
+    undo = host.mount(el, host.ui.Dialog, { label: host.t('popup'), wide: true, onClose: close, children: box, footer: button });
+    const dialog = el.querySelector('dialog');
+    if (dialog) dialog.style.maxWidth = 'none';
+    const show = (node) => (box.replaceChildren(node), box.classList.remove('trailer-wait'), node);
+    const video = (src, broken) => {
+        const v = show(Object.assign(document.createElement('video'), { src, controls: true, autoplay: true, muted: !conf.sound }));
+        v.addEventListener('error', () => !closed && broken(), { once: true });
+    };
+    const embed = (key) => {
+        const frame = document.createElement('iframe');
+        frame.src = `https://www.youtube-nocookie.com/embed/${key}?autoplay=1&mute=${conf.sound ? 0 : 1}&playsinline=1&rel=0&iv_load_policy=3&modestbranding=1`;
+        frame.setAttribute('allow', 'autoplay; encrypted-media; fullscreen');
+        frame.setAttribute('allowfullscreen', '');
+        show(frame);
+    };
+    const next = (key) => {
+        failed.add(key);
+        cache.delete(id);
+        resolve(host, id, true, key.startsWith('local:')).then((k) => !closed && (k && !failed.has(k) ? attempt(k) : close()));
+    };
+    const attempt = async (key) => {
+        if (key.startsWith('local:')) return video(host.url(`/Videos/${key.slice(6)}/stream?static=true`), () => next(key));
+        // The server's copy while yt-dlp fetches it, for 20 s at most: past that, the embed.
+        for (let tries = 0; tries < 10 && !closed; tries++) {
+            if (tries) await new Promise((done) => setTimeout(done, 2000));
+            const answer = await host.api(`/extensions/${host.id}/youtube/${key}`).catch(() => null);
+            if (closed || !answer || answer.status === 202) continue;
+            if (answer.status === 404) return next(key);
+            const blob = answer.status === 200 ? await answer.blob().catch(() => null) : null;
+            if (!blob || closed) break;
+            url = URL.createObjectURL(blob);
+            return video(url, () => embed(key));
+        }
+        if (!closed) embed(key);
+    };
+    attempt(first);
+}
+
 export default function (host) {
+    // The details' trailer action: the trailer the extension's route picks, played in a dialog; no button when there is none.
+    host.filter('item.action', (action, item) => {
+        if (action.id !== 'trailer' || !item || !['Movie', 'Series'].includes(item.Type)) return action;
+        const key = resolve(host, item.Id, true);
+        return { ...action, available: key.then(Boolean), run: () => key.then((k) => k && popup(host, item.Id, k)) };
+    });
     host.settings().then((s) => {
         conf = { delay: s.delay === undefined ? 0 : Number(s.delay), sound: s.sound === undefined ? true : !!s.sound };
     });
@@ -213,16 +261,13 @@ export default function (host) {
         };
         const play = () => {
             timer = 0;
-            trailer(host, id)
-                // Trailers found gone on an earlier hover leave the list empty: YouTube's search comes next.
-                .then((keys) => (keys.length || asked.has(id) ? keys : searched(host, id).then((more) => (keys.push(...more), keys))))
-                .then((keys) => {
-                if (!keys.length || !live || playing || key) return;
+            resolve(host, id).then((first) => {
+                if (!first || failed.has(first) || !live || playing || key) return;
                 const media = root.querySelector('.card-pop-media');
                 if (!media) return;
                 if (active) active();
                 active = unplay;
-                key = keys[0];
+                key = first;
                 target = media;
                 media.classList.add('trailer-wait');
                 const box = () => {
@@ -246,13 +291,12 @@ export default function (host) {
                         show(box(), key, fail);
                     });
                 };
+                // The server marks a gone video: asked again, its route picks the next trailer.
                 const fail = () => {
-                    keys.splice(keys.indexOf(key), 1);
+                    failed.add(key);
+                    cache.delete(id);
                     if (!playing) return unplay();
-                    if (keys.length) return (key = keys[0]), attempt();
-                    // Every trailer TMDB gave is gone: YouTube's search may still find one.
-                    if (asked.has(id)) return unplay();
-                    searched(host, id).then((more) => (more.length && playing && live ? (keys.push(...more), (key = keys[0]), attempt()) : unplay()));
+                    resolve(host, id, false, key.startsWith('local:')).then((next) => (next && !failed.has(next) && playing && live ? ((key = next), attempt()) : unplay()));
                 };
                 attempt();
                 playing = true;
@@ -265,7 +309,8 @@ export default function (host) {
         const enter = () => {
             live = true;
             clearTimeout(timer);
-            if (!playing) timer = setTimeout(play, conf.delay);
+            // A card only passed over starts nothing: yt-dlp runs for the cards the user stops on.
+            if (!playing) timer = setTimeout(play, Math.max(conf.delay, DEBOUNCE));
         };
         const leave = (e) => {
             if (root.contains(e.relatedTarget)) return;

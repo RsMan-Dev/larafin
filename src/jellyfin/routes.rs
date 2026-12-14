@@ -66,6 +66,7 @@ pub fn routes(route: &mut Router) {
         route.any("/extensions/{id}/api/{*path}", extensions::call);
         route.get("/extensions/{id}/youtube/{key}", extensions::youtube);
         route.get("/extensions/{id}/youtube/search/{item}", extensions::youtube_search);
+        route.get("/extensions/{id}/youtube/trailer/{item}", extensions::youtube_trailer);
         route.post("/extensions/{id}/tasks/{name}", extensions::run_task);
         route.get("/Users/Me", api(users::me));
         route.get("/System/Info", api(system::info));

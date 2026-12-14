@@ -1,3 +1,5 @@
+close: "Fermer"
+popup: "Bande-annonce"
 manifest:
   name: "Bandes-annonces sur les cartes"
   description: "Lit d'abord les bandes-annonces locales du titre, puis la bande-annonce YouTube, dans une carte tant que le focus ou le pointeur reste dessus, dans un grand panneau par-dessus la carte, comme sur Netflix."
