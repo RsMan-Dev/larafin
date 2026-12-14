@@ -13,7 +13,7 @@ const SECTIONS: [string, string, string][] = [
     ['quickconnect', 'prefs.menu.quickConnect', 'phonelink_lock'],
 ];
 
-/** The settings index: one link per section, then the admin dashboard and sign-out. */
+/** The settings index in Jellyfin's three groups: the user's settings, Administration for admins, then User (server, sign-out). */
 export default function Menu(props: { name: string; isAdmin: boolean }) {
     // the app injects its shell after the page script, by the window's load
     const [shell, setShell] = createSignal(window.NativeShell);
@@ -41,6 +41,22 @@ export default function Menu(props: { name: string; isAdmin: boolean }) {
                         </button>
                     </li>
                 )}
+            </ul>
+            {props.isAdmin && (
+                <>
+                    <h2 class="px-4 pt-6 pb-2 text-xl font-semibold">{t('app.shell.admin')}</h2>
+                    <ul class="flex flex-col space-y-1">
+                        <li>
+                            <Link href="/web/admin" class="menu-item" data-nav>
+                                <Icon name="dashboard" class="mr-4 text-muted" />
+                                {t('prefs.menu.dashboard')}
+                            </Link>
+                        </li>
+                    </ul>
+                </>
+            )}
+            <h2 class="px-4 pt-6 pb-2 text-xl font-semibold">{t('app.shell.user')}</h2>
+            <ul class="flex flex-col space-y-1">
                 {/* the apps' server list, as jellyfin-web's "Select server" */}
                 {shell()?.selectServer && (
                     <li>
@@ -48,14 +64,6 @@ export default function Menu(props: { name: string; isAdmin: boolean }) {
                             <Icon name="storage" class="mr-4 text-muted" />
                             {t('prefs.menu.selectServer')}
                         </button>
-                    </li>
-                )}
-                {props.isAdmin && (
-                    <li>
-                        <Link href="/web/admin" class="menu-item" data-nav>
-                            <Icon name="dashboard" class="mr-4 text-muted" />
-                            {t('prefs.menu.dashboard')}
-                        </Link>
                     </li>
                 )}
                 <li>

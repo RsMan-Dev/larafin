@@ -96,9 +96,10 @@ export default function AppShell(props: {
                 <header class="relative z-40 flex-none"style={{ background: props.transparent ? 'linear-gradient(180deg, rgba(0,0,0,.6), transparent)' : 'rgba(var(--c-header),.95)' }}>
                     <div class="flex h-20 items-center px-4">
                         <div class="flex items-center space-x-1">
-                            {(props.back || isTv() || props.pinned) && (
+                            {/* Jellyfin's back and home buttons, on every page but home */}
+                            {(props.back || isTv() || props.pinned || location.pathname !== '/web') && (
                                 <>
-                                    <Show when={props.back}>
+                                    <Show when={props.back || location.pathname !== '/web'}>
                                         <button type="button" class="icon mx-1" data-nav aria-label={t('common.back')} onClick={() => router.back()}>
                                             <Icon name="arrow_back" />
                                         </button>
@@ -148,7 +149,7 @@ export default function AppShell(props: {
                         />
                     </Show>
                 </header>
-                <main class="shell-scroll anim-fade px-[3.3vw] pt-2 pb-12" data-scroller>
+                <main class="shell-scroll anim-fade px-[3.3vw] pt-6 pb-12" data-scroller>
                     {props.children}
                 </main>
             </main>

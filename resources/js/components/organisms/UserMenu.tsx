@@ -24,7 +24,7 @@ export default function UserMenu() {
             <button
                 type="button"
                 ref={btn}
-                class="focusable grid h-8 w-8 place-items-center rounded-full border border-line"
+                class="icon h-8 w-8 border border-line bg-veil/10"
                 data-nav
                 aria-haspopup="menu"
                 aria-expanded={open()}
