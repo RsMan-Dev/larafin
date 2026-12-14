@@ -10,8 +10,9 @@ use serde::Deserialize;
 const SAME: u32 = 8;
 const DARK: u8 = 32;
 const RATE: f64 = 1.0;
-/// Frames a shared stretch may skip over.
-const GAP: usize = 3;
+/// Frames a shared stretch may skip over: a sparkling shot sampled at another phase misses for 6 s (Frieren's opening),
+/// and two unrelated frames match by chance about once in 10^9.
+const GAP: usize = 8;
 
 #[derive(Deserialize)]
 #[serde(default)]
@@ -55,7 +56,12 @@ fn shared(a: &[Frame], b: &[Frame], min: usize) -> Option<Shared> {
     let mut best: Option<(usize, usize, isize)> = None;
     let n = a.len() as isize;
     let m = b.len() as isize;
-    let matches = |i: isize, j: isize| j >= 0 && j < m && (a[i as usize].hash ^ b[j as usize].hash).count_ones() <= SAME;
+    let matches = |i: isize, j: isize| {
+        j >= 0 && j < m && {
+            let (x, y) = (&a[i as usize], &b[j as usize]);
+            (x.hash ^ y.hash).count_ones() <= SAME || (blank(x) && blank(y))
+        }
+    };
     for shift in -(n - 1)..m {
         let (mut start, mut last, mut lit) = (None, 0usize, 0usize);
         for i in 0..=n {
@@ -65,15 +71,21 @@ fn shared(a: &[Frame], b: &[Frame], min: usize) -> Option<Shared> {
                 }
                 (start, lit) = (None, 0);
             }
-            if i < n && (matches(i, i + shift) || matches(i, i + shift + 1)) {
+            // Black matches everywhere: a stretch starts and ends on a frame that is not, so fades around the intro stay out.
+            if i < n && a[i as usize].luma > DARK && (matches(i, i + shift) || matches(i, i + shift + 1)) {
                 start.get_or_insert(i as usize);
                 last = i as usize;
-                lit += usize::from(a[i as usize].luma > DARK);
+                lit += usize::from(!blank(&a[i as usize]));
             }
         }
     }
     let (s, len, _) = best?;
     Some(Shared { a: (a[s].seconds, a[s + len - 1].seconds + 1.0 / RATE) })
+}
+
+/// Nearly black or white: the hash of a flat picture is noise (white flashes cut fast intros apart).
+fn blank(frame: &Frame) -> bool {
+    frame.luma <= DARK || frame.luma >= u8::MAX - DARK
 }
 
 /// The earliest dark frame from which 85 % of the rest is dark, if that stretch lasts 20 seconds.
@@ -99,8 +111,11 @@ fn length(episode: &Episode) -> f64 {
     episode.run_time_ticks.unwrap_or(0) as f64 / 10_000_000.0
 }
 
+/// Bumped with the detector: episodes a weaker version found nothing in are looked at again.
+const DONE: &str = "done2";
+
 fn done(id: &str) -> bool {
-    host::get(&format!("done:{id}")).is_some()
+    host::get(&format!("{DONE}:{id}")).is_some()
 }
 
 /// Opening frames of each episode, kept only for the season being worked on.
@@ -123,7 +138,10 @@ fn season(episodes: &[Episode], settings: &Settings) -> Result<(), String> {
             }
         }
         host::save_segments(&episode.id, &segments);
-        host::set(&format!("done:{}", episode.id), b"1");
+        // A failed frame read is tried again next run.
+        if !frames[i].is_empty() {
+            host::set(&format!("{DONE}:{}", episode.id), b"1");
+        }
     }
     Ok(())
 }
@@ -172,6 +190,29 @@ mod tests {
         let b: Vec<u64> = [vec![u64::MAX; 8], intro, vec![0xFF00]].concat();
         let found = shared(&frames(&a, 100), &frames(&b, 100), 15).unwrap();
         assert_eq!(found, Shared { a: (3.0, 23.0) });
+    }
+
+    #[test]
+    fn black_around_the_opening_is_left_out() {
+        let intro: Vec<u64> = (0..20).map(|i| 0x9E37_79B9_7F4A_7C15u64.rotate_left(i * 7)).collect();
+        let mut a = frames(&[vec![0x0F0F_0F0F_0F0F_0F0F, 0x3333_3333_3333_3333, 0, 0], intro.clone(), vec![0, 0, 0, 0x5555_5555_5555_5555]].concat(), 100);
+        let mut b = frames(&[vec![0xF0F0_F0F0_F0F0_F0F0, 0, 0], intro, vec![0, 0, 0, 0xAAAA_AAAA_AAAA_AAAA]].concat(), 100);
+        for f in a.iter_mut().chain(b.iter_mut()).filter(|f| f.hash == 0) {
+            f.luma = 10;
+        }
+        assert_eq!(shared(&a, &b, 15).unwrap().a, (4.0, 24.0));
+    }
+
+    #[test]
+    fn a_white_flash_does_not_cut_the_opening() {
+        let intro: Vec<u64> = (0..30).map(|i| 0x9E37_79B9_7F4A_7C15u64.rotate_left(i * 7)).collect();
+        let mut a = frames(&[vec![1, 2, 3], intro.clone(), vec![5, 6]].concat(), 100);
+        let mut b = frames(&[vec![u64::MAX; 8], intro, vec![0xFF00]].concat(), 100);
+        for k in 10..16 {
+            (a[3 + k].hash, a[3 + k].luma) = (0x1234_5678 ^ k as u64, 250);
+            (b[8 + k].hash, b[8 + k].luma) = (0x8765_4321_0000 ^ k as u64, 245);
+        }
+        assert_eq!(shared(&a, &b, 15).unwrap().a, (3.0, 33.0));
     }
 
     #[test]
