@@ -87,6 +87,11 @@ html:not([data-layout='tv']) .scroller > [data-pops]:hover > .focusable {
     width: max(100%, var(--pop-w));
     height: max(100%, calc(var(--card-width) * var(--pop-h)));
 }
+/* The actions widen with the panel, at its pace: a jump to its full width showed them past it while it opened. */
+html:not([data-layout='tv']) .scroller > [data-pops] .card-actions {
+    width: calc(100% - 1rem);
+    transition: width 200ms ease-out;
+}
 html:not([data-layout='tv']) .scroller > [data-pops]:hover .card-actions {
     z-index: 2;
     width: calc(var(--pop-w) - 1rem);
