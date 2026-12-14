@@ -4,6 +4,7 @@
 
 mod host;
 pub mod calls;
+pub mod youtube;
 
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};

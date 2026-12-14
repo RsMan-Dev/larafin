@@ -12,7 +12,7 @@ use laravel::validation::Valid;
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::extensions::{self, Caller, HostRequest, Manifest, calls};
+use crate::extensions::{self, Caller, HostRequest, Manifest, calls, youtube};
 use crate::models::User;
 use crate::policies::AdminPolicy;
 
@@ -121,6 +121,20 @@ pub async fn call(Authenticated(me): Authenticated<User>, Params((id, path)): Pa
         }
     }
     Ok(response)
+}
+
+/// `GET /extensions/{id}/youtube/{key}`: the YouTube video `key` as an MP4, for an extension with the `youtube` permission;
+/// 202 while the server fetches it, 404 when it cannot.
+pub async fn youtube(Authenticated(_me): Authenticated<User>, Params((id, key)): Params<(String, String)>) -> laravel::Result<Response> {
+    extensions::get(&id).filter(|e| e.enabled && e.may("youtube")).filter(|_| youtube::valid(&key)).ok_or_else(|| laravel::abort(404))?;
+    match youtube::video(&key).await {
+        youtube::Video::Ready(file) => {
+            let bytes = tokio::fs::read(file).await.map_err(|_| laravel::abort(404))?;
+            Ok(laravel::axum::body::Bytes::from(bytes).with_header("content-type", "video/mp4").with_header("cache-control", "private, max-age=86400").into_response())
+        }
+        youtube::Video::Coming => Ok(StatusCode::ACCEPTED.into_response()),
+        youtube::Video::Missing => Err(laravel::abort(404)),
+    }
 }
 
 /// `POST /extensions/{id}/tasks/{name}`: runs one of the extension's tasks in the background.

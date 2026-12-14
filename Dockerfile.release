@@ -1,4 +1,9 @@
 # Release image: the linux archives the release workflow built natively, one per architecture, in dist/<arch>/.
+# yt-dlp's standalone build, for the trailers the extensions keep: YouTube changes often, Debian's package lags behind it.
+FROM alpine AS ytdlp
+ARG TARGETARCH
+RUN wget -qO /yt-dlp "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_linux$([ "$TARGETARCH" = arm64 ] && echo _aarch64)"
+
 # Debian with jellyfin-ffmpeg alone, from Jellyfin's apt repository: the ffmpeg its clients expect, without the .NET server.
 FROM debian:trixie-slim
 ADD --chmod=644 https://repo.jellyfin.org/jellyfin_team.gpg.key /etc/apt/keyrings/jellyfin.asc
@@ -7,6 +12,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
     && apt-get update && apt-get install -y --no-install-recommends jellyfin-ffmpeg7 \
     && rm -rf /var/lib/apt/lists/*
 ARG TARGETARCH
+COPY --from=ytdlp --chmod=755 /yt-dlp /usr/local/bin/yt-dlp
 WORKDIR /app
 COPY dist/${TARGETARCH}/larafin /usr/local/bin/larafin
 COPY dist/${TARGETARCH}/public public

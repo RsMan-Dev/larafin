@@ -13,6 +13,20 @@
 .trailer-frame.on {
     opacity: 1;
 }
+.trailer-video {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    border-radius: inherit;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 400ms;
+}
+.trailer-video.on {
+    opacity: 1;
+}
 /* Between the wait and the picture: a ring turning on the compositor, its own layer, so the busy page never stalls it. */
 .trailer-wait::after {
     content: '';

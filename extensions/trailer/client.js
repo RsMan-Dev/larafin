@@ -137,6 +137,25 @@ function park() {
     player.frame.classList.remove('on', 'shown');
 }
 
+/** The trailer as the server keeps it, a plain video in the card: none of the embed's chrome, no embed to boot. 'gone' when
+ * YouTube no longer has it; null while the server is still fetching it or cannot, the embed then plays it; else the undo.
+ * `still` says the card still wants it. */
+async function local(host, media, key, still) {
+    const answer = await host.api(`/extensions/${host.id}/youtube/${key}`).catch(() => null);
+    if (answer && answer.status === 404) return 'gone';
+    if (!answer || answer.status !== 200 || !still()) return null;
+    const blob = await answer.blob().catch(() => null);
+    if (!blob || !still()) return null;
+    const url = URL.createObjectURL(blob);
+    const video = document.createElement('video');
+    Object.assign(video, { src: url, loop: true, muted: !conf.sound, playsInline: true, className: 'trailer-video' });
+    video.addEventListener('playing', () => (media.classList.remove('trailer-wait'), video.classList.add('on')), { once: true });
+    media.append(video);
+    // Sound needs a gesture on the page first: without one the trailer plays muted.
+    video.play().catch(() => ((video.muted = true), video.play().catch(() => {})));
+    return () => (video.remove(), URL.revokeObjectURL(url));
+}
+
 export default function (host) {
     host.settings().then((s) => {
         conf = { delay: s.delay === undefined ? 0 : Number(s.delay), sound: s.sound === undefined ? true : !!s.sound };
@@ -150,8 +169,11 @@ export default function (host) {
         let live = false;
         let key = '';
         let playing = false;
+        let drop = null;
         const unplay = () => {
             key = '';
+            if (drop) drop();
+            drop = null;
             if (playing) park();
             playing = false;
             if (active === unplay) active = null;
@@ -171,13 +193,24 @@ export default function (host) {
                     const r = media.getBoundingClientRect();
                     return { left: r.left + scrollX, top: r.top + scrollY, width: r.width, height: r.height };
                 };
+                // Each trailer is tried as a kept video first, then in the embed; a gone one, or one the embed refuses, gives way to the next.
+                const attempt = () => {
+                    const wanted = key;
+                    const still = () => key === wanted && live;
+                    local(host, media, key, still).then((got) => {
+                        if (typeof got === 'function') return still() ? ((drop = got), player && player.key && (park(), (target = media))) : got();
+                        if (!still()) return;
+                        if (got === 'gone') return fail();
+                        show(box(), key, fail);
+                    });
+                };
                 const fail = () => {
                     keys.splice(keys.indexOf(key), 1);
                     if (!keys.length || !playing) return unplay();
                     key = keys[0];
-                    show(box(), key, fail);
+                    attempt();
                 };
-                show(box(), key, fail);
+                attempt();
                 playing = true;
                 // The panel opens and the row makes room for it over 200 ms: the player follows them frame by frame.
                 const until = performance.now() + 400;

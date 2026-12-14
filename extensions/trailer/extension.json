@@ -1,9 +1,10 @@
 {
     "id": "trailer",
     "name": "Trailers on cards",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "api": 1,
-    "description": "Plays the YouTube trailer inside a card while focus or the pointer stays on it, in a wide panel over the card, as on Netflix.",
+    "description": "Plays the trailer inside a card while focus or the pointer stays on it, in a wide panel over the card, as on Netflix. The server fetches each YouTube trailer once with yt-dlp (720p at most) and keeps it, so it plays as a plain video; until then, or without yt-dlp, YouTube's embed plays it.",
+    "permissions": ["youtube"],
     "settings": [
         { "key": "delay", "label": "Delay before the trailer (ms)", "kind": "number", "default": 0 },
         { "key": "sound", "label": "Play the trailer with sound", "kind": "bool", "default": true }

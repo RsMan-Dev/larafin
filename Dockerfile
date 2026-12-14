@@ -40,6 +40,11 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/extensions/target \
     sh extensions/build.sh --locked
 
+# yt-dlp's standalone build, for the trailers the extensions keep: YouTube changes often, Debian's package lags behind it.
+FROM alpine AS ytdlp
+ARG TARGETARCH
+RUN wget -qO /yt-dlp "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_linux$([ "$TARGETARCH" = arm64 ] && echo _aarch64)"
+
 # Debian with jellyfin-ffmpeg alone, from Jellyfin's apt repository: the ffmpeg its clients expect, without the .NET server.
 FROM debian:trixie-slim
 ADD --chmod=644 https://repo.jellyfin.org/jellyfin_team.gpg.key /etc/apt/keyrings/jellyfin.asc
@@ -47,6 +52,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
     && printf 'Types: deb\nURIs: https://repo.jellyfin.org/debian\nSuites: trixie\nComponents: main\nSigned-By: /etc/apt/keyrings/jellyfin.asc\n' > /etc/apt/sources.list.d/jellyfin.sources \
     && apt-get update && apt-get install -y --no-install-recommends jellyfin-ffmpeg7 \
     && rm -rf /var/lib/apt/lists/*
+COPY --from=ytdlp --chmod=755 /yt-dlp /usr/local/bin/yt-dlp
 WORKDIR /app
 COPY --from=back /usr/local/bin/larafin /usr/local/bin/larafin
 COPY --from=front /src/public public

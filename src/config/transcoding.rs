@@ -4,6 +4,8 @@ use laravel::config::Section;
 pub struct Transcoding {
     #[env("FFMPEG", default = "ffmpeg")]
     pub ffmpeg: String,
+    #[env("YT_DLP", default = "yt-dlp")]
+    pub yt_dlp: String,
     #[env("FFPROBE", default = "ffprobe")]
     pub ffprobe: String,
     #[env("HLS_CACHE_MAX_BYTES", default = 10_737_418_240)]
