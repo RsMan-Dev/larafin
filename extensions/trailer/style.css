@@ -3,7 +3,6 @@
     z-index: 31;
     visibility: hidden;
     border: 0;
-    border-radius: 1rem 1rem 0 0;
     pointer-events: none;
     opacity: 0;
     transition: opacity 400ms;
@@ -18,8 +17,8 @@
 .trailer-wait::after {
     content: '';
     position: absolute;
-    right: 1rem;
-    bottom: 1rem;
+    inset: 0;
+    margin: auto;
     width: 1.75rem;
     height: 1.75rem;
     border: 3px solid rgba(255, 255, 255, 0.3);

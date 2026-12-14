@@ -5,7 +5,7 @@ const cache = new Map();
 let active = null; // stops the trailer playing now
 let conf = { delay: 0, sound: true };
 
-/** The first YouTube trailer of an item, already sorted by language on the server; '' when none. Cached by id. */
+/** The YouTube trailers of an item, already sorted by language on the server. Cached by id; a dead one leaves the list. */
 function trailer(host, id) {
     if (!cache.has(id)) {
         const key = host
@@ -13,10 +13,9 @@ function trailer(host, id) {
             .then((r) => (r.ok ? r.json() : { Items: [] }))
             .then((body) => {
                 const found = ((body.Items || [])[0] || {}).RemoteTrailers || [];
-                const hit = found.map((t) => KEY.exec(t.Url || '')).find(Boolean);
-                return hit ? hit[1] : '';
+                return found.map((t) => KEY.exec(t.Url || '')).filter(Boolean).map((hit) => hit[1]);
             })
-            .catch((error) => (console.error('trailer', error), ''));
+            .catch((error) => (console.error('trailer', error), []));
         cache.set(id, key);
     }
     return cache.get(id);
@@ -33,20 +32,32 @@ const REVEAL = 4.5;
 let player = null;
 // Card media the player sits over, null when parked; `frame` is the pending animation frame.
 let target = null;
+
+/** The embed letterboxes the video in the frame's shape: a 16:9 frame covering `b`, clipped to it with the panel's corners, fills it as its image does. */
+function place(frame, b) {
+    const w = Math.max(b.width, (b.height * 16) / 9);
+    const h = (w * 9) / 16;
+    const x = (w - b.width) / 2;
+    const y = (h - b.height) / 2;
+    Object.assign(frame.style, { left: `${b.left - x}px`, top: `${b.top - y}px`, width: `${w}px`, height: `${h}px`, clipPath: `inset(${y}px ${x}px round 1rem)` });
+}
 let frame = 0;
 
-/** The player shown over `box` (document coordinates), playing `key` muted until its own chrome is gone. */
-function show(box, key) {
+/** The player shown over `box` (document coordinates), playing `key` muted until its own chrome is gone; `failed` when YouTube cannot play it. */
+function show(box, key, failed) {
     if (!player) {
         const frame = document.createElement('iframe');
         frame.src = `https://www.youtube-nocookie.com/embed/${key}?autoplay=1&mute=1&controls=0&disablekb=1&fs=0&modestbranding=1&playsinline=1&rel=0&iv_load_policy=3&cc_load_policy=0&enablejsapi=1&origin=${encodeURIComponent(location.origin)}`;
         frame.setAttribute('allow', 'autoplay; encrypted-media');
         frame.setAttribute('tabindex', '-1');
         frame.className = 'trailer-frame';
-        player = { frame, key, started: 0 };
+        player = { frame, key, started: 0, failed };
         addEventListener('message', (e) => {
             if (e.source !== frame.contentWindow) return;
-            const info = ((typeof e.data === 'string' ? JSON.parse(e.data) : e.data) || {}).info;
+            const data = (typeof e.data === 'string' ? JSON.parse(e.data) : e.data) || {};
+            // Removed, private or not embeddable: the next trailer, else none, instead of a wait that never ends.
+            if (data.event === 'onError') return void (player.key && player.failed && player.failed());
+            const info = data.info;
             if (!info) return;
             // Parked before it was ready, it starts anyway: a hidden video would go on decoding.
             if (!player.key) return void (info.playerState === 1 && command(frame, 'pauseVideo'));
@@ -65,11 +76,11 @@ function show(box, key) {
         addEventListener('resize', schedule);
         document.body.append(frame);
     } else {
-        Object.assign(player, { key, started: 0 });
+        Object.assign(player, { key, started: 0, failed });
         command(player.frame, 'loadVideoById', [key]);
     }
     const { frame } = player;
-    Object.assign(frame.style, { left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px` });
+    place(frame, box);
     frame.classList.add('shown');
     setTimeout(() => player.key === key && !player.started && command(frame, 'playVideo'), 2500);
 }
@@ -78,7 +89,7 @@ function show(box, key) {
 function follow() {
     if (!player || !target || !target.isConnected || !player.frame.classList.contains('shown')) return;
     const r = target.getBoundingClientRect();
-    Object.assign(player.frame.style, { left: `${r.left + scrollX}px`, top: `${r.top + scrollY}px`, width: `${r.width}px`, height: `${r.height}px` });
+    place(player.frame, { left: r.left + scrollX, top: r.top + scrollY, width: r.width, height: r.height });
 }
 
 /** One follow per frame however many scroll or resize events arrive. */
@@ -123,21 +134,31 @@ export default function (host) {
         };
         const play = () => {
             timer = 0;
-            trailer(host, id).then((found) => {
-                if (!found || !live || playing || key) return;
+            trailer(host, id).then((keys) => {
+                if (!keys.length || !live || playing || key) return;
                 const media = root.querySelector('.card-pop-media');
                 if (!media) return;
                 if (active) active();
                 active = unplay;
-                key = found;
+                key = keys[0];
                 target = media;
                 media.classList.add('trailer-wait');
-                const r = media.getBoundingClientRect();
-                show({ left: r.left + scrollX, top: r.top + scrollY, width: r.width, height: r.height }, key);
-                // The row may still scroll and the panel may still animate for 200 ms.
-                requestAnimationFrame(follow);
-                setTimeout(follow, 300);
+                const box = () => {
+                    const r = media.getBoundingClientRect();
+                    return { left: r.left + scrollX, top: r.top + scrollY, width: r.width, height: r.height };
+                };
+                const fail = () => {
+                    keys.splice(keys.indexOf(key), 1);
+                    if (!keys.length || !playing) return unplay();
+                    key = keys[0];
+                    show(box(), key, fail);
+                };
+                show(box(), key, fail);
                 playing = true;
+                // The panel opens and the row makes room for it over 200 ms: the player follows them frame by frame.
+                const until = performance.now() + 400;
+                const track = () => (follow(), target === media && performance.now() < until && requestAnimationFrame(track));
+                requestAnimationFrame(track);
             });
         };
         const enter = () => {
