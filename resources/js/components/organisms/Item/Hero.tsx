@@ -1,5 +1,6 @@
 import { Link, router } from '../../../lib/inertia';
-import { createSignal, Show } from 'solid-js';
+import { makeEventListener } from '@solid-primitives/event-listener';
+import { createEffect, createSignal, on, Show } from 'solid-js';
 import { downloadUrl, endsAt, formatRuntime, imageUrl, isItem, toggleFavorite, togglePlayed, yearLine, type Entry } from '../../../lib/items';
 import type { UserDataResource } from '../../../api/types.gen';
 import Icon from '../../atoms/Icon';
@@ -33,6 +34,12 @@ export default function Hero(props: {
     const item = () => (isItem(props.item) ? props.item : undefined);
     const [logoFailed, setLogoFailed] = createSignal(false);
     const [open, setOpen] = createSignal(false);
+    const [clipped, setClipped] = createSignal(false);
+    let overview: HTMLSpanElement | undefined;
+    // The link shows only when the two clamped lines hide part of the text.
+    const measure = () => overview && !open() && setClipped(overview.scrollHeight > overview.clientHeight + 1);
+    createEffect(on(() => item()?.Overview, () => queueMicrotask(measure)));
+    makeEventListener(window, 'resize', measure);
     const wide = () => it().Type === 'Episode' || it().Type === 'Video';
     const square = () => ['MusicAlbum', 'MusicArtist', 'Audio', 'Playlist'].includes(it().Type);
     const book = () => it().Type === 'Book';
@@ -200,19 +207,14 @@ export default function Hero(props: {
             <Show when={taglines(it())?.[0]}>{(t) => <p class="mt-8 italic text-muted">{String(t())}</p>}</Show>
             <Show when={item()?.Overview}>
                 {(o) => (
-                    <div class="mt-8 flex items-end space-x-2">
-                        <p class={`flex-1 text-muted ${open() ? '' : 'line-clamp-2'}`}>{o()}</p>
-                        <button
-                            type="button"
-                            class="icon action"
-                            data-nav
-                            aria-label={open() ? t('item.details.hero.collapse') : t('item.details.hero.expand')}
-                            aria-expanded={open()}
-                            onClick={() => setOpen(!open())}
-                        >
-                            <Icon name={open() ? 'expand_less' : 'expand_more'} />
-                        </button>
-                    </div>
+                    <p class="mt-8 text-muted">
+                        <span ref={overview} class={open() ? 'mr-2' : 'line-clamp-2'}>{o()}</span>
+                        <Show when={open() || clipped()}>
+                            <button type="button" class="bare font-semibold text-white hover:underline" data-nav aria-expanded={open()} onClick={() => setOpen(!open())}>
+                                {open() ? t('item.details.hero.collapse') : t('item.details.hero.expand')}
+                            </button>
+                        </Show>
+                    </p>
                 )}
             </Show>
         </section>

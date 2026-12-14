@@ -17,8 +17,9 @@ dialog[data-wide] {
 dialog[data-sheet] {
     max-width: 24rem;
 }
+/* 8 px all round: the focus ring (outline and offset) of a full-width row stays inside the scrolling box. */
 dialog[data-sheet] > * {
-    margin: 0;
+    margin: 0.5rem;
 }
 dialog[open] {
     animation: scaleup 140ms ease-out both;

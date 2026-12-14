@@ -7,8 +7,8 @@ details:
     favorite: Favorite
     moreOptions: More options
     critics: Critics
-    collapse: Collapse
-    expand: Expand
+    collapse: See less
+    expand: See more
   info:
     genre:
       one: Genre

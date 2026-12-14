@@ -14,7 +14,7 @@ export type { Outcome } from './actions';
 function Sheet(props: { item: Entry; commands: Command[]; onPick: (id?: string) => void }) {
     return (
         <Dialog label={props.item.Name} sheet onClose={() => props.onPick()}>
-            <div role="menu" class="py-2">
+            <div role="menu">
                 <For each={props.commands}>
                     {(c) => (
                         <button
