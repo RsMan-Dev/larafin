@@ -80,39 +80,37 @@ export default function Hero(props: {
                         </Show>
                     </div>
                 )}
-                {/* as Jellyfin: an episode or a season under its series' name, the way back to the series */}
-                {(it().Type === 'Episode' || it().Type === 'Season') && item()?.SeriesId ? (
-                    <>
-                        <h1 class={TITLE}>
-                            <Link href={`/web/items/${item()?.SeriesId}`} class="focusable rounded" data-nav>
-                                {item()?.SeriesName}
+                {/* One header for a series, its seasons and episodes: the series' logo, else its name, linked from a season or an
+                    episode, which add their own line under it. */}
+                {(() => {
+                    const series = (it().Type === 'Episode' || it().Type === 'Season') && item()?.SeriesId ? item() : undefined;
+                    const name = () => (series ? series.SeriesName : it().Name) ?? '';
+                    const head = (
+                        <Show when={logoFailed() ? null : imageUrl(it(), 'Logo', 600)} fallback={<h1 class={TITLE}>{name()}</h1>}>
+                            {(src) => <img src={src()} alt={name()} class="max-h-32 max-w-[80vw]" onError={() => setLogoFailed(true)} />}
+                        </Show>
+                    );
+                    if (!series) return head;
+                    return (
+                        <>
+                            <Link href={`/web/items/${series.SeriesId}`} class="focusable inline-block rounded" data-nav>
+                                {head}
                             </Link>
-                        </h1>
-                        <p class="text-3xl font-semibold text-soft max-md:text-xl">
-                            {it().Type === 'Season' ? (
-                                it().Name
-                            ) : (
-                                <>
-                                    <Link href={`/web/items/${item()?.SeasonId}`} class="focusable rounded" data-nav>
-                                        {item()?.SeasonName}
-                                    </Link>
-                                    {` - ${item()?.IndexNumber != null ? `${item()?.IndexNumber}. ` : ''}${it().Name}`}
-                                </>
-                            )}
-                        </p>
-                    </>
-                ) : (
-                    <Show when={logoFailed() ? null : imageUrl(it(), 'Logo', 600)} fallback={<h1 class={TITLE}>{it().Name}</h1>}>
-                        {(src) => (
-                            <img
-                                src={src()}
-                                alt={it().Name}
-                                class="max-h-32 max-w-[80vw]"
-                                onError={() => setLogoFailed(true)}
-                            />
-                        )}
-                    </Show>
-                )}
+                            <p class="text-3xl font-semibold text-soft max-md:text-xl">
+                                {it().Type === 'Season' ? (
+                                    it().Name
+                                ) : (
+                                    <>
+                                        <Link href={`/web/items/${series.SeasonId}`} class="focusable rounded" data-nav>
+                                            {series.SeasonName}
+                                        </Link>
+                                        {` - ${series.IndexNumber != null ? `${series.IndexNumber}. ` : ''}${it().Name}`}
+                                    </>
+                                )}
+                            </p>
+                        </>
+                    );
+                })()}
                 <Show when={item()?.OriginalTitle && item()?.OriginalTitle !== it().Name}>
                     <p class="text-muted">{item()?.OriginalTitle}</p>
                 </Show>
