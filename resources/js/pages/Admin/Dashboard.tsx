@@ -15,16 +15,15 @@ export default function Dashboard() {
 
     return (
         <AdminLayout wide section="dashboard" title={t('admin.dashboard.title')}>
-            <div class="lg:flex">
-                <div class="grid min-w-0 flex-1 items-start gap-6 md:grid-cols-2 2xl:grid-cols-3">
-                    <ServerCard info={info} />
-                    <ItemCounts />
-                    <RunningTasks />
-                    <Alerts />
-                    <RecentActivity />
-                    <Paths info={info} />
-                </div>
-                <div class="mt-6 lg:mt-0 lg:ml-6 lg:w-96 lg:shrink-0">
+            {/* Active devices last and full width: the one list that grows, as in Jellyfin. */}
+            <div class="grid items-start gap-6 md:grid-cols-2 2xl:grid-cols-3">
+                <ServerCard info={info} />
+                <ItemCounts />
+                <RunningTasks />
+                <Alerts />
+                <RecentActivity />
+                <Paths info={info} />
+                <div class="col-span-full">
                     <ActiveDevices />
                 </div>
             </div>

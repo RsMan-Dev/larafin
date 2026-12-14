@@ -12,7 +12,7 @@ export default function ActiveDevices() {
     createTimer(() => void refetch(), 10_000, setInterval);
     const playing = () => (sessions() ?? []).filter((s) => s.NowPlayingItem);
     return (
-        <section class="dashboard-card h-full">
+        <section class="dashboard-card">
             <h2 class="section-title">{t('admin.dashboard.activeDevices')}</h2>
             <Alert text={sessions.error && message(sessions.error)} />
             <ul class="grid gap-4">
