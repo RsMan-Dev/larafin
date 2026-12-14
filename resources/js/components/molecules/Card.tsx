@@ -227,7 +227,8 @@ export default function Card(props: {
                 )}
                 {/* Over the picture, under the badges: an extension may play a preview there. */}
                 <Slot name="card.media" ctx={props.item} class="absolute inset-0" />
-                <Slot name="card.badges" ctx={props.item} class="absolute top-2 left-2 flex gap-1" />
+                {/* The whole picture, clicks passing through: each extension places its badges in the corner it wants. */}
+                <Slot name="card.badges" ctx={props.item} class="pointer-events-none absolute inset-0" />
                 {info().Played && (
                     <span class="absolute top-2 right-2 flex h-6 w-6 items-center justify-center rounded-full bg-badge text-accent-on">
                         <Icon name="check" size={16} />

@@ -80,10 +80,11 @@ pub async fn settings(Authenticated(_me): Authenticated<User>, Params(id): Param
     Ok(Json(values))
 }
 
-/// `GET /extensions/{id}/{file}`: `client.js`, `style.css` or a `lang.<language>.yml`, cached for good since its URL carries the version.
-pub async fn file(Params((id, file)): Params<(String, String)>) -> laravel::Result<Response> {
+/// `GET /extensions/{id}/{stamp}/{file}`: `client.js` and the modules it imports, `style.css` or a `lang.<language>.yml`,
+/// cached for good since the path carries the version: a module's relative imports carry it too.
+pub async fn file(Params((id, _stamp, file)): Params<(String, String, String)>) -> laravel::Result<Response> {
     let content_type = match file.as_str() {
-        "client.js" => "text/javascript; charset=utf-8",
+        f if extensions::is_module(f) => "text/javascript; charset=utf-8",
         "style.css" => "text/css; charset=utf-8",
         f if extensions::lang_of(f).is_some() => "text/yaml; charset=utf-8",
         _ => return Err(laravel::abort(404)),

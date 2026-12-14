@@ -1,3 +1,5 @@
+/* On a card the badge overlay covers the picture: the request status sits at its top left. */
+[data-extension="seerr"].inset-0 > .seerr-tag { position: absolute; top: 0.5rem; left: 0.5rem; }
 .seerr-tag { display: inline-block; padding: 0.1rem 0.5rem; border-radius: 999px; font-size: 0.7rem; font-weight: bold; }
 .seerr-tag-0, .seerr-tag-1 { background: #6b7280; color: #fff; }
 .seerr-tag-2 { background: #f59e0b; color: #1c1917; }

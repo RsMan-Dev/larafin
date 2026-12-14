@@ -261,8 +261,8 @@ function onKey(e: KeyboardEvent) {
     const dir = DIRS[e.key];
     // A slider keeps its sideways arrows: they move its value.
     if (dir?.[0] && (target?.getAttribute('role') === 'slider' || (target instanceof HTMLInputElement && target.type === 'range'))) return;
-    // On TV arrows leave a closed select instead of changing its value; Enter opens its list.
-    if (!dir || (isField(target) && target?.dataset.navLocked === undefined && dir[0]) || (target instanceof HTMLSelectElement && !isTv())) return;
+    // Arrows leave a closed select instead of changing its value; Enter opens its list.
+    if (!dir || (isField(target) && target?.dataset.navLocked === undefined && dir[0])) return;
     e.preventDefault();
     // One move per frame: a held key on a slow TV must not pile up layouts.
     if (moving || (e.repeat && e.timeStamp - lastMove < REPEAT_MS)) return;

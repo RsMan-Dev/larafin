@@ -47,7 +47,7 @@ pub fn routes(route: &mut Router) {
     route.get("/UserImage", api(images::user_show));
     route.get("/Branding/Splashscreen", api(images::splash_show));
     route.get("/GetUtcTime", api(extras::utc_time));
-    route.get("/extensions/{id}/{file}", extensions::file);
+    route.get("/extensions/{id}/{stamp}/{file}", extensions::file);
     route.middleware(Authenticate::via::<DeviceTokens>()).group(|route| {
         route.get("/LiveTv/LiveStreamFiles/{streamId}/{file}", api(live_tv::stream_file));
         route.get("/LiveTv/LiveRecordings/{recordingId}/stream", api(recordings::stream));

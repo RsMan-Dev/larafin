@@ -78,10 +78,11 @@ async fn an_extension_answers_its_routes_keeps_its_data_and_detects_segments(app
     assert_eq!(public.json()["greeting"], "yo");
 
     // Its web client is served for good, under the version the pages share.
-    let script = app.get("/extensions/hello/client.js").await;
+    let script = app.get("/extensions/hello/1/client.js").await;
     script.assert_ok();
     assert!(script.header("cache-control").is_some_and(|c| c.contains("immutable")));
-    app.get("/extensions/hello/server.wasm").await.assert_status(404);
+    app.get("/extensions/hello/1/server.wasm").await.assert_status(404);
+    app.get("/extensions/hello/1/missing.js").await.assert_status(404);
 
     // A route that never returns is stopped by its budget.
     let started = Instant::now();

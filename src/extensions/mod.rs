@@ -120,7 +120,7 @@ pub fn with_hook(hook: &str) -> Vec<Arc<Extension>> {
 }
 
 pub fn clients() -> Vec<Client> {
-    let shown = |e: &Extension, file: &str| format!("/extensions/{}/{file}?v={}", e.manifest.id, e.stamp);
+    let shown = |e: &Extension, file: &str| format!("/extensions/{}/{}/{file}", e.manifest.id, e.stamp);
     all()
         .iter()
         .filter(|e| e.enabled && (e.client || e.style))
@@ -348,6 +348,11 @@ pub fn lang_of(file: &str) -> Option<&str> {
     file.strip_prefix("lang.")?.strip_suffix(".yml").filter(|l| (2..=3).contains(&l.len()) && l.bytes().all(|b| b.is_ascii_lowercase()))
 }
 
+/// A web module of an extension, `client.js` or one it imports: a plain `name.js`, nothing that leaves its folder.
+pub fn is_module(file: &str) -> bool {
+    file.strip_suffix(".js").is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_'))
+}
+
 #[cfg(test)]
 mod lang_tests {
     #[test]
@@ -355,5 +360,7 @@ mod lang_tests {
         assert_eq!(super::lang_of("lang.fr.yml"), Some("fr"));
         assert_eq!(super::lang_of("lang.../x.yml"), None);
         assert_eq!(super::lang_of("client.js"), None);
+        assert!(super::is_module("client.js") && super::is_module("quality-tags.js"));
+        assert!(!super::is_module("../x.js") && !super::is_module(".js") && !super::is_module("a.js.map"));
     }
 }

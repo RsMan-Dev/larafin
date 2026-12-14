@@ -50,6 +50,11 @@ function hostFor(id: string, texts: { t: (key: string, params?: Params) => strin
         api: (path: string, init?: RequestInit) => fetch(path, { ...init, headers: headers(init) }),
         /** Its settings, those of kind `secret` left out. */
         settings: () => fetch(`/extensions/${id}/settings`, { headers: headers() }).then((r) => (r.ok ? r.json() : {})),
+        /** This screen's device profile, as the player sends it with `PlaybackInfo`: Jellyfin then answers how each item would play here. */
+        deviceProfile: async () => {
+            const [{ deviceProfile }, { playbackSettings }] = await Promise.all([import('../player/profile'), import('../player/prefs')]);
+            return deviceProfile(await playbackSettings());
+        },
         visit: (href: string, options?: { replace?: boolean }) => router.visit(href, options),
         /** Its own texts, from its `lang.<language>.yml`, in the user's language. */
         t: texts.t,
