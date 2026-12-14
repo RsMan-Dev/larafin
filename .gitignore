@@ -22,6 +22,7 @@
 
 # Runtime files
 /storage/app/*
+!/storage/app/.gitignore
 /storage/logs
 /storage/framework
 __pycache__/
