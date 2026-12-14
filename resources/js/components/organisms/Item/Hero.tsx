@@ -32,7 +32,8 @@ export default function Hero(props: {
     const it = () => props.item;
     // The item-only fields: a person, a name or a view never carries them.
     const item = () => (isItem(props.item) ? props.item : undefined);
-    const [logoFailed, setLogoFailed] = createSignal(false);
+    // The logo that failed to load, so another item's logo is tried again.
+    const [logoFailed, setLogoFailed] = createSignal<string | null>(null);
     const [open, setOpen] = createSignal(false);
     const [clipped, setClipped] = createSignal(false);
     let overview: HTMLSpanElement | undefined;
@@ -86,8 +87,8 @@ export default function Hero(props: {
                     const series = (it().Type === 'Episode' || it().Type === 'Season') && item()?.SeriesId ? item() : undefined;
                     const name = () => (series ? series.SeriesName : it().Name) ?? '';
                     const head = (
-                        <Show when={logoFailed() ? null : imageUrl(it(), 'Logo', 600)} fallback={<h1 class={TITLE}>{name()}</h1>}>
-                            {(src) => <img src={src()} alt={name()} class="max-h-32 max-w-[80vw]" onError={() => setLogoFailed(true)} />}
+                        <Show when={((url) => (url === logoFailed() ? null : url))(imageUrl(it(), 'Logo', 600))} fallback={<h1 class={TITLE}>{name()}</h1>}>
+                            {(src) => <img src={src()} alt={name()} class="max-h-32 max-w-[80vw]" onError={() => setLogoFailed(src())} />}
                         </Show>
                     );
                     if (!series) return head;
