@@ -93,7 +93,7 @@ export default function Card(props: {
         wait = Math.min(wait * 2, 60000);
     };
     onCleanup(() => clearTimeout(retry));
-    // TV, in a row: the focused card opens a panel (card.css) with its poster at once, its backdrop once the cursor rests.
+    // In a row, the focused card on TV, the hovered one elsewhere, opens a panel (card.css) with its poster at once, its backdrop once the cursor rests.
     const [pop, setPop] = createSignal<'open' | 'closing' | false>(false);
     let poster: HTMLImageElement | undefined;
     let media: HTMLDivElement | undefined;
@@ -111,7 +111,7 @@ export default function Card(props: {
         bg.onerror = () => bg.remove();
     };
     const openPop = () => {
-        if (!isTv() || !pops() || !el.parentElement?.classList.contains('scroller')) return;
+        if (!pops() || !el.parentElement?.classList.contains('scroller')) return;
         clearTimeout(shut);
         clearTimeout(rest);
         setPop('open');
@@ -159,8 +159,10 @@ export default function Card(props: {
             data-pops={pops() ? '' : undefined}
             onPointerDown={(e) => (touch = e.pointerType === 'touch')}
             data-cursor-box={pop() === 'open' ? 'card-pop' : undefined}
-            onFocusIn={() => (again(), openPop())}
-            onFocusOut={(e) => !el.contains(e.relatedTarget as Node | null) && closePop(e.relatedTarget as Node | null)}
+            onFocusIn={() => (again(), isTv() && openPop())}
+            onFocusOut={(e) => isTv() && !el.contains(e.relatedTarget as Node | null) && closePop(e.relatedTarget as Node | null)}
+            onMouseEnter={() => !isTv() && !touch && openPop()}
+            onMouseLeave={(e) => !isTv() && closePop((e.relatedTarget as Element | null)?.closest?.('.scroller > [data-pops]') ?? null)}
             onContextMenu={(e) => {
                 if (!acts) return;
                 e.preventDefault();
