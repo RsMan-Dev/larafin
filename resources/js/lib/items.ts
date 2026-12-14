@@ -27,7 +27,9 @@ export const downloadUrl = (id: string) => `/Items/${id}/Download?ApiKey=${encod
 /** Image URL with jellyfin-web fallbacks to the parent item, or null when no tag exists. */
 /** jellyfin-web's details backdrop: the item's own backdrop, else its thumb, never a parent's. */
 export function detailBackdrop(item: Entry): string | null {
-    if (item.BackdropImageTags?.length) return imageUrl(item, 'Backdrop', 1920);
+    // As Jellyfin: an episode or a season without its own backdrop takes its series'.
+    const backdrop = imageUrl(item, 'Backdrop', 1920);
+    if (backdrop) return backdrop;
     return item.ImageTags?.Thumb ? imageUrl(item, 'Thumb', 1920) : null;
 }
 
