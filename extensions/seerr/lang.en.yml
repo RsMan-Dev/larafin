@@ -48,3 +48,19 @@ notFound: "Page not found."
 cast: "Cast"
 recommendations: "Recommendations"
 similar: "Similar"
+manifest:
+  name: "Seerr"
+  description: "Seerr's rows on the home page, its results beside the search, its request status on posters, and its recommendations and filmography beside movies, shows and people."
+  settings:
+    url:
+      label: "Seerr address"
+      help: "http://seerr:5055"
+    api_key:
+      label: "Seerr API key"
+    home_rows:
+      label: "Home rows"
+      help: "Among trending, movies, tv, upcoming, upcoming-tv, requests"
+    search:
+      label: "Search Seerr beside the library"
+    item_sections:
+      label: "Sections on movies, shows and people"

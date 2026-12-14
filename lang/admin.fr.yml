@@ -382,16 +382,16 @@ user:
   addSchedule: Ajouter la plage
   removeSchedule: Retirer la plage
   days:
-    everyday: Everyday
-    weekdays: Weekdays
-    weekend: Weekend
-    sunday: Sunday
-    monday: Monday
-    tuesday: Tuesday
-    wednesday: Wednesday
-    thursday: Thursday
-    friday: Friday
-    saturday: Saturday
+    everyday: Tous les jours
+    weekdays: En semaine
+    weekend: Week-end
+    sunday: Dimanche
+    monday: Lundi
+    tuesday: Mardi
+    wednesday: Mercredi
+    thursday: Jeudi
+    friday: Vendredi
+    saturday: Samedi
   flags:
     remoteAccess: Autoriser les connexions distantes à ce serveur
     media: Autoriser la lecture de média

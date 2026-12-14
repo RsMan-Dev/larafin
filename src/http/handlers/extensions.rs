@@ -29,6 +29,7 @@ pub struct Listed {
     error: Option<String>,
     server: bool,
     client: bool,
+    texts: Vec<String>,
     values: BTreeMap<String, Value>,
 }
 
@@ -45,6 +46,7 @@ pub async fn index(Authenticated(me): Authenticated<User>) -> laravel::Result<Js
             error: e.error.clone(),
             server: e.server.is_some(),
             client: e.client,
+            texts: extensions::texts(&e),
         });
     }
     Ok(Json(listed))
@@ -89,7 +91,7 @@ pub async fn file(Params((id, _stamp, file)): Params<(String, String, String)>) 
         f if extensions::lang_of(f).is_some() => "text/yaml; charset=utf-8",
         _ => return Err(laravel::abort(404)),
     };
-    let extension = extensions::get(&id).filter(|e| e.enabled).ok_or_else(|| laravel::abort(404))?;
+    let extension = extensions::get(&id).filter(|e| e.enabled || extensions::lang_of(&file).is_some()).ok_or_else(|| laravel::abort(404))?;
     let bytes = tokio::fs::read(extension.dir.join(&file)).await.map_err(|_| laravel::abort(404))?;
     Ok(laravel::axum::body::Bytes::from(bytes).with_header("content-type", content_type).with_header("cache-control", "public, max-age=31536000, immutable").into_response())
 }

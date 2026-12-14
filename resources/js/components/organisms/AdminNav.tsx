@@ -1,6 +1,6 @@
 import { createResource, For, Show } from 'solid-js';
 import { t } from '../../lib/i18n';
-import { configurable, extensionsVersion, listExtensions } from '../../lib/extensionsAdmin';
+import { configurable, extensionsVersion, listExtensions, manifestText } from '../../lib/extensionsAdmin';
 import NavEntry from '../molecules/NavEntry';
 
 const ADMIN_GROUPS: [string, [string, string, string][]][] = [
@@ -43,7 +43,7 @@ export default function AdminNav() {
                     <For each={links}>{([href, label, icon]) => <NavEntry href={href} icon={icon} label={t(label)} exact={href === '/web/admin' || href === '/web/admin/extensions'} />}</For>
                     <Show when={title === 'app.shell.adminGroups.plugins'}>
                         <For each={exts()?.filter(configurable)}>
-                            {(e) => <NavEntry href={`/web/admin/extensions/${e.id}`} icon="tune" label={e.name || e.id} />}
+                            {(e) => <NavEntry href={`/web/admin/extensions/${e.id}`} icon="tune" label={manifestText(e, 'manifest.name', e.name || e.id)} />}
                         </For>
                     </Show>
                 </section>

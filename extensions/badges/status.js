@@ -5,15 +5,15 @@ const within = (date, days) => {
     return age >= 0 && age <= days * DAY;
 };
 
-function text(item, settings) {
+function text(item, settings, t) {
     const played = !!(item.UserData && item.UserData.Played);
     const premiered = within(item.PremiereDate, settings.status_new_days);
-    if (premiered && item.Type === 'Movie') return 'New Movie';
-    if (premiered && item.Type === 'Series') return 'New Series';
-    if (premiered && !played && (item.Type === 'Season' || item.Type === 'Episode')) return 'New Episode';
-    if (within(item.DateCreated, settings.status_added_days)) return 'Just Added';
-    if (item.Type === 'Series' && item.Status === 'Ended') return 'Ended';
-    if (item.Type === 'Series' && item.Status === 'Continuing') return 'Returning';
+    if (premiered && item.Type === 'Movie') return t('status.newMovie');
+    if (premiered && item.Type === 'Series') return t('status.newSeries');
+    if (premiered && !played && (item.Type === 'Season' || item.Type === 'Episode')) return t('status.newEpisode');
+    if (within(item.DateCreated, settings.status_added_days)) return t('status.justAdded');
+    if (item.Type === 'Series' && item.Status === 'Ended') return t('status.ended');
+    if (item.Type === 'Series' && item.Status === 'Continuing') return t('status.returning');
     return '';
 }
 
@@ -22,8 +22,8 @@ export default {
     corner: 'tr',
     fields: ['DateCreated', 'PremiereDate', 'Status', 'UserData'],
     types: ['Movie', 'Series', 'Season', 'Episode'],
-    chips(item, settings) {
-        const label = text(item, settings);
+    chips(item, settings, { host }) {
+        const label = text(item, settings, host.t);
         return label ? [Object.assign(document.createElement('span'), { className: 'badge-status', textContent: label })] : [];
     },
 };

@@ -19,13 +19,13 @@ COUNTRIES.forEach(([code, ...names]) => names.forEach((name) => COUNTRY.set(name
 
 const chip = (cls, text) => Object.assign(document.createElement('span'), { className: `badge-chip ${cls}`, textContent: text });
 
-function ageChip(item) {
+function ageChip(item, t) {
     const born = item.PremiereDate ? new Date(item.PremiereDate) : null;
     if (!born || isNaN(born)) return null;
     const died = item.EndDate ? new Date(item.EndDate) : null;
     const years = Math.floor(((died || new Date()) - born) / YEAR_MS);
     if (years < 0) return null;
-    return died ? chip('badge-dead', `† ${years}y`) : chip('badge-person-age', `${years}y`);
+    return died ? chip('badge-dead', `† ${t('people.years', { count: years })}`) : chip('badge-person-age', t('people.years', { count: years }));
 }
 
 function birthplaceChip(item) {
@@ -49,8 +49,8 @@ export default {
     fields: ['PremiereDate', 'EndDate', 'ProductionLocations'],
     types: ['Person'],
     episode: false,
-    chips(item, settings) {
+    chips(item, settings, { host }) {
         if (settings.people === false) return [];
-        return [ageChip(item), birthplaceChip(item)].filter(Boolean);
+        return [ageChip(item, host.t), birthplaceChip(item)].filter(Boolean);
     },
 };

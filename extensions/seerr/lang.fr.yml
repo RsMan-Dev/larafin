@@ -48,3 +48,19 @@ notFound: "Page introuvable."
 cast: "Distribution"
 recommendations: "Recommandations"
 similar: "Similaires"
+manifest:
+  name: "Seerr"
+  description: "Les étagères de Seerr sur l'accueil, ses résultats à côté de la recherche, son statut de demande sur les affiches, et ses recommandations et filmographie à côté des films, séries et personnes."
+  settings:
+    url:
+      label: "Adresse de Seerr"
+      help: "http://seerr:5055"
+    api_key:
+      label: "Clé d'API Seerr"
+    home_rows:
+      label: "Étagères de l'accueil"
+      help: "Parmi trending, movies, tv, upcoming, upcoming-tv, requests"
+    search:
+      label: "Chercher dans Seerr à côté de la médiathèque"
+    item_sections:
+      label: "Sections sur les films, séries et personnes"

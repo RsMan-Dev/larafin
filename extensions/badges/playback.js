@@ -45,7 +45,7 @@ export default {
         if (!cache.has(item.Id)) cache.set(item.Id, load(ctx.host, item.Id));
         return cache.get(item.Id).then((source) => {
             if (!source || source.SupportsDirectPlay) return [];
-            return source.SupportsDirectStream ? [chip('Remux', "Won't direct play")] : [chip('Transcode', '')];
+            return source.SupportsDirectStream ? [chip('Remux', ctx.host.t('playback.notDirectPlay'))] : [chip('Transcode', '')];
         });
     },
 };

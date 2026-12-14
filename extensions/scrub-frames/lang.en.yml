@@ -1,0 +1,12 @@
+manifest:
+  name: "Frames of the video"
+  description: "Small pictures of the video, before and after the position aimed at on the bar, as on Netflix. They are kept as one tiny AV1 video per item (about 170 KB an hour), made the first time the item is played, one video at a time."
+  settings:
+    step:
+      label: "Seconds between two pictures"
+    count:
+      label: "Pictures on each side"
+    width:
+      label: "Width of a picture (pixels)"
+  tasks:
+    strips: "Make the pictures asked for"

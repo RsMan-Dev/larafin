@@ -31,7 +31,10 @@ function read(f: Field, user: UserDto | null, prefs: DisplayPrefs | null): unkno
     const raw = f.where === 'user' ? config[f.key] : f.where === 'display' ? prefs?.CustomPrefs?.[f.key] : localStorage.getItem(localKey(f.key));
     if (f.type === 'hidden') return raw;
     const value = raw === undefined || raw === null ? f.def ?? '' : raw;
-    return f.type === 'check' ? value === true || value === 'true' : String(value);
+    if (f.type === 'check') return value === true || value === 'true';
+    // A stored region tag such as `en-US` shows as its base option `en` when only the base is offered.
+    const base = String(value).split('-')[0];
+    return f.options && !f.options.some(([v]) => v === String(value)) && f.options.some(([v]) => v === base) ? base : String(value);
 }
 
 function Input(props: { field: Field; value: string; onChange: (v: string) => void }) {

@@ -1,11 +1,12 @@
 import { usePage } from '../../../lib/inertia';
-import { setLanguage, t } from '../../../lib/i18n';
+import { LOCALES, setLanguage, t } from '../../../lib/i18n';
 import { FieldsForm } from './fields';
 import type { Field, State } from './fields';
 import type { SharedProps } from '../../../types';
 
 const THEMES = (): [string, string][] => [['dark', t('prefs.display.themes.dark')], ['light', t('prefs.display.themes.light')], ['appletv', 'Apple TV'], ['blueradiance', 'Blue Radiance'], ['purplehaze', 'Purple Haze'], ['wmc', 'WMC']];
-const LANGUAGE = (): [string, string][] => [['', t('prefs.options.auto')], ['fr', 'Français'], ['en-US', 'English']]; // i18n-ignore
+const NAMES: Record<string, string> = { fr: 'Français', en: 'English', de: 'Deutsch', es: 'Español', it: 'Italiano', pt: 'Português', nl: 'Nederlands', pl: 'Polski', ru: 'Русский', tr: 'Türkçe', zh: '中文', ja: '日本語', ko: '한국어' }; // i18n-ignore
+const LANGUAGE = (): [string, string][] => [['', t('prefs.options.auto')], ...LOCALES.map((l): [string, string] => [l, NAMES[l] ?? l])];
 const LOCALE = (): [string, string][] => [
     ['', t('prefs.display.sameAsLanguage')],
     ['fr', 'Français (France)'], // i18n-ignore

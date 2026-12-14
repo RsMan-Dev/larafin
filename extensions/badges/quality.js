@@ -108,7 +108,7 @@ function framerate(video) {
 }
 
 // `series`: the card is a Series or Season, so its versions and bitrate are not shown.
-export function labels(item, settings, series) {
+export function labels(item, settings, series, t) {
     const source = (item.MediaSources || [])[0] || {};
     const streams = source.MediaStreams || [];
     const video = streams.find((s) => s.Type === 'Video');
@@ -117,7 +117,7 @@ export function labels(item, settings, series) {
     const add = (text, cls) => { if (text) out.push({ text, cls }); };
     if (video && settings.quality_resolution) {
         const r = resolution(video);
-        add(r, RES_CLASS[r.replace(/i$/, 'p')]);
+        add(r === 'LOW-RES' ? t('quality.lowRes') : r, RES_CLASS[r.replace(/i$/, 'p')]);
     }
     if (settings.quality_source) {
         const hit = SOURCES.find(([p]) => has(file, p));
@@ -145,8 +145,8 @@ export function labels(item, settings, series) {
     if (video && settings.quality_runtime) add(runtime(item), 'q-other');
     if (video && settings.quality_aspect) add(aspect(video), 'q-other');
     if (video && settings.quality_framerate) add(framerate(video), 'q-other');
-    if (!series && settings.quality_versions && (item.MediaSources || []).length > 1) add(`${item.MediaSources.length} versions`, 'q-other');
-    if (!series && settings.quality_bitrate && source.Bitrate) add(`${(source.Bitrate / 1e6).toFixed(1)} Mbps`, 'q-other');
+    if (!series && settings.quality_versions && (item.MediaSources || []).length > 1) add(t('quality.versions', { count: item.MediaSources.length }), 'q-other');
+    if (!series && settings.quality_bitrate && source.Bitrate) add(t('quality.bitrate', { value: (source.Bitrate / 1e6).toFixed(1) }), 'q-other');
     return out;
 }
 
@@ -159,6 +159,6 @@ export default {
     types: ['Movie', 'Episode', 'Video', 'MusicVideo', 'Series', 'Season'],
     episode: true,
     chips(item, settings, ctx) {
-        return labels(item, settings, !!ctx.series).map(({ text, cls }) => chip(text, cls));
+        return labels(item, settings, !!ctx.series, ctx.host.t).map(({ text, cls }) => chip(text, cls));
     },
 };

@@ -1,0 +1,12 @@
+manifest:
+  name: "Images de la vidéo"
+  description: "De petites images de la vidéo, avant et après la position visée sur la barre, comme sur Netflix. Elles sont gardées sous forme d'une minuscule vidéo AV1 par élément (environ 170 Ko par heure), créée la première fois que l'élément est lu, une vidéo à la fois."
+  settings:
+    step:
+      label: "Secondes entre deux images"
+    count:
+      label: "Images de chaque côté"
+    width:
+      label: "Largeur d'une image (pixels)"
+  tasks:
+    strips: "Créer les images demandées"

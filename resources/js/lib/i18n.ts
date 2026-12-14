@@ -80,7 +80,7 @@ export const number = (value: number, options?: Intl.NumberFormatOptions) => val
  * An extension's `t`, over its own `lang.<language>.yml` (the URLs its server announces): same rules as `t`.
  * YAML is parsed here, so js-yaml loads only when an extension ships translations.
  */
-export function extensionTexts(urls: string[]): { t: (key: string, params?: Params) => string; ready: Promise<unknown> } {
+export function extensionTexts(urls: string[]): { t: (key: string, params?: Params) => string; has: (key: string) => boolean; ready: Promise<unknown> } {
     const fetched = new Map<string, Promise<Dict>>();
     const get = (lang: string): Promise<Dict> => {
         const url = urls.find((u) => u.includes(`/lang.${lang}.yml`));
@@ -91,5 +91,6 @@ export function extensionTexts(urls: string[]): { t: (key: string, params?: Para
     const [dict, source] = createRoot(() => [createResource(state.locale, get)[0], createResource(() => SOURCE, get)[0]]);
     // The extension starts once its texts are in: a client.js building its DOM at once would otherwise show bare keys.
     const ready = Promise.all([get(state.locale()), get(SOURCE)]).catch(() => undefined);
-    return { t: (key, params) => translate(find(loaded(dict), key) ?? find(loaded(source), key), key, params), ready };
+    const text = (key: string) => find(loaded(dict), key) ?? find(loaded(source), key);
+    return { t: (key, params) => translate(text(key), key, params), has: (key) => typeof text(key) === 'string', ready };
 }

@@ -75,7 +75,7 @@ export default {
     fields: ['MediaStreams', 'MediaSources'],
     types: ['Movie', 'Episode', 'Video', 'MusicVideo', 'Series', 'Season'],
     episode: true,
-    chips(item, settings) {
+    chips(item, settings, { host }) {
         const audioOn = settings.languages_audio !== false;
         const subsOn = settings.languages_subtitles === true;
         if (!audioOn && !subsOn) return [];
@@ -87,8 +87,8 @@ export default {
             const audio = distinct(streams
                 .filter((s) => s.Type === 'Audio' && usable(s) && !/commentary/i.test(s.Title || ''))
                 .map((s) => ({ code: s.Language })));
-            if (settings.languages_count === true && audio.length === 2) out.push(chip('badge-count', 'Dual'));
-            if (settings.languages_count === true && audio.length > 2) out.push(chip('badge-count', 'Multi'));
+            if (settings.languages_count === true && audio.length === 2) out.push(chip('badge-count', host.t('languages.dual')));
+            if (settings.languages_count === true && audio.length > 2) out.push(chip('badge-count', host.t('languages.multi')));
             audio.slice(0, max).forEach((entry) => out.push(langChip(entry, codes, '')));
         }
         if (subsOn) {

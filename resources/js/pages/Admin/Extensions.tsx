@@ -1,7 +1,7 @@
 import { createResource, For, Show } from 'solid-js';
 import { Link } from '../../lib/inertia';
 import { t } from '../../lib/i18n';
-import { call, configurable, extensionsChanged, listExtensions } from '../../lib/extensionsAdmin';
+import { call, configurable, extensionsChanged, listExtensions, manifestText } from '../../lib/extensionsAdmin';
 import AdminLayout from '../../components/templates/AdminLayout';
 import Alert from '../../components/atoms/Alert';
 import Icon from '../../components/atoms/Icon';
@@ -21,14 +21,14 @@ export default function Extensions() {
                         <li class="surface flex items-center rounded-xl p-4">
                             <div class="min-w-0 flex-1">
                                 <div class="flex items-baseline">
-                                    <span class="truncate font-medium">{e.name || e.id}</span>
+                                    <span class="truncate font-medium">{manifestText(e, 'manifest.name', e.name || e.id)}</span>
                                     <span class="ml-2 text-sm text-muted">{e.version}</span>
                                     <Show when={e.builtin}>
                                         <span class="ml-2 rounded bg-white/10 px-2 text-xs text-soft">{t('admin.extensions.builtin')}</span>
                                     </Show>
                                 </div>
                                 <Show when={e.description}>
-                                    <p class="line-clamp-2 text-sm text-soft">{e.description}</p>
+                                    <p class="line-clamp-2 text-sm text-soft">{manifestText(e, 'manifest.description', e.description)}</p>
                                 </Show>
                                 <Alert text={e.error ?? ''} />
                             </div>

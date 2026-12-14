@@ -1,0 +1,8 @@
+manifest:
+  name: "Trailers on cards"
+  description: "Plays the YouTube trailer inside a card while focus or the pointer stays on it, in a wide panel over the card, as on Netflix."
+  settings:
+    delay:
+      label: "Delay before the trailer (ms)"
+    sound:
+      label: "Play the trailer with sound"

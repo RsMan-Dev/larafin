@@ -1,0 +1,22 @@
+manifest:
+  name: "Segments"
+  description: "Introductions, résumés, génériques et aperçus : d'après les noms des chapitres du fichier, TheIntroDB (TMDB) et SkipDB (IMDb), puis en comparant les premières minutes des épisodes d'une saison et en repérant le générique à ses images sombres."
+  settings:
+    chapters:
+      label: "Lire les noms des chapitres"
+    theintrodb:
+      label: "Interroger TheIntroDB"
+    theintrodb_key:
+      label: "Clé d'API TheIntroDB (facultative)"
+    skipdb:
+      label: "Interroger SkipDB"
+    fingerprints:
+      label: "Comparer les images des épisodes d'une saison"
+    intro_minutes:
+      label: "Minutes cherchées pour l'introduction"
+    credits_minutes:
+      label: "Minutes cherchées pour le générique"
+    min_intro_seconds:
+      label: "Introduction la plus courte (secondes)"
+  tasks:
+    detect: "Détecter introductions et génériques à partir des images"

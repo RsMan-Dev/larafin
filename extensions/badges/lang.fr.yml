@@ -1,0 +1,124 @@
+status:
+  newMovie: "Nouveau film"
+  newSeries: "Nouvelle série"
+  newEpisode: "Nouvel épisode"
+  justAdded: "Tout juste ajouté"
+  ended: "Terminée"
+  returning: "En cours"
+languages:
+  dual: "Double"
+  multi: "Multi"
+quality:
+  lowRes: "Basse résolution"
+  versions: "{count} versions"
+  bitrate: "{value} Mbit/s"
+playback:
+  notDirectPlay: "Pas de lecture directe"
+people:
+  years: "{count} ans"
+manifest:
+  name: "Pastilles d'affiche"
+  description: "Toutes les pastilles d'affiche de Jellyfin Enhanced : qualité, langues, genres, notes, classification d'âge, personnes, studios, étiquettes personnalisées, statut et lecture directe, chacune dans le coin de votre choix."
+  settings:
+    quality:
+      label: "Qualité"
+    quality_corner:
+      label: "Coin de la qualité"
+      help: "tl, tr, bl ou br"
+    quality_resolution:
+      label: "Qualité : résolution"
+    quality_source:
+      label: "Qualité : source"
+    quality_range:
+      label: "Qualité : HDR et Dolby Vision"
+    quality_special:
+      label: "Qualité : IMAX et 3D"
+    quality_codec:
+      label: "Qualité : codec vidéo"
+    quality_audio:
+      label: "Qualité : audio"
+    quality_edition:
+      label: "Qualité : édition"
+    quality_runtime:
+      label: "Qualité : durée"
+    quality_aspect:
+      label: "Qualité : format d'image"
+    quality_framerate:
+      label: "Qualité : images par seconde"
+    quality_versions:
+      label: "Qualité : nombre de versions"
+    quality_bitrate:
+      label: "Qualité : débit"
+    quality_hide_sdr:
+      label: "Qualité : masquer le SDR"
+    languages:
+      label: "Langues"
+    languages_corner:
+      label: "Coin des langues"
+      help: "tl, tr, bl ou br"
+    languages_audio:
+      label: "Langues : audio"
+    languages_subtitles:
+      label: "Langues : sous-titres"
+    languages_style:
+      label: "Langues : style"
+      help: "drapeaux ou codes"
+    languages_max:
+      label: "Langues : maximum affiché"
+    languages_count:
+      label: "Langues : double et multi"
+    genres:
+      label: "Genres"
+    genres_corner:
+      label: "Coin des genres"
+      help: "tl, tr, bl ou br"
+    genres_max:
+      label: "Genres : maximum affiché"
+    ratings:
+      label: "Notes"
+    ratings_corner:
+      label: "Coin des notes"
+      help: "tl, tr, bl ou br"
+    ratings_community:
+      label: "Notes : communauté"
+    ratings_critic:
+      label: "Notes : critiques"
+    ratings_min:
+      label: "Notes : masquer en dessous de"
+    age:
+      label: "Classification d'âge"
+    age_corner:
+      label: "Coin de la classification d'âge"
+      help: "tl, tr, bl ou br"
+    people:
+      label: "Personnes"
+    people_corner:
+      label: "Coin des personnes"
+      help: "tl, tr, bl ou br"
+    logos:
+      label: "Studios"
+    logos_corner:
+      label: "Coin des studios"
+      help: "tl, tr, bl ou br"
+    custom:
+      label: "Étiquettes personnalisées"
+    custom_corner:
+      label: "Coin des étiquettes personnalisées"
+      help: "tl, tr, bl ou br"
+    custom_rules:
+      label: "Étiquettes personnalisées : règles"
+      help: "Une règle par ligne : étiquette=Libellé"
+    status:
+      label: "Statut"
+    status_corner:
+      label: "Coin du statut"
+      help: "tl, tr, bl ou br"
+    status_new_days:
+      label: "Statut : nouveau pendant (jours)"
+    status_added_days:
+      label: "Statut : tout juste ajouté pendant (jours)"
+    playback:
+      label: "Lecture directe"
+    playback_corner:
+      label: "Coin de la lecture directe"
+      help: "tl, tr, bl ou br"

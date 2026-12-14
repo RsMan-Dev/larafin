@@ -132,9 +132,9 @@ editor:
     year: Année
     endDate: Date de fin
     status: Statut
-    continuing: Continuing
-    ended: Ended
-    unreleased: Unreleased
+    continuing: En cours
+    ended: Terminée
+    unreleased: Non sortie
     number: Numéro
     parentNumber: Numéro de saison / disque
     communityRating: Note du public

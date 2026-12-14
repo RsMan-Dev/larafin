@@ -1,3 +1,51 @@
 more: "Voir plus"
 recommendAgain: "Recommander à nouveau"
 stopRecommending: "Ne plus recommander"
+manifest:
+  name: "Recommandations"
+  description: "Étagères choisies pour chaque utilisateur d'après ce qu'il a regardé, aimé et laissé, mêlées aux étagères de la médiathèque ; la popularité vient de TMDB."
+  settings:
+    shelves:
+      label: "Étagères"
+      help: "Une par ligne, `type [nombre ou sources] | titre` ({} est le sujet) ; le plan les ordonne par pertinence, en alternant les types. Une fois : for-you, new, gems, start, short, movies, popular <sources>. Par sujet aimé par l'utilisateur, avec un nombre ou * pour tous (50 au plus) : because, genre, person, studio, tag, decade, combo (un genre dans une décennie). Sources : trending, popular, top, netflix, prime, disney, canal, apple, max, paramount, crunchyroll, ou un identifiant de fournisseur TMDB, chacune avec un *poids facultatif."
+    pinned:
+      label: "Gardées en haut"
+      help: "Rubriques de l'accueil qui restent en premier, dans l'ordre de l'utilisateur ; les autres sont mêlées. Parmi smallLibraryTiles, resume, resumeaudio, resumebook, livetv, nextup, latestmedia"
+    per_page:
+      label: "Étagères par page"
+    tmdb_key:
+      label: "Clé d'API TMDB ou jeton de lecture"
+    region:
+      label: "Région"
+    language:
+      label: "Langue"
+    popularity_sources:
+      label: "Popularité dans chaque score"
+      help: "Sources, comme dans les étagères"
+    temperature:
+      label: "Hasard"
+      help: "0 : toujours le meilleur en premier ; plus haut, varie davantage d'un jour à l'autre"
+    diversity:
+      label: "Diversité dans une étagère"
+    affinity:
+      label: "Poids : goûts de l'utilisateur"
+    quality:
+      label: "Poids : note"
+    recency:
+      label: "Poids : ajout récent"
+    popularity:
+      label: "Poids : popularité"
+    fatigue:
+      label: "Poids : montré sans être regardé"
+    genre:
+      label: "Goûts : genres"
+    tag:
+      label: "Goûts : étiquettes"
+    person:
+      label: "Goûts : acteurs et réalisateurs"
+    studio:
+      label: "Goûts : studios"
+    decade:
+      label: "Goûts : décennie"
+    half_life:
+      label: "Jours pour qu'un visionnage compte pour moitié"

@@ -120,12 +120,21 @@ pub fn with_hook(hook: &str) -> Vec<Arc<Extension>> {
 }
 
 pub fn clients() -> Vec<Client> {
-    let shown = |e: &Extension, file: &str| format!("/extensions/{}/{}/{file}", e.manifest.id, e.stamp);
     all()
         .iter()
         .filter(|e| e.enabled && (e.client || e.style))
-        .map(|e| Client { id: e.manifest.id.clone(), module: e.client.then(|| shown(e, "client.js")), style: e.style.then(|| shown(e, "style.css")), texts: e.langs.iter().map(|l| shown(e, &format!("lang.{l}.yml"))).collect() })
+        .map(|e| Client { id: e.manifest.id.clone(), module: e.client.then(|| shown(e, "client.js")), style: e.style.then(|| shown(e, "style.css")), texts: texts(e) })
         .collect()
+}
+
+/// The URL of one file of an extension, its stamp in the path: the cache never serves a stale file.
+fn shown(e: &Extension, file: &str) -> String {
+    format!("/extensions/{}/{}/{file}", e.manifest.id, e.stamp)
+}
+
+/// The `lang.<language>.yml` URLs of an extension, one per language it ships, whether it is enabled or not.
+pub fn texts(e: &Extension) -> Vec<String> {
+    e.langs.iter().map(|l| shown(e, &format!("lang.{l}.yml"))).collect()
 }
 
 /// The first tick of the server loads every extension, then reloads one whenever its folder changes.

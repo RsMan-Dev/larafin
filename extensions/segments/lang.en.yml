@@ -1,0 +1,22 @@
+manifest:
+  name: "Segments"
+  description: "Intros, recaps, credits and previews: from the file's chapter names, TheIntroDB (TMDB) and SkipDB (IMDb), then by comparing the opening minutes of a season's episodes and finding the credits by their dark frames."
+  settings:
+    chapters:
+      label: "Read the chapter names"
+    theintrodb:
+      label: "Ask TheIntroDB"
+    theintrodb_key:
+      label: "TheIntroDB API key (optional)"
+    skipdb:
+      label: "Ask SkipDB"
+    fingerprints:
+      label: "Compare the frames of a season's episodes"
+    intro_minutes:
+      label: "Minutes searched for the intro"
+    credits_minutes:
+      label: "Minutes searched for the credits"
+    min_intro_seconds:
+      label: "Shortest intro (seconds)"
+  tasks:
+    detect: "Detect intros and credits from the frames"
