@@ -341,7 +341,6 @@ pub enum HlsAudioSeekStrategy {
 pub struct EncodingOptions {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub encoding_thread_count: Option<i32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub transcoding_temp_path: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fallback_font_path: Option<String>,

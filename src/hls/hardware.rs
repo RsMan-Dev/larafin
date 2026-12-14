@@ -46,6 +46,8 @@ pub struct Options {
     pub enable_segment_deletion: bool,
     /// Seconds of segments kept behind the one asked for; 720 when unset.
     pub segment_keep_seconds: i64,
+    /// Where segments go instead of the transcode dir when set.
+    pub transcoding_temp_path: Option<String>,
 }
 
 fn all_threads() -> i64 {

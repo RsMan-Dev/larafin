@@ -140,8 +140,13 @@ async fn transcode(
     };
     let ext = if plan.fmp4 { "mp4" } else { "ts" };
     let length = plan.segment_ms as f64 / 1000.0;
+    // TranscodingTempPath empty: the transcode dir; else an `hls` folder under it, so the clearing never reaches the path itself.
+    let root = match options.transcoding_temp_path.as_deref().filter(|p| !p.is_empty()) {
+        Some(temp) => Path::new(temp).join("hls"),
+        None => Path::new(&transcoding.transcode_dir).to_path_buf(),
+    };
     job::segment(
-        Path::new(&transcoding.transcode_dir),
+        &root,
         dir,
         ext,
         plan.copy_video,
