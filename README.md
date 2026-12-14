@@ -45,7 +45,7 @@ Larafin is in beta. Its aim is to serve the Jellyfin 12.4 API, so the apps you a
 
 ## Running with Docker Compose
 
-Larafin runs with a queue worker (scans, refreshes and scheduled tasks are queued jobs), on SQLite or PostgreSQL, and searches either through its database or through [Meilisearch](https://www.meilisearch.com/). The `compose.yaml` of this repository is PostgreSQL with database search. The four combinations are below: copy the one you want into `compose.yaml`.
+Larafin runs with a queue worker (scans, refreshes and scheduled tasks are queued jobs), on SQLite or PostgreSQL, and searches either through its database, through [Meilisearch](https://www.meilisearch.com/) or through [Typesense](https://typesense.org) (see [Choosing the search engine](#choosing-the-search-engine)). The `compose.yaml` of this repository is PostgreSQL with database search. The four combinations are below: copy the one you want into `compose.yaml`.
 
 1. Clone the repository:
 
@@ -393,6 +393,30 @@ PostgreSQL trades memory for speed on the heavier routes (searches, sorted listi
 | `MALLOC_CONF` | `narenas:8,dirty_decay_ms:1000,muzzy_decay_ms:0` | Larafin's peak memory about 40 % below jemalloc's defaults, at the same throughput. `dirty_decay_ms:0` lowers it further for about a fifth less throughput. |
 
 On a small machine, lower `pipeline_lanes`, or stay on SQLite.
+
+### Choosing the search engine
+
+`SEARCH_ENGINE` chooses what answers searches and browsing. Each engine reads its own variables, and the default is `database`.
+
+| `SEARCH_ENGINE` | What answers | Variables | Notes |
+|---|---|---|---|
+| `embedded` | Larafin's own index, built into the binary on [tantivy](https://github.com/quickwit-oss/tantivy): every request (search, filters, sorts, pagination with an exact total), in Jellyfin's relevance order. | `SEARCH_EMBEDDED_PATH` (index folder, default `storage/search`) | Embedded: no service to run. |
+| `database` (default) | The database Larafin already queries, for every request. | None. | No separate index, less memory. |
+| `meilisearch` | Searches with a term go to Meilisearch. Browsing (libraries, filters, sorts without a term) stays in the database. | `MEILISEARCH_HOST` (default `http://localhost:7700`), `MEILISEARCH_KEY` (optional). | Meilisearch caps the total of its hits at `maxTotalHits`, and browsing needs the exact total. |
+| `typesense` | Searches and browsing, through a Typesense server. | `TYPESENSE_HOST` (default `localhost`), `TYPESENSE_PORT` (default `8108`), `TYPESENSE_PROTOCOL` (default `http`), `TYPESENSE_API_KEY` (optional). | |
+
+Meilisearch and Typesense keep an index of the items, people and genres, updated with every change. The Meilisearch compose blocks above set its variables; the same variables apply outside Docker.
+
+After you change `SEARCH_ENGINE`, and on an existing installation, build the index and fill it once:
+
+```sh
+docker compose run --rm larafin search:index Item
+docker compose run --rm larafin search:import Item
+docker compose run --rm larafin search:import Person
+docker compose run --rm larafin search:import Genre
+```
+
+Outside Docker, run the same commands with the binary: `./target/release/larafin search:index Item`, then `./target/release/larafin search:import Item`, `Person` and `Genre`.
 
 ### First start
 

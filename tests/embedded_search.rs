@@ -317,6 +317,7 @@ async fn embedded_listing_matches_sql(app: Application) -> laravel::Result<()> {
             format!("/Items?Recursive=true&ParentId={playlist}&Limit=5"),
             format!("/Items?Recursive=true&ParentId={}&SortBy=SortName,ProductionYear&Limit=20", uid(1)),
             format!("/Items?Recursive=true&ParentId={}&IncludeItemTypes=Movie&SortBy=SortName&Limit=20", uid(1)),
+            format!("/Items?Recursive=true&ParentId={}&IncludeItemTypes=Movie&SortBy=SortName", uid(1)),
         ] {
             same(&app, &sql, &tokens, &path).await;
         }
@@ -447,6 +448,45 @@ async fn embedded_orders_by_year(app: Application) -> laravel::Result<()> {
         let keys = Item::search("").order_by(Item::year.desc()).keys().await?;
         assert_eq!(keys, [uid(302), uid(303), uid(301)]);
         Ok(())
+    })
+    .await
+}
+
+/// A series of five episodes, and a user who has seen none of them.
+async fn series() -> laravel::Result<User> {
+    let user = User::factory().create().await?;
+    create!(Library { id: uid(1), name: "Shows", kind: "tvshows", paths: laravel::db::Json(vec!["/media/shows".into()]) }).await?;
+    let show = create!(Item { id: uid(600), library_id: uid(1), kind: "Series", name: "Severance", sort_name: "Severance" }).await?;
+    for number in 1..=5 {
+        create!(Item { id: uid(610 + number as u128), library_id: uid(1), parent_id: show.id, series_id: show.id, kind: "Episode", name: format!("Episode {number}"), sort_name: format!("Episode {number:02}"), index_number: Some(number), parent_index_number: Some(1) }).await?;
+    }
+    Ok(user)
+}
+
+/// Marking a series played in one request writes its episodes in that request; the next request's listing shows all five.
+#[laravel::test(app = embedded_app)]
+async fn embedded_request_writes_show_in_the_next_request(app: Application) -> laravel::Result<()> {
+    let user = app.scope(series).await?;
+    let token = token(&app, &user).await;
+    let played = "/Items?Recursive=true&IncludeItemTypes=Episode&Filters=IsPlayed";
+    assert_eq!(ordered(&app, &token, played).await.0, 0);
+    app.post(format!("/UserPlayedItems/{}", id(600))).header("authorization", format!("MediaBrowser Token=\"{token}\"")).await.assert_ok();
+    let (total, ids) = ordered(&app, &token, played).await;
+    assert_eq!((total, ids.len()), (5, 5));
+    Ok(())
+}
+
+/// A search inside a request reads the writes the request has not committed yet.
+#[laravel::test(app = embedded_app)]
+async fn embedded_deferred_writes_are_searchable(app: Application) -> laravel::Result<()> {
+    app.scope(|| async {
+        create!(Library { id: uid(1), name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
+        app::search::embedded::deferring(async {
+            create!(Item { id: uid(202), library_id: uid(1), kind: "Movie", name: "Deferred", sort_name: Item::sort_key("Deferred"), year: 2001 }).await?;
+            assert_eq!(Item::search("deferred").keys().await?, [uid(202)]);
+            Ok(())
+        })
+        .await
     })
     .await
 }
