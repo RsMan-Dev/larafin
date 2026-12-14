@@ -1,4 +1,5 @@
-import { Items_indexUsersByUserId } from '../api/apis/Items';
+import { Items_indexUsersByUserId, Items_showForUser } from '../api/apis/Items';
+import { Shows_episodes } from '../api/apis/Shows';
 import { Playback_stopped } from '../api/apis/Playback';
 import { Userdata_played } from '../api/apis/Userdata';
 import { userId } from '../lib/api';
@@ -119,20 +120,33 @@ const onPlayLink = (e: MouseEvent) => {
     if (!window.NativePlayer?.isEnabled() && !window.ExternalPlayer?.isEnabled()) return;
     e.preventDefault();
     e.stopPropagation();
-    void whole.then((ids) => nativePlay(ids.length ? ids : [id], Number(link.dataset.ticks ?? 0), tracks));
+    void whole.then(async (ids) => {
+        // As jellyfin-web for a lone episode: the whole series, started at it, so ExoPlayer's next and previous work.
+        if (!ids.length) ids = await seriesQueue(id);
+        const at = ids.indexOf(id.replace(/-/g, ''));
+        nativePlay(ids.length ? ids : [id], Number(link.dataset.ticks ?? 0), tracks, Math.max(at, 0));
+    });
+};
+
+/** The episodes of `id`'s series, if `id` is an episode. */
+const seriesQueue = async (id: string): Promise<string[]> => {
+    const item = await Items_showForUser({ path: { userId: userId(), itemId: id } }).catch(() => null);
+    if (item?.Type !== 'Episode' || !item.SeriesId) return [];
+    const list = await Shows_episodes({ path: { seriesId: item.SeriesId }, query: { fields: 'Id' } }).catch(() => null);
+    return list?.Items.map((i) => i.Id) ?? [];
 };
 
 /** Every video launch goes through here: the app's ExoPlayer takes it when the app enables it, true then. */
-export const nativePlay = (ids: string[], startPositionTicks = 0, tracks: Tracks = {}): boolean => {
+export const nativePlay = (ids: string[], startPositionTicks = 0, tracks: Tracks = {}, startIndex = 0): boolean => {
     // the app's external player (VLC, MX Player…) wins, as in jellyfin-web where its plugin comes first
     if (window.ExternalPlayer?.isEnabled()) {
-        external = { id: ids[0], ms: startPositionTicks / 1e4 };
-        window.ExternalPlayer.initPlayer(JSON.stringify({ ids: ids.slice(0, 1), startPositionTicks, ...tracks }));
+        external = { id: ids[startIndex], ms: startPositionTicks / 1e4 };
+        window.ExternalPlayer.initPlayer(JSON.stringify({ ids: [ids[startIndex]], startPositionTicks, ...tracks }));
         return true;
     }
     if (!window.NativePlayer?.isEnabled()) return false;
     window.NativePlayer.loadPlayer(
-        JSON.stringify({ ids, startPositionTicks, ...tracks }),
+        JSON.stringify({ ids, startIndex, startPositionTicks, ...tracks }),
         JSON.stringify({ maxStreamingBitrateLocal: 120e6, maxStreamingBitrateRemote: 120e6 }),
     );
     return true;
