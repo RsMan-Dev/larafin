@@ -95,7 +95,8 @@ general:
   branding: Branding
   splash: Splash screen
   serverName: Server name
-  uiLanguage: Interface language
+  uiLanguage: "Server text language"
+  uiLanguageHelp: "Language of the text the server writes itself, such as track language names, when the device does not state its own. The interface follows each user's display language, else the browser's."
   quickConnect: Allow Quick Connect
   quickConnectHelp: "Lets users sign in on another device with a short code shown on this one."
   metadataLanguage: Preferred metadata language

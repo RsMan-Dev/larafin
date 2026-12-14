@@ -95,7 +95,8 @@ general:
   branding: Image de marque
   splash: Écran de démarrage
   serverName: Nom du serveur
-  uiLanguage: Langue de l’interface
+  uiLanguage: "Langue des textes du serveur"
+  uiLanguageHelp: "Langue des textes que le serveur écrit lui-même, comme les noms de langue des pistes, quand l’appareil n’indique pas la sienne. L’interface suit la langue d’affichage de chaque utilisateur, sinon celle du navigateur."
   quickConnect: Autoriser la connexion rapide
   quickConnectHelp: "Permet de se connecter sur un autre appareil avec un code court affiché sur celui-ci."
   metadataLanguage: Langue de métadonnées préférée

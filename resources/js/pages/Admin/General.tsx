@@ -11,7 +11,7 @@ const SERVER = (locale: ReturnType<typeof locales>): Field[] => [
     { key: 'ServerName', label: t('admin.general.serverName'), kind: 'text', wide: true },
     { key: 'QuickConnectAvailable', label: t('admin.general.quickConnect'), hint: t('admin.general.quickConnectHelp'), kind: 'bool' },
     { key: '', label: t('admin.general.sections.languages'), kind: 'section' },
-    { key: 'UICulture', label: t('admin.general.uiLanguage'), kind: 'select', options: locale.ui() },
+    { key: 'UICulture', label: t('admin.general.uiLanguage'), hint: t('admin.general.uiLanguageHelp'), kind: 'select', options: locale.ui() },
     { key: 'PreferredMetadataLanguage', label: t('admin.general.metadataLanguage'), hint: t('admin.general.metadataLanguageHelp'), kind: 'select', options: locale.language() },
     { key: 'MetadataCountryCode', label: t('admin.general.metadataCountry'), hint: t('admin.general.metadataCountryHelp'), kind: 'select', options: locale.country(), wide: true },
     { key: '', label: t('admin.general.sections.paths'), kind: 'section' },
