@@ -58,13 +58,13 @@ export default function Row(props: {
     // Measured as the key goes down, while its card still holds the focus: read in focusout, the layout has no room for any panel and the row clamps its scroll back.
     let pending: number | undefined;
     const measure = () => (pending = cardOf(document.activeElement)?.querySelector('.card-pop')?.getBoundingClientRect().left);
-    const keep = (e: Event) => {
+    const keep = (e: FocusEvent) => {
         from = cardOf(e.target);
         popLeft = pending;
         pending = undefined;
     };
     const glide = (el: Element, dx: number) => Math.abs(dx) > 1 && el.animate?.([{ transform: `translateX(${dx}px)` }, { transform: 'none' }], { duration: 140, easing: 'ease-out' });
-    const shift = (e: Event) => {
+    const shift = (e: FocusEvent) => {
         const was = from;
         from = null;
         const to = cardOf(e.target);
@@ -157,23 +157,8 @@ export default function Row(props: {
                         setScroller(el);
                         el.addEventListener('keydown', () => isTv() && measure(), true);
                         el.addEventListener('focusout', (e) => isTv() && !across(e.relatedTarget) && keep(e), true);
-                        // Pointer screens: the hovered card opens the same panel, and the row moves as under the remote.
-                        el.addEventListener(
-                            'mouseout',
-                            (e) => {
-                                const was = cardOf(e.target);
-                                const to = cardOf(e.relatedTarget);
-                                if (isTv() || !was || was === to) return;
-                                if (to) {
-                                    pending = was.querySelector('.card-pop')?.getBoundingClientRect().left;
-                                    keep(e);
-                                } else {
-                                    animate(true);
-                                    slide(was, false);
-                                }
-                            },
-                            true,
-                        );
+                        // Pointer screens: the hovered card opens the same panel; its room opens and folds by a transition (card.css).
+                        el.addEventListener('mouseout', (e) => !isTv() && cardOf(e.target) && !cardOf(e.relatedTarget) && animate(true), true);
                         // Measured once its cards are laid out, not as it is created empty.
                         frame = requestAnimationFrame(update);
                     }}
@@ -186,16 +171,7 @@ export default function Row(props: {
                         pressing = !!card && Array.prototype.indexOf.call(box.children, card) >= shown() - 3;
                         if (pressing && !grow) grow = requestAnimationFrame(fill);
                     }}
-                    onMouseOver={(e) => {
-                        const to = cardOf(e.target);
-                        const was = cardOf(e.relatedTarget);
-                        if (isTv() || !to || was === to) return;
-                        if (was) shift(e);
-                        else {
-                            animate(true);
-                            slide(to, true);
-                        }
-                    }}
+                    onMouseOver={(e) => !isTv() && cardOf(e.target) && cardOf(e.target) !== cardOf(e.relatedTarget) && animate(true)}
                     onFocusOut={(e) => {
                         if (e.relatedTarget) handOn = false;
                         if (isTv() && !isHeld()) animate(across(e.relatedTarget));

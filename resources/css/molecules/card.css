@@ -75,6 +75,13 @@ html[data-layout='tv'] .group:focus-within .poster {
 html[data-layout='tv'] .scroller > [data-pops]:focus-within {
     margin-right: var(--pop-grow, 0);
 }
+/* Pointer screens: the room moves from card to card at the pace of the panels, so the card under the pointer stays under it. */
+html:not([data-layout='tv']) .scroller > [data-pops] {
+    transition: margin-right 200ms ease-out;
+}
+html:not([data-layout='tv']) [data-pop] .card-pop[data-closing] {
+    animation-timing-function: ease-out;
+}
 /* Pointer screens: the open panel is the card. Its link spans the panel, so hover and click hold over it, and the actions sit at its foot. */
 html:not([data-layout='tv']) .scroller > [data-pops]:hover > .focusable {
     width: max(100%, var(--pop-w));
