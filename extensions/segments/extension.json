@@ -1,0 +1,20 @@
+{
+    "id": "segments",
+    "name": "Segments",
+    "version": "1.0.0",
+    "api": 1,
+    "description": "Intros, recaps, credits and previews: from the file's chapter names, TheIntroDB (TMDB) and SkipDB (IMDb), then by comparing the opening minutes of a season's episodes and finding the credits by their dark frames.",
+    "permissions": ["http", "api", "admin", "media", "segments"],
+    "hooks": ["segments", "tasks"],
+    "tasks": [{ "name": "detect", "title": "Detect intros and credits from the frames", "hours": 24 }],
+    "settings": [
+        { "key": "chapters", "label": "Read the chapter names", "kind": "bool", "default": true },
+        { "key": "theintrodb", "label": "Ask TheIntroDB", "kind": "bool", "default": true },
+        { "key": "theintrodb_key", "label": "TheIntroDB API key (optional)", "kind": "secret", "default": "" },
+        { "key": "skipdb", "label": "Ask SkipDB", "kind": "bool", "default": true },
+        { "key": "fingerprints", "label": "Compare the frames of a season's episodes", "kind": "bool", "default": true },
+        { "key": "intro_minutes", "label": "Minutes searched for the intro", "kind": "number", "default": 10 },
+        { "key": "credits_minutes", "label": "Minutes searched for the credits", "kind": "number", "default": 5 },
+        { "key": "min_intro_seconds", "label": "Shortest intro (seconds)", "kind": "number", "default": 15 }
+    ]
+}

@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use larafin_sdk::{Extension, Request, Segment, SegmentKind, host, serde_json};
+use larafin_sdk::{Request, Segment, SegmentKind, host, serde_json};
 use serde::Deserialize;
 
 const TICKS: f64 = 10_000_000.0;
@@ -25,7 +25,8 @@ impl Default for Settings {
 
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "PascalCase", default)]
-struct Item {
+pub struct Item {
+    pub id: String,
     #[serde(rename = "Type")]
     kind: String,
     parent_index_number: Option<i32>,
@@ -171,40 +172,28 @@ fn skipdb(item: &Item, length: f64) -> Result<Vec<Segment>, String> {
     Ok(found.segments.iter().filter_map(|(name, span)| segment(kind(name)?, span.as_ref()?, length)).collect())
 }
 
-/// Adds the segments of kinds not found yet.
-fn merge(into: &mut Vec<Segment>, found: Vec<Segment>) {
-    let known: Vec<SegmentKind> = into.iter().map(|s| s.kind).collect();
-    into.extend(found.into_iter().filter(|s| !known.contains(&s.kind)));
-}
-
 type Source<'a> = &'a dyn Fn() -> Result<Vec<Segment>, String>;
 
-struct Chapters;
-
-impl Extension for Chapters {
-    fn detect_segments(item: String) -> Result<Vec<Segment>, String> {
-        let item: Item = serde_json::from_str(&item).map_err(|e| e.to_string())?;
-        if item.kind != "Movie" && item.kind != "Episode" {
-            return Ok(Vec::new());
-        }
-        let settings: Settings = larafin_sdk::settings()?;
-        let length = item.run_time_ticks.unwrap_or(0) as f64 / TICKS;
-        let mut segments = if settings.chapters { from_chapters(&item, length) } else { Vec::new() };
-        let sources: [(bool, Source); 2] =
-            [(settings.theintrodb, &|| theintrodb(&item, &settings.theintrodb_key, length)), (settings.skipdb, &|| skipdb(&item, length))];
-        for (on, source) in sources {
-            if on && segments.len() < 4 {
-                match source() {
-                    Ok(found) => merge(&mut segments, found),
-                    Err(e) => host::log(larafin_sdk::LogLevel::Warn, &e),
-                }
+/// The segments the file's chapters and the databases know, by the first source that knows each kind.
+pub fn detect(item: &Item) -> Result<Vec<Segment>, String> {
+    if item.kind != "Movie" && item.kind != "Episode" {
+        return Ok(Vec::new());
+    }
+    let settings: Settings = larafin_sdk::settings()?;
+    let length = item.run_time_ticks.unwrap_or(0) as f64 / TICKS;
+    let mut segments = if settings.chapters { from_chapters(&item, length) } else { Vec::new() };
+    let sources: [(bool, Source); 2] =
+        [(settings.theintrodb, &|| theintrodb(&item, &settings.theintrodb_key, length)), (settings.skipdb, &|| skipdb(&item, length))];
+    for (on, source) in sources {
+        if on && segments.len() < 4 {
+            match source() {
+                Ok(found) => crate::merge(&mut segments, found),
+                Err(e) => host::log(larafin_sdk::LogLevel::Warn, &e),
             }
         }
-        Ok(segments)
     }
+    Ok(segments)
 }
-
-larafin_sdk::export!(Chapters);
 
 #[cfg(test)]
 mod tests {

@@ -1,8 +1,0 @@
-preset:
-  none: "Profile settings"
-  outline: "White outlined"
-  yellow: "Yellow outlined"
-  box: "Dark box"
-  soft: "Soft shadow"
-  large: "Large outlined"
-style: "Subtitle style"

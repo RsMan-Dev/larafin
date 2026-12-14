@@ -166,16 +166,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "segments-chapters"
-version = "0.1.0"
-dependencies = [
- "larafin-sdk",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "segments-video"
+name = "segments"
 version = "0.1.0"
 dependencies = [
  "larafin-sdk",

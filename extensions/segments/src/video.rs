@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use larafin_sdk::{Extension, Frame, LogLevel, Request, Segment, SegmentKind, host};
+use larafin_sdk::{Frame, LogLevel, Request, Segment, SegmentKind, host};
 use serde::Deserialize;
 
 /// Bits two frame hashes may differ by and still be the same picture.
@@ -17,6 +17,7 @@ const GAP: usize = 8;
 #[derive(Deserialize)]
 #[serde(default)]
 struct Settings {
+    fingerprints: bool,
     intro_minutes: f64,
     credits_minutes: f64,
     min_intro_seconds: f64,
@@ -24,7 +25,7 @@ struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { intro_minutes: 10.0, credits_minutes: 5.0, min_intro_seconds: 15.0 }
+        Settings { fingerprints: true, intro_minutes: 10.0, credits_minutes: 5.0, min_intro_seconds: 15.0 }
     }
 }
 
@@ -137,7 +138,7 @@ fn season(episodes: &[Episode], settings: &Settings) -> Result<(), String> {
                 segments.push(Segment { kind: SegmentKind::Outro, start_seconds: start, end_seconds: end });
             }
         }
-        host::save_segments(&episode.id, &segments);
+        crate::fingerprinted(&episode.id, segments);
         // A failed frame read is tried again next run.
         if !frames[i].is_empty() {
             host::set(&format!("{DONE}:{}", episode.id), b"1");
@@ -146,34 +147,29 @@ fn season(episodes: &[Episode], settings: &Settings) -> Result<(), String> {
     Ok(())
 }
 
-struct Video;
-
-impl Extension for Video {
-    fn run_task(name: String) -> Result<(), String> {
-        if name != "detect" {
-            return Err(format!("no task `{name}`"));
-        }
-        let settings: Settings = larafin_sdk::settings()?;
-        let mut seasons: BTreeMap<String, Vec<Episode>> = BTreeMap::new();
-        for episode in episodes()? {
-            if let Some(season) = episode.season_id.clone() {
-                seasons.entry(season).or_default().push(episode);
-            }
-        }
-        seasons.retain(|_, list| list.len() > 1 && list.iter().any(|e| !done(&e.id)));
-        let total = seasons.len().max(1) as f64;
-        for (n, list) in seasons.values_mut().enumerate() {
-            list.sort_by_key(|e| e.index_number.unwrap_or(i32::MAX));
-            if let Err(e) = season(list, &settings) {
-                host::log(LogLevel::Warn, &e);
-            }
-            host::progress((n + 1) as f64 * 100.0 / total);
-        }
-        Ok(())
+/// The `detect` task: every season with an episode not looked at yet.
+pub fn run() -> Result<(), String> {
+    let settings: Settings = larafin_sdk::settings()?;
+    if !settings.fingerprints {
+        return Ok(());
     }
+    let mut seasons: BTreeMap<String, Vec<Episode>> = BTreeMap::new();
+    for episode in episodes()? {
+        if let Some(season) = episode.season_id.clone() {
+            seasons.entry(season).or_default().push(episode);
+        }
+    }
+    seasons.retain(|_, list| list.len() > 1 && list.iter().any(|e| !done(&e.id)));
+    let total = seasons.len().max(1) as f64;
+    for (n, list) in seasons.values_mut().enumerate() {
+        list.sort_by_key(|e| e.index_number.unwrap_or(i32::MAX));
+        if let Err(e) = season(list, &settings) {
+            host::log(LogLevel::Warn, &e);
+        }
+        host::progress((n + 1) as f64 * 100.0 / total);
+    }
+    Ok(())
 }
-
-larafin_sdk::export!(Video);
 
 #[cfg(test)]
 mod tests {

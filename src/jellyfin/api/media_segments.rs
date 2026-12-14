@@ -19,6 +19,8 @@ pub async fn index(Authenticated(user): Authenticated<User>, Params(id): Params<
     crate::jellyfin::api::items::find_visible(id, &user).await?.or_abort(404)?;
     let wanted: Option<Vec<String>> = query.include_segment_types.map(|t| t.split(',').map(|k| k.trim().to_owned()).filter(|k| !k.is_empty()).collect());
     let mut items = MediaSegment::query().filter(MediaSegment::item_id.eq(id)).order_by(MediaSegment::start_ticks.asc()).get().await?;
+    // A removed or turned off extension's segments are no longer served.
+    items.retain(|s| crate::extensions::get(&s.extension).is_some_and(|e| e.enabled));
     if let Some(wanted) = wanted.filter(|w| !w.is_empty()) {
         items.retain(|s| wanted.iter().any(|k| k.eq_ignore_ascii_case(&s.kind)));
     }

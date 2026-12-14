@@ -1,6 +1,6 @@
 [package]
-name = "segments-video"
-description = "Finds intros by comparing the frames of a season's episodes, and credits by their dark frames."
+name = "segments"
+description = "Skip segments from chapter names, TheIntroDB, SkipDB and the frames a season's episodes share."
 edition.workspace = true
 version.workspace = true
 publish = false
