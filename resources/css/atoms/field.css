@@ -41,3 +41,35 @@ label > small,
 fieldset > small {
     @apply text-muted;
 }
+/* A round colour chip; the native picker opens on click. */
+input[type='color'].swatch {
+    width: 2rem;
+    height: 2rem;
+    border-radius: 9999px;
+    -webkit-appearance: none;
+    appearance: none;
+}
+input[type='color'].swatch::-webkit-color-swatch-wrapper {
+    padding: 0;
+}
+input[type='color'].swatch::-webkit-color-swatch,
+input[type='color'].swatch::-moz-color-swatch {
+    border: 0;
+    border-radius: 9999px;
+}
+/* Settings forms: one column, two from md; `.wide` and alerts span both. Grid gaps are split because Chrome 61 has no grid `gap`. */
+.form-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-column-gap: 2rem;
+    grid-row-gap: 1.5rem;
+}
+.form-grid > .wide,
+.form-grid > .alert {
+    grid-column: 1 / -1;
+}
+@media (min-width: 48rem) {
+    .form-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}

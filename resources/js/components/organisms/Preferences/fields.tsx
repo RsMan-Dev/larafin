@@ -5,6 +5,7 @@ import { localKey } from '../../../lib/prefs';
 import { Form, Loaded, loadDisplay, loadUser, saveDisplay, saveUser } from './common';
 import type { DisplayPrefs, UserDto } from './common';
 import CheckField from '../../molecules/CheckField';
+import ColorField from '../../molecules/ColorField';
 import SelectField from '../../molecules/SelectField';
 import TextField from '../../molecules/TextField';
 
@@ -35,18 +36,16 @@ function read(f: Field, user: UserDto | null, prefs: DisplayPrefs | null): unkno
 
 function Input(props: { field: Field; value: string; onChange: (v: string) => void }) {
     const f = () => props.field;
-    return <>{f().type === 'area' || f().type === 'color' ? (
-        <label class="stack text-sm text-soft">
+    return <>{f().type === 'area' ? (
+        <label class="stack text-sm text-soft wide">
             {f().label}
-            {f().type === 'area' ? (
-                <textarea rows="5" data-nav value={props.value} onInput={(e) => props.onChange(e.currentTarget.value)} />
-            ) : (
-                <input class="field h-10 w-20" type="color" data-nav value={props.value} onInput={(e) => props.onChange(e.currentTarget.value)} />
-            )}
+            <textarea rows="5" data-nav value={props.value} onInput={(e) => props.onChange(e.currentTarget.value)} />
             <Show when={f().help}>
                 <span class="text-muted">{f().help}</span>
             </Show>
         </label>
+    ) : f().type === 'color' ? (
+        <ColorField label={f().label ?? ''} value={props.value} help={f().help} onInput={props.onChange} />
     ) : (
         <TextField label={f().label ?? ''} type={f().type} value={props.value} help={f().help} onInput={props.onChange} />
     )}</>;
@@ -77,24 +76,26 @@ function Body(props: { fields: Field[]; user: UserDto | null; prefs: DisplayPref
     return (
         <Form onSave={save}>
             {props.extra?.(state)}
-            <For each={props.fields}>
-                {(f) => (
-                    <>
-                        <Show when={f.heading}>
-                            <h2 class="text-xl font-semibold">{f.heading}</h2>
-                        </Show>
-                        {f.type === 'select' && (
-                            <SelectField label={f.label ?? ''} value={String(values[f.key])} options={f.options ?? []} help={f.help} onChange={(v) => setValues(f.key, v)} />
-                        )}
-                        {f.type === 'check' && (
-                            <CheckField label={f.label ?? ''} checked={values[f.key] === true} help={f.help} onChange={(v) => setValues(f.key, v)} />
-                        )}
-                        {f.type !== 'select' && f.type !== 'check' && f.type !== 'hidden' && (
-                            <Input field={f} value={String(values[f.key])} onChange={(v) => setValues(f.key, v)} />
-                        )}
-                    </>
-                )}
-            </For>
+            <div class="form-grid">
+                <For each={props.fields}>
+                    {(f) => (
+                        <>
+                            <Show when={f.heading}>
+                                <h2 class="wide text-xl font-semibold">{f.heading}</h2>
+                            </Show>
+                            {f.type === 'select' && (
+                                <SelectField label={f.label ?? ''} value={String(values[f.key])} options={f.options ?? []} help={f.help} onChange={(v) => setValues(f.key, v)} />
+                            )}
+                            {f.type === 'check' && (
+                                <CheckField label={f.label ?? ''} checked={values[f.key] === true} help={f.help} onChange={(v) => setValues(f.key, v)} />
+                            )}
+                            {f.type !== 'select' && f.type !== 'check' && f.type !== 'hidden' && (
+                                <Input field={f} value={String(values[f.key])} onChange={(v) => setValues(f.key, v)} />
+                            )}
+                        </>
+                    )}
+                </For>
+            </div>
             {props.after?.(state)}
         </Form>
     );

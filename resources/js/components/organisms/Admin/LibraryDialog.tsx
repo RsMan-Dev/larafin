@@ -57,7 +57,7 @@ function Add(props: { done: Done; close: () => void }) {
     const [kind, setKind] = createSignal('movies');
     const [path, setPath] = createSignal('');
     return (
-        <form class="grid gap-4" onSubmit={(e) => {
+        <form class="form-grid" onSubmit={(e) => {
             e.preventDefault();
             props.done(Libraries_store({ body: {}, query: { name: name(), collectionType: kind(), paths: path() } }));
             props.close();
@@ -72,14 +72,14 @@ function Add(props: { done: Done; close: () => void }) {
                     <For each={kinds()}>{([val, text]) => <option value={val} selected={val === kind()}>{text}</option>}</For>
                 </select>
             </label>
-            <label class="grid gap-1 text-sm text-muted">
+            <label class="grid gap-1 text-sm text-muted wide">
                 {t('adminui.library.folderPath')}
                 <span class="flex space-x-2">
                     <input class="w-full min-w-0 flex-1" required value={path()} onInput={(e) => setPath(e.currentTarget.value)} />
                     <button type="button" data-nav onClick={() => void pickFolder({ initialPath: path() }).then((p) => p && setPath(p))}>{t('adminui.folder.browse')}</button>
                 </span>
             </label>
-            <button type="submit" class="primary justify-self-start" data-nav>{t('common.add')}</button>
+            <button type="submit" class="wide primary justify-self-start" data-nav>{t('common.add')}</button>
         </form>
     );
 }
@@ -87,16 +87,16 @@ function Add(props: { done: Done; close: () => void }) {
 function Rename(props: { name: string; done: Done; close: () => void }) {
     const [next, setNext] = createSignal(props.name);
     return (
-        <form class="grid gap-4" onSubmit={(e) => {
+        <form class="form-grid" onSubmit={(e) => {
             e.preventDefault();
             props.done(Libraries_rename({ query: { name: props.name, newName: next() } }));
             props.close();
         }}>
-            <label class="grid gap-1 text-sm text-muted">
+            <label class="grid gap-1 text-sm text-muted wide">
                 {t('common.name')}
                 <input class="w-full min-w-0" required value={next()} onInput={(e) => setNext(e.currentTarget.value)} />
             </label>
-            <button type="submit" class="primary justify-self-start" data-nav>{t('adminui.library.titles.rename')}</button>
+            <button type="submit" class="wide primary justify-self-start" data-nav>{t('adminui.library.titles.rename')}</button>
         </form>
     );
 }
@@ -104,8 +104,8 @@ function Rename(props: { name: string; done: Done; close: () => void }) {
 function Paths(props: { name: string; locations: string[]; done: Done }) {
     const [path, setPath] = createSignal('');
     return (
-        <div class="grid gap-4">
-            <ul class="grid gap-2 text-sm">
+        <div class="form-grid">
+            <ul class="wide grid gap-2 text-sm">
                 <For each={props.locations}>
                     {(p) => (
                         <li class="flex items-center justify-between space-x-2">
@@ -117,7 +117,7 @@ function Paths(props: { name: string; locations: string[]; done: Done }) {
                     )}
                 </For>
             </ul>
-            <form class="flex space-x-2" onSubmit={(e) => {
+            <form class="wide flex space-x-2" onSubmit={(e) => {
                 e.preventDefault();
                 props.done(Libraries_addPath({ body: { Name: props.name, Path: path() } }));
                 setPath('');

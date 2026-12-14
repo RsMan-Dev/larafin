@@ -55,8 +55,8 @@ export default function TriggerForm(props: { add: (trigger: TriggerInput) => voi
     };
 
     return (
-        <form class="grid gap-3 border-t border-line pt-4" onSubmit={submit}>
-            <h3 class="font-medium">{t('adminui.trigger.title')}</h3>
+        <form class="form-grid border-t border-line pt-4" onSubmit={submit}>
+            <h3 class="wide font-medium">{t('adminui.trigger.title')}</h3>
             <select aria-label={t('adminui.trigger.triggerType')} onChange={(e) => setType(TYPES()[e.currentTarget.selectedIndex][0])}>
                 <For each={TYPES()}>{([v, text]) => <option value={v} selected={v === type()}>{text}</option>}</For>
             </select>
@@ -77,7 +77,7 @@ export default function TriggerForm(props: { add: (trigger: TriggerInput) => voi
                 {t('adminui.trigger.maxRuntime')}
                 <input type="number" min="0" step="0.5" value={limit()} onInput={(e) => setLimit(Number(e.currentTarget.value))} />
             </label>
-            <button type="submit" class="primary justify-self-start" data-nav>{t('common.add')}</button>
+            <button type="submit" class="wide primary justify-self-start" data-nav>{t('common.add')}</button>
         </form>
     );
 }

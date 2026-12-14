@@ -86,7 +86,7 @@ function Fields(props: Props & { value: Obj }) {
                 <input class="w-full min-w-0" value={v() ?? ''} onInput={(e) => set(f.key, e.currentTarget.value)} />
             );
         return (
-            <label class="grid gap-1">
+            <label class={kind === 'area' || kind === 'list' || kind === 'nums' ? 'grid gap-1 wide' : 'grid gap-1'}>
                 <span class="text-sm text-muted">{f.label}</span>
                 {field}
             </label>
@@ -94,11 +94,11 @@ function Fields(props: Props & { value: Obj }) {
     };
 
     return (
-        <form class="grid min-w-0 max-w-3xl gap-4" onSubmit={submit}>
+        <form class="form-grid min-w-0 max-w-3xl" onSubmit={submit}>
             <For each={props.fields}>
                 {(f) => <Show when={f.key in part()}>{control(f)}</Show>}
             </For>
-            <div class="flex flex-wrap items-center -ml-4 -mb-4 *:ml-4 *:mb-4">
+            <div class="wide flex flex-wrap items-center -ml-4 -mb-4 *:ml-4 *:mb-4">
                 <button type="submit" disabled={busy()} class="primary mb-4" data-nav>
                     {t('adminui.config.save')}
                 </button>

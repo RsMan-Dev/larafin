@@ -71,7 +71,7 @@ function NewUser() {
     };
 
     return (
-        <form onSubmit={create} class="flex max-w-md flex-col space-y-4">
+        <form onSubmit={create} class="form-grid max-w-md">
             <Alert text={error()} />
             <TextField label={t('common.name')} value={name()} onInput={setName} />
             <TextField label={t('admin.user.password')} type="password" value={password()} onInput={setPassword} />
@@ -79,7 +79,7 @@ function NewUser() {
                 type="submit"
                 disabled={busy()}
                 data-nav
-                class="primary mt-2 self-start"
+                class="wide primary mt-2 self-start"
             >
                 {t('admin.user.create')}
             </button>
@@ -93,8 +93,8 @@ function Profile(props: { user: AdminUser; policy: UserPolicy; set: SetPolicy; s
         <TextField label={label} type="number" value={props.policy[key] ?? 0} onInput={(v) => props.set(key, Number(v))} />
     );
     return (
-        <div class="flex max-w-2xl flex-col space-y-3">
-            <ImagePicker store={(data) => Images_userStore({ query: { userId: props.user.Id }, body: data })} destroy={() => Images_userDestroy({ query: { userId: props.user.Id } })} show={`/Users/${props.user.Id}/Images/Primary`} round empty={!props.user.PrimaryImageTag} />
+        <div class="form-grid max-w-2xl">
+            <div class="wide"><ImagePicker store={(data) => Images_userStore({ query: { userId: props.user.Id }, body: data })} destroy={() => Images_userDestroy({ query: { userId: props.user.Id } })} show={`/Users/${props.user.Id}/Images/Primary`} round empty={!props.user.PrimaryImageTag} /></div>
             <TextField label={t('common.name')} value={name()} onInput={setName} />
             <CheckField label={t('admin.user.allowAdmin')} checked={props.policy.IsAdministrator ?? false} onChange={(v) => props.set('IsAdministrator', v)} />
             <CheckField label={t('admin.user.disable')} checked={props.policy.IsDisabled ?? false} onChange={(v) => props.set('IsDisabled', v)} />
@@ -104,7 +104,7 @@ function Profile(props: { user: AdminUser; policy: UserPolicy; set: SetPolicy; s
             {num('RemoteClientBitrateLimit', t('admin.user.bitrateLimit'))}
             {num('LoginAttemptsBeforeLockout', t('admin.user.loginAttempts'))}
             {num('MaxActiveSessions', t('admin.user.maxSessions'))}
-            <button type="button" class="primary self-start" data-nav
+            <button type="button" class="wide primary self-start" data-nav
                 onClick={() =>
                     props.save([
                         Users_update({ query: { userId: props.user.Id }, body: { Name: name() } }),
@@ -125,7 +125,7 @@ function Access(props: { policy: UserPolicy; set: SetPolicy; save: () => void })
         props.set(key, on ? [...list, id] : list.filter((v) => v !== id));
     };
     return (
-        <div class="flex max-w-2xl flex-col space-y-3">
+        <div class="form-grid max-w-2xl">
             <CheckField label={t('admin.user.enableAllFolders')} checked={props.policy.EnableAllFolders ?? false} onChange={(v) => props.set('EnableAllFolders', v)} />
             <For each={data()?.[0].Items}>
                 {(folder) => (
@@ -148,7 +148,7 @@ function Access(props: { policy: UserPolicy; set: SetPolicy; save: () => void })
                     />
                 )}
             </For>
-            <button type="button" class="primary self-start" data-nav onClick={props.save}>{t('common.save')}</button>
+            <button type="button" class="wide primary self-start" data-nav onClick={props.save}>{t('common.save')}</button>
         </div>
     );
 }
@@ -159,7 +159,7 @@ function Parental(props: { user: AdminUser; policy: UserPolicy; set: SetPolicy; 
     const [start, setStart] = createSignal(0);
     const [end, setEnd] = createSignal(24);
     return (
-        <div class="flex max-w-2xl flex-col space-y-4">
+        <div class="form-grid max-w-2xl">
             <label class="stack text-sm text-muted">
                 {t('admin.user.maxRating')}
                 <select
@@ -174,13 +174,13 @@ function Parental(props: { user: AdminUser; policy: UserPolicy; set: SetPolicy; 
                     </For>
                 </select>
             </label>
-            <TagInput label={t('admin.user.blockUnrated')} values={props.policy.BlockUnratedItems ?? []} onChange={(v) => props.set('BlockUnratedItems', v)} />
-            <TagInput label={t('admin.user.allowedTags')} values={props.policy.AllowedTags ?? []} onChange={(v) => props.set('AllowedTags', v)} />
-            <TagInput label={t('admin.user.blockedTags')} values={props.policy.BlockedTags ?? []} onChange={(v) => props.set('BlockedTags', v)} />
-            <h3 class="mt-2 text-lg">{t('admin.user.schedules')}</h3>
+            <div class="wide"><TagInput label={t('admin.user.blockUnrated')} values={props.policy.BlockUnratedItems ?? []} onChange={(v) => props.set('BlockUnratedItems', v)} /></div>
+            <div class="wide"><TagInput label={t('admin.user.allowedTags')} values={props.policy.AllowedTags ?? []} onChange={(v) => props.set('AllowedTags', v)} /></div>
+            <div class="wide"><TagInput label={t('admin.user.blockedTags')} values={props.policy.BlockedTags ?? []} onChange={(v) => props.set('BlockedTags', v)} /></div>
+            <h3 class="wide mt-2 text-lg">{t('admin.user.schedules')}</h3>
             <For each={props.policy.AccessSchedules ?? []}>
                 {(s, i) => (
-                    <div class="flex items-center space-x-3 text-sm">
+                    <div class="wide flex items-center space-x-3 text-sm">
                         <span class="flex-1">{t('admin.user.schedule', { day: String(s.DayOfWeek), start: String(s.StartHour), end: String(s.EndHour) })}</span>
                         <button
                             type="button"
@@ -194,7 +194,7 @@ function Parental(props: { user: AdminUser; policy: UserPolicy; set: SetPolicy; 
                     </div>
                 )}
             </For>
-            <div class="flex flex-wrap items-end -ml-3 -mb-3 *:ml-3 *:mb-3">
+            <div class="wide flex flex-wrap items-end -ml-3 -mb-3 *:ml-3 *:mb-3">
                 <label class="stack text-sm text-muted">
                     {t('admin.user.day')}
                     <select data-nav value={day()} onChange={(e) => setDay(e.currentTarget.value)}>
@@ -214,7 +214,7 @@ function Parental(props: { user: AdminUser; policy: UserPolicy; set: SetPolicy; 
                     {t('admin.user.addSchedule')}
                 </button>
             </div>
-            <button type="button" class="primary self-start" data-nav onClick={props.save}>{t('common.save')}</button>
+            <button type="button" class="wide primary self-start" data-nav onClick={props.save}>{t('common.save')}</button>
         </div>
     );
 }
@@ -225,11 +225,11 @@ function Password(props: { user: AdminUser; save: (request: Promise<unknown>) =>
     const [error, setError] = createSignal<string | null>(null);
     const send = (newPw: string) => props.save(Users_password({ query: { userId: props.user.Id }, body: { NewPw: newPw } }));
     return (
-        <div class="flex max-w-md flex-col space-y-3">
+        <div class="form-grid max-w-md">
             <Alert text={error()} />
             <TextField label={t('admin.user.newPassword')} type="password" value={pw()} onInput={setPw} />
             <TextField label={t('admin.user.confirmPassword')} type="password" value={confirm()} onInput={setConfirm} />
-            <div class="flex space-x-2">
+            <div class="wide flex space-x-2">
                 <button type="button" class="primary self-start" data-nav onClick={() => {
                     if (pw() !== confirm()) return setError(t('admin.user.passwordMismatch'));
                     setError(null);
