@@ -1,4 +1,5 @@
 close: "Kapat"
+muted: "Ses tarayıcı tarafından engellendi: açmak için tıklayın veya bir tuşa basın"
 popup: "Fragman"
 manifest:
   name: "Kartlarda fragmanlar"

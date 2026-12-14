@@ -1,4 +1,5 @@
 close: "Fermer"
+muted: "Son bloqué par le navigateur : cliquez ou appuyez sur une touche pour l'activer"
 popup: "Bande-annonce"
 manifest:
   name: "Bandes-annonces sur les cartes"

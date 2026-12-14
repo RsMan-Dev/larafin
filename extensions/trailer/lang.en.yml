@@ -1,4 +1,5 @@
 close: "Close"
+muted: "Sound blocked by the browser: click or press a key to turn it on"
 popup: "Trailer"
 manifest:
   name: "Trailers on cards"

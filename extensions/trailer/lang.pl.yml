@@ -1,4 +1,5 @@
 close: "Zamknij"
+muted: "Dźwięk zablokowany przez przeglądarkę: kliknij lub naciśnij klawisz, aby go włączyć"
 popup: "Zwiastun"
 manifest:
   name: "Zwiastuny na kartach"

@@ -1,4 +1,5 @@
 close: "Chiudi"
+muted: "Audio bloccato dal browser: fai clic o premi un tasto per attivarlo"
 popup: "Trailer"
 manifest:
   name: "Trailer sulle schede"

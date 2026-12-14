@@ -1,4 +1,5 @@
 close: "Cerrar"
+muted: "Sonido bloqueado por el navegador: haz clic o pulsa una tecla para activarlo"
 popup: "Tráiler"
 manifest:
   name: "Tráileres en las tarjetas"

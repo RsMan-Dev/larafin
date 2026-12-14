@@ -1,4 +1,5 @@
 close: "Fechar"
+muted: "Som bloqueado pelo navegador: clique ou pressione uma tecla para ativá-lo"
 popup: "Trailer"
 manifest:
   name: "Trailers nos cartões"

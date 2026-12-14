@@ -1,4 +1,5 @@
 close: "Sluiten"
+muted: "Geluid geblokkeerd door de browser: klik of druk op een toets om het aan te zetten"
 popup: "Trailer"
 manifest:
   name: "Trailers op de kaarten"

@@ -7,16 +7,25 @@ let active = null; // stops the trailer playing now
 let conf = { delay: 0, sound: true };
 const DEBOUNCE = 400; // ms on a card before its trailer is asked for
 
-// Chrome only allows sound after a gesture on the page.
-function onGesture(fn) {
-    const run = () => {
-        document.removeEventListener('pointerdown', run, true);
-        document.removeEventListener('keydown', run, true);
-        fn();
-    };
-    document.addEventListener('pointerdown', run, true);
-    document.addEventListener('keydown', run, true);
+// Chrome only allows sound after a gesture on the page: one listener for the whole page runs what waits for it, and while
+// sound is held back a hint tells the user a click or a key brings it.
+const waiting = [];
+let hint = null;
+let say = '';
+function gesture() {
+    if (hint) (hint.remove(), (hint = null));
+    waiting.splice(0).forEach((fn) => fn());
 }
+addEventListener('pointerdown', gesture, true);
+addEventListener('keydown', gesture, true);
+function onGesture(fn) {
+    waiting.push(fn);
+    if (hint || !say) return;
+    hint = Object.assign(document.createElement('div'), { className: 'trailer-hint', textContent: say });
+    hint.setAttribute('role', 'status');
+    document.body.append(hint);
+}
+const activated = () => !!(navigator.userActivation && navigator.userActivation.hasBeenActive);
 
 /** The trailer the extension's route picks for an item: `local:<Id>` for a file of its own, else a YouTube key; null when
  * there is none or, unless `wait`, while the server searches YouTube (the next hover asks again). One request per item:
@@ -112,7 +121,8 @@ function show(box, key, failed) {
             // Sound and picture together: the sound comes on with the video.
             if (on && !frame.classList.contains('on') && conf.sound) {
                 command(frame, 'unMute');
-                onGesture(() => frame.classList.contains('on') && command(frame, 'unMute'));
+                // Without a gesture yet YouTube stays muted: unmuted again at the first one.
+                if (!activated()) onGesture(() => frame.classList.contains('on') && command(frame, 'unMute'));
             }
             frame.classList.toggle('on', on);
             if (target) target.classList.toggle('trailer-wait', !on);
@@ -258,6 +268,7 @@ export default function (host) {
         const key = resolve(host, item.Id, true);
         return { ...action, available: key.then(Boolean), run: () => key.then((k) => k && popup(host, item.Id, k)) };
     });
+    say = host.t('muted');
     host.settings().then((s) => {
         conf = { delay: s.delay === undefined ? 0 : Number(s.delay), sound: s.sound === undefined ? true : !!s.sound };
     });

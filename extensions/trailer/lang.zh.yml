@@ -1,4 +1,5 @@
 close: "关闭"
+muted: "浏览器已阻止声音：点击或按任意键即可开启"
 popup: "预告片"
 manifest:
   name: "卡片预告片"

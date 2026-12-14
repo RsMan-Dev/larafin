@@ -1,4 +1,5 @@
 close: "Schließen"
+muted: "Ton vom Browser blockiert: klicken oder eine Taste drücken, um ihn einzuschalten"
 popup: "Trailer"
 manifest:
   name: "Trailer auf den Karten"
