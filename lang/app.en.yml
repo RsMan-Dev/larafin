@@ -14,6 +14,12 @@ shell:
   playback: Playback
   tasks: Scheduled tasks
   activity: Activity
+  adminGroups:
+    server: Server
+    devices: Devices
+    livetv: Live TV
+    advanced: Advanced
+    plugins: Extensions
 home:
   myMedia: My media
   resume: Continue watching

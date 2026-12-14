@@ -32,23 +32,33 @@ const VIEW_ICONS: Record<string, string> = {
     livetv: 'live_tv',
 };
 
-const ADMIN: [string, string, string][] = [
-    ['/web/admin', 'adminui.layout.links.dashboard', 'dashboard'],
-    ['/web/admin/general', 'adminui.layout.links.general', 'settings'],
-    ['/web/admin/users', 'adminui.layout.links.users', 'group'],
-    ['/web/admin/libraries', 'adminui.layout.links.libraries', 'video_library'],
-    ['/web/admin/playback', 'adminui.layout.links.playback', 'play_circle'],
-    ['/web/admin/devices', 'adminui.layout.links.devices', 'devices'],
-    ['/web/admin/activity', 'adminui.layout.links.activity', 'history'],
-    ['/web/admin/networking', 'adminui.layout.links.networking', 'lan'],
-    ['/web/admin/keys', 'adminui.layout.links.keys', 'key'],
-    ['/web/admin/tasks', 'adminui.layout.links.tasks', 'schedule'],
-    ['/web/admin/extensions', 'adminui.layout.links.extensions', 'extension'],
-    ['/web/admin/livetv', 'adminui.layout.links.livetv', 'live_tv'],
-    ['/web/admin/livetv-dvr', 'adminui.layout.links.livetvDvr', 'fiber_manual_record'],
-    ['/web/admin/logs', 'adminui.layout.links.logs', 'article'],
-    ['/web/admin/backups', 'adminui.layout.links.backups', 'backup'],
-    ['/web/admin/metadata', 'adminui.layout.links.metadata', 'edit_note'],
+const ADMIN_GROUPS: [string, [string, string, string][]][] = [
+    ['app.shell.adminGroups.server', [
+        ['/web/admin', 'adminui.layout.links.dashboard', 'dashboard'],
+        ['/web/admin/general', 'adminui.layout.links.general', 'settings'],
+        ['/web/admin/users', 'adminui.layout.links.users', 'group'],
+        ['/web/admin/libraries', 'adminui.layout.links.libraries', 'video_library'],
+        ['/web/admin/metadata', 'adminui.layout.links.metadata', 'edit_note'],
+        ['/web/admin/playback', 'adminui.layout.links.playback', 'play_circle'],
+    ]],
+    ['app.shell.adminGroups.devices', [
+        ['/web/admin/devices', 'adminui.layout.links.devices', 'devices'],
+        ['/web/admin/activity', 'adminui.layout.links.activity', 'history'],
+    ]],
+    ['app.shell.adminGroups.livetv', [
+        ['/web/admin/livetv', 'adminui.layout.links.livetv', 'live_tv'],
+        ['/web/admin/livetv-dvr', 'adminui.layout.links.livetvDvr', 'fiber_manual_record'],
+    ]],
+    ['app.shell.adminGroups.advanced', [
+        ['/web/admin/networking', 'adminui.layout.links.networking', 'lan'],
+        ['/web/admin/keys', 'adminui.layout.links.keys', 'key'],
+        ['/web/admin/backups', 'adminui.layout.links.backups', 'backup'],
+        ['/web/admin/logs', 'adminui.layout.links.logs', 'article'],
+        ['/web/admin/tasks', 'adminui.layout.links.tasks', 'schedule'],
+    ]],
+    ['app.shell.adminGroups.plugins', [
+        ['/web/admin/extensions', 'adminui.layout.links.extensions', 'extension'],
+    ]],
 ];
 
 /** The media views, fetched once per session. */
@@ -131,13 +141,11 @@ export default function AppShell(props: {
     const [mediaViews, setViews] = createSignal<View[]>([]);
     createEffect(on(open, (o) => {
         if (!o) return;
-        void loadViews().then(setViews);
+        if (!props.pinned) void loadViews().then(setViews);
         requestAnimationFrame(focusDrawer);
     }));
 
     onMount(() => {
-        // A pinned bar is never opened, so its media list loads with the page.
-        if (props.pinned) void loadViews().then(setViews);
         makeEventListener(window, 'keydown', (e) => {
             if (e.key === 'Escape' || (e.key === 'ArrowRight' && isTv())) setOpen(false);
         });
@@ -161,43 +169,61 @@ export default function AppShell(props: {
                     if ((e.target as Element).closest('a,button')) setOpen(false);
                 }}
             >
-                <Entry href="/web" icon="home" label={t('app.shell.home')} exact />
-                <Entry href="/web?tab=favorites" icon="favorite" label={t('app.shell.favorites')} exact />
-                <section>
-                    <h2 class="label px-4 pt-4 pb-1">{t('app.shell.media')}</h2>
-                    <For each={mediaViews()}>
-                        {(view) => (
-                            <Entry
-                                href={view.CollectionType === 'livetv' ? '/web/livetv' : itemHref(view)}
-                                icon={VIEW_ICONS[view.CollectionType ?? ''] ?? 'folder'}
-                                label={view.Name}
-                            />
-                        )}
-                    </For>
-                </section>
-                <Slot name="nav.links" />
-                {page.props.is_admin && (
+                <Show when={!props.pinned}>
+                    <Entry href="/web" icon="home" label={t('app.shell.home')} exact />
+                    <Entry href="/web?tab=favorites" icon="favorite" label={t('app.shell.favorites')} exact />
                     <section>
-                        <h2 class="label px-4 pt-4 pb-1">{t('app.shell.admin')}</h2>
-                        <For each={ADMIN}>{([href, label, icon]) => <Entry href={href} icon={icon} label={t(label)} exact={href === '/web/admin'} />}</For>
+                        <h2 class="label px-4 pt-4 pb-1">{t('app.shell.media')}</h2>
+                        <For each={mediaViews()}>
+                            {(view) => (
+                                <Entry
+                                    href={view.CollectionType === 'livetv' ? '/web/livetv' : itemHref(view)}
+                                    icon={VIEW_ICONS[view.CollectionType ?? ''] ?? 'folder'}
+                                    label={view.Name}
+                                />
+                            )}
+                        </For>
                     </section>
-                )}
-                <section>
-                    <h2 class="label px-4 pt-4 pb-1">{t('app.shell.user')}</h2>
-                    <Entry href="/web/preferences" icon="settings" label={t('common.settings')} />
-                    <button
-                        type="button"
-                        class="menu-item"
-                        data-nav
-                        onClick={() => {
-                            if (window.NativeShell) void import('../../platform/native').then((m) => m.forget());
-                            router.post('/web/logout');
-                        }}
+                    <Slot name="nav.links" />
+                </Show>
+                <Show when={page.props.is_admin}>
+                    <Show
+                        when={props.pinned}
+                        fallback={
+                            <section>
+                                <h2 class="label px-4 pt-4 pb-1">{t('app.shell.admin')}</h2>
+                                <Entry href="/web/admin" icon="dashboard" label={t('adminui.layout.links.dashboard')} exact />
+                            </section>
+                        }
                     >
-                        <Icon name="logout" class="mr-4 text-muted" />
-                        {t('app.shell.logout')}
-                    </button>
-                </section>
+                        <For each={ADMIN_GROUPS}>
+                            {([title, links]) => (
+                                <section>
+                                    <h2 class="label px-4 pt-4 pb-1">{t(title)}</h2>
+                                    <For each={links}>{([href, label, icon]) => <Entry href={href} icon={icon} label={t(label)} exact={href === '/web/admin'} />}</For>
+                                </section>
+                            )}
+                        </For>
+                    </Show>
+                </Show>
+                <Show when={!props.pinned}>
+                    <section>
+                        <h2 class="label px-4 pt-4 pb-1">{t('app.shell.user')}</h2>
+                        <Entry href="/web/preferences" icon="settings" label={t('common.settings')} />
+                        <button
+                            type="button"
+                            class="menu-item"
+                            data-nav
+                            onClick={() => {
+                                if (window.NativeShell) void import('../../platform/native').then((m) => m.forget());
+                                router.post('/web/logout');
+                            }}
+                        >
+                            <Icon name="logout" class="mr-4 text-muted" />
+                            {t('app.shell.logout')}
+                        </button>
+                    </section>
+                </Show>
             </aside>
             <main class="shell-main">
                 <header
@@ -212,7 +238,7 @@ export default function AppShell(props: {
                 >
                     <div class="flex h-20 items-center px-4">
                         <div class="flex items-center space-x-1">
-                            {(props.back || isTv()) && (
+                            {(props.back || isTv() || props.pinned) && (
                                 <>
                                     <Show when={props.back}>
                                         <button type="button" class="icon mx-1" data-nav aria-label={t('common.back')} onClick={() => router.back()}>

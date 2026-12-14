@@ -14,6 +14,12 @@ shell:
   playback: Lecture
   tasks: Tâches planifiées
   activity: Activité
+  adminGroups:
+    server: Serveur
+    devices: Appareils
+    livetv: Live TV
+    advanced: Avancé
+    plugins: Extensions
 home:
   myMedia: Mes médias
   resume: Reprendre

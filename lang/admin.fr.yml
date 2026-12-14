@@ -29,15 +29,7 @@ backups:
 dashboard:
   title: Tableau de bord
   server: Serveur
-  serverName: Nom du serveur
-  version: Version
-  address: Adresse
-  webPath: Dossier web
-  programDataPath: Données du programme
-  cachePath: Cache
-  internalMetadataPath: Métadonnées
-  logPath: Journaux
-  transcodingPath: Transcodage
+  version: "Version {version}"
   scanLibraries: Analyser toutes les bibliothèques
   scanDone: Analyse des bibliothèques lancée
   restart: Redémarrer
@@ -48,12 +40,31 @@ dashboard:
   shutdownTitle: Arrêter le serveur ?
   shutdownText: Le serveur devra être relancé à la main.
   shutdownDone: Arrêt demandé
-  alerts: Alertes
-  restartNeeded: Un redémarrage du serveur est nécessaire.
-  updateAvailable: Une mise à jour du serveur est disponible.
-  recentActivity: Activité récente
+  itemCounts: Statistiques des éléments
+  movies: Films
+  series: Séries
+  episodes: Épisodes
+  albums: Albums
+  songs: Morceaux
+  musicVideos: Clips musicaux
+  artists: Artistes
+  books: Livres
+  programs: Programmes
+  trailers: Bandes-annonces
+  boxSets: Collections
+  activeDevices: Appareils actifs
+  noActiveDevice: Aucun appareil en lecture
+  manageDevices: Gérer les appareils
   runningTasks: Tâches en cours
-  noRunningTask: Aucune tâche en cours
+  alerts: Alertes
+  recentActivity: Activité récente
+  viewAll: Voir tout
+  paths: Chemins
+  webPath: Dossier web
+  cachePath: Cache
+  logPath: Journaux
+  internalMetadataPath: Métadonnées
+  transcodingPath: Transcodage
 devices:
   title: Appareils
   removeAll: Tout supprimer

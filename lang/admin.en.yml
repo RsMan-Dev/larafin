@@ -29,15 +29,7 @@ backups:
 dashboard:
   title: Dashboard
   server: Server
-  serverName: Server name
-  version: Version
-  address: Address
-  webPath: Web directory
-  programDataPath: Program data
-  cachePath: Cache
-  internalMetadataPath: Metadata
-  logPath: Logs
-  transcodingPath: Transcoding
+  version: "Version {version}"
   scanLibraries: Scan all libraries
   scanDone: Library scan started
   restart: Restart
@@ -48,12 +40,31 @@ dashboard:
   shutdownTitle: Shut down the server?
   shutdownText: The server will have to be started again by hand.
   shutdownDone: Shutdown requested
-  alerts: Alerts
-  restartNeeded: A server restart is required.
-  updateAvailable: A server update is available.
-  recentActivity: Recent activity
+  itemCounts: Item statistics
+  movies: Movies
+  series: Series
+  episodes: Episodes
+  albums: Albums
+  songs: Songs
+  musicVideos: Music videos
+  artists: Artists
+  books: Books
+  programs: Programs
+  trailers: Trailers
+  boxSets: Collections
+  activeDevices: Active devices
+  noActiveDevice: No device is playing
+  manageDevices: Manage devices
   runningTasks: Running tasks
-  noRunningTask: No task running
+  alerts: Alerts
+  recentActivity: Recent activity
+  viewAll: View all
+  paths: Paths
+  webPath: Web directory
+  cachePath: Cache
+  logPath: Logs
+  internalMetadataPath: Metadata
+  transcodingPath: Transcoding
 devices:
   title: Devices
   removeAll: Remove all

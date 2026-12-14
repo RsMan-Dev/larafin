@@ -33,6 +33,7 @@
 @import './atoms/toast.css';
 @import './atoms/wrap.css';
 @import './molecules/card.css';
+@import './molecules/dashboard-card.css';
 @import './molecules/dialog.css';
 @import './molecules/form.css';
 @import './molecules/color-field.css';

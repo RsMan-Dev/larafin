@@ -1,0 +1,3 @@
+.dashboard-card {
+    @apply rounded-2xl bg-panel p-5;
+}
