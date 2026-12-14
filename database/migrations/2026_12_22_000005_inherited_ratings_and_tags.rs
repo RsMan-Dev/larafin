@@ -32,7 +32,9 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
         let tags = row.clean_tags.as_deref().and_then(|text| serde_json::from_str(text).ok()).unwrap_or_default();
         (row.id, Link { parent: row.parent_id, series: row.series_id, rating: row.official_rating.clone(), tags })
     }).collect();
-    let values = inherit_all(&links, &crate::jellyfin::api::localization::rating_country().await?);
+    // Read from the file, not through the `local` disk: resolving a disk during a test's slot rebuild blocks storage fakes.
+    let country = crate::jellyfin::access::saved("system")["MetadataCountryCode"].as_str().unwrap_or("US").to_lowercase();
+    let values = inherit_all(&links, &country);
     let update = if tx.driver() == Driver::Postgres {
         "UPDATE items SET inherited_rating_value = $1, inherited_rating_sub_value = $2, inherited_tags = $3::jsonb WHERE id = $4"
     } else {
