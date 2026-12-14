@@ -180,109 +180,112 @@ export default function Card(props: {
                     toggleSelect(props.item);
                 }}
             />
-            <div
-                class={`card-frame pointer-events-none relative overflow-clip rounded-2xl border border-edge transition-colors group-hover:border-white group-focus-within:border-white ${has(props.item.Id) ? 'ring-4 ring-accent' : ''}`}
-                style={{ contain: 'layout paint' }}
-            >
-                <Show
-                    when={image()}
-                    fallback={
-                        <div class="flex h-full w-full items-center justify-center p-4 text-center">
-                            {library && backdrop() ? (
-                                <span class="text-2xl font-bold text-white">{props.item.Name}</span>
-                            ) : (
-                                <Icon name={ICONS[props.item.Type] ?? 'folder'} size={48} class="text-white/25" />
-                            )}
-                        </div>
-                    }
+            {/* Outside the clipped frame: an extension may move the played mark onto the card's corner (.card-mark). */}
+            <div class="pointer-events-none relative">
+                <div
+                    class={`card-frame pointer-events-none relative overflow-clip rounded-2xl border border-edge transition-colors group-hover:border-white group-focus-within:border-white ${has(props.item.Id) ? 'ring-4 ring-accent' : ''}`}
+                    style={{ contain: 'layout paint' }}
                 >
-                    {(src) => (
-                        <img
-                            ref={(img) => {
-                                poster = img;
-                                isTv() && createEffect(() => queueDecode(img, src(), () => setLoaded(true)));
-                            }}
-                            // On TV no src until its turn: card.css hides a src-less poster, else Chromium builds its alt-text fallback tree.
-                            src={isTv() ? undefined : src()}
-                            alt=""
-                            // On TV the queue is the lazy loading: a deferred image would hold its slot forever.
-                            loading={isTv() ? 'eager' : 'lazy'}
-                            class="poster h-full w-full object-cover"
-                            style={{ opacity: loaded() ? 1 : 0 }}
-                            onLoad={() => !isTv() && setLoaded(true)}
-                            onError={fail}
-                        />
-                    )}
-                </Show>
-                {/* The library's name over its darkened picture, readable on any image. */}
-                {library && !!image() && (
-                    <div class="absolute inset-0 flex items-center justify-center bg-black/50 p-4 text-center text-2xl font-bold text-white [text-shadow:0_1px_4px_rgba(0,0,0,.8)]">
-                        {props.item.Name}
-                    </div>
-                )}
-                {!!look() && !look()!.title && !!image() && (
-                    <div class="absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-black/80 to-transparent px-2 pt-8 pb-2 text-center font-bold text-white">
-                        {name()}
-                    </div>
-                )}
-                {/* Over the picture, under the badges: an extension may play a preview there. */}
-                <Slot name="card.media" ctx={props.item} class="absolute inset-0" />
-                {/* The whole picture, clicks passing through: each extension places its badges in the corner it wants. */}
-                <Slot name="card.badges" ctx={props.item} class="pointer-events-none absolute inset-0" />
-                {info().Played && (
-                    <span class="absolute top-2 right-2 flex h-6 w-6 items-center justify-center rounded-full bg-badge text-accent-on">
-                        <Icon name="check" size={16} />
-                    </span>
-                )}
-                {!info().Played && count() > 0 && (
-                    <span class="absolute top-2 right-2 min-w-6 rounded-full bg-badge px-1.5 text-center text-xs leading-6 font-bold text-accent-on">
-                        {count() > 99 ? '99+' : count()}
-                    </span>
-                )}
-                {pct() > 0 && pct() < 100 && (
-                    <div class="absolute inset-x-0 bottom-0 h-1 bg-black/50">
-                        <div class="h-full bg-soft" style={{ width: `${pct()}%` }} />
-                    </div>
-                )}
-                {active() && <Icon name={has(props.item.Id) ? 'check_circle' : 'radio_button_unchecked'} class="absolute top-2 left-2 text-white" />}
-                {/* A remote has no hover: on TV these never show, and every card would build, style and offer them to the arrows for nothing. */}
-                {acts && !active() && !isTv() && (
-                    <div class="pointer-events-auto absolute inset-x-2 bottom-2 hidden items-end justify-between opacity-0 transition-opacity group-hover:opacity-100 [@media(hover:hover)]:flex">
-                        {playable(props.item) && (
-                            <Link
-                                href={`/web/items/${props.item.Id}/play`}
-                                data-ticks={info().PlaybackPositionTicks}
-                                data-media={props.item.MediaType}
-                                class="btn icon h-8.5 w-8.5 border border-play-edge bg-play text-accent-on"
-                                tabindex={-1}
-                                aria-label={t('common.play')}
-                            >
-                                <Icon name="play_arrow" />
-                            </Link>
-                        )}
-                        <div class="ml-auto flex">
-                            <For
-                                each={[
-                                    ['check', 'library.card.played', () => info().Played, togglePlayed],
-                                    ['favorite', 'library.card.favorite', () => info().IsFavorite, toggleFavorite],
-                                    ['more_vert', 'library.card.more', () => false, undefined],
-                                ] as const}
-                            >
-                                {([icon, label, on, toggle]) => (
-                                    <button
-                                        type="button"
-                                        class={`icon h-8.5 w-8.5 [text-shadow:0_0_2px_rgba(0,0,0,.8)] ${on() ? 'text-accent' : 'text-white'}`}
-                                        tabindex={-1}
-                                        aria-label={t(label)}
-                                        onClick={() => (toggle ? void toggle(props.item).then(setData) : openMenu())}
-                                    >
-                                        <Icon name={icon} />
-                                    </button>
+                    <Show
+                        when={image()}
+                        fallback={
+                            <div class="flex h-full w-full items-center justify-center p-4 text-center">
+                                {library && backdrop() ? (
+                                    <span class="text-2xl font-bold text-white">{props.item.Name}</span>
+                                ) : (
+                                    <Icon name={ICONS[props.item.Type] ?? 'folder'} size={48} class="text-white/25" />
                                 )}
-                            </For>
+                            </div>
+                        }
+                    >
+                        {(src) => (
+                            <img
+                                ref={(img) => {
+                                    poster = img;
+                                    isTv() && createEffect(() => queueDecode(img, src(), () => setLoaded(true)));
+                                }}
+                                // On TV no src until its turn: card.css hides a src-less poster, else Chromium builds its alt-text fallback tree.
+                                src={isTv() ? undefined : src()}
+                                alt=""
+                                // On TV the queue is the lazy loading: a deferred image would hold its slot forever.
+                                loading={isTv() ? 'eager' : 'lazy'}
+                                class="poster h-full w-full object-cover"
+                                style={{ opacity: loaded() ? 1 : 0 }}
+                                onLoad={() => !isTv() && setLoaded(true)}
+                                onError={fail}
+                            />
+                        )}
+                    </Show>
+                    {/* The library's name over its darkened picture, readable on any image. */}
+                    {library && !!image() && (
+                        <div class="absolute inset-0 flex items-center justify-center bg-black/50 p-4 text-center text-2xl font-bold text-white [text-shadow:0_1px_4px_rgba(0,0,0,.8)]">
+                            {props.item.Name}
                         </div>
-                    </div>
-                )}
+                    )}
+                    {!!look() && !look()!.title && !!image() && (
+                        <div class="absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-black/80 to-transparent px-2 pt-8 pb-2 text-center font-bold text-white">
+                            {name()}
+                        </div>
+                    )}
+                    {/* Over the picture, under the badges: an extension may play a preview there. */}
+                    <Slot name="card.media" ctx={props.item} class="absolute inset-0" />
+                    {/* The whole picture, clicks passing through: each extension places its badges in the corner it wants. */}
+                    <Slot name="card.badges" ctx={props.item} class="pointer-events-none absolute inset-0" />
+                    {pct() > 0 && pct() < 100 && (
+                        <div class="absolute inset-x-0 bottom-0 h-1 bg-black/50">
+                            <div class="h-full bg-soft" style={{ width: `${pct()}%` }} />
+                        </div>
+                    )}
+                    {active() && <Icon name={has(props.item.Id) ? 'check_circle' : 'radio_button_unchecked'} class="absolute top-2 left-2 text-white" />}
+                    {/* A remote has no hover: on TV these never show, and every card would build, style and offer them to the arrows for nothing. */}
+                    {acts && !active() && !isTv() && (
+                        <div class="pointer-events-auto absolute inset-x-2 bottom-2 hidden items-end justify-between opacity-0 transition-opacity group-hover:opacity-100 [@media(hover:hover)]:flex">
+                            {playable(props.item) && (
+                                <Link
+                                    href={`/web/items/${props.item.Id}/play`}
+                                    data-ticks={info().PlaybackPositionTicks}
+                                    data-media={props.item.MediaType}
+                                    class="btn icon h-8.5 w-8.5 border border-play-edge bg-play text-accent-on"
+                                    tabindex={-1}
+                                    aria-label={t('common.play')}
+                                >
+                                    <Icon name="play_arrow" />
+                                </Link>
+                            )}
+                            <div class="ml-auto flex">
+                                <For
+                                    each={[
+                                        ['check', 'library.card.played', () => info().Played, togglePlayed],
+                                        ['favorite', 'library.card.favorite', () => info().IsFavorite, toggleFavorite],
+                                        ['more_vert', 'library.card.more', () => false, undefined],
+                                    ] as const}
+                                >
+                                    {([icon, label, on, toggle]) => (
+                                        <button
+                                            type="button"
+                                            class={`icon h-8.5 w-8.5 [text-shadow:0_0_2px_rgba(0,0,0,.8)] ${on() ? 'text-accent' : 'text-white'}`}
+                                            tabindex={-1}
+                                            aria-label={t(label)}
+                                            onClick={() => (toggle ? void toggle(props.item).then(setData) : openMenu())}
+                                        >
+                                            <Icon name={icon} />
+                                        </button>
+                                    )}
+                                </For>
+                            </div>
+                        </div>
+                    )}
+                </div>
+                    {info().Played && (
+                        <span class="card-mark absolute top-2 right-2 flex h-6 w-6 items-center justify-center rounded-full bg-badge text-accent-on">
+                            <Icon name="check" size={16} />
+                        </span>
+                    )}
+                    {!info().Played && count() > 0 && (
+                        <span class="card-mark absolute top-2 right-2 min-w-6 rounded-full bg-badge px-1.5 text-center text-xs leading-6 font-bold text-accent-on">
+                            {count() > 99 ? '99+' : count()}
+                        </span>
+                    )}
             </div>
             {caption()}
             <Show when={pop()}>

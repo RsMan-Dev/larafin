@@ -1,7 +1,63 @@
 {
     "id": "badges",
-    "name": "Quality badges",
-    "version": "1.0.0",
+    "name": "Poster badges",
+    "version": "2.0.0",
     "api": 1,
-    "description": "4K, HDR, Dolby Vision and Atmos badges in the top-left corner of the cards, clear of the watched mark."
+    "description": "Every poster badge of Jellyfin Enhanced: quality, languages, genres, ratings, age rating, people, studios, custom tags, status and direct play, each in the corner you choose.",
+    "settings": [
+        { "key": "quality", "label": "Quality", "kind": "bool", "default": true },
+        { "key": "quality_corner", "label": "Quality corner", "kind": "text", "default": "tl", "help": "tl, tr, bl or br" },
+        { "key": "quality_resolution", "label": "Quality: resolution", "kind": "bool", "default": true },
+        { "key": "quality_source", "label": "Quality: source", "kind": "bool", "default": true },
+        { "key": "quality_range", "label": "Quality: HDR and Dolby Vision", "kind": "bool", "default": true },
+        { "key": "quality_special", "label": "Quality: IMAX and 3D", "kind": "bool", "default": true },
+        { "key": "quality_codec", "label": "Quality: video codec", "kind": "bool", "default": false },
+        { "key": "quality_audio", "label": "Quality: audio", "kind": "bool", "default": true },
+        { "key": "quality_edition", "label": "Quality: edition", "kind": "bool", "default": true },
+        { "key": "quality_runtime", "label": "Quality: runtime", "kind": "bool", "default": false },
+        { "key": "quality_aspect", "label": "Quality: aspect ratio", "kind": "bool", "default": false },
+        { "key": "quality_framerate", "label": "Quality: frame rate", "kind": "bool", "default": false },
+        { "key": "quality_versions", "label": "Quality: number of versions", "kind": "bool", "default": false },
+        { "key": "quality_bitrate", "label": "Quality: bitrate", "kind": "bool", "default": false },
+        { "key": "quality_hide_sdr", "label": "Quality: hide SDR", "kind": "bool", "default": false },
+
+        { "key": "languages", "label": "Languages", "kind": "bool", "default": true },
+        { "key": "languages_corner", "label": "Languages corner", "kind": "text", "default": "bl", "help": "tl, tr, bl or br" },
+        { "key": "languages_audio", "label": "Languages: audio", "kind": "bool", "default": true },
+        { "key": "languages_subtitles", "label": "Languages: subtitles", "kind": "bool", "default": false },
+        { "key": "languages_style", "label": "Languages: style", "kind": "text", "default": "flags", "help": "flags or codes" },
+        { "key": "languages_max", "label": "Languages: maximum shown", "kind": "number", "default": 3 },
+        { "key": "languages_count", "label": "Languages: dual and multi", "kind": "bool", "default": false },
+
+        { "key": "genres", "label": "Genres", "kind": "bool", "default": false },
+        { "key": "genres_corner", "label": "Genres corner", "kind": "text", "default": "tr", "help": "tl, tr, bl or br" },
+        { "key": "genres_max", "label": "Genres: maximum shown", "kind": "number", "default": 3 },
+
+        { "key": "ratings", "label": "Ratings", "kind": "bool", "default": true },
+        { "key": "ratings_corner", "label": "Ratings corner", "kind": "text", "default": "br", "help": "tl, tr, bl or br" },
+        { "key": "ratings_community", "label": "Ratings: community", "kind": "bool", "default": true },
+        { "key": "ratings_critic", "label": "Ratings: critic", "kind": "bool", "default": true },
+        { "key": "ratings_min", "label": "Ratings: hide below", "kind": "number", "default": 0 },
+
+        { "key": "age", "label": "Age rating", "kind": "bool", "default": false },
+        { "key": "age_corner", "label": "Age rating corner", "kind": "text", "default": "br", "help": "tl, tr, bl or br" },
+
+        { "key": "people", "label": "People", "kind": "bool", "default": true },
+        { "key": "people_corner", "label": "People corner", "kind": "text", "default": "tl", "help": "tl, tr, bl or br" },
+
+        { "key": "logos", "label": "Studios", "kind": "bool", "default": false },
+        { "key": "logos_corner", "label": "Studios corner", "kind": "text", "default": "bl", "help": "tl, tr, bl or br" },
+
+        { "key": "custom", "label": "Custom tags", "kind": "bool", "default": false },
+        { "key": "custom_corner", "label": "Custom tags corner", "kind": "text", "default": "tl", "help": "tl, tr, bl or br" },
+        { "key": "custom_rules", "label": "Custom tags: rules", "kind": "area", "default": "", "help": "One rule per line: tag=Label" },
+
+        { "key": "status", "label": "Status", "kind": "bool", "default": true },
+        { "key": "status_corner", "label": "Status corner", "kind": "text", "default": "tr", "help": "tl, tr, bl or br" },
+        { "key": "status_new_days", "label": "Status: new for days", "kind": "number", "default": 30 },
+        { "key": "status_added_days", "label": "Status: just added for days", "kind": "number", "default": 7 },
+
+        { "key": "playback", "label": "Direct play", "kind": "bool", "default": false },
+        { "key": "playback_corner", "label": "Direct play corner", "kind": "text", "default": "tr", "help": "tl, tr, bl or br" }
+    ]
 }

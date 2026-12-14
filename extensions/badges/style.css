@@ -1,10 +1,160 @@
-.badge-quality {
+.badges-corner {
+    position: absolute;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    max-height: 90%;
+    overflow: hidden;
+}
+.badges-corner > * + * { margin-top: 4px; }
+.badges-tl { top: 0.5rem; left: 0.5rem; }
+.badges-tr { top: 0.5rem; right: 0.5rem; align-items: flex-end; }
+/* The played mark leaves the corner to the badges and sits astride the card's corner, as a cart's item count. */
+html.badges-tr .card-mark { top: -0.5rem; right: -0.5rem; z-index: 1; box-shadow: 0 0 0 2px rgb(var(--c-ink)); }
+.badges-bl { bottom: 0.5rem; left: 0.5rem; justify-content: flex-end; }
+.badges-br { bottom: 0.5rem; right: 0.5rem; align-items: flex-end; justify-content: flex-end; }
+
+.badge-quality, .badge-status, .badge-playback {
     padding: 0 0.3rem;
     border-radius: 0.2rem;
-    background: rgba(0, 0, 0, 0.72);
     color: #fff;
     font-size: 0.65rem;
     font-weight: 700;
     line-height: 1.1rem;
     letter-spacing: 0.02em;
+    white-space: nowrap;
+}
+.badge-status {
+    background: rgba(15, 15, 15, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.6);
+}
+.badge-playback { background: #b71c1c; }
+
+.q-8k { background: #dc143c; }
+.q-4k { background: #bd05e8; }
+.q-1440p { background: #ff1493; }
+.q-1080p { background: #00a0e6; }
+.q-720p { background: #ffa500; }
+.q-576p { background: #ffb300; }
+.q-480p { background: #ffc107; }
+.q-lowres { background: #808080; }
+.q-sdr { background: #546e7a; }
+.q-hdr { background: #ffd700; }
+.q-dv { background: #8b4513; }
+.q-imax { background: #0072ce; }
+.q-3d { background: #0096ff; }
+.q-atmos { background: #0064ff; }
+.q-dtsx { background: #ff6400; }
+.q-dts { background: #f58200; }
+.q-dd { background: #009688; }
+.q-truehd { background: #4caf50; }
+.q-pcm { background: #2e7d32; }
+.q-channels { background: #673ab7; }
+.q-remux { background: #0d47a1; }
+.q-bluray { background: #0066cc; }
+.q-web { background: #00796b; }
+.q-dvd { background: #666; }
+.q-edition { background: #6a1b9a; }
+.q-other { background: #37474f; }
+.q-dark { color: #1a1a1a; }
+
+.badge-chip {
+    display: inline-block;
+    vertical-align: middle;
+    max-width: 100%;
+    margin-right: 0.2rem;
+    padding: 0 0.3rem;
+    border-radius: 0.2rem;
+    background: rgba(10, 10, 10, 0.8);
+    color: #fff;
+    font-size: 0.65rem;
+    font-weight: 700;
+    line-height: 1.1rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.badge-prefix {
+    margin-right: 0.2rem;
+    opacity: 0.8;
+}
+.badge-flag {
+    display: inline-block;
+    vertical-align: middle;
+    width: 24px;
+    height: auto;
+    border-radius: 2px;
+}
+.badge-lang {
+    padding: 0;
+    background: none;
+}
+.badge-code {
+    letter-spacing: 0.02em;
+}
+.badge-count {
+    background: #37474f;
+}
+.badge-genre {
+    background: rgba(10, 10, 10, 0.8);
+}
+.badge-rating {
+    background: rgba(0, 0, 0, 0.8);
+    color: #ffc107;
+}
+.badge-dot {
+    display: inline-block;
+    vertical-align: middle;
+    width: 0.5rem;
+    height: 0.5rem;
+    margin-right: 0.25rem;
+    border-radius: 50%;
+}
+.badge-fresh {
+    background: #fa320a;
+}
+.badge-rotten {
+    background: #7d9c3c;
+}
+.badge-age-all-ages {
+    background: #2e7d32;
+}
+.badge-age-young {
+    background: #f9a825;
+    color: #222;
+}
+.badge-age-teen {
+    background: #ef6c00;
+}
+.badge-age-mature {
+    background: #c62828;
+}
+.badge-age-adult {
+    background: #000;
+    border: 1px solid #c62828;
+}
+.badge-age-unknown {
+    background: #607d8b;
+}
+.badge-person-age {
+    background: #64aa64;
+}
+.badge-dead {
+    background: #b43232;
+}
+.badge-birthplace {
+    max-width: 14rem;
+    background: linear-gradient(rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.8));
+}
+.badge-logo {
+    background: rgba(255, 255, 255, 0.9);
+    color: #222;
+}
+.badge-studio {
+    display: block;
+    max-width: 5rem;
+    max-height: 1.1rem;
+}
+.badge-custom {
+    background: rgba(38, 50, 56, 0.88);
 }
