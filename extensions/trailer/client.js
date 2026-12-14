@@ -7,6 +7,17 @@ let active = null; // stops the trailer playing now
 let conf = { delay: 0, sound: true };
 const DEBOUNCE = 400; // ms on a card before its trailer is asked for
 
+// Chrome only allows sound after a gesture on the page.
+function onGesture(fn) {
+    const run = () => {
+        document.removeEventListener('pointerdown', run, true);
+        document.removeEventListener('keydown', run, true);
+        fn();
+    };
+    document.addEventListener('pointerdown', run, true);
+    document.addEventListener('keydown', run, true);
+}
+
 /** The trailer the extension's route picks for an item: `local:<Id>` for a file of its own, else a YouTube key; null when
  * there is none or, unless `wait`, while the server searches YouTube (the next hover asks again). One request per item:
  * its answer is kept, a search in progress is not. */
@@ -99,7 +110,10 @@ function show(box, key, failed) {
             // Most messages carry no time: they leave the picture as it is instead of hiding it again.
             const on = player.started > 0 && (info.currentTime === undefined ? frame.classList.contains('on') : info.currentTime >= REVEAL);
             // Sound and picture together: the sound comes on with the video.
-            if (on && !frame.classList.contains('on') && conf.sound) command(frame, 'unMute');
+            if (on && !frame.classList.contains('on') && conf.sound) {
+                command(frame, 'unMute');
+                onGesture(() => frame.classList.contains('on') && command(frame, 'unMute'));
+            }
             frame.classList.toggle('on', on);
             if (target) target.classList.toggle('trailer-wait', !on);
         });
@@ -173,7 +187,16 @@ function playVideo(media, src) {
     Object.assign(video, { src, loop: true, muted: !conf.sound, playsInline: true, className: 'trailer-video' });
     video.addEventListener('playing', () => (media.classList.remove('trailer-wait'), video.classList.add('on')), { once: true });
     media.append(video);
-    video.play().catch(() => ((video.muted = true), video.play().catch(() => {})));
+    const unmute = () => {
+        if (!video.isConnected) return;
+        video.muted = false;
+        if (video.paused) {
+            video.muted = true;
+            video.play().catch(() => {});
+            onGesture(unmute);
+        }
+    };
+    video.play().catch(() => ((video.muted = true), video.play().catch(() => {}), onGesture(unmute)));
     return video;
 }
 
