@@ -1,0 +1,14 @@
+manifest:
+  name: "ListenBrainz"
+  description: "Invia la musica di ogni utente a ListenBrainz come in riproduzione e come ascolti, e mette in coda ciò che fallisce."
+  tasks:
+    flush: "Invia a ListenBrainz gli ascolti in coda"
+title: "ListenBrainz"
+linked: "Collegato all'account:"
+unlinked: "Non collegato. Incolla qui il tuo token utente ListenBrainz (listenbrainz.org, impostazioni)."
+token: "Token utente"
+link: "Collega ListenBrainz"
+unlink: "Scollega"
+invalid: "ListenBrainz non riconosce questo token."
+failed: "ListenBrainz non ha risposto."
+loading: "Caricamento..."

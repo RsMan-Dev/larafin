@@ -1,0 +1,18 @@
+manifest:
+  name: "Simkl"
+  description: "Marca en Simkl como vistas las películas y episodios que cada usuario vio hasta el final. Los envíos fallidos se encolan y se reenvían cada hora."
+  settings:
+    client_id:
+      label: "Identificador de cliente"
+      help: "De una aplicación de API de Simkl"
+  tasks:
+    flush: "Enviar a Simkl las marcas en cola"
+title: "Simkl"
+linked: "Vinculado: las películas y episodios vistos hasta el final se marcan en Simkl."
+unlinked: "No vinculado."
+link: "Vincular Simkl"
+unlink: "Desvincular"
+enter: "Abre el enlace e introduce este código:"
+waiting: "Esperando la aprobación..."
+failed: "Simkl no respondió."
+loading: "Cargando..."

@@ -1,0 +1,14 @@
+manifest:
+  name: "ListenBrainz"
+  description: "将每位用户的音乐以正在播放和收听记录的形式发送到 ListenBrainz，失败的内容会进入队列。"
+  tasks:
+    flush: "将队列中的收听记录发送到 ListenBrainz"
+title: "ListenBrainz"
+linked: "已关联账户："
+unlinked: "未关联。请在此粘贴你的 ListenBrainz 用户令牌（listenbrainz.org，设置）。"
+token: "用户令牌"
+link: "关联 ListenBrainz"
+unlink: "取消关联"
+invalid: "ListenBrainz 不认识这个令牌。"
+failed: "ListenBrainz 没有响应。"
+loading: "加载中..."

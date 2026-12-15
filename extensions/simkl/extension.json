@@ -1,0 +1,14 @@
+{
+    "id": "simkl",
+    "name": "Simkl",
+    "version": "1.0.0",
+    "api": 1,
+    "description": "Marks as watched on Simkl the movies and episodes each user watched to the end. Failed sends are queued and sent again every hour.",
+    "permissions": ["http", "api", "admin"],
+    "hooks": ["routes", "events", "tasks"],
+    "tasks": [{ "name": "flush", "title": "Send the queued marks to Simkl", "hours": 1 }],
+    "disabled_by_default": true,
+    "settings": [
+        { "key": "client_id", "label": "Client ID", "kind": "text", "default": "", "help": "Of a Simkl API application" }
+    ]
+}

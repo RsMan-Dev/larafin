@@ -1,0 +1,18 @@
+manifest:
+  name: "Simkl"
+  description: "Markeert de films en afleveringen die elke gebruiker tot het einde heeft gezien als gezien op Simkl. Mislukte verzendingen worden in de wachtrij gezet en elk uur opnieuw verstuurd."
+  settings:
+    client_id:
+      label: "Client-ID"
+      help: "Van een Simkl-API-toepassing"
+  tasks:
+    flush: "De wachtrijmarkeringen naar Simkl sturen"
+title: "Simkl"
+linked: "Gekoppeld: films en afleveringen die tot het einde zijn bekeken, worden op Simkl gemarkeerd."
+unlinked: "Niet gekoppeld."
+link: "Simkl koppelen"
+unlink: "Ontkoppelen"
+enter: "Open de link en voer deze code in:"
+waiting: "Wachten op goedkeuring..."
+failed: "Simkl heeft niet geantwoord."
+loading: "Laden..."

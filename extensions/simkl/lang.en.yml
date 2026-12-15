@@ -1,0 +1,18 @@
+manifest:
+  name: "Simkl"
+  description: "Marks as watched on Simkl the movies and episodes each user watched to the end. Failed sends are queued and sent again every hour."
+  settings:
+    client_id:
+      label: "Client ID"
+      help: "Of a Simkl API application"
+  tasks:
+    flush: "Send the queued marks to Simkl"
+title: "Simkl"
+linked: "Linked: movies and episodes watched to the end are marked on Simkl."
+unlinked: "Not linked."
+link: "Link Simkl"
+unlink: "Unlink"
+enter: "Open the link and enter this code:"
+waiting: "Waiting for the approval..."
+failed: "Simkl did not answer."
+loading: "Loading..."

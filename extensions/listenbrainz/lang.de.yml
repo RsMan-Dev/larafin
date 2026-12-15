@@ -1,0 +1,14 @@
+manifest:
+  name: "ListenBrainz"
+  description: "Schickt die Musik jedes Nutzers als Jetzt-läuft und als Hörereignisse an ListenBrainz und stellt Fehlgeschlagenes in eine Warteschlange."
+  tasks:
+    flush: "Die wartenden Hörereignisse an ListenBrainz senden"
+title: "ListenBrainz"
+linked: "Mit dem Konto verbunden:"
+unlinked: "Nicht verbunden. Füge hier dein ListenBrainz-Benutzertoken ein (listenbrainz.org, Einstellungen)."
+token: "Benutzertoken"
+link: "ListenBrainz verbinden"
+unlink: "Trennen"
+invalid: "ListenBrainz kennt dieses Token nicht."
+failed: "ListenBrainz hat nicht geantwortet."
+loading: "Wird geladen..."

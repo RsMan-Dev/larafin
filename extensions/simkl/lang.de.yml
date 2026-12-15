@@ -1,0 +1,18 @@
+manifest:
+  name: "Simkl"
+  description: "Markiert die Filme und Episoden, die jeder Benutzer bis zum Ende gesehen hat, auf Simkl als gesehen. Fehlgeschlagene Sendungen werden zwischengespeichert und stündlich erneut gesendet."
+  settings:
+    client_id:
+      label: "Client-ID"
+      help: "Einer Simkl-API-Anwendung"
+  tasks:
+    flush: "Die zwischengespeicherten Markierungen an Simkl senden"
+title: "Simkl"
+linked: "Verbunden: Filme und Episoden, die bis zum Ende gesehen wurden, werden auf Simkl markiert."
+unlinked: "Nicht verbunden."
+link: "Simkl verbinden"
+unlink: "Trennen"
+enter: "Öffne den Link und gib diesen Code ein:"
+waiting: "Warte auf die Freigabe..."
+failed: "Simkl hat nicht geantwortet."
+loading: "Lädt..."

@@ -1,0 +1,14 @@
+manifest:
+  name: "ListenBrainz"
+  description: "Her kullanıcının müziğini ListenBrainz'e şu an çalıyor ve dinleme olarak gönderir, başarısız olanları kuyruğa alır."
+  tasks:
+    flush: "Kuyruktaki dinlemeleri ListenBrainz'e gönder"
+title: "ListenBrainz"
+linked: "Hesaba bağlı:"
+unlinked: "Bağlı değil. ListenBrainz kullanıcı jetonunu buraya yapıştır (listenbrainz.org, ayarlar)."
+token: "Kullanıcı jetonu"
+link: "ListenBrainz'i bağla"
+unlink: "Bağlantıyı kaldır"
+invalid: "ListenBrainz bu jetonu tanımıyor."
+failed: "ListenBrainz yanıt vermedi."
+loading: "Yükleniyor..."

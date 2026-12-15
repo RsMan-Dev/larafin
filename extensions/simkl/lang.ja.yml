@@ -1,0 +1,18 @@
+manifest:
+  name: "Simkl"
+  description: "各ユーザーが最後まで視聴した映画とエピソードを Simkl で視聴済みにします。送信に失敗したものは保留され、毎時再送されます。"
+  settings:
+    client_id:
+      label: "クライアント ID"
+      help: "Simkl API アプリケーションのもの"
+  tasks:
+    flush: "保留中の記録を Simkl に送信"
+title: "Simkl"
+linked: "連携済み: 最後まで視聴した映画とエピソードが Simkl に記録されます。"
+unlinked: "未連携です。"
+link: "Simkl を連携"
+unlink: "連携を解除"
+enter: "このリンクを開き、次のコードを入力してください:"
+waiting: "承認を待っています..."
+failed: "Simkl から応答がありませんでした。"
+loading: "読み込み中..."

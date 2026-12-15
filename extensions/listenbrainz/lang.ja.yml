@@ -1,0 +1,14 @@
+manifest:
+  name: "ListenBrainz"
+  description: "各ユーザーの音楽を再生中および再生履歴として ListenBrainz に送信し、失敗したものはキューに入れます。"
+  tasks:
+    flush: "キューに入った再生履歴を ListenBrainz に送信"
+title: "ListenBrainz"
+linked: "アカウントに接続済み:"
+unlinked: "未接続です。ListenBrainz のユーザートークンをここに貼り付けてください（listenbrainz.org、設定）。"
+token: "ユーザートークン"
+link: "ListenBrainz に接続"
+unlink: "接続を解除"
+invalid: "ListenBrainz はこのトークンを認識しません。"
+failed: "ListenBrainz が応答しませんでした。"
+loading: "読み込み中..."

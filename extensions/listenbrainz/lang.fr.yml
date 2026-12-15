@@ -1,0 +1,14 @@
+manifest:
+  name: "ListenBrainz"
+  description: "Envoie la musique de chaque utilisateur à ListenBrainz en lecture et en écoute, et met en file ce qui échoue."
+  tasks:
+    flush: "Envoyer à ListenBrainz les écoutes en attente"
+title: "ListenBrainz"
+linked: "Relié au compte :"
+unlinked: "Non relié. Colle ici ton jeton utilisateur ListenBrainz (listenbrainz.org, réglages)."
+token: "Jeton utilisateur"
+link: "Relier ListenBrainz"
+unlink: "Délier"
+invalid: "ListenBrainz ne connaît pas ce jeton."
+failed: "ListenBrainz n'a pas répondu."
+loading: "Chargement..."

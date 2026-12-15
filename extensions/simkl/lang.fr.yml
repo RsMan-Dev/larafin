@@ -1,0 +1,18 @@
+manifest:
+  name: "Simkl"
+  description: "Marque comme vus sur Simkl les films et épisodes que chaque utilisateur a regardés jusqu'au bout. Les envois échoués sont mis en file et renvoyés chaque heure."
+  settings:
+    client_id:
+      label: "Identifiant client"
+      help: "D'une application d'API Simkl"
+  tasks:
+    flush: "Envoyer à Simkl les marques en file d'attente"
+title: "Simkl"
+linked: "Relié : les films et épisodes regardés jusqu'au bout sont marqués sur Simkl."
+unlinked: "Non relié."
+link: "Relier Simkl"
+unlink: "Délier"
+enter: "Ouvre le lien et saisis ce code :"
+waiting: "En attente de l'approbation..."
+failed: "Simkl n'a pas répondu."
+loading: "Chargement..."

@@ -1,0 +1,14 @@
+manifest:
+  name: "ListenBrainz"
+  description: "Отправляет музыку каждого пользователя в ListenBrainz как «сейчас играет» и прослушивания, а неудачные отправки ставит в очередь."
+  tasks:
+    flush: "Отправить в ListenBrainz прослушивания из очереди"
+title: "ListenBrainz"
+linked: "Связано с аккаунтом:"
+unlinked: "Не связано. Вставьте сюда свой пользовательский токен ListenBrainz (listenbrainz.org, настройки)."
+token: "Пользовательский токен"
+link: "Связать ListenBrainz"
+unlink: "Отвязать"
+invalid: "ListenBrainz не знает этот токен."
+failed: "ListenBrainz не ответил."
+loading: "Загрузка..."

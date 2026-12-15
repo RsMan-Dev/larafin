@@ -1,0 +1,14 @@
+manifest:
+  name: "ListenBrainz"
+  description: "각 사용자의 음악을 재생 중 및 청취 기록으로 ListenBrainz에 보내고, 실패한 것은 대기열에 넣습니다."
+  tasks:
+    flush: "대기 중인 청취 기록을 ListenBrainz에 보내기"
+title: "ListenBrainz"
+linked: "계정에 연결됨:"
+unlinked: "연결되지 않았습니다. ListenBrainz 사용자 토큰을 여기에 붙여넣으세요 (listenbrainz.org, 설정)."
+token: "사용자 토큰"
+link: "ListenBrainz 연결"
+unlink: "연결 해제"
+invalid: "ListenBrainz가 이 토큰을 인식하지 못합니다."
+failed: "ListenBrainz가 응답하지 않았습니다."
+loading: "불러오는 중..."

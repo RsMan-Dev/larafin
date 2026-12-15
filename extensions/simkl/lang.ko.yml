@@ -1,0 +1,18 @@
+manifest:
+  name: "Simkl"
+  description: "각 사용자가 끝까지 시청한 영화와 에피소드를 Simkl에 시청 완료로 표시합니다. 실패한 전송은 대기열에 보관되어 매시간 다시 보내집니다."
+  settings:
+    client_id:
+      label: "클라이언트 ID"
+      help: "Simkl API 애플리케이션의 ID"
+  tasks:
+    flush: "대기 중인 표시를 Simkl로 보내기"
+title: "Simkl"
+linked: "연결됨: 끝까지 시청한 영화와 에피소드가 Simkl에 표시됩니다."
+unlinked: "연결되지 않음."
+link: "Simkl 연결"
+unlink: "연결 해제"
+enter: "링크를 열고 이 코드를 입력하세요:"
+waiting: "승인을 기다리는 중..."
+failed: "Simkl이 응답하지 않았습니다."
+loading: "불러오는 중..."

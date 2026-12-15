@@ -1,0 +1,14 @@
+manifest:
+  name: "ListenBrainz"
+  description: "Stuurt de muziek van elke gebruiker naar ListenBrainz als nu speelt en als luisterbeurten, en zet mislukte verzendingen in de wachtrij."
+  tasks:
+    flush: "De wachtende luisterbeurten naar ListenBrainz sturen"
+title: "ListenBrainz"
+linked: "Gekoppeld aan het account:"
+unlinked: "Niet gekoppeld. Plak hier je ListenBrainz-gebruikerstoken (listenbrainz.org, instellingen)."
+token: "Gebruikerstoken"
+link: "ListenBrainz koppelen"
+unlink: "Ontkoppelen"
+invalid: "ListenBrainz kent dit token niet."
+failed: "ListenBrainz heeft niet geantwoord."
+loading: "Laden..."

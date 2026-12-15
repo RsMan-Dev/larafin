@@ -1,0 +1,18 @@
+manifest:
+  name: "Simkl"
+  description: "Oznacza na Simkl jako obejrzane filmy i odcinki, które każdy użytkownik obejrzał do końca. Nieudane wysyłki trafiają do kolejki i są ponawiane co godzinę."
+  settings:
+    client_id:
+      label: "Identyfikator klienta"
+      help: "Aplikacji API Simkl"
+  tasks:
+    flush: "Wyślij do Simkl oczekujące oznaczenia"
+title: "Simkl"
+linked: "Połączono: filmy i odcinki obejrzane do końca są oznaczane na Simkl."
+unlinked: "Nie połączono."
+link: "Połącz Simkl"
+unlink: "Rozłącz"
+enter: "Otwórz łącze i wpisz ten kod:"
+waiting: "Oczekiwanie na zatwierdzenie..."
+failed: "Simkl nie odpowiedział."
+loading: "Wczytywanie..."

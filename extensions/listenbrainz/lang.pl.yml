@@ -1,0 +1,14 @@
+manifest:
+  name: "ListenBrainz"
+  description: "Wysyła muzykę każdego użytkownika do ListenBrainz jako odtwarzane teraz i odsłuchania, a to, co się nie udało, trafia do kolejki."
+  tasks:
+    flush: "Wyślij do ListenBrainz oczekujące odsłuchania"
+title: "ListenBrainz"
+linked: "Połączono z kontem:"
+unlinked: "Nie połączono. Wklej tutaj swój token użytkownika ListenBrainz (listenbrainz.org, ustawienia)."
+token: "Token użytkownika"
+link: "Połącz ListenBrainz"
+unlink: "Odłącz"
+invalid: "ListenBrainz nie zna tego tokenu."
+failed: "ListenBrainz nie odpowiedział."
+loading: "Ładowanie..."

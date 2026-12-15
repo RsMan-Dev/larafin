@@ -1,0 +1,18 @@
+manifest:
+  name: "Simkl"
+  description: "Her kullanıcının sonuna kadar izlediği filmleri ve bölümleri Simkl'de izlendi olarak işaretler. Başarısız gönderimler kuyruğa alınır ve her saat yeniden gönderilir."
+  settings:
+    client_id:
+      label: "İstemci kimliği"
+      help: "Bir Simkl API uygulamasının"
+  tasks:
+    flush: "Kuyruktaki işaretleri Simkl'e gönder"
+title: "Simkl"
+linked: "Bağlı: sonuna kadar izlenen filmler ve bölümler Simkl'de işaretlenir."
+unlinked: "Bağlı değil."
+link: "Simkl'i bağla"
+unlink: "Bağlantıyı kaldır"
+enter: "Bağlantıyı aç ve bu kodu gir:"
+waiting: "Onay bekleniyor..."
+failed: "Simkl yanıt vermedi."
+loading: "Yükleniyor..."

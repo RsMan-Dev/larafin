@@ -1,0 +1,14 @@
+manifest:
+  name: "ListenBrainz"
+  description: "Sends each user's music to ListenBrainz as now playing and listens, and queues what fails."
+  tasks:
+    flush: "Send the queued listens to ListenBrainz"
+title: "ListenBrainz"
+linked: "Linked to the account:"
+unlinked: "Not linked. Paste your ListenBrainz user token here (listenbrainz.org, settings)."
+token: "User token"
+link: "Link ListenBrainz"
+unlink: "Unlink"
+invalid: "ListenBrainz does not know this token."
+failed: "ListenBrainz did not answer."
+loading: "Loading..."

@@ -1,0 +1,18 @@
+manifest:
+  name: "Simkl"
+  description: "Segna su Simkl come visti i film e gli episodi che ogni utente ha guardato fino alla fine. Gli invii falliti vengono accodati e inviati di nuovo ogni ora."
+  settings:
+    client_id:
+      label: "ID client"
+      help: "Di un'applicazione API Simkl"
+  tasks:
+    flush: "Invia a Simkl i segni in coda"
+title: "Simkl"
+linked: "Collegato: i film e gli episodi guardati fino alla fine vengono segnati su Simkl."
+unlinked: "Non collegato."
+link: "Collega Simkl"
+unlink: "Scollega"
+enter: "Apri il link e inserisci questo codice:"
+waiting: "In attesa dell'approvazione..."
+failed: "Simkl non ha risposto."
+loading: "Caricamento..."
