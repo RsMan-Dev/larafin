@@ -12,7 +12,7 @@ for dir in */; do
     dest="../storage/extensions/$id"
     mkdir -p "$dest"
     cp "$dir/extension.json" "$dest/"
-    for file in "$dir"client.js "$dir"style.css "$dir"lang.*.yml; do
+    for file in "$dir"*.js "$dir"style.css "$dir"lang.*.yml; do
         if [ -f "$file" ]; then cp "$file" "$dest/"; fi
     done
     crate=$(echo "$id" | tr - _)
