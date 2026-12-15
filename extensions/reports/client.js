@@ -1,0 +1,112 @@
+// The reports for administrators, at /web/extensions/reports/: the library as a table filtered by type, library and missing
+// field, sorted and paged here, with the CSV of the library and of the activity log. Plain DOM.
+
+const TYPES = ['Movie', 'Series', 'Episode', 'Audio', 'MusicAlbum'];
+const MISSING = ['Overview', 'Image', 'ProviderIds', 'Subtitles'];
+const COLUMNS = ['Name', 'Year', 'Type', 'Library', 'Path', 'Container', 'VideoCodec', 'Resolution', 'AudioCodec', 'Size', 'RunTime', 'DateAdded', 'ProviderIds'];
+const SORTABLE = ['Name', 'Year', 'RunTime', 'DateAdded'];
+const DAYS = [7, 30, 90, 365];
+const PAGE = 100;
+
+const tag = (name, className, text) => Object.assign(document.createElement(name), className ? { className } : {}, text == null ? {} : { textContent: text });
+
+const button = (label, onclick) => Object.assign(tag('button', '', label), { onclick });
+
+const shown = (value) => {
+    if (value == null) return '';
+    if (typeof value === 'object') return Object.entries(value).map(([k, v]) => `${k}=${v}`).join(';');
+    return String(value);
+};
+
+function select(options, value, onchange) {
+    const sel = tag('select');
+    for (const [v, label] of options) {
+        sel.append(Object.assign(tag('option', '', label), { value: String(v), selected: String(v) === String(value) }));
+    }
+    sel.onchange = () => onchange(sel.value);
+    return sel;
+}
+
+export default function (host) {
+    const t = (key) => host.t(key);
+    host.slot('admin.links', (el) => {
+        const link = Object.assign(document.createElement('a'), { className: 'menu-item', href: '/web/extensions/reports/', textContent: t('title') });
+        link.dataset.nav = '';
+        el.append(link);
+    });
+    host.page((el) => {
+        const box = tag('div', 'mx-auto max-w-6xl px-4 py-6');
+        const status = tag('p', 'empty');
+        const table = tag('div');
+        const pager = tag('div');
+        el.replaceChildren(box);
+        const state = { type: '', library: '', missing: '', days: 30, sort: 'Name', desc: false, page: 0, total: 0 };
+        const query = () => `type=${state.type}&parent=${state.library}&missing=${state.missing}`;
+        const save = async (path, name) => {
+            const r = await host.fetch(path).catch(() => null);
+            if (!r?.ok) return (status.textContent = t('failed'));
+            const url = URL.createObjectURL(await r.blob());
+            Object.assign(tag('a'), { href: url, download: name }).click();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+        };
+        const draw = (rows) => {
+            const pages = Math.max(1, Math.ceil(state.total / PAGE));
+            const head = tag('tr');
+            for (const c of COLUMNS) {
+                const mark = c === state.sort ? (state.desc ? ' ▼' : ' ▲') : '';
+                const th = tag('th', '', t(`col${c}`) + mark);
+                if (SORTABLE.includes(c)) {
+                    th.onclick = () => {
+                        state.desc = c === state.sort && !state.desc;
+                        state.sort = c;
+                        state.page = 0;
+                        reload();
+                    };
+                }
+                head.append(th);
+            }
+            const grid = tag('table');
+            grid.append(head, ...rows.map((r) => {
+                const tr = tag('tr');
+                tr.append(...COLUMNS.map((c) => tag('td', '', shown(r[c]))));
+                return tr;
+            }));
+            table.replaceChildren(grid);
+            const go = (page) => { state.page = page; reload(); };
+            pager.replaceChildren(
+                Object.assign(button(t('previous'), () => go(state.page - 1)), { disabled: state.page === 0 }),
+                tag('span', '', `${state.page + 1} / ${pages}`),
+                Object.assign(button(t('next'), () => go(state.page + 1)), { disabled: state.page >= pages - 1 }),
+            );
+            status.textContent = `${t('count')}: ${state.total}`;
+        };
+        const reload = async () => {
+            const order = state.desc ? 'desc' : 'asc';
+            const r = await host.fetch(`/items?${query()}&sort=${state.sort}&order=${order}&page=${state.page + 1}&limit=${PAGE}`).catch(() => null);
+            if (r?.status === 403) return (status.textContent = t('forbidden'));
+            if (!r?.ok) return (status.textContent = t('failed'));
+            const data = await r.json();
+            state.total = data.TotalRecordCount;
+            draw(data.Items);
+        };
+        const reset = (key, value) => {
+            state[key] = value;
+            state.page = 0;
+            reload();
+        };
+        const folders = host.api('/Library/VirtualFolders').then((r) => (r.ok ? r.json() : [])).catch(() => []);
+        folders.then((list) => {
+            const controls = tag('div', 'flex flex-wrap gap-2');
+            controls.append(
+                select([['', t('allTypes')], ...TYPES.map((k) => [k, t(`kind${k}`)])], '', (v) => reset('type', v)),
+                select([['', t('allLibraries')], ...list.map((f) => [f.ItemId, f.Name])], '', (v) => reset('library', v)),
+                select([['', t('missingNone')], ...MISSING.map((m) => [m, t(`missing${m}`)])], '', (v) => reset('missing', v)),
+                button(t('exportCsv'), () => save(`/items.csv?${query()}&sort=${state.sort}&order=${state.desc ? 'desc' : 'asc'}`, 'items.csv')),
+                select(DAYS.map((d) => [d, d]), state.days, (v) => { state.days = Number(v); }),
+                button(t('activityCsv'), () => save(`/activity.csv?days=${state.days}`, 'activity.csv')),
+            );
+            box.replaceChildren(tag('h1', 'section-title', t('title')), controls, status, table, pager);
+            reload();
+        });
+    });
+}

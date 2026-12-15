@@ -1,0 +1,9 @@
+{
+    "id": "reports",
+    "name": "Reports",
+    "version": "1.0.0",
+    "api": 1,
+    "description": "Lists the library as a filterable table, exports it as CSV, and exports the activity log as CSV, for administrators.",
+    "permissions": ["api", "admin"],
+    "hooks": ["routes"]
+}
