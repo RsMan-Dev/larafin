@@ -238,3 +238,17 @@ async fn an_in_process_call_skips_the_layers_meant_for_the_network() {
     let inside = service.oneshot(inside).await.unwrap();
     assert!(inside.headers().get("content-encoding").is_none());
 }
+
+#[laravel::test]
+async fn an_in_process_call_keeps_the_extension_routes_limits_only(app: Application) -> laravel::Result<()> {
+    use tower::ServiceExt;
+    let request = || {
+        let body = format!(r#"{{"Username":"{}"}}"#, "x".repeat(3 << 20));
+        axum::extract::Request::post("/Users/AuthenticateByName").header("content-type", "application/json").header("content-length", body.len()).body(axum::body::Body::from(body)).unwrap()
+    };
+    assert_eq!(app.clone().into_router().oneshot(request()).await.unwrap().status(), 413);
+    let mut inside = request();
+    extensions::in_process_marks(&mut inside);
+    assert_ne!(app.clone().into_router().oneshot(inside).await.unwrap().status(), 413);
+    Ok(())
+}

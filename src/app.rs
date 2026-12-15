@@ -35,7 +35,7 @@ pub fn configure() -> ApplicationBuilder {
             middleware.prepend(laravel::http::layer(crate::extensions::UnlessInProcess(CompressionLayer::new().compress_when(SizeAbove::new(1024).and(compressible)))));
             // Like Jellyfin, any host: clients reach the server by LAN address, name or proxy alike.
             // BaseUrl comes off first, so the case rewrite and the router see Jellyfin's paths.
-            middleware.prepend(laravel::http::layer(laravel::axum::middleware::from_fn(crate::http::middleware::built_assets)));
+            middleware.prepend(laravel::http::layer(crate::extensions::UnlessInProcess(laravel::axum::middleware::from_fn(crate::http::middleware::built_assets))));
             middleware.prepend(laravel::http::layer(tower::util::MapRequestLayer::new(crate::jellyfin::base_url::strip)));
             middleware.trust_hosts(["*"]);
             // A reverse proxy on this machine or network terminates HTTPS: keep its scheme in redirects.

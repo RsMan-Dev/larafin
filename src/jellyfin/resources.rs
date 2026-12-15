@@ -538,6 +538,10 @@ fn default_stream(media: &Media, kind: &str) -> i64 {
 /// Names the culture of every answer in `Content-Language`, like Jellyfin 12's request localization.
 #[laravel::http::middleware]
 pub async fn content_language(request: laravel::prelude::Request, next: laravel::http::Next) -> laravel::prelude::Response {
+    // An extension's call: its own route already went through this.
+    if request.extension::<crate::extensions::InProcess>().is_some() {
+        return next.run(request).await;
+    }
     let culture = culture(&request).await.unwrap_or_else(|_| "en-US".to_owned());
     next.run(request).await.with_header("content-language", culture)
 }

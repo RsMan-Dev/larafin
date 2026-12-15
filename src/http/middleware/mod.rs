@@ -13,6 +13,10 @@ pub use handle_inertia_requests::HandleInertiaRequests;
 /// The framework's security headers but `X-Frame-Options`: the webOS app shows our pages inside its own frame.
 #[middleware]
 pub async fn security_headers(request: Request, next: Next) -> Response {
+    // An extension's call: its own route already went through this.
+    if request.extension::<crate::extensions::InProcess>().is_some() {
+        return next.run(request).await;
+    }
     let mut response = next.run(request).await;
     response.headers_mut().entry(http::header::X_CONTENT_TYPE_OPTIONS).or_insert(http::HeaderValue::from_static("nosniff"));
     response

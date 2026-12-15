@@ -60,6 +60,10 @@ pub fn strip<B>(mut request: Request<B>) -> Request<B> {
 /// server's own pages, whose links carry no prefix, work behind it. A 307 keeps the method and body of a form.
 #[laravel::http::middleware]
 pub async fn redirect(request: laravel::http::Request, next: laravel::http::Next) -> laravel::Result<laravel::http::Response> {
+    // An extension's call: its own route already went through this.
+    if request.extension::<crate::extensions::InProcess>().is_some() {
+        return Ok(next.run(request).await);
+    }
     if request.extension::<Unprefixed>().is_none() {
         return Ok(next.run(request).await);
     }

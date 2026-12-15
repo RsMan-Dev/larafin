@@ -14,6 +14,10 @@ const MARK: &str = "larafin_framed";
 /// HTTPS a framed browser gets its cookies as `SameSite=None; Secure` (forgery stays checked by token).
 #[laravel::http::middleware]
 pub async fn framed_cookies(request: Request, next: Next) -> Response {
+    // An extension's call: its own route already went through this.
+    if request.extension::<crate::extensions::InProcess>().is_some() {
+        return next.run(request).await;
+    }
     let framed = request.is_secure()
         && (request.cookie(MARK).is_some()
             || (request.header("sec-fetch-dest") == Some("iframe") && request.header("sec-fetch-site") == Some("cross-site")));

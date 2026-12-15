@@ -137,6 +137,17 @@ impl<A: std::future::Future, B: std::future::Future<Output = A::Output>> std::fu
     }
 }
 
+/// Marks a request the router answers for an extension: the extension's own route already applied the network's
+/// middleware and limits, and the call keeps its own deadline.
+pub fn in_process_marks<B>(request: &mut http::Request<B>) {
+    use laravel::http::middleware::{LimitBody, LimitUploads, Timeout};
+    let extensions = request.extensions_mut();
+    extensions.insert(InProcess);
+    extensions.insert(LimitBody::none());
+    extensions.insert(LimitUploads::none());
+    extensions.insert(Timeout::none());
+}
+
 pub fn route_in_process(router: axum::Router) {
     *ROUTER.write().unwrap() = Some(router);
 }
@@ -619,7 +630,7 @@ async fn in_process(router: axum::Router, request: Request, timeout: Duration, i
     }
     let mut sent = builder.body(axum::body::Body::from(request.body)).map_err(|e| e.to_string())?;
     sent.extensions_mut().insert(axum::extract::ConnectInfo(SocketAddr::new(ip.unwrap_or(Ipv4Addr::LOCALHOST.into()), 0)));
-    sent.extensions_mut().insert(InProcess);
+    in_process_marks(&mut sent);
     let call = tower::ServiceExt::oneshot(router, sent);
     let answer = tokio::time::timeout(timeout, call).await.map_err(|_| "the request timed out".to_owned())?.map_err(|e| e.to_string())?;
     let status = answer.status().as_u16();

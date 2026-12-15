@@ -66,6 +66,10 @@ pub fn scheduled(schedules: &[AccessSchedule], at: Timestamp) -> bool {
 /// remote filter (an allow list, or a block list) refuses it.
 #[laravel::http::middleware]
 pub async fn network(request: laravel::http::Request, next: laravel::http::Next) -> laravel::Result<laravel::http::Response> {
+    // An extension's call: its own route already went through this.
+    if request.extension::<crate::extensions::InProcess>().is_some() {
+        return Ok(next.run(request).await);
+    }
     let ip = request.ip();
     if !private(ip) {
         let net = dashboard::network_settings().await?;
