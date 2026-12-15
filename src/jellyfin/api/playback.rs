@@ -50,13 +50,15 @@ pub struct Report {
     now_playing_queue: Option<Vec<QueueItem>>,
     playlist_item_id: Option<String>,
     pub play_session_id: Option<String>,
+    #[serde(default)]
+    failed: bool,
 }
 
 impl Report {
     /// The `PlayerStateInfo` a session shows, from the report's fields (request input cannot flatten).
     fn state(&self) -> PlayState {
         let default = PlayState::default();
-        PlayState {
+        let mut state = PlayState {
             position_ticks: self.position_ticks,
             can_seek: self.can_seek,
             is_paused: self.is_paused,
@@ -69,7 +71,16 @@ impl Report {
             repeat_mode: self.repeat_mode.clone().unwrap_or(default.repeat_mode),
             playback_order: self.playback_order.clone().unwrap_or(default.playback_order),
             live_stream_id: self.live_stream_id.clone(),
-        }
+        };
+        valid_method(&mut state, self.play_session_id.as_deref());
+        state
+    }
+}
+
+/// Jellyfin's ValidatePlayMethod: a transcode without a running job of the play session plays direct.
+pub(crate) fn valid_method(state: &mut PlayState, play_session: Option<&str>) {
+    if state.play_method.as_deref() == Some("Transcode") && !play_session.is_some_and(job::active) {
+        state.play_method = Some("DirectPlay".to_owned());
     }
 }
 
@@ -415,6 +426,9 @@ pub async fn stream_as(user: Authenticated<User>, Params((id, _)): Params<(Strin
 pub async fn start(Authenticated(user): Authenticated<User>, input: ValidRequest<Report>) -> laravel::Result<NoContent> {
     let (report, request) = input.into_parts();
     let item = save(&user, &report, Event::Start).await?;
+    for other in super::userdata::session_users(&request).await? {
+        UserItem::record(other, &item, Playback { position_ms: None, audio_stream_index: None, subtitle_stream_index: None, event: Event::Start, resume: resume().await? }).await?;
+    }
     calls::dispatch(EventKind::PlaybackStart, Some(user.id), Some(item.id), report.position_ticks);
     calls::dispatch(EventKind::UserDataSaved, Some(user.id), Some(item.id), "PlaybackStart");
     store_playing(&request, &item, report.state(), report.now_playing_queue.unwrap_or_default(), report.playlist_item_id).await?;
@@ -470,11 +484,16 @@ pub(crate) async fn forget_playing(request: &Request) -> laravel::Result<()> {
     Ok(())
 }
 
+#[laravel::query]
+#[derive(schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PingQuery {
+    pub play_session_id: String,
+}
+
 /// `POST /sessions/playing/ping`: keeps the transcoded runs of the play session alive.
-pub async fn ping(Query(query): Query<PlayQuery>) -> NoContent {
-    if let Some(session) = &query.play_session_id {
-        job::touch(session);
-    }
+pub async fn ping(Query(query): Query<PingQuery>) -> NoContent {
+    job::touch(&query.play_session_id);
     NoContent
 }
 
@@ -509,6 +528,13 @@ async fn save(user: &User, report: &Report, event: Event) -> laravel::Result<Ite
     let item = Item::find(resources::parse_id(&report.item_id).or_abort(404)?).await?.or_abort(404)?;
     // A hidden item would show its details to the user through `/Sessions`.
     super::items::may_see(user, &item).await?.then_some(()).or_abort(404)?;
+    if matches!(event, Event::Progress | Event::Stop) && report.position_ticks.is_some_and(|t| t < 0) {
+        return Err(laravel::abort(400));
+    }
+    // Jellyfin's OnPlaybackStopped: a failed playback saves nothing.
+    if matches!(event, Event::Stop) && report.failed {
+        return Ok(item);
+    }
     let position_ms = report.position_ticks.map(resources::ms);
     UserItem::record(user.id, &item, Playback { position_ms, audio_stream_index: report.audio_stream_index, subtitle_stream_index: report.subtitle_stream_index, event, resume: resume().await? }).await?;
     Ok(item)

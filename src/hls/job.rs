@@ -398,6 +398,11 @@ pub async fn stop(owner: &Owner) {
     }
 }
 
+/// Whether a run of the play session is going (`GetTranscodingJob`).
+pub fn active(session: &str) -> bool {
+    JOBS.lock().unwrap().values().any(|job| job.owner.session.as_deref() == Some(session))
+}
+
 /// `PingTranscodingJob`: a ping or a progress report of `session` keeps its runs going.
 pub fn touch(session: &str) {
     for job in JOBS.lock().unwrap().values() {

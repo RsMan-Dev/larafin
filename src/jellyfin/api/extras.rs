@@ -361,6 +361,10 @@ pub struct Playing {
     subtitle_stream_index: Option<i32>,
     media_source_id: Option<String>,
     play_method: Option<String>,
+    play_session_id: Option<String>,
+    live_stream_id: Option<String>,
+    #[serde(default)]
+    can_seek: bool,
     #[serde(default)]
     is_paused: bool,
     #[serde(default)]
@@ -370,9 +374,11 @@ pub struct Playing {
 
 impl Playing {
     fn state(self) -> super::dashboard::PlayState {
-        super::dashboard::PlayState { position_ticks: self.position_ticks, audio_stream_index: self.audio_stream_index, subtitle_stream_index: self.subtitle_stream_index,
+        let mut state = super::dashboard::PlayState { position_ticks: self.position_ticks, audio_stream_index: self.audio_stream_index, subtitle_stream_index: self.subtitle_stream_index,
             media_source_id: self.media_source_id, play_method: self.play_method, is_paused: self.is_paused, is_muted: self.is_muted,
-            volume_level: self.volume_level, can_seek: true, ..Default::default() }
+            volume_level: self.volume_level, can_seek: self.can_seek, ..Default::default() };
+        super::playback::valid_method(&mut state, self.play_session_id.as_deref());
+        state
     }
 }
 
@@ -402,6 +408,12 @@ pub async fn playing_progress(Authenticated(user): Authenticated<User>, Params(i
 /// `DELETE /playing_items/{id}`
 pub async fn playing_stopped(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(query): Query<Playing>, request: Request) -> laravel::Result<NoContent> {
     let item = record(&user, &id, &query, Event::Stop).await?;
+    if let Some(session) = query.play_session_id.clone() {
+        crate::hls::job::stop(&crate::hls::job::Owner { device: None, session: Some(session) }).await;
+    }
+    if let Some(id) = query.live_stream_id.as_deref().and_then(resources::parse_id) {
+        crate::jellyfin::live_tv::hls::stop(id);
+    }
     super::playback::forget_playing(&request).await?;
     super::playback::log(&user, &item, &request, true).await?;
     Ok(NoContent)

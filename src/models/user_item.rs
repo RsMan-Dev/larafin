@@ -95,16 +95,23 @@ impl UserItem {
         let resumable = !extra && matches!(kind, "Movie" | "Episode" | "Video" | "MusicVideo" | "Trailer" | "AudioBook" | "Book");
         let has_played_status = !matches!(kind, "Photo" | "TvChannel" | "Program");
         let (mut position_ms, mut played, mut play_count) = (row.position_ms, row.played, row.play_count);
+        // SessionManager: a start, or a report that completes the item or leaves a position, moves the item's last play date.
+        let mut moves_last_played = false;
         match (report.event, report.position_ms) {
             (Event::Start, _) => {
                 play_count += 1;
+                moves_last_played = !row.played || !resumable;
                 played |= has_played_status && !resumable;
             }
             (_, Some(position)) => {
                 let (kept, completed) = play_state(kind, position, item.runtime_seconds.unwrap_or(0) as i64 * 1000, &report.resume);
                 (position_ms, played) = (kept, played || completed);
+                moves_last_played = completed;
             }
-            (Event::Stop, None) => (play_count, played, position_ms) = (play_count + 1, true, 0),
+            (Event::Stop, None) => {
+                (play_count, played, position_ms) = (play_count + 1, true, 0);
+                moves_last_played = true;
+            }
             (Event::Progress, None) => {}
         }
         if !has_played_status {
@@ -112,6 +119,9 @@ impl UserItem {
         }
         if !resumable {
             position_ms = 0;
+        }
+        if report.position_ms.is_some() {
+            moves_last_played |= position_ms > 0;
         }
         let (mut audio, mut subtitle) = (row.audio_stream_index, row.subtitle_stream_index);
         if report.event == Event::Progress {
@@ -124,7 +134,10 @@ impl UserItem {
                 (audio, subtitle) = (None, None);
             }
         }
-        update!(row { position_ms: position_ms, played: played, play_count: play_count, last_played_at: laravel::now(), audio_stream_index: audio, subtitle_stream_index: subtitle }).await?;
+        update!(row { position_ms: position_ms, played: played, play_count: play_count, audio_stream_index: audio, subtitle_stream_index: subtitle }).await?;
+        if moves_last_played {
+            update!(row { last_played_at: laravel::now() }).await?;
+        }
         if let ("Episode", Some(series)) = (item.kind.as_str(), item.series_id) {
             SeriesProgress::sync(user_id, series).await?;
         }

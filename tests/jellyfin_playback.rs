@@ -61,12 +61,12 @@ async fn progress_then_stop_saves_the_position_and_marks_the_film_played(app: Ap
     app.post("/sessions/playing/progress").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).json(paused).await.assert_no_content();
     app.get("/Sessions").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("0.NowPlayingItem.Name", "Heat").assert_json_path("0.PlayState.PositionTicks", 300_000_000)
-        .assert_json_path("0.PlayState.IsPaused", true).assert_json_path("0.PlayState.PlayMethod", "Transcode").assert_json_path("0.PlayState.RepeatMode", "RepeatNone");
+        .assert_json_path("0.PlayState.IsPaused", true).assert_json_path("0.PlayState.PlayMethod", "DirectPlay").assert_json_path("0.PlayState.RepeatMode", "RepeatNone");
     app.post("/sessions/playing/stopped").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).json(report(950)).await.assert_no_content();
     let row = UserItem::first_where(UserItem::item_id.eq(movie.id)).await?.expect("user item");
     assert!(row.played);
     let session = app.get("/Sessions").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok().json();
-    assert!(session[0].get("NowPlayingItem").is_none() && session[0]["PlayState"].get("PositionTicks").is_none());
+    assert!(session[0]["NowPlayingItem"].is_null() && session[0]["PlayState"].get("PositionTicks").is_none());
     let stopped = Activity::query().filter(Activity::kind.eq("VideoPlaybackStopped")).get().await?;
     assert_eq!(stopped.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(), [format!("{} has finished playing Heat on Box", user.name)]);
     assert_eq!(row.play_count, 1);
@@ -191,7 +191,7 @@ async fn a_report_on_a_hidden_item_is_refused(app: Application) -> laravel::Resu
     app.post("/sessions/playing").header("authorization", &auth).json(report).await.assert_not_found();
     app.post(format!("/playing_items/{}", movie.id.simple())).header("authorization", &auth).await.assert_not_found();
     let session = app.get("/Sessions").header("authorization", &auth).await.assert_ok().json();
-    assert!(session[0].get("NowPlayingItem").is_none());
+    assert!(session[0]["NowPlayingItem"].is_null());
     assert!(UserItem::first_where(UserItem::item_id.eq(movie.id)).await?.is_none());
     Ok(())
 }
@@ -249,5 +249,27 @@ async fn an_attachment_is_looked_up_only_in_the_item_or_its_versions(app: Applic
     let movie = create!(Item { kind: "Movie", name: "Heat", sort_name: "heat" }).await?;
     let other = create!(Item { kind: "Movie", name: "Alien", sort_name: "alien" }).await?;
     app.get(format!("/Videos/{}/{}/Attachments/0", movie.id.simple(), other.id.simple())).header("authorization", format!("MediaBrowser Token=\"{t}\"")).await.assert_not_found();
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_transcode_without_its_job_plays_direct_and_a_bad_report_is_refused(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
+    let movie = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat", runtime_seconds: 100 }).await?;
+    let token = token(&app, &user).await;
+    let auth = format!("MediaBrowser Token=\"{}\"", token);
+    let report = json!({ "ItemId": movie.id.simple().to_string(), "PositionTicks": 100_000_000, "PlayMethod": "Transcode", "PlaySessionId": "gone" });
+    app.post("/sessions/playing").header("authorization", auth.clone()).json(report.clone()).await.assert_no_content();
+    app.get("/Sessions").header("authorization", auth.clone()).await.assert_ok().assert_json_path("0.PlayState.PlayMethod", "DirectPlay");
+    app.post("/sessions/playing/ping").header("authorization", auth.clone()).await.assert_bad_request();
+    app.post("/sessions/playing/ping?playSessionId=gone").header("authorization", auth.clone()).await.assert_no_content();
+    let negative = json!({ "ItemId": movie.id.simple().to_string(), "PositionTicks": -1 });
+    app.post("/sessions/playing/stopped").header("authorization", auth.clone()).json(negative).await.assert_bad_request();
+    let failed = json!({ "ItemId": movie.id.simple().to_string(), "PositionTicks": 100_000_000, "Failed": true });
+    app.post("/sessions/playing/stopped").header("authorization", auth).json(failed).await.assert_no_content();
+    let row = UserItem::first_where(UserItem::item_id.eq(movie.id)).await?.expect("user item");
+    // The failed stop kept the start: no position was written.
+    assert_eq!(row.position_ms, 0);
     Ok(())
 }
