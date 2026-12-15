@@ -52,12 +52,12 @@ pub async fn merge(Authenticated(me): Authenticated<User>, Query(q): Query<Ids>)
     me.authorize(AdminPolicy::manage, ()).await?;
     let ids: Vec<Uuid> = resources::csv_ids(&q.ids);
     let items = Item::query().with(Item::media).filter(Item::id.is_in(&ids) & Item::kind.is_in(["Movie", "Episode"])).get().await?;
-    if items.len() < 2 || items.len() != ids.len() {
+    if items.len() < 2 {
         return Err(laravel::abort(400));
     }
     let primary = match primaries(&items).await? {
         Some(id) => id,
-        None => items.iter().max_by_key(|i| width(i)).or_abort(400)?.id,
+        None => items.iter().min_by_key(|i| std::cmp::Reverse(width(i))).or_abort(400)?.id,
     };
     let others: Vec<Uuid> = items.iter().map(|i| i.id).filter(|id| *id != primary).collect();
     Item::query().filter(Item::id.is_in(&others) | Item::primary_version_id.is_in(&others)).update().primary_version_id(Some(primary)).await?;
@@ -76,6 +76,9 @@ async fn primaries(items: &[Item]) -> laravel::Result<Option<Uuid>> {
 pub async fn split(Authenticated(me): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<NoContent> {
     me.authorize(AdminPolicy::manage, ()).await?;
     let item = Item::find(resources::parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
+    if !matches!(item.kind.as_str(), "Movie" | "Episode") {
+        return Err(laravel::abort(404));
+    }
     let primary = item.primary_version_id.unwrap_or(item.id);
     Item::query().filter(Item::primary_version_id.eq(primary)).update().primary_version_id(None::<Uuid>).await?;
     Item::rebuild_languages().await?;
