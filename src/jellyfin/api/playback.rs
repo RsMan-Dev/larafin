@@ -468,6 +468,9 @@ pub async fn legacy_segment(Params((id, playlist, segment)): Params<(String, Str
 /// `GET /videos/{id}/hls1/{playlist}/{n}.ts|.mp4`; -1.mp4 is the fMP4 header.
 pub async fn segment(Authenticated(user): Authenticated<User>, Params((id, _, segment)): Params<(String, String, String)>, Query(output): Query<hls::Output>, transcoding: Section<Transcoding>, request: Request) -> laravel::Result<UseApi<Response, media::Video>> {
     let n = segment_number(&segment)?;
+    if output.start_time_ticks.is_some_and(|t| t > 0) {
+        return Err(laravel::abort(400));
+    }
     let item = crate::jellyfin::access::playable(&user, resources::parse_id(&id).or_abort(404)?).await?;
     let output = shaped(&request, &user, output).await?;
     let (bytes, mime) = hls::segment(&transcoding, &item, n, &output).await?;

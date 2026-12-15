@@ -110,6 +110,8 @@ pub struct Output {
     pub enable_mpegts_m2ts_mode: Option<bool>,
     /// The video stream asked for, by its index in the file; the first video stream when none is.
     pub video_stream_index: Option<i64>,
+    /// Jellyfin refuses a dynamic segment that starts past zero; the playlist ignores it.
+    pub start_time_ticks: Option<i64>,
     /// The play session the URL names: its transcoded runs are kept and stopped by it.
     pub play_session_id: Option<String>,
     /// The device of the request's session, the other owner a run is stopped by.

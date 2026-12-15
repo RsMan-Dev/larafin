@@ -808,3 +808,31 @@ async fn video_stream_index_picks_the_stream_mapped_to_ffmpeg(app: Application) 
     assert!(calls(&["vidindex.mkv", "mpegts"]).last().is_some_and(|c| c.contains("-map 0:2")));
     Ok(())
 }
+
+#[laravel::test(app = fake_app)]
+async fn start_time_ticks_are_refused_by_a_dynamic_segment_but_ignored_by_the_playlist(app: Application) -> laravel::Result<()> {
+    let _local = laravel::storage::fake("local")?;
+    let user = User::factory().create().await?;
+    let film = film("start.mkv", json!({ "index": 1, "type": "Audio", "codec": "aac", "channels": 2 }), json!([])).await?;
+    let (id, token) = (film.id.simple().to_string(), token(&app, &user).await);
+    let plain = app.get(format!("/Videos/{id}/master.m3u8?MediaSourceId={id}&VideoCodec=h264&AudioCodec=aac&ApiKey={token}")).await.assert_ok().text();
+    let shifted = app.get(format!("/Videos/{id}/master.m3u8?MediaSourceId={id}&VideoCodec=h264&AudioCodec=aac&StartTimeTicks=50000000&ApiKey={token}")).await.assert_ok().text();
+    assert_eq!(plain, shifted);
+    app.get(format!("/Videos/{id}/hls1/main/0.ts?VideoCodec=h264&AudioCodec=aac&StartTimeTicks=50000000&ApiKey={token}")).await.assert_bad_request();
+    app.get(format!("/Videos/{id}/hls1/main/0.ts?VideoCodec=h264&AudioCodec=aac&StartTimeTicks=0&ApiKey={token}")).await.assert_ok();
+    Ok(())
+}
+
+#[laravel::test(app = fake_app)]
+async fn copy_timestamps_and_min_segments_leave_the_hls_output_unchanged(app: Application) -> laravel::Result<()> {
+    let _local = laravel::storage::fake("local")?;
+    let user = User::factory().create().await?;
+    let film = film("copyts.mkv", json!({ "index": 1, "type": "Audio", "codec": "aac", "channels": 2 }), json!([])).await?;
+    let (id, token) = (film.id.simple().to_string(), token(&app, &user).await);
+    let plain = app.get(format!("/Videos/{id}/main.m3u8?VideoCodec=h264&AudioCodec=aac&ApiKey={token}")).await.assert_ok().text();
+    let asked = app.get(format!("/Videos/{id}/main.m3u8?VideoCodec=h264&AudioCodec=aac&CopyTimestamps=true&MinSegments=3&ApiKey={token}")).await.assert_ok().text();
+    assert_eq!(plain, asked.replace("&CopyTimestamps=true&MinSegments=3", ""));
+    app.get(format!("/Videos/{id}/hls1/main/0.ts?VideoCodec=h264&AudioCodec=aac&AllowVideoStreamCopy=false&CopyTimestamps=true&ApiKey={token}")).await.assert_ok();
+    assert!(calls(&["copyts.mkv", "mpegts"]).concat().contains("-copyts"));
+    Ok(())
+}
