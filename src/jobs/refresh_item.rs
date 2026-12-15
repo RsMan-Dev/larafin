@@ -107,7 +107,15 @@ async fn merge_metadata(item: &mut Item, fields: &Map<String, Value>) -> laravel
             continue;
         }
         match key.as_str() {
+            "Name" => {
+                if let Some(name) = value.as_str().filter(|n| !n.trim().is_empty()) {
+                    item.update().name(name.to_owned()).await?
+                }
+            }
             "Overview" => item.update().overview(value.as_str().map(str::to_owned)).await?,
+            "Status" => item.update().status(value.as_str().map(str::to_owned)).await?,
+            "PremiereDate" => item.update().premiere_date(value.as_str().and_then(|t| t.get(..10)?.parse::<laravel::time::civil::Date>().ok())).await?,
+            "EndDate" => item.update().end_date(value.as_str().and_then(|t| t.get(..10)?.parse::<laravel::time::civil::Date>().ok())).await?,
             "OriginalTitle" => item.update().original_title(value.as_str().map(str::to_owned)).await?,
             "OfficialRating" => item.update().official_rating(value.as_str().map(str::to_owned)).await?,
             "CommunityRating" => item.update().community_rating(value.as_f64()).await?,
