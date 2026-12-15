@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 
 use larafin_sdk::{LogLevel, host};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::library::{self, Item};
 use crate::rules::Rule;
@@ -14,7 +14,7 @@ const CHUNK: usize = 100;
 /// Names a preview shows.
 const SHOWN: usize = 20;
 
-#[derive(Serialize)]
+#[derive(Serialize, Deserialize)]
 pub struct Preview {
     pub count: usize,
     pub names: Vec<String>,

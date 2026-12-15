@@ -93,22 +93,30 @@ fn metrics() -> String {
     out
 }
 
-fn is_admin(user: &str) -> Result<bool, String> {
-    Ok(api(&format!("/Users/{user}"))?["Policy"]["IsAdministrator"].as_bool() == Some(true))
+/// Seconds the metrics are kept: scrapers asking more often than this read Jellyfin once per window.
+const TTL: u32 = 15;
+
+fn cached_metrics() -> String {
+    if let Some(text) = host::cache_get("metrics") {
+        return text;
+    }
+    let text = metrics();
+    host::cache_put("metrics", &text, TTL);
+    text
 }
 
 struct Prometheus;
 
 impl Extension for Prometheus {
     fn handle(request: Request) -> Response {
-        let Some(user) = request.user.clone() else { return Response::text(401, "sign in") };
-        match is_admin(&user) {
-            Ok(true) => {}
-            Ok(false) => return Response::text(403, "administrators only"),
-            Err(e) => return Response::text(500, &e),
+        if request.user.is_none() {
+            return Response::text(401, "sign in");
+        }
+        if !host::authenticated_user().is_some_and(|account| account.is_admin) {
+            return Response::text(403, "administrators only");
         }
         match (request.method.as_str(), request.path.as_str()) {
-            ("GET", "/metrics") => Response::new(200, "text/plain; version=0.0.4", metrics().into_bytes()),
+            ("GET", "/metrics") => Response::new(200, "text/plain; version=0.0.4", cached_metrics().into_bytes()),
             _ => Response::text(404, "not found"),
         }
     }

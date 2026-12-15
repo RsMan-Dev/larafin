@@ -33,7 +33,7 @@ export default function (host) {
                     tag('h1', 'section-title', t('title')),
                     tag('p', t('ownNote')),
                     button(t('new'), () => editor(null)),
-                    button(t('syncNow'), () => request('POST', '/sync').then(() => { note.textContent = t('synced'); list(); }, failed)),
+                    button(t('syncNow'), () => request('POST', '/sync').then(() => { note.textContent = t('syncing'); list(); }, failed)),
                     note,
                     ...(all.length ? all.map(row) : [tag('p', t('empty'))]),
                 );

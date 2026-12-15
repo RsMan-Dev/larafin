@@ -84,7 +84,7 @@ pub fn counts(duration: u64, listened: u64) -> bool {
 
 /// A track starts: it is announced as now playing, and remembered for the listen at its stop.
 pub fn started(link: &Link, user: &str, item_id: &str) -> Result<(), Failure> {
-    let item = jellyfin::item(item_id)?;
+    let Some(item) = jellyfin::track(item_id)? else { return Ok(()) };
     let Some(listen) = Listen::of(&item, now()) else { return Ok(()) };
     let playing = Playing { item: item_id.into(), started: listen.listened_at };
     host::set(&playing_key(user), &serde_json::to_vec(&playing).unwrap_or_default());
@@ -93,7 +93,10 @@ pub fn started(link: &Link, user: &str, item_id: &str) -> Result<(), Failure> {
 
 /// A track stops at `position_ticks`: it is listened to, from when it started, if it counts; a failed send is queued.
 pub fn stopped(link: &Link, user: &str, item_id: &str, position_ticks: u64) -> Result<(), Failure> {
-    let item = jellyfin::item(item_id)?;
+    let Some(item) = jellyfin::track(item_id)? else {
+        forget_playing(user);
+        return Ok(());
+    };
     let listened = position_ticks / 10_000_000;
     let started = match host::get(&playing_key(user)).and_then(|b| serde_json::from_slice::<Playing>(&b).ok()) {
         Some(playing) if playing.item == item_id => playing.started,

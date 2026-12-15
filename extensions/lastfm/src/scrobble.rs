@@ -63,10 +63,7 @@ pub fn params(batch: &[Scrobble]) -> Vec<(String, String)> {
 
 /// A track starts: it is announced as now playing, and remembered for the scrobble at its stop.
 pub fn started(settings: &Settings, link: &Link, user: &str, item_id: &str) -> Result<(), String> {
-    let item = jellyfin::item(item_id)?;
-    if item.kind != "Audio" {
-        return Ok(());
-    }
+    let Some(item) = jellyfin::track(item_id)? else { return Ok(()) };
     let Some((artist, track)) = track_of(&item) else { return Ok(()) };
     let playing = Playing { item: item_id.into(), started: now() };
     host::set(&playing_key(user), &serde_json::to_vec(&playing).map_err(|e| e.to_string())?);
@@ -80,8 +77,8 @@ pub fn started(settings: &Settings, link: &Link, user: &str, item_id: &str) -> R
 
 /// A track stops at `position_ticks`: it is scrobbled, from when it started, if it counts; a failed send is queued.
 pub fn stopped(settings: &Settings, link: &Link, user: &str, item_id: &str, position_ticks: u64) -> Result<(), String> {
-    let item = jellyfin::item(item_id)?;
-    let Some((artist, track)) = track_of(&item).filter(|_| item.kind == "Audio") else { return Ok(()) };
+    let Some(item) = jellyfin::track(item_id)? else { return Ok(()) };
+    let Some((artist, track)) = track_of(&item) else { return Ok(()) };
     let listened = position_ticks / 10_000_000;
     let started = match host::get(&playing_key(user)).and_then(|b| serde_json::from_slice::<Playing>(&b).ok()) {
         Some(playing) if playing.item == item_id => playing.started,

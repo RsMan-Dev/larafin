@@ -10,7 +10,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use larafin_sdk::serde_json::Value;
 use larafin_sdk::{Extension, Request, Response, cached_json, host};
 use rows::Row;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 const TYPES: [&str; 5] = ["Movie", "Series", "Episode", "Audio", "MusicAlbum"];
 const MISSING: [&str; 4] = ["Overview", "Image", "ProviderIds", "Subtitles"];
@@ -22,6 +22,8 @@ const PAGE: usize = 500;
 const CSV_ROWS: usize = 50_000;
 /// Seconds the library index of each item stays in the cache before it is read again.
 const INDEX_TTL: u32 = 600;
+/// Seconds the rows of a `missing` filter are kept: each page of the report is cut from them.
+const MISSING_TTL: u32 = 300;
 
 fn now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
@@ -78,33 +80,66 @@ fn filter(request: &Request) -> Result<Filter, String> {
     Ok(Filter { kinds, parent, missing, sort, descending })
 }
 
-/// The library of each item, by bare id, when no library is asked: the ids of every library, cached for `INDEX_TTL`.
-fn library_names(filter: &Filter) -> Result<HashMap<String, String>, String> {
+/// Each library's name once, and the position of an item's library among them, by bare id.
+#[derive(Serialize, Deserialize, Default)]
+struct Index {
+    libraries: Vec<String>,
+    of: HashMap<String, usize>,
+}
+
+impl Index {
+    fn library(&self, id: &str) -> Option<&str> {
+        self.of.get(&bare(id)).and_then(|&n| self.libraries.get(n)).map(String::as_str)
+    }
+}
+
+/// The library of each item, when no library is asked: the ids of every library, cached for `INDEX_TTL`.
+fn library_index(filter: &Filter) -> Result<Index, String> {
     if filter.parent.is_some() {
-        return Ok(HashMap::new());
+        return Ok(Index::default());
     }
     cached_json(&format!("libraries:{}", filter.kinds), INDEX_TTL, || {
-        let mut names = HashMap::new();
+        let mut index = Index::default();
         for (id, name) in libraries()? {
+            let position = index.libraries.len();
+            index.libraries.push(name);
             let mut start = 0;
             loop {
                 let page = api(&format!("/Items?Recursive=true&IncludeItemTypes={}&ParentId={id}&StartIndex={start}&Limit={PAGE}", filter.kinds))?;
                 let items = page["Items"].as_array().map(Vec::as_slice).unwrap_or_default();
-                names.extend(items.iter().map(|i| (bare(&text(i, "Id")), name.clone())));
+                index.of.extend(items.iter().map(|i| (bare(&text(i, "Id")), position)));
                 start += items.len();
                 if items.is_empty() || start as u64 >= page["TotalRecordCount"].as_u64().unwrap_or(0) {
                     break;
                 }
             }
         }
-        Ok(names)
+        Ok(index)
     })
 }
 
-/// The rows `start..start + limit` of the sorted query, with the total. A `missing` filter is applied here to every item,
-/// so every item is read and the total is the count of matches; without it Jellyfin pages the rows and stops at the limit.
+/// The rows `start..start + limit` of the sorted query, with the total. A `missing` filter is applied to every item,
+/// so its rows are worked out once and kept for `MISSING_TTL`, then cut into pages; without it Jellyfin pages the rows.
 fn query_rows(filter: &Filter, start: usize, limit: usize) -> Result<(usize, Vec<Row>), String> {
-    let names = library_names(filter)?;
+    if filter.missing.is_none() {
+        return scan(filter, start, limit);
+    }
+    let key = format!(
+        "missing:{}:{}:{}:{}:{}",
+        filter.kinds,
+        filter.parent.as_deref().unwrap_or_default(),
+        filter.missing.as_deref().unwrap_or_default(),
+        filter.sort,
+        filter.descending
+    );
+    let rows: Vec<Row> = cached_json(&key, MISSING_TTL, || scan(filter, 0, usize::MAX).map(|(_, rows)| rows))?;
+    let total = rows.len();
+    Ok((total, rows.into_iter().skip(start).take(limit).collect()))
+}
+
+/// The rows `start..start + limit` of the sorted query, read from Jellyfin page by page, with the total.
+fn scan(filter: &Filter, start: usize, limit: usize) -> Result<(usize, Vec<Row>), String> {
+    let index = library_index(filter)?;
     let (parent, default) = match &filter.parent {
         Some(id) => (format!("&ParentId={id}"), libraries()?.into_iter().find(|(i, _)| bare(i) == bare(id)).map(|(_, n)| n).unwrap_or_default()),
         None => (String::new(), String::new()),
@@ -121,7 +156,7 @@ fn query_rows(filter: &Filter, start: usize, limit: usize) -> Result<(usize, Vec
         for item in items {
             if filter.missing.as_deref().is_none_or(|m| rows::lacks(item, m)) {
                 if matched >= start && out.len() < limit {
-                    let library = names.get(&bare(&text(item, "Id"))).cloned().unwrap_or_else(|| default.clone());
+                    let library = index.library(&text(item, "Id")).map_or_else(|| default.clone(), str::to_owned);
                     out.push(rows::row(item, &library));
                 }
                 matched += 1;
@@ -158,19 +193,15 @@ struct Listing<'a> {
     items: &'a [Row],
 }
 
-fn is_admin(user: &str) -> Result<bool, String> {
-    Ok(api(&format!("/Users/{user}"))?["Policy"]["IsAdministrator"].as_bool() == Some(true))
-}
-
 struct Reports;
 
 impl Extension for Reports {
     fn handle(request: Request) -> Response {
-        let Some(user) = request.user.clone() else { return Response::text(401, "sign in") };
-        match is_admin(&user) {
-            Ok(true) => {}
-            Ok(false) => return Response::text(403, "administrators only"),
-            Err(e) => return Response::text(500, &e),
+        if request.user.is_none() {
+            return Response::text(401, "sign in");
+        }
+        if !host::authenticated_user().is_some_and(|account| account.is_admin) {
+            return Response::text(403, "administrators only");
         }
         match (request.method.as_str(), request.path.as_str()) {
             ("GET", "/items") => {
@@ -195,3 +226,15 @@ impl Extension for Reports {
 }
 
 larafin_sdk::export!(Reports);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_item_is_found_in_its_library_by_bare_id() {
+        let index = Index { libraries: vec!["Films".into(), "Séries".into()], of: HashMap::from([("0123456789abcdef0123456789abcdef".to_owned(), 1)]) };
+        assert_eq!(index.library("01234567-89AB-CDEF-0123-456789ABCDEF"), Some("Séries"));
+        assert_eq!(index.library("ffffffffffffffffffffffffffffffff"), None);
+    }
+}

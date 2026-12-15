@@ -16,11 +16,12 @@ pub fn rule(id: &str) -> Option<Rule> {
 }
 
 pub fn all() -> Vec<Rule> {
-    host::keys("rule:").iter().filter_map(|k| read(k)).collect()
+    host::values("rule:").into_iter().filter_map(|(_, b)| serde_json::from_slice(&b).ok()).collect()
 }
 
 pub fn save(rule: &Rule) {
     host::set(&format!("rule:{}", rule.id), &serde_json::to_vec(rule).unwrap_or_default());
+    host::cache_forget(&format!("preview:{}", rule.id));
 }
 
 /// Forgets the rule; its collection stays, as the administrator left it.
@@ -28,6 +29,7 @@ pub fn delete(id: &str) {
     for key in [format!("rule:{id}"), format!("collection:{id}")] {
         host::delete(&key);
     }
+    host::cache_forget(&format!("preview:{id}"));
 }
 
 pub fn new_id() -> String {

@@ -8,7 +8,7 @@ mod source;
 mod store;
 mod sync;
 
-use larafin_sdk::{Event, EventKind, Extension, LogLevel, Request, Response, host, serde_json};
+use larafin_sdk::{Event, EventKind, Extension, LogLevel, Request, Response, host};
 use serde::{Deserialize, Serialize};
 
 use source::Source;
@@ -30,9 +30,9 @@ struct Input {
     name: String,
 }
 
-fn is_admin(user: &str) -> Result<bool, String> {
-    let account: serde_json::Value = host::api(&Request::get(&format!("/Users/{user}")))?.parse()?;
-    Ok(account["Policy"]["IsAdministrator"].as_bool() == Some(true))
+/// Whether the request's signed-in user is an administrator, as larafin knows it without a read.
+fn is_admin() -> bool {
+    host::authenticated_user().is_some_and(|account| account.is_admin)
 }
 
 /// Adds the list, or changes the one whose id is given; its collection stays.
@@ -62,11 +62,11 @@ struct MdbList;
 
 impl Extension for MdbList {
     fn handle(request: Request) -> Response {
-        let Some(user) = request.user.clone() else { return Response::text(401, "sign in first") };
-        match is_admin(&user) {
-            Ok(true) => {}
-            Ok(false) => return Response::text(403, "administrators only"),
-            Err(e) => return Response::text(500, &e),
+        if request.user.is_none() {
+            return Response::text(401, "sign in first");
+        }
+        if !is_admin() {
+            return Response::text(403, "administrators only");
         }
         let path: Vec<&str> = request.path.trim_matches('/').split('/').collect();
         match (request.method.as_str(), path.as_slice()) {
@@ -79,8 +79,8 @@ impl Extension for MdbList {
                 store::delete(id);
                 Response::text(204, "")
             }
-            ("POST", ["sync"]) => match sync::all() {
-                Ok(()) => Response::text(204, ""),
+            ("POST", ["sync"]) => match host::start_task("sync") {
+                Ok(()) => Response::text(202, ""),
                 Err(e) => Response::text(502, &e),
             },
             _ => Response::text(404, "not found"),

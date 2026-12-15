@@ -18,7 +18,7 @@ pub fn list(id: &str) -> Option<List> {
 }
 
 pub fn all() -> Vec<List> {
-    host::keys("list:").iter().filter_map(|k| host::get(k)).filter_map(|b| serde_json::from_slice(&b).ok()).collect()
+    host::values("list:").into_iter().filter_map(|(_, b)| serde_json::from_slice(&b).ok()).collect()
 }
 
 pub fn save(list: &List) {

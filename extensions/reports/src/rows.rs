@@ -3,11 +3,11 @@
 use std::collections::BTreeMap;
 
 use larafin_sdk::serde_json::Value;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 pub const HEADER: [&str; 13] = ["Name", "Year", "Type", "Library", "Path", "Container", "VideoCodec", "Resolution", "AudioCodec", "Size", "RunTime", "DateAdded", "ProviderIds"];
 
-#[derive(Serialize)]
+#[derive(Serialize, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct Row {
     pub name: String,

@@ -7,6 +7,9 @@ use larafin_sdk::{Request, Segment, SegmentKind, host};
 use serde::Deserialize;
 
 const TICKS: f64 = 10_000_000.0;
+/// Seconds a database's answer about an item is kept: segments found for a month, nothing found for three days.
+const FOUND: u32 = 30 * 24 * 3600;
+const EMPTY: u32 = 3 * 24 * 3600;
 
 #[derive(Deserialize)]
 #[serde(default)]
@@ -174,6 +177,20 @@ fn skipdb(item: &Item, length: f64) -> Result<Vec<Segment>, String> {
 
 type Source<'a> = &'a dyn Fn() -> Result<Vec<Segment>, String>;
 
+fn lifetime(found: &[Segment]) -> u32 {
+    if found.is_empty() { EMPTY } else { FOUND }
+}
+
+/// A database's answer about an item, kept in larafin's cache under `key`; an error is not kept.
+fn remembered(key: &str, fetch: impl FnOnce() -> Result<Vec<Segment>, String>) -> Result<Vec<Segment>, String> {
+    if let Some(text) = host::cache_get(key) {
+        return Ok(crate::decode(text.as_bytes()));
+    }
+    let found = fetch()?;
+    host::cache_put(key, &String::from_utf8_lossy(&crate::encode(&found)), lifetime(&found));
+    Ok(found)
+}
+
 /// The segments the file's chapters and the databases know, by the first source that knows each kind.
 pub fn detect(item: &Item) -> Result<Vec<Segment>, String> {
     if item.kind != "Movie" && item.kind != "Episode" {
@@ -182,8 +199,10 @@ pub fn detect(item: &Item) -> Result<Vec<Segment>, String> {
     let settings: Settings = larafin_sdk::settings()?;
     let length = item.run_time_ticks.unwrap_or(0) as f64 / TICKS;
     let mut segments = if settings.chapters { from_chapters(&item, length) } else { Vec::new() };
-    let sources: [(bool, Source); 2] =
-        [(settings.theintrodb, &|| theintrodb(&item, &settings.theintrodb_key, length)), (settings.skipdb, &|| skipdb(&item, length))];
+    let sources: [(bool, Source); 2] = [
+        (settings.theintrodb, &|| remembered(&format!("theintrodb:{}", item.id), || theintrodb(&item, &settings.theintrodb_key, length))),
+        (settings.skipdb, &|| remembered(&format!("skipdb:{}", item.id), || skipdb(&item, length))),
+    ];
     for (on, source) in sources {
         if on && segments.len() < 4 {
             match source() {
@@ -209,6 +228,13 @@ mod tests {
         let found = from_chapters(&item, 1400.0);
         let kinds: Vec<_> = found.iter().map(|s| (s.kind, s.start_seconds, s.end_seconds)).collect();
         assert_eq!(kinds, vec![(SegmentKind::Recap, 0.0, 60.0), (SegmentKind::Intro, 60.0, 150.0), (SegmentKind::Outro, 1300.0, 1400.0)]);
+    }
+
+    #[test]
+    fn an_empty_answer_is_kept_shorter() {
+        let found = [Segment { kind: SegmentKind::Intro, start_seconds: 0.0, end_seconds: 90.0 }];
+        assert_eq!((lifetime(&found), lifetime(&[])), (FOUND, EMPTY));
+        assert!(EMPTY < FOUND);
     }
 
     #[test]

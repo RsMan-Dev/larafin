@@ -42,8 +42,7 @@ fn check(settings: &Settings, user: &str, item: &str) -> Result<PlaybackDecision
 }
 
 fn is_admin(user: &str) -> Result<bool, String> {
-    let found = api(&format!("/Users/{user}"))?;
-    Ok(found["Policy"]["IsAdministrator"].as_bool() == Some(true))
+    Ok(host::user(user).ok_or_else(|| format!("no user {user}"))?.is_admin)
 }
 
 fn api(path: &str) -> Result<Value, String> {

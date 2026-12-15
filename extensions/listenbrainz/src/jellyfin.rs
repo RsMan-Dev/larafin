@@ -33,3 +33,37 @@ impl Item {
 pub fn item(id: &str) -> Result<Item, String> {
     host::api(&Request::get(&format!("/Items/{id}")))?.parse()
 }
+
+/// Seconds an item's type is kept in larafin's cache: it never changes, so a day is one read per item.
+const KIND_TTL: u32 = 24 * 3600;
+
+fn kind_key(id: &str) -> String {
+    format!("kind:{id}")
+}
+
+/// Whether a remembered type says the item is not a track, so it needs no read.
+fn skipped(kind: Option<&str>) -> bool {
+    kind.is_some_and(|kind| kind != "Audio")
+}
+
+/// The item when it is a track: its type is remembered, so an item that is not one costs no read after the first.
+pub fn track(id: &str) -> Result<Option<Item>, String> {
+    if skipped(host::cache_get(&kind_key(id)).as_deref()) {
+        return Ok(None);
+    }
+    let item = item(id)?;
+    host::cache_put(&kind_key(id), &item.kind, KIND_TTL);
+    Ok((item.kind == "Audio").then_some(item))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_remembered_non_track_is_skipped() {
+        assert!(skipped(Some("Movie")));
+        assert!(!skipped(Some("Audio")));
+        assert!(!skipped(None));
+    }
+}

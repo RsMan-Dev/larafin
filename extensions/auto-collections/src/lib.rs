@@ -5,7 +5,7 @@ mod rules;
 mod store;
 mod sync;
 
-use larafin_sdk::{Event, EventKind, Extension, LogLevel, Request, Response, host, serde_json};
+use larafin_sdk::{Event, EventKind, Extension, LogLevel, Request, Response, cached_json, host};
 
 use rules::Rule;
 use serde::Serialize;
@@ -18,9 +18,9 @@ struct Listed {
     error: Option<String>,
 }
 
-fn is_admin(user: &str) -> Result<bool, String> {
-    let account: serde_json::Value = host::api(&Request::get(&format!("/Users/{user}")))?.parse()?;
-    Ok(account["Policy"]["IsAdministrator"].as_bool() == Some(true))
+/// Whether the request's signed-in user is an administrator, as larafin knows it without a read.
+fn is_admin() -> bool {
+    host::authenticated_user().is_some_and(|account| account.is_admin)
 }
 
 /// Creates the rule, or replaces it when its id is given.
@@ -41,9 +41,12 @@ fn save(request: &Request) -> Response {
     Response::json(&rule)
 }
 
+/// Seconds a preview is kept: it reads the whole library, and a change of the rule forgets it.
+const PREVIEW_TTL: u32 = 60;
+
 fn preview(id: &str) -> Response {
     let Some(rule) = store::rule(id) else { return Response::text(404, "no such rule") };
-    match sync::preview(&rule) {
+    match cached_json(&format!("preview:{id}"), PREVIEW_TTL, || sync::preview(&rule)) {
         Ok(preview) => Response::json(&preview),
         Err(e) => Response::text(422, &e),
     }
@@ -53,11 +56,11 @@ struct AutoCollections;
 
 impl Extension for AutoCollections {
     fn handle(request: Request) -> Response {
-        let Some(user) = request.user.clone() else { return Response::text(401, "sign in first") };
-        match is_admin(&user) {
-            Ok(true) => {}
-            Ok(false) => return Response::text(403, "administrators only"),
-            Err(e) => return Response::text(500, &e),
+        if request.user.is_none() {
+            return Response::text(401, "sign in first");
+        }
+        if !is_admin() {
+            return Response::text(403, "administrators only");
         }
         let path: Vec<&str> = request.path.trim_matches('/').split('/').collect();
         match (request.method.as_str(), path.as_slice()) {
@@ -71,8 +74,8 @@ impl Extension for AutoCollections {
                 Response::text(204, "")
             }
             ("GET", ["rules", id, "preview"]) => preview(id),
-            ("POST", ["sync"]) => match sync::all() {
-                Ok(()) => Response::text(204, ""),
+            ("POST", ["sync"]) => match host::start_task("sync") {
+                Ok(()) => Response::text(202, ""),
                 Err(e) => Response::text(502, &e),
             },
             _ => Response::text(404, "not found"),
