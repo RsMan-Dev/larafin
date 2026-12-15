@@ -1,0 +1,14 @@
+[package]
+name = "cinema-mode"
+description = "Cinema mode in larafin: unwatched movies' trailers and a random pre-roll before a movie."
+edition.workspace = true
+version.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+larafin-sdk.workspace = true
+serde.workspace = true
+serde_json.workspace = true

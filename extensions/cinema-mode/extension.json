@@ -1,0 +1,9 @@
+{
+    "id": "cinema-mode",
+    "name": "Cinema mode",
+    "version": "1.0.0",
+    "api": 1,
+    "description": "Plays trailers of unwatched movies, then a random pre-roll from a chosen folder or collection, before a movie (and optionally an episode).",
+    "permissions": ["api", "admin"],
+    "hooks": ["intros", "routes"]
+}
