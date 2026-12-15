@@ -63,10 +63,6 @@ static ROUTER: RwLock<Option<axum::Router>> = RwLock::new(None);
 /// Marks a request the router answers in process.
 #[derive(Clone, Copy)]
 pub struct InProcess;
-tokio::task_local! {
-    /// Set while the router answers in process a request that accepts MessagePack: `Scoped` answers in it.
-    pub static BINARY: bool;
-}
 
 pub fn route_in_process(router: axum::Router) {
     *ROUTER.write().unwrap() = Some(router);
@@ -494,7 +490,6 @@ fn forwarded(name: &str) -> bool {
 async fn in_process(router: axum::Router, request: Request, timeout: Duration, ip: Option<IpAddr>) -> Result<Response, String> {
     let method = http::Method::from_bytes(request.method.as_bytes()).map_err(|e| e.to_string())?;
     let uri = format!("/{}{}{}", request.path.trim_start_matches('/'), if request.query.is_empty() { "" } else { "?" }, request.query);
-    let wants = wants_msgpack(&request);
     let mut builder = http::Request::builder().method(method).uri(uri);
     for (name, value) in request.headers.iter().filter(|(n, _)| !forwarded(n)) {
         builder = builder.header(name, value);
@@ -502,7 +497,7 @@ async fn in_process(router: axum::Router, request: Request, timeout: Duration, i
     let mut sent = builder.body(axum::body::Body::from(request.body)).map_err(|e| e.to_string())?;
     sent.extensions_mut().insert(axum::extract::ConnectInfo(SocketAddr::new(ip.unwrap_or(Ipv4Addr::LOCALHOST.into()), 0)));
     sent.extensions_mut().insert(InProcess);
-    let call = BINARY.scope(wants, tower::ServiceExt::oneshot(router, sent));
+    let call = tower::ServiceExt::oneshot(router, sent);
     let answer = tokio::time::timeout(timeout, call).await.map_err(|_| "the request timed out".to_owned())?.map_err(|e| e.to_string())?;
     let status = answer.status().as_u16();
     let headers = answer.headers().iter().filter_map(|(n, v)| Some((n.as_str().to_owned(), v.to_str().ok()?.to_owned()))).collect();

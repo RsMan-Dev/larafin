@@ -18,9 +18,27 @@ impl<T: Serialize> IntoResponse for Json<T> {
     }
 }
 
-/// Whether the route answers an extension that asked for MessagePack.
+tokio::task_local! {
+    /// Set by `negotiate` for a request that accepts MessagePack.
+    pub static BINARY: bool;
+}
+
+/// Whether the route answers a client that asked for MessagePack.
 pub fn binary() -> bool {
-    crate::extensions::BINARY.try_with(|b| *b).unwrap_or(false)
+    BINARY.try_with(|b| *b).unwrap_or(false)
+}
+
+/// Lets any client ask for MessagePack instead of JSON: `Json`, `Scoped` and the stored JSON columns write it directly.
+#[laravel::http::middleware]
+pub async fn negotiate(request: laravel::prelude::Request, next: laravel::http::Next) -> laravel::prelude::Response {
+    let wants = request.headers().get_all(http::header::ACCEPT).iter().any(|v| v.to_str().is_ok_and(|v| v.contains("application/msgpack")));
+    let mut response = BINARY.scope(wants, next.run(request)).await;
+    let typed = response.headers().get(http::header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).is_some_and(|v| v.starts_with("application/json") || v.starts_with("application/msgpack"));
+    // The same URL answers in either format: a cache must keep them apart.
+    if typed {
+        response.headers_mut().append(http::header::VARY, http::HeaderValue::from_static("accept"));
+    }
+    response
 }
 
 /// `value` as MessagePack when the route answers in binary, with the same shape as its JSON: field names, and the

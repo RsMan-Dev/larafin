@@ -54,6 +54,7 @@ pub fn configure() -> ApplicationBuilder {
             middleware.append(crate::jellyfin::resources::content_language);
             middleware.append(crate::jellyfin::resources::page_numbers);
             middleware.append(framed_cookies);
+            middleware.append(crate::http::negotiate);
             middleware.web(|web| {
                 web.append(framed_token)
                     .append(inertia::middleware(HandleInertiaRequests));

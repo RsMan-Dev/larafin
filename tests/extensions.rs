@@ -85,6 +85,11 @@ async fn an_extension_answers_its_routes_keeps_its_data_and_detects_segments(app
     assert!(tools(&app, &root).await.text().starts_with("true|"));
     assert_eq!(app.get("/extensions/hello/api/user").header("authorization", &guest).await.text(), "guest|guest");
     assert_eq!(app.get("/extensions/hello/api/binary").header("authorization", &guest).await.text(), "guest");
+    // Any client may ask for MessagePack, not only an extension.
+    let packed = app.get("/Users/Me").header("authorization", &guest).header("accept", "application/msgpack").await;
+    packed.assert_ok().assert_header("content-type", "application/msgpack").assert_header("vary", "accept");
+    assert!(packed.text().contains("guest") && !packed.text().starts_with('{'));
+    app.get("/Users/Me").header("authorization", &guest).await.assert_header("content-type", "application/json");
     let me = app.get("/extensions/hello/api/me").header("authorization", &guest).await;
     me.assert_ok();
     assert!(me.text().contains("guest"));
@@ -199,7 +204,7 @@ async fn json_answers_messagepack_only_in_process() {
     use laravel::http::IntoResponse;
 
     let value = json!({"Name": "x"});
-    let answer = extensions::BINARY.scope(true, async { app::http::Json(value.clone()).into_response() }).await.into_http();
+    let answer = app::http::BINARY.scope(true, async { app::http::Json(value.clone()).into_response() }).await.into_http();
     assert_eq!(answer.headers()["content-type"], "application/msgpack");
     let bytes = laravel::axum::body::to_bytes(answer.into_body(), usize::MAX).await.unwrap();
     assert_eq!(rmp_serde::from_slice::<serde_json::Value>(&bytes).unwrap(), value);
@@ -214,7 +219,7 @@ async fn json_answers_messagepack_only_in_process() {
         stored: app::models::LazyJson<serde_json::Value>,
     }
     let shaped = || Shaped { id: laravel::str::Uuid::nil(), stored: serde_json::from_str(r#"{"a":[1,2.5,"t",null,true]}"#).unwrap() };
-    let answer = extensions::BINARY.scope(true, async { app::http::Json(shaped()).into_response() }).await.into_http();
+    let answer = app::http::BINARY.scope(true, async { app::http::Json(shaped()).into_response() }).await.into_http();
     let bytes = laravel::axum::body::to_bytes(answer.into_body(), usize::MAX).await.unwrap();
     assert_eq!(rmp_serde::from_slice::<serde_json::Value>(&bytes).unwrap(), serde_json::to_value(shaped()).unwrap());
 }
