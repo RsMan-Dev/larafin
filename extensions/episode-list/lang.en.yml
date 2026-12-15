@@ -1,0 +1,10 @@
+label: "Episode list"
+title: "Episodes"
+season: "Season"
+close: "Close"
+seen: "Watched"
+minutes: "{count} min"
+noOverview: "No overview."
+manifest:
+  name: "Episode list"
+  description: "Adds a button to the player when an episode plays: a panel lists the episodes of its season, to jump to another one."

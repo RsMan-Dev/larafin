@@ -1,0 +1,10 @@
+label: "Elenco episodi"
+title: "Episodi"
+season: "Stagione"
+close: "Chiudi"
+seen: "Visto"
+minutes: "{count} min"
+noOverview: "Nessun riassunto."
+manifest:
+  name: "Elenco episodi"
+  description: "Aggiunge al lettore, durante un episodio, un pannello con gli episodi della stagione per passare a un altro."

@@ -1,0 +1,10 @@
+label: "Lista de episodios"
+title: "Episodios"
+season: "Temporada"
+close: "Cerrar"
+seen: "Visto"
+minutes: "{count} min"
+noOverview: "Sin resumen."
+manifest:
+  name: "Lista de episodios"
+  description: "Añade al reproductor, durante un episodio, un panel con los episodios de la temporada para pasar a otro."

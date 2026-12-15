@@ -1,0 +1,10 @@
+label: "Bölüm listesi"
+title: "Bölümler"
+season: "Sezon"
+close: "Kapat"
+seen: "İzlendi"
+minutes: "{count} dk"
+noOverview: "Özet yok."
+manifest:
+  name: "Bölüm listesi"
+  description: "Bir bölüm oynarken oynatıcıya, sezonun bölümlerini listeleyen bir panel ekler; başka bölüme geçmek için."

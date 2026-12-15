@@ -1,0 +1,10 @@
+label: "エピソード一覧"
+title: "エピソード"
+season: "シーズン"
+close: "閉じる"
+seen: "視聴済み"
+minutes: "{count} 分"
+noOverview: "あらすじはありません。"
+manifest:
+  name: "エピソード一覧"
+  description: "再生中のエピソードで、同じシーズンの話数一覧を表示し、別の話へ移動できるようにします。"

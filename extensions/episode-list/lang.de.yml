@@ -1,0 +1,10 @@
+label: "Episodenliste"
+title: "Episoden"
+season: "Staffel"
+close: "Schließen"
+seen: "Gesehen"
+minutes: "{count} Min."
+noOverview: "Keine Zusammenfassung."
+manifest:
+  name: "Episodenliste"
+  description: "Zeigt im Player bei einer Episode eine Liste der Episoden der Staffel, um zu einer anderen zu springen."

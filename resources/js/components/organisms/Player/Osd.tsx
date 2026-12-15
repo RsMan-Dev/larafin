@@ -48,6 +48,8 @@ export default function Osd(props: {
     onMute: () => void;
     onNext: () => void;
     onPrevious: () => void;
+    /** Plays another item as next and previous do: stop reported, tracks carried; for the `player.controls` extensions. */
+    onPlay: (id: string) => void;
     onChapter: (dir: -1 | 1) => void;
     onMenu: (name: MenuName) => void;
     onFullscreen: () => void;
@@ -322,7 +324,7 @@ export default function Osd(props: {
                             <Icon name="picture_in_picture_alt" />
                         </button>
                     )}
-                    <Slot name="player.controls" class="contents" ctx={{ itemId: props.itemId, video: props.video }} />
+                    <Slot name="player.controls" class="contents" ctx={{ itemId: props.itemId, video: props.video, play: props.onPlay }} />
                     <button
                         type="button"
                         data-nav

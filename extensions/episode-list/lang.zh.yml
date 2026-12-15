@@ -1,0 +1,10 @@
+label: "剧集列表"
+title: "剧集"
+season: "季"
+close: "关闭"
+seen: "已观看"
+minutes: "{count} 分钟"
+noOverview: "暂无简介。"
+manifest:
+  name: "剧集列表"
+  description: "在播放剧集时，于播放器中显示本季剧集列表，方便切换到其他集。"

@@ -1,0 +1,10 @@
+label: "Lista odcinków"
+title: "Odcinki"
+season: "Sezon"
+close: "Zamknij"
+seen: "Obejrzane"
+minutes: "{count} min"
+noOverview: "Brak opisu."
+manifest:
+  name: "Lista odcinków"
+  description: "Dodaje do odtwarzacza, podczas odcinka, panel z odcinkami sezonu, aby przejść do innego."

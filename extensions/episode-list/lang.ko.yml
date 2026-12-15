@@ -1,0 +1,10 @@
+label: "에피소드 목록"
+title: "에피소드"
+season: "시즌"
+close: "닫기"
+seen: "시청함"
+minutes: "{count}분"
+noOverview: "줄거리가 없습니다."
+manifest:
+  name: "에피소드 목록"
+  description: "에피소드 재생 중 플레이어에 같은 시즌의 에피소드 목록을 띄워 다른 화로 넘어갈 수 있게 합니다."

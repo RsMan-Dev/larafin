@@ -1,0 +1,10 @@
+label: "Afleveringenlijst"
+title: "Afleveringen"
+season: "Seizoen"
+close: "Sluiten"
+seen: "Gezien"
+minutes: "{count} min"
+noOverview: "Geen samenvatting."
+manifest:
+  name: "Afleveringenlijst"
+  description: "Voegt tijdens een aflevering een knop aan de speler toe: een paneel toont de afleveringen van het seizoen om naar een andere te springen."

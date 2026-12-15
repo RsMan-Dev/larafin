@@ -618,6 +618,7 @@ export default function Player(props: PlayerProps) {
                 onMute={toggleMute}
                 onNext={playNext}
                 onPrevious={playPrevious}
+                onPlay={go}
                 onChapter={chapterJump}
                 onMenu={(m) => ((speedFromSettings = false), setOpenMenu(openMenu() === m ? null : m))}
                 onFullscreen={() => void toggleFullscreen()}

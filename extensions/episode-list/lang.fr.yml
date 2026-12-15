@@ -1,0 +1,10 @@
+label: "Liste des épisodes"
+title: "Épisodes"
+season: "Saison"
+close: "Fermer"
+seen: "Vu"
+minutes: "{count} min"
+noOverview: "Pas de résumé."
+manifest:
+  name: "Liste des épisodes"
+  description: "Ajoute au lecteur, pendant un épisode, un panneau listant les épisodes de la saison pour passer à l'un d'eux."
