@@ -1,0 +1,3 @@
+manifest:
+  name: "TVmaze"
+  description: "Dodaje opisy, oceny, stacje i daty z TVmaze do serii, sezonów i odcinków. Klucz nie jest potrzebny."

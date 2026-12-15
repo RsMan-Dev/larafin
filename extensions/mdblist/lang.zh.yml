@@ -1,0 +1,25 @@
+manifest:
+  name: "MDBList 合集"
+  description: "为每个 MDBList 列表保持一个合集，与该列表包含的媒体库电影和剧集保持同步，每 12 小时以及每次扫描后更新。"
+  settings:
+    api_key:
+      label: "MDBList API 密钥"
+      help: "必填：没有它，任何列表都不会同步"
+  tasks:
+    sync: "更新 MDBList 合集"
+title: "MDBList 合集"
+ownNote: "每个列表对应一个合集：列表包含的媒体库电影和剧集会被添加，不再包含的会被移除。手动删除的合集会在下次同步时重新创建；删除列表则保留其合集。"
+new: "新建列表"
+empty: "暂无列表。"
+loading: "加载中..."
+edit: "编辑"
+save: "保存"
+cancel: "取消"
+delete: "删除"
+confirmDelete: "删除此列表？其合集会保留。"
+syncNow: "立即同步"
+synced: "已同步。"
+failed: "无法保存列表。"
+source: "列表（网址、用户/列表或列表 ID）"
+sourceHelp: "示例：https://mdblist.com/lists/用户/列表、用户/列表 或 123456。"
+name: "合集名称（留空：列表名称）"

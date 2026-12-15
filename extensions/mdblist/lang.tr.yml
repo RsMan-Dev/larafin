@@ -1,0 +1,25 @@
+manifest:
+  name: "MDBList koleksiyonları"
+  description: "Her MDBList listesi için, listenin içerdiği kitaplık film ve dizileriyle bir koleksiyonu 12 saatte bir ve her taramadan sonra güncel tutar."
+  settings:
+    api_key:
+      label: "MDBList API anahtarı"
+      help: "Gerekli: anahtar olmadan hiçbir liste eşitlenmez"
+  tasks:
+    sync: "MDBList koleksiyonlarını güncelle"
+title: "MDBList koleksiyonları"
+ownNote: "Her liste bir koleksiyondur: listenin içerdiği kitaplık film ve dizileri eklenir, artık içermediklerini ise çıkarılır. Elle silinen bir koleksiyon bir sonraki eşitlemede yeniden oluşturulur; silinen bir liste koleksiyonunu korur."
+new: "Yeni liste"
+empty: "Henüz liste yok."
+loading: "Yükleniyor..."
+edit: "Düzenle"
+save: "Kaydet"
+cancel: "İptal"
+delete: "Sil"
+confirmDelete: "Bu liste silinsin mi? Koleksiyonu kalır."
+syncNow: "Eşitle"
+synced: "Eşitlendi."
+failed: "Liste kaydedilemedi."
+source: "Liste (URL, kullanıcı/liste veya liste kimliği)"
+sourceHelp: "Örnekler: https://mdblist.com/lists/kullanici/liste, kullanici/liste veya 123456."
+name: "Koleksiyon adı (boş: listenin adı)"

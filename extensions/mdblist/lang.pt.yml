@@ -1,0 +1,25 @@
+manifest:
+  name: "Coleções MDBList"
+  description: "Mantém uma coleção por lista MDBList atualizada com os filmes e séries da biblioteca que a lista contém, a cada 12 horas e após cada análise."
+  settings:
+    api_key:
+      label: "Chave de API do MDBList"
+      help: "Necessária: sem ela nenhuma lista é sincronizada"
+  tasks:
+    sync: "Atualizar as coleções MDBList"
+title: "Coleções MDBList"
+ownNote: "Cada lista é uma coleção: os filmes e séries da biblioteca que ela contém são adicionados, e os que ela já não contém são removidos. Uma coleção apagada à mão é recriada na sincronização seguinte; uma lista removida mantém a sua coleção."
+new: "Nova lista"
+empty: "Ainda não há listas."
+loading: "A carregar..."
+edit: "Editar"
+save: "Guardar"
+cancel: "Cancelar"
+delete: "Apagar"
+confirmDelete: "Apagar esta lista? A coleção fica."
+syncNow: "Sincronizar"
+synced: "Sincronizado."
+failed: "Não foi possível guardar a lista."
+source: "Lista (URL, utilizador/lista ou identificador)"
+sourceHelp: "Exemplos: https://mdblist.com/lists/utilizador/lista, utilizador/lista ou 123456."
+name: "Nome da coleção (vazio: nome da lista)"

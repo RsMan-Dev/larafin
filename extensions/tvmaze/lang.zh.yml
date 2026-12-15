@@ -1,0 +1,3 @@
+manifest:
+  name: "TVmaze"
+  description: "为剧集、季和单集添加 TVmaze 的简介、评分、播出网络和日期。无需密钥。"

@@ -1,0 +1,3 @@
+manifest:
+  name: "TVmaze"
+  description: "Adiciona sinopses, avaliações, emissoras e datas do TVmaze a séries, temporadas e episódios. Não é preciso chave."

@@ -1,0 +1,3 @@
+manifest:
+  name: "TVmaze"
+  description: "TVmaze의 줄거리, 평점, 방송사, 날짜를 시리즈, 시즌, 에피소드에 추가합니다. 키는 필요 없습니다."

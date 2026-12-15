@@ -1,0 +1,25 @@
+manifest:
+  name: "MDBList-collecties"
+  description: "Houdt per MDBList-lijst een collectie bij met de films en series uit de bibliotheek die de lijst bevat, elke 12 uur en na elke scan."
+  settings:
+    api_key:
+      label: "MDBList-API-sleutel"
+      help: "Nodig: zonder sleutel wordt geen lijst gesynchroniseerd"
+  tasks:
+    sync: "MDBList-collecties bijwerken"
+title: "MDBList-collecties"
+ownNote: "Elke lijst is een collectie: de films en series uit de bibliotheek die de lijst bevat, worden toegevoegd, en die er niet meer in staan, worden verwijderd. Een collectie die met de hand is verwijderd, wordt bij de volgende synchronisatie opnieuw gemaakt; een verwijderde lijst behoudt zijn collectie."
+new: "Nieuwe lijst"
+empty: "Nog geen lijst."
+loading: "Laden..."
+edit: "Wijzigen"
+save: "Opslaan"
+cancel: "Annuleren"
+delete: "Verwijderen"
+confirmDelete: "Deze lijst verwijderen? De collectie blijft bestaan."
+syncNow: "Synchroniseren"
+synced: "Gesynchroniseerd."
+failed: "De lijst kon niet worden opgeslagen."
+source: "Lijst (URL, gebruiker/lijst of lijst-id)"
+sourceHelp: "Voorbeelden: https://mdblist.com/lists/gebruiker/lijst, gebruiker/lijst of 123456."
+name: "Naam van de collectie (leeg: naam van de lijst)"

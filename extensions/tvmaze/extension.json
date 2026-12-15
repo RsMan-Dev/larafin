@@ -1,0 +1,9 @@
+{
+    "id": "tvmaze",
+    "name": "TVmaze",
+    "version": "1.0.0",
+    "api": 1,
+    "description": "Adds TVmaze's overviews, ratings, networks and dates to series, seasons and episodes. No key needed.",
+    "permissions": ["http"],
+    "hooks": ["metadata"]
+}

@@ -1,0 +1,3 @@
+manifest:
+  name: "TVmaze"
+  description: "Fügt Serien, Staffeln und Episoden Beschreibungen, Bewertungen, Sender und Daten von TVmaze hinzu. Kein Schlüssel nötig."

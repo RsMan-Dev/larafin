@@ -1,0 +1,14 @@
+{
+    "id": "mdblist",
+    "name": "MDBList collections",
+    "version": "1.0.0",
+    "api": 1,
+    "description": "Keeps a collection per MDBList list up to date with the library's movies and series the list holds, every 12 hours and after each scan.",
+    "permissions": ["http", "api", "admin"],
+    "hooks": ["routes", "tasks", "events"],
+    "tasks": [{ "name": "sync", "title": "Update the MDBList collections", "hours": 12 }],
+    "disabled_by_default": true,
+    "settings": [
+        { "key": "api_key", "label": "MDBList API key", "kind": "secret", "default": "", "help": "Needed: without it no list is synchronized" }
+    ]
+}
