@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use laravel::db;
 use laravel::model::{create, row, update};
 use laravel::http::NoContent;
-use laravel::prelude::*;
+use crate::prelude::*;
 use laravel::str::Uuid;
 use serde::Serialize;
 

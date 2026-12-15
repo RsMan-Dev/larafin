@@ -9,7 +9,7 @@ use std::os::unix::fs::FileExt;
 use std::os::windows::fs::FileExt;
 use std::path::Path;
 
-use laravel::prelude::*;
+use crate::prelude::*;
 use laravel::process::Process;
 
 const EBML: u32 = 0x1A45_DFA3;

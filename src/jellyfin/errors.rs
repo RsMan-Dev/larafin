@@ -5,7 +5,8 @@ use std::collections::BTreeMap;
 use http::header::{CONTENT_LENGTH, CONTENT_TYPE};
 use laravel::config::Config;
 use laravel::errors::Errors;
-use laravel::http::{Json, Request, Response};
+use laravel::http::{Request, Response};
+use crate::http::Json;
 use laravel::validation::InvalidInput;
 use serde::Serialize;
 

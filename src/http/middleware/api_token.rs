@@ -1,6 +1,6 @@
 //! The Jellyfin API token a signed-in web session reads the API with: issued on its first page, revoked at logout.
 
-use laravel::prelude::*;
+use crate::prelude::*;
 use serde::Serialize;
 
 use crate::jellyfin::api::users::issue_token;

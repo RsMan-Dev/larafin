@@ -4,6 +4,12 @@ use larafin_sdk::{Extension, Mail, PlaybackDecision, Request, Response, Segment,
 
 struct Hello;
 
+#[derive(serde::Deserialize)]
+struct Me {
+    #[serde(rename = "Name")]
+    name: String,
+}
+
 #[derive(serde::Serialize)]
 struct Echo {
     user: Option<String>,
@@ -52,6 +58,10 @@ impl Extension for Hello {
             "/me" => match host::api(&Request::get("/Users/Me")) {
                 Ok(answer) => Response::new(answer.status, "application/json", answer.body),
                 Err(e) => Response::text(502, &e),
+            },
+            "/binary" => match host::api(&Request::get("/Users/Me").accept_msgpack()).and_then(|answer| answer.msgpack::<Me>()) {
+                Ok(me) => Response::text(200, &me.name),
+                Err(e) => Response::text(500, &e),
             },
             // `mail`: sends to `?to=`, else a fixed test address
             "/mail" => {

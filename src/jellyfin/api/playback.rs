@@ -7,7 +7,7 @@ use laravel::http::NoContent;
 use laravel::cache;
 use laravel::config::Section;
 use crate::openapi::UseApi;
-use laravel::prelude::*;
+use crate::prelude::*;
 use laravel::validation::ValidRequest;
 use serde::Serialize;
 

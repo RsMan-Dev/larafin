@@ -6,7 +6,7 @@ use std::path::Path;
 use std::sync::LazyLock;
 
 use laravel::cache;
-use laravel::prelude::*;
+use crate::prelude::*;
 use laravel::process::Process;
 use laravel::storage;
 

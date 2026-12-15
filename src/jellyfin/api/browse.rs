@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use laravel::db::{self, col};
 use crate::openapi::UseApi;
-use laravel::prelude::*;
+use crate::prelude::*;
 use laravel::str::Uuid;
 use serde::Serialize;
 

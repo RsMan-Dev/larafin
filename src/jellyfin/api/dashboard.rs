@@ -9,7 +9,7 @@ use laravel::db::col;
 use laravel::config::Section;
 use laravel::http::NoContent;
 use laravel::model::create;
-use laravel::prelude::*;
+use crate::prelude::*;
 use laravel::storage;
 use laravel::validation::Valid;
 use laravel::str::Uuid;

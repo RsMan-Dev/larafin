@@ -3,7 +3,7 @@
 use laravel::cache;
 use laravel::config::Section;
 use crate::openapi::UseApi;
-use laravel::prelude::*;
+use crate::prelude::*;
 use laravel::process::Process;
 use laravel::storage;
 use laravel::stream::TryStreamExt;

@@ -5,7 +5,7 @@ use std::sync::{LazyLock, Mutex, PoisonError};
 use std::time::Duration;
 
 use laravel::axum::extract::ws::{Message as Frame, WebSocket, WebSocketUpgrade};
-use laravel::prelude::*;
+use crate::prelude::*;
 use laravel::str::Uuid;
 use serde::Serialize;
 use serde_json::Value;

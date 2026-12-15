@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use laravel::config::Section;
 use laravel::http::{client, NoContent};
-use laravel::prelude::*;
+use crate::prelude::*;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 

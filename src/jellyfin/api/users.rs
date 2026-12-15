@@ -3,7 +3,7 @@ use laravel::hash::{self, PasswordHash};
 use laravel::config::Section;
 use laravel::http::NoContent;
 use laravel::model::{create, update};
-use laravel::prelude::*;
+use crate::prelude::*;
 use serde::Serialize;
 
 use crate::jellyfin::scoped::Scoped;

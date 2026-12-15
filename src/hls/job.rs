@@ -10,7 +10,7 @@ use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
 use laravel::console::Signal;
-use laravel::prelude::*;
+use crate::prelude::*;
 use laravel::process::{Process, RunningProcess};
 
 /// `TranscodeManager`'s ping timeout for HLS.

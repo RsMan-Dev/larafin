@@ -8,7 +8,7 @@ use laravel::http::NoContent;
 use laravel::config::filesystems::LocalDisk;
 use laravel::config::logging::Logging;
 use crate::openapi::UseApi;
-use laravel::prelude::*;
+use crate::prelude::*;
 use laravel::process::Process;
 use laravel::storage::{self, Disk};
 use laravel::stream::TryStreamExt;

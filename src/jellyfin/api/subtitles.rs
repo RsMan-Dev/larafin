@@ -4,7 +4,7 @@ use laravel::validation::Valid;
 use base64::Engine;
 use laravel::http::NoContent;
 use crate::openapi::UseApi;
-use laravel::prelude::*;
+use crate::prelude::*;
 use laravel::storage;
 use crate::jellyfin::{media, resources};
 use crate::extensions::{self, calls};

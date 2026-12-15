@@ -5,7 +5,7 @@ use laravel::auth::RequestGuard;
 use laravel::config::Section;
 use laravel::http::NoContent;
 use laravel::model::{create, update};
-use laravel::prelude::*;
+use crate::prelude::*;
 use laravel::validation::{Valid, ValidatesRequest};
 use serde::Serialize;
 

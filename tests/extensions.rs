@@ -23,7 +23,6 @@ fn extensions_app() -> Application {
     std::fs::create_dir_all(root.join("standby")).unwrap();
     std::fs::write(root.join("standby/extension.json"), r#"{ "id": "standby", "name": "Standby", "version": "1.0.0", "api": 1, "disabled_by_default": true }"#).unwrap();
     let app = app::testing::configure().with_envs([("EXTENSIONS_ROOT", root.to_str().unwrap())]).create();
-    extensions::route_in_process(app.clone().into_router());
     app
 }
 
@@ -51,6 +50,8 @@ async fn an_extension_answers_its_routes_keeps_its_data_and_detects_segments(app
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
     create!(User { name: "guest", password: "password" }).await?;
     let _turn = crate::EXTENSIONS.lock().await;
+    // The router is process-wide: point it at this test's app only once it holds the turn.
+    extensions::route_in_process(app.clone().into_router());
     extensions::load_all().await?;
     let hello = extensions::get("hello").expect("loaded");
     assert_eq!(hello.error, None);
@@ -83,6 +84,7 @@ async fn an_extension_answers_its_routes_keeps_its_data_and_detects_segments(app
     assert!(tools(&app, &guest).await.text().starts_with("false|4|false|false|"));
     assert!(tools(&app, &root).await.text().starts_with("true|"));
     assert_eq!(app.get("/extensions/hello/api/user").header("authorization", &guest).await.text(), "guest|guest");
+    assert_eq!(app.get("/extensions/hello/api/binary").header("authorization", &guest).await.text(), "guest");
     let me = app.get("/extensions/hello/api/me").header("authorization", &guest).await;
     me.assert_ok();
     assert!(me.text().contains("guest"));
@@ -176,6 +178,8 @@ async fn an_extension_answers_its_routes_keeps_its_data_and_detects_segments(app
 async fn a_route_sends_mail_to_a_valid_address_only(app: Application) -> laravel::Result<()> {
     create!(User { name: "guest", password: "password" }).await?;
     let _turn = crate::EXTENSIONS.lock().await;
+    // The router is process-wide: point it at this test's app only once it holds the turn.
+    extensions::route_in_process(app.clone().into_router());
     extensions::load_all().await?;
     let guest = token(&app, "guest").await;
     let mail = laravel::mail::fake();
@@ -188,4 +192,29 @@ async fn a_route_sends_mail_to_a_valid_address_only(app: Application) -> laravel
     // Hello also supplies lyrics: off again, as the registry is shared by the whole suite.
     extensions::set_enabled("hello", false).await?;
     Ok(())
+}
+
+#[tokio::test]
+async fn json_answers_messagepack_only_in_process() {
+    use laravel::http::IntoResponse;
+
+    let value = json!({"Name": "x"});
+    let answer = extensions::BINARY.scope(true, async { app::http::Json(value.clone()).into_response() }).await.into_http();
+    assert_eq!(answer.headers()["content-type"], "application/msgpack");
+    let bytes = laravel::axum::body::to_bytes(answer.into_body(), usize::MAX).await.unwrap();
+    assert_eq!(rmp_serde::from_slice::<serde_json::Value>(&bytes).unwrap(), value);
+
+    let answer = app::http::Json(value).into_response().into_http();
+    assert_eq!(answer.headers()["content-type"], "application/json");
+
+    // The same shape as the JSON the spec describes: ids as text, a stored JSON column transcoded as it reads.
+    #[derive(serde::Serialize)]
+    struct Shaped {
+        id: laravel::str::Uuid,
+        stored: app::models::LazyJson<serde_json::Value>,
+    }
+    let shaped = || Shaped { id: laravel::str::Uuid::nil(), stored: serde_json::from_str(r#"{"a":[1,2.5,"t",null,true]}"#).unwrap() };
+    let answer = extensions::BINARY.scope(true, async { app::http::Json(shaped()).into_response() }).await.into_http();
+    let bytes = laravel::axum::body::to_bytes(answer.into_body(), usize::MAX).await.unwrap();
+    assert_eq!(rmp_serde::from_slice::<serde_json::Value>(&bytes).unwrap(), serde_json::to_value(shaped()).unwrap());
 }

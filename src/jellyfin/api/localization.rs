@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::sync::LazyLock;
 
 use laravel::auth::RequestGuard;
-use laravel::prelude::*;
+use crate::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::config::server::Server;

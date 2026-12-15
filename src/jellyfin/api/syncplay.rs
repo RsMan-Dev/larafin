@@ -1,7 +1,7 @@
 //! `/sync_play/*`: each request acts on the caller's session group; the answer goes out on the sockets.
 
 use laravel::http::NoContent;
-use laravel::prelude::*;
+use crate::prelude::*;
 use laravel::validation::ValidRequest;
 
 use crate::jellyfin::auth;

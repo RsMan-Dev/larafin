@@ -3,7 +3,7 @@
 use std::ffi::OsStr;
 use std::path::Path;
 
-use laravel::prelude::*;
+use crate::prelude::*;
 use laravel::process::Process;
 use laravel::storage::{self, Disk};
 use laravel::str::Uuid;

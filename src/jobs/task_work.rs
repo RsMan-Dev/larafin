@@ -7,7 +7,7 @@ use std::time::{Duration, SystemTime};
 use laravel::cache;
 use laravel::db::{self, col};
 use laravel::model::update;
-use laravel::prelude::*;
+use crate::prelude::*;
 use laravel::process::Process;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};

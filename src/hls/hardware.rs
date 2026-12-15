@@ -4,7 +4,7 @@
 use std::ffi::OsString;
 
 use laravel::cache;
-use laravel::prelude::*;
+use crate::prelude::*;
 use laravel::process::Process;
 use serde::{Deserialize, Serialize};
 

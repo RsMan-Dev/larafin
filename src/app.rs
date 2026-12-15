@@ -1,5 +1,5 @@
 use laravel::foundation::ApplicationBuilder;
-use laravel::prelude::*;
+use crate::prelude::*;
 use laravel::{Application, inertia, model};
 use tower_http::compression::predicate::{Predicate, SizeAbove};
 use tower_http::compression::CompressionLayer;

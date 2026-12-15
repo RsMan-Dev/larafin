@@ -9,7 +9,7 @@ use laravel::axum::body::to_bytes;
 use laravel::http::NoContent;
 use laravel::http::header::{CONTENT_TYPE, HeaderName, HeaderValue};
 use laravel::auth::Auth;
-use laravel::prelude::*;
+use crate::prelude::*;
 use laravel::validation::Valid;
 use serde::Serialize;
 use serde_json::Value;
@@ -104,6 +104,7 @@ pub async fn file(Params((id, _stamp, file)): Params<(String, String, String)>) 
 pub async fn call(Authenticated(me): Authenticated<User>, Params((id, path)): Params<(String, String)>, request: Request) -> laravel::Result<Response> {
     let extension = extensions::get(&id).filter(|e| e.enabled).ok_or_else(|| laravel::abort(404))?;
     let token = crate::jellyfin::auth::token(&request, true);
+    let ip = Some(request.ip());
     let method = request.method().to_string();
     let query = request.uri().query().unwrap_or_default().to_owned();
     let headers = request.headers().iter().filter(|(n, _)| *n != "authorization" && *n != "cookie").filter_map(|(n, v)| Some((n.to_string(), v.to_str().ok()?.to_owned()))).collect();
@@ -111,7 +112,7 @@ pub async fn call(Authenticated(me): Authenticated<User>, Params((id, path)): Pa
     let body = to_bytes(request.into_http().into_body(), BODY_LIMIT).await.map_err(|_| laravel::abort(413))?.to_vec();
     let user = Some(me.id.simple().to_string());
     let sent = HostRequest { method, path: format!("/{path}"), query, headers, body, user };
-    let answer = calls::handle(extension, Caller { user: Some(me.id), token, me: Some((me.id, me.name.clone(), me.is_admin)), ..Caller::default() }, sent).await;
+    let answer = calls::handle(extension, Caller { user: Some(me.id), token, ip, me: Some((me.id, me.name.clone(), me.is_admin)), ..Caller::default() }, sent).await;
     Ok(answered(answer))
 }
 
@@ -120,6 +121,7 @@ pub async fn call(Authenticated(me): Authenticated<User>, Params((id, path)): Pa
 pub async fn login(auth: Auth<User>, Params((id, path)): Params<(String, String)>, request: Request) -> laravel::Result<Response> {
     let extension = extensions::get(&id).filter(|e| e.has("login")).ok_or_else(|| laravel::abort(404))?;
     let chosen = Arc::new(Mutex::new(None));
+    let ip = request.ip();
     let query = request.uri().query().unwrap_or_default().to_owned();
     let mut headers: Vec<(String, String)> = request.headers().iter().filter(|(n, _)| *n != "authorization" && *n != "cookie").filter_map(|(n, v)| Some((n.to_string(), v.to_str().ok()?.to_owned()))).collect();
     // only its own cookies (`<id>_...`), never larafin's session
@@ -129,7 +131,7 @@ pub async fn login(auth: Auth<User>, Params((id, path)): Params<(String, String)
         headers.push(("cookie".into(), cookies.join("; ")));
     }
     let sent = HostRequest { method: "GET".into(), path: format!("/{path}"), query, headers, body: Vec::new(), user: None };
-    let answer = calls::handle(extension, Caller { sign_in: Some(chosen.clone()), ..Caller::default() }, sent).await;
+    let answer = calls::handle(extension, Caller { sign_in: Some(chosen.clone()), ip: Some(ip), ..Caller::default() }, sent).await;
     let chosen = *chosen.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(id) = chosen {
         let user = User::find(id).await?.ok_or_else(|| laravel::abort(403))?;

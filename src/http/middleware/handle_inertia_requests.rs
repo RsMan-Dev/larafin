@@ -1,5 +1,5 @@
 use laravel::inertia::{self, Props, props};
-use laravel::prelude::*;
+use crate::prelude::*;
 
 use crate::policies::AdminPolicy;
 

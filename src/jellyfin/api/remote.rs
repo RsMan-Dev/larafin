@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 use laravel::cache;
 use laravel::http::NoContent;
-use laravel::prelude::*;
+use crate::prelude::*;
 use laravel::str::Uuid;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;

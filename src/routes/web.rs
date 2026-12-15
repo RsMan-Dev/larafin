@@ -1,6 +1,6 @@
 use laravel::auth::Authenticate;
 use laravel::http::middleware::{PreventRequestForgery, Throttle};
-use laravel::prelude::*;
+use crate::prelude::*;
 
 use crate::http::handlers::{admin, extensions, web};
 

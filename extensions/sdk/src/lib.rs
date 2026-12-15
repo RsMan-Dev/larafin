@@ -150,10 +150,19 @@ impl Response {
 
     /// The body as JSON, or an error naming the status when the call failed.
     pub fn parse<T: serde::de::DeserializeOwned>(&self) -> Result<T, String> {
+        serde_json::from_slice(self.ok_body()?).map_err(|e| e.to_string())
+    }
+
+    /// The body as MessagePack (asked with [`Request::accept_msgpack`]), or an error naming the status when the call failed.
+    pub fn msgpack<T: serde::de::DeserializeOwned>(&self) -> Result<T, String> {
+        rmp_serde::from_slice(self.ok_body()?).map_err(|e| e.to_string())
+    }
+
+    fn ok_body(&self) -> Result<&[u8], String> {
         if !(200..300).contains(&self.status) {
             return Err(format!("HTTP {}: {}", self.status, String::from_utf8_lossy(&self.body[..self.body.len().min(300)])));
         }
-        serde_json::from_slice(&self.body).map_err(|e| e.to_string())
+        Ok(&self.body)
     }
 }
 
@@ -184,6 +193,11 @@ impl Request {
 
     pub fn json<T: serde::de::DeserializeOwned>(&self) -> Result<T, String> {
         serde_json::from_slice(&self.body).map_err(|e| e.to_string())
+    }
+
+    /// Asks larafin for MessagePack instead of JSON, for [`Response::msgpack`].
+    pub fn accept_msgpack(self) -> Self {
+        self.with_header("accept", "application/msgpack")
     }
 }
 

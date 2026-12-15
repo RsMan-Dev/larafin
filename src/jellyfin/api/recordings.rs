@@ -8,7 +8,7 @@ use laravel::http::NoContent;
 use laravel::db;
 use laravel::model::{create, update};
 use crate::openapi::UseApi;
-use laravel::prelude::*;
+use crate::prelude::*;
 use laravel::storage;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;

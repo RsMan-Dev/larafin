@@ -5,7 +5,7 @@ use std::hash::BuildHasherDefault;
 use laravel::db::{self, Condition, IntoExpr, col};
 use laravel::stream::{StreamExt, TryStreamExt};
 use crate::openapi::UseApi;
-use laravel::prelude::*;
+use crate::prelude::*;
 use laravel::str::Uuid;
 use serde::{Deserialize, Serialize};
 

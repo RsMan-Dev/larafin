@@ -4,7 +4,7 @@ mod framed;
 mod handle_inertia_requests;
 
 use laravel::http::{Next, middleware};
-use laravel::prelude::*;
+use crate::prelude::*;
 
 pub use built_assets::built_assets;
 pub use framed::{framed_cookies, framed_token};

@@ -2,7 +2,7 @@
 
 use laravel::config::Section;
 use crate::openapi::UseApi;
-use laravel::prelude::*;
+use crate::prelude::*;
 use laravel::storage;
 
 use crate::config::transcoding::Transcoding;

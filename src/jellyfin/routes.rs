@@ -1,7 +1,7 @@
 use laravel::auth::Authenticate;
 use laravel::http::middleware::{Throttle, Timeout};
 use crate::openapi::api;
-use laravel::prelude::*;
+use crate::prelude::*;
 
 use crate::jellyfin::api::{backup, browse, versions, collections, dashboard, deletion, metadata, edit, extras, images, items, libraries, live_tv, localization, maintenance, media_segments, playback, attachments, password_reset, music, playlists, providers, quick_connect, recommendations, recordings, remote, remote_search, subtitles, trickplay, syncplay, shows, startup, system, tasks, userdata, users};
 use crate::jellyfin::auth::DeviceTokens;

@@ -2,7 +2,7 @@ use crate::jellyfin::api::users::UserChoice;
 use std::collections::{HashMap, HashSet};
 
 use laravel::db::{self, Condition, col};
-use laravel::prelude::*;
+use crate::prelude::*;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
 

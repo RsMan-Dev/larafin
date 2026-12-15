@@ -9,7 +9,7 @@ use std::sync::Mutex;
 use laravel::config::database::{Database, Source};
 use laravel::db;
 use laravel::http::NoContent;
-use laravel::prelude::*;
+use crate::prelude::*;
 use laravel::process::Process;
 use laravel::storage;
 use laravel::stream::TryStreamExt;

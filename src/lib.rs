@@ -11,6 +11,7 @@ pub mod models;
 pub mod monitor;
 pub mod openapi;
 pub mod policies;
+pub mod prelude;
 pub mod routes;
 pub mod scan;
 pub mod search;

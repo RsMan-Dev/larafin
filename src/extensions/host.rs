@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 use std::ffi::OsString;
-use std::net::SocketAddr;
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
 use std::sync::{Arc, LazyLock, Mutex, RwLock};
 use std::time::{Duration, Instant};
@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use laravel::db;
 use laravel::model::create;
 use laravel::http::client;
-use laravel::prelude::*;
+use crate::prelude::*;
 use laravel::str::Uuid;
 use wasmtime::component::{Component, HasSelf, Linker, ResourceTable};
 use wasmtime::{Config, Engine, InstanceAllocationStrategy, PoolingAllocationConfig, Store, StoreLimits, StoreLimitsBuilder};
@@ -60,6 +60,13 @@ static LINKER: LazyLock<Linker<State>> = LazyLock::new(|| {
 static ADMIN_TOKENS: LazyLock<Mutex<HashMap<String, (i64, String)>>> = LazyLock::new(Default::default);
 /// The application's router: `api` calls it in process instead of over HTTP.
 static ROUTER: RwLock<Option<axum::Router>> = RwLock::new(None);
+/// Marks a request the router answers in process.
+#[derive(Clone, Copy)]
+pub struct InProcess;
+tokio::task_local! {
+    /// Set while the router answers in process a request that accepts MessagePack: `Scoped` answers in it.
+    pub static BINARY: bool;
+}
 
 pub fn route_in_process(router: axum::Router) {
     *ROUTER.write().unwrap() = Some(router);
@@ -80,6 +87,8 @@ pub struct Caller {
     pub token: Option<String>,
     /// The signed-in user's id, name and administrator flag (`user`).
     pub me: Option<(Uuid, String, bool)>,
+    /// The client's address, when the call comes from one; a router call sees it as its own.
+    pub ip: Option<IpAddr>,
     /// The scheduled task a `run-task` call reports its progress to.
     pub task: Option<String>,
     /// On a `login` request: the account `sign-in` chose, signed in once the answer is sent.
@@ -314,16 +323,21 @@ impl larafin::extension::host::Host for State {
         let mut request = request;
         request.headers.retain(|(name, _)| !name.eq_ignore_ascii_case("authorization"));
         request.headers.push(("Authorization".into(), format!("MediaBrowser Token=\"{token}\"")));
+        let wants = wants_msgpack(&request);
+        let timeout = self.timeout();
         let router = ROUTER.read().unwrap().clone();
-        if let Some(router) = router {
-            return in_process(router, request, self.timeout()).await;
-        }
-        let config = laravel::config();
-        let server = config.section::<laravel::config::server::Server>();
-        let host = if server.host == "0.0.0.0" || server.host == "::" { "127.0.0.1" } else { server.host.as_str() };
-        let path = request.path.trim_start_matches('/');
-        let url = format!("http://{host}:{}/{path}{}{}", server.port, if request.query.is_empty() { "" } else { "?" }, request.query);
-        send(url, request, self.timeout()).await
+        let answer = match router {
+            Some(router) => in_process(router, request, timeout, self.caller.ip).await,
+            None => {
+                let config = laravel::config();
+                let server = config.section::<laravel::config::server::Server>();
+                let host = if server.host == "0.0.0.0" || server.host == "::" { "127.0.0.1" } else { server.host.as_str() };
+                let path = request.path.trim_start_matches('/');
+                let url = format!("http://{host}:{}/{path}{}{}", server.port, if request.query.is_empty() { "" } else { "?" }, request.query);
+                send(url, request, timeout).await
+            }
+        };
+        answer.map(|answer| if wants { to_msgpack(answer) } else { answer })
     }
 
     async fn frames(&mut self, item: String, start_seconds: f64, end_seconds: f64, rate: f64) -> Result<Vec<Frame>, String> {
@@ -466,20 +480,54 @@ struct Message<'a> {
     data: String,
 }
 
-async fn in_process(router: axum::Router, request: Request, timeout: Duration) -> Result<Response, String> {
+/// Whether the extension asked for MessagePack.
+fn wants_msgpack(request: &Request) -> bool {
+    request.headers.iter().any(|(n, v)| n.eq_ignore_ascii_case("accept") && v == "application/msgpack")
+}
+
+/// Headers an extension may not pass on: they would tell the router another client address than the one that connected.
+fn forwarded(name: &str) -> bool {
+    let name = name.to_ascii_lowercase();
+    matches!(name.as_str(), "forwarded" | "x-real-ip" | "accept-encoding" | "host") || name.starts_with("x-forwarded-")
+}
+
+async fn in_process(router: axum::Router, request: Request, timeout: Duration, ip: Option<IpAddr>) -> Result<Response, String> {
     let method = http::Method::from_bytes(request.method.as_bytes()).map_err(|e| e.to_string())?;
     let uri = format!("/{}{}{}", request.path.trim_start_matches('/'), if request.query.is_empty() { "" } else { "?" }, request.query);
+    let wants = wants_msgpack(&request);
     let mut builder = http::Request::builder().method(method).uri(uri);
-    for (name, value) in &request.headers {
+    for (name, value) in request.headers.iter().filter(|(n, _)| !forwarded(n)) {
         builder = builder.header(name, value);
     }
     let mut sent = builder.body(axum::body::Body::from(request.body)).map_err(|e| e.to_string())?;
-    sent.extensions_mut().insert(axum::extract::ConnectInfo(SocketAddr::from(([127, 0, 0, 1], 0))));
-    let answer = tokio::time::timeout(timeout, tower::ServiceExt::oneshot(router, sent)).await.map_err(|_| "the request timed out".to_owned())?.map_err(|e| e.to_string())?;
+    sent.extensions_mut().insert(axum::extract::ConnectInfo(SocketAddr::new(ip.unwrap_or(Ipv4Addr::LOCALHOST.into()), 0)));
+    sent.extensions_mut().insert(InProcess);
+    let call = BINARY.scope(wants, tower::ServiceExt::oneshot(router, sent));
+    let answer = tokio::time::timeout(timeout, call).await.map_err(|_| "the request timed out".to_owned())?.map_err(|e| e.to_string())?;
     let status = answer.status().as_u16();
     let headers = answer.headers().iter().filter_map(|(n, v)| Some((n.as_str().to_owned(), v.to_str().ok()?.to_owned()))).collect();
     let body = axum::body::to_bytes(answer.into_body(), 64 << 20).await.map_err(|e| e.to_string())?.to_vec();
     Ok(Response { status, headers, body })
+}
+
+/// The JSON answer as MessagePack, for an extension that asked for it; it stays JSON when it does not transcode.
+fn to_msgpack(mut answer: Response) -> Response {
+    if !answer.headers.iter().any(|(n, v)| n.eq_ignore_ascii_case("content-type") && v.starts_with("application/json")) {
+        return answer;
+    }
+    let mut out = Vec::new();
+    let transcoded = serde_transcode::transcode(&mut serde_json::Deserializer::from_slice(&answer.body), &mut rmp_serde::Serializer::new(&mut out).with_struct_map().with_human_readable());
+    if transcoded.is_err() {
+        return answer;
+    }
+    answer.body = out;
+    answer.headers.retain(|(n, _)| !n.eq_ignore_ascii_case("content-length"));
+    for (n, v) in &mut answer.headers {
+        if n.eq_ignore_ascii_case("content-type") {
+            *v = "application/msgpack".into();
+        }
+    }
+    answer
 }
 
 async fn send(url: String, request: Request, timeout: Duration) -> Result<Response, String> {

@@ -1,6 +1,6 @@
 //! Jellyfin's `/MediaSegments`: the intros, credits... the extensions detected.
 
-use laravel::prelude::*;
+use crate::prelude::*;
 
 use crate::jellyfin::api::listing::Page;
 use crate::jellyfin::resources::parse_id;

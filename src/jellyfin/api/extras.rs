@@ -8,7 +8,7 @@ use laravel::axum::body::Bytes;
 use laravel::db::Condition;
 use laravel::http::NoContent;
 use crate::openapi::UseApi;
-use laravel::prelude::*;
+use crate::prelude::*;
 use serde::Serialize;
 
 use crate::jellyfin::scoped::Scoped;

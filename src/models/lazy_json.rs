@@ -80,6 +80,8 @@ impl<T: PartialEq + DeserializeOwned + Default> PartialEq for LazyJson<T> {
 impl<T: Serialize + DeserializeOwned + Default> Serialize for LazyJson<T> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         match (self.value.get(), serde_json::from_str::<&RawValue>(&self.text)) {
+            // MessagePack for an extension: the stored text is written straight into it, without building `T`.
+            (None, Ok(raw)) if crate::http::binary() => serde_transcode::Transcoder::new(&mut serde_json::Deserializer::from_str(raw.get())).serialize(serializer),
             (None, Ok(raw)) => raw.serialize(serializer),
             _ => self.value().serialize(serializer),
         }
