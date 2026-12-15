@@ -13,7 +13,7 @@ use laravel::model::create;
 use laravel::http::client;
 use crate::prelude::*;
 use laravel::str::Uuid;
-use wasmtime::component::{Component, HasSelf, Linker, ResourceTable};
+use wasmtime::component::{Component, ComponentExportIndex, ComponentNamedList, HasSelf, Instance, Lift, Linker, Lower, ResourceTable};
 use wasmtime::{Config, Engine, InstanceAllocationStrategy, PoolingAllocationConfig, Store, StoreLimits, StoreLimitsBuilder};
 use wasmtime_wasi::{WasiCtx, WasiCtxView, WasiView};
 
@@ -76,6 +76,54 @@ const MAX_FRAMES: f64 = 100_000.0;
 #[derive(Clone)]
 pub struct Server {
     pre: ExtensionPre<State>,
+    hooks: ComponentExportIndex,
+}
+
+/// A fresh instance's hooks.
+pub struct Hooks {
+    instance: Instance,
+    hooks: ComponentExportIndex,
+}
+
+impl Hooks {
+    /// Looks up the one hook called: the generated bindings type-check all fourteen at each instantiation.
+    async fn call<P, R>(&self, store: &mut Store<State>, name: &str, params: P) -> wasmtime::Result<R>
+    where
+        P: ComponentNamedList + Lower + Send + Sync,
+        R: ComponentNamedList + Lift + Send + Sync + 'static,
+    {
+        let index = self.instance.get_export_index(&mut *store, Some(&self.hooks), name).ok_or_else(|| wasmtime::format_err!("no hook `{name}`"))?;
+        self.instance.get_typed_func::<P, R>(&mut *store, index)?.call_async(store, params).await
+    }
+}
+
+/// One typed method per hook called, with the generated bindings' signatures.
+macro_rules! hooks {
+    ($($method:ident $name:literal ($($arg:ident: $ty:ty),*) -> $ret:ty;)*) => {
+        impl Hooks {
+            $(pub async fn $method(&self, store: &mut Store<State>, $($arg: $ty),*) -> wasmtime::Result<$ret> {
+                self.call::<_, ($ret,)>(store, $name, ($($arg,)*)).await.map(|(r,)| r)
+            })*
+
+            pub async fn call_on_event(&self, store: &mut Store<State>, event: &Event) -> wasmtime::Result<()> {
+                self.call::<_, ()>(store, "on-event", (event,)).await
+            }
+        }
+    };
+}
+
+hooks! {
+    call_handle "handle" (request: &Request) -> Response;
+    call_run_task "run-task" (name: &str) -> Result<(), String>;
+    call_detect_segments "detect-segments" (item: &str) -> Result<Vec<Segment>, String>;
+    call_item_metadata "item-metadata" (item: &str) -> Result<Option<String>, String>;
+    call_item_images "item-images" (item: &str) -> Result<Vec<RemoteImage>, String>;
+    call_find_lyrics "find-lyrics" (item: &str) -> Result<Option<String>, String>;
+    call_search_subtitles "search-subtitles" (item: &str, language: &str) -> Result<Vec<SubtitleInfo>, String>;
+    call_fetch_subtitle "fetch-subtitle" (id: &str) -> Result<SubtitleFile, String>;
+    call_check_password "check-password" (name: &str, password: &str) -> Result<Option<bool>, String>;
+    call_playback_start "playback-start" (item: &str, user: &str) -> PlaybackDecision;
+    call_intros "intros" (item: &str, user: &str) -> Result<Vec<String>, String>;
 }
 
 /// Who a call serves: a signed-in user (with the token they called with), or larafin itself.
@@ -115,13 +163,15 @@ impl Server {
     pub async fn compile(path: PathBuf) -> Result<Self, String> {
         let compiled = tokio::task::spawn_blocking(move || -> wasmtime::Result<Self> {
             let component = Component::from_file(&ENGINE, &path)?;
-            Ok(Server { pre: ExtensionPre::new(LINKER.instantiate_pre(&component)?)? })
+            // `ExtensionPre` still checks every hook's type once, at load.
+            let hooks = component.get_export_index(None, "larafin:extension/hooks@1.0.0").ok_or_else(|| wasmtime::format_err!("no hooks"))?;
+            Ok(Server { pre: ExtensionPre::new(LINKER.instantiate_pre(&component)?)?, hooks })
         });
         compiled.await.map_err(|e| e.to_string())?.map_err(|e| format!("{e:#}"))
     }
 
     /// A fresh instance; `budget` bounds the call's wall time, `None` lets it run and yield (tasks).
-    pub async fn instance(&self, extension: &super::Extension, caller: Caller, budget: Option<Duration>) -> wasmtime::Result<(Store<State>, Extension)> {
+    pub async fn instance(&self, extension: &super::Extension, caller: Caller, budget: Option<Duration>) -> wasmtime::Result<(Store<State>, Hooks)> {
         let state = State {
             wasi: wasi_context(&extension.manifest.permissions),
             table: ResourceTable::new(),
@@ -141,8 +191,8 @@ impl Server {
             }
             None => store.epoch_deadline_async_yield_and_update(1),
         }
-        let bindings = self.pre.instantiate_async(&mut store).await?;
-        Ok((store, bindings))
+        let instance = self.pre.instance_pre().instantiate_async(&mut store).await?;
+        Ok((store, Hooks { instance, hooks: self.hooks.clone() }))
     }
 }
 
