@@ -6,6 +6,7 @@
     "description": "Merges the files of one movie or episode (same TMDb id, else IMDb; episodes by series, season and number) into one item with several versions, and splits them back.",
     "permissions": ["api", "admin"],
     "hooks": ["tasks", "routes", "events"],
+    "events": ["library-scanned"],
     "tasks": [{ "name": "merge", "title": "Merge the versions of the same movies and episodes", "hours": 24 }],
     "settings": [
         { "key": "libraries", "label": "Libraries (ids separated by commas, empty for all)", "kind": "text", "default": "", "help": "The libraries to merge and split in" },

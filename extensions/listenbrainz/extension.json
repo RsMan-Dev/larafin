@@ -6,6 +6,7 @@
     "description": "Sends each user's music to ListenBrainz as now playing and listens, and queues what fails.",
     "permissions": ["http", "api", "admin"],
     "hooks": ["routes", "events", "tasks"],
+    "events": ["playback-start", "playback-stop"],
     "tasks": [
         { "name": "flush", "title": "Send the queued listens to ListenBrainz", "hours": 1 }
     ],

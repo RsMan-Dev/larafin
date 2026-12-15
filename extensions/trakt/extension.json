@@ -6,6 +6,7 @@
     "description": "Scrobbles each user's playback to Trakt live, and marks as played the movies and episodes they watched on Trakt, every six hours.",
     "permissions": ["http", "api", "admin"],
     "hooks": ["routes", "events", "tasks"],
+    "events": ["playback-start", "playback-stop"],
     "tasks": [{ "name": "sync", "title": "Import the watched titles from Trakt", "hours": 6 }],
     "disabled_by_default": true,
     "settings": [

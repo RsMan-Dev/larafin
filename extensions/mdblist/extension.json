@@ -6,6 +6,7 @@
     "description": "Keeps a collection per MDBList list up to date with the library's movies and series the list holds, every 12 hours and after each scan.",
     "permissions": ["http", "api", "admin"],
     "hooks": ["routes", "tasks", "events"],
+    "events": ["library-scanned"],
     "tasks": [{ "name": "sync", "title": "Update the MDBList collections", "hours": 12 }],
     "disabled_by_default": true,
     "settings": [

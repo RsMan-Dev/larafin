@@ -70,6 +70,13 @@ async fn an_extension_answers_its_routes_keeps_its_data_and_detects_segments(app
     assert!(second.json()["user"].as_str().is_some_and(|u| u.len() == 32));
     app.get("/extensions/hello/api/echo").await.assert_status(401);
 
+    // Its cache entries live in larafin's cache, under keys of its own.
+    let cached = |app: &Application, guest: &str| app.get("/extensions/hello/api/cached").header("authorization", guest);
+    assert_eq!(cached(&app, &guest).await.text(), "none");
+    assert_eq!(cached(&app, &guest).await.text(), "yes");
+    assert_eq!(laravel::cache::get::<String>("extension:hello:seen").await?.as_deref(), Some("yes"));
+    assert_eq!(laravel::cache::get::<String>("seen").await?, None);
+
     // Only an administrator lists and configures it.
     app.get("/extensions").header("authorization", &guest).await.assert_status(403);
     let listed = app.get("/extensions").header("authorization", &root).await;

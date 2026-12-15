@@ -6,5 +6,6 @@
     "description": "Each user's rules fill a playlist; the playlist follows the library, refreshed on every scan, each play and every six hours.",
     "permissions": ["api", "admin"],
     "hooks": ["routes", "events", "tasks"],
+    "events": ["library-scanned", "playback-stop"],
     "tasks": [{ "name": "refresh", "title": "Refresh the smart playlists", "hours": 6 }]
 }

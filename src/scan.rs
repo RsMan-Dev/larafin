@@ -120,6 +120,12 @@ pub async fn relay() -> laravel::Result<()> {
         crate::jellyfin::api::items::forget_library_children().await?;
         let changed = LibraryScanned { library: notice.library_id, added: &counts.added_ids, updated: &counts.updated_ids, removed: &counts.removed_ids };
         crate::extensions::calls::dispatch(crate::extensions::EventKind::LibraryScanned, None, None, changed);
+        use crate::extensions::EventKind::{ItemAdded, ItemRemoved, ItemUpdated};
+        for (kind, ids) in [(ItemAdded, &counts.added_ids), (ItemUpdated, &counts.updated_ids), (ItemRemoved, &counts.removed_ids)] {
+            for id in ids {
+                crate::extensions::calls::dispatch(kind, None, Some(*id), notice.library_id);
+            }
+        }
         LibraryNotice::query().filter(LibraryNotice::id.eq(notice.id)).delete().await?;
     }
     Ok(())

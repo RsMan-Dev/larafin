@@ -53,7 +53,8 @@ pub async fn handle_within(extension: Arc<Extension>, caller: Caller, request: R
 
 /// `events`: delivered off the caller's path, one task per extension.
 pub fn dispatch(kind: EventKind, user: Option<Uuid>, item: Option<Uuid>, data: impl Serialize) {
-    let listeners = super::with_hook("events");
+    let name = event_name(kind);
+    let listeners: Vec<_> = super::with_hook("events").into_iter().filter(|e| e.manifest.events.is_empty() || e.manifest.events.iter().any(|n| n == name)).collect();
     if listeners.is_empty() {
         return;
     }
@@ -70,6 +71,23 @@ pub fn dispatch(kind: EventKind, user: Option<Uuid>, item: Option<Uuid>, data: i
                 failed(&extension, "events", format!("{error:#}"));
             }
         });
+    }
+}
+
+/// The WIT name of an event, as a manifest lists it.
+fn event_name(kind: EventKind) -> &'static str {
+    match kind {
+        EventKind::PlaybackStart => "playback-start",
+        EventKind::PlaybackProgress => "playback-progress",
+        EventKind::PlaybackStop => "playback-stop",
+        EventKind::ItemAdded => "item-added",
+        EventKind::ItemUpdated => "item-updated",
+        EventKind::ItemRemoved => "item-removed",
+        EventKind::UserCreated => "user-created",
+        EventKind::UserDeleted => "user-deleted",
+        EventKind::UserSignedIn => "user-signed-in",
+        EventKind::LibraryScanned => "library-scanned",
+        EventKind::TaskCompleted => "task-completed",
     }
 }
 

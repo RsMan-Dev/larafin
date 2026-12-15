@@ -196,6 +196,7 @@ pub(crate) async fn sign_in(user: &User, request: &Request) -> laravel::Result<S
     let (device, token) = issue_token(user, &field("DeviceId"), &field("Device"), &field("Client"), &field("Version"), &request.ip().to_string()).await?;
     let name = strings::server("AuthenticationSucceededWithUserName", &[&user.name]).await?;
     Activity::log("AuthenticationSucceeded", name, Some(address(request).await?), Some(user.id), None).await?;
+    crate::extensions::calls::dispatch(crate::extensions::EventKind::UserSignedIn, Some(user.id), None, field("Client"));
 
     let view = UserView { server_id: server_id().to_owned() };
     Ok(Scoped(view, SignIn {
@@ -471,6 +472,7 @@ pub async fn destroy(Authenticated(me): Authenticated<User>, Params(id): Params<
     User::query().filter(User::id.eq(id)).delete().await?;
     auth::forget();
     Activity::log("UserDeleted", strings::server("UserDeletedWithName", &[&user.name]).await?, None, None, None).await?;
+    crate::extensions::calls::dispatch(crate::extensions::EventKind::UserDeleted, Some(user.id), None, &user.name);
     Ok(NoContent)
 }
 

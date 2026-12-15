@@ -34,6 +34,8 @@ pub struct Manifest {
     pub permissions: Vec<String>,
     /// Server hooks the component implements: `routes`, `events`, `tasks`, `segments`, `metadata`...
     pub hooks: Vec<String>,
+    /// The events `events` delivers, by their WIT names (`playback-stop`...); empty takes them all.
+    pub events: Vec<String>,
     pub tasks: Vec<TaskSpec>,
     pub settings: Vec<Setting>,
     /// Off until the admin turns it on, for an extension that needs a service of its own.

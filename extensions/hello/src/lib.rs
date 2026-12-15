@@ -20,6 +20,12 @@ impl Extension for Hello {
                 host::set("calls", count.to_string().as_bytes());
                 Response::json(&Echo { user: request.user.clone(), name: request.param("name"), calls: count, settings: host::settings() })
             }
+            // the cache: answers what the last call left, `none` at first
+            "/cached" => {
+                let last = host::cache_get("seen").unwrap_or_else(|| "none".into());
+                host::cache_put("seen", "yes", 60);
+                Response::text(200, &last)
+            }
             "/me" => match host::api(&Request::get("/Users/Me")) {
                 Ok(answer) => Response::new(answer.status, "application/json", answer.body),
                 Err(e) => Response::text(502, &e),

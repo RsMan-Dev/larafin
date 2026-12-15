@@ -168,6 +168,13 @@ impl State {
 
 impl larafin::extension::types::Host for State {}
 
+impl State {
+    /// The extension's id keeps its entries apart from larafin's and the other extensions'.
+    fn cache_key(&self, key: &str) -> String {
+        format!("extension:{}:{key}", self.id)
+    }
+}
+
 impl larafin::extension::host::Host for State {
     async fn log(&mut self, level: LogLevel, message: String) {
         let id = &self.id;
@@ -204,6 +211,18 @@ impl larafin::extension::host::Host for State {
         let keys = super::keys(&self.id, &prefix).await.unwrap_or_default();
         // The database may match without case: only the exact prefix counts.
         keys.into_iter().filter(|k| k.starts_with(&prefix) && !k.starts_with(':')).collect()
+    }
+
+    async fn cache_get(&mut self, key: String) -> Option<String> {
+        laravel::cache::get(&self.cache_key(&key)).await.ok().flatten()
+    }
+
+    async fn cache_put(&mut self, key: String, value: String, seconds: u32) {
+        drop(laravel::cache::put(&self.cache_key(&key), value, i64::from(seconds).seconds()).await);
+    }
+
+    async fn cache_forget(&mut self, key: String) {
+        drop(laravel::cache::forget(&self.cache_key(&key)).await);
     }
 
     async fn fetch(&mut self, request: Request) -> Result<Response, String> {

@@ -6,6 +6,7 @@
     "description": "Marks as watched on Simkl the movies and episodes each user watched to the end. Failed sends are queued and sent again every hour.",
     "permissions": ["http", "api", "admin"],
     "hooks": ["routes", "events", "tasks"],
+    "events": ["playback-stop"],
     "tasks": [{ "name": "flush", "title": "Send the queued marks to Simkl", "hours": 1 }],
     "disabled_by_default": true,
     "settings": [

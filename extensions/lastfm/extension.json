@@ -6,6 +6,7 @@
     "description": "Sends each user's music to Last.fm as now playing and scrobbles, queues what fails, and marks as favourites the tracks they loved there.",
     "permissions": ["http", "api", "admin"],
     "hooks": ["routes", "events", "tasks"],
+    "events": ["playback-start", "playback-stop"],
     "tasks": [
         { "name": "flush", "title": "Send the queued scrobbles to Last.fm", "hours": 1 },
         { "name": "loved", "title": "Import the loved tracks from Last.fm", "hours": 6 }

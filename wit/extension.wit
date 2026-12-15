@@ -122,6 +122,11 @@ interface host {
     /// The stored keys that start with `prefix`.
     keys: func(prefix: string) -> list<string>;
 
+    /// larafin's cache, its keys apart from other extensions': an entry is gone after `seconds`, or sooner.
+    cache-get: func(key: string) -> option<string>;
+    cache-put: func(key: string, value: string, seconds: u32);
+    cache-forget: func(key: string);
+
     /// An outgoing HTTP request to `request.path` (a full URL). Permission `http`.
     fetch: func(request: request) -> result<response, string>;
 

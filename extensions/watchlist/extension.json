@@ -5,5 +5,6 @@
     "api": 1,
     "description": "A list per user of movies and series to watch later, apart from the favorites, with a page to see it. A movie or an episode watched to the end leaves it by itself, when the user wants.",
     "permissions": ["api", "admin"],
-    "hooks": ["routes", "events"]
+    "hooks": ["routes", "events"],
+    "events": ["playback-stop"]
 }
