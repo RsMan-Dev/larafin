@@ -1,0 +1,20 @@
+manifest:
+  name: "시청 가능한 곳"
+  description: "영화나 시리즈 페이지에 거주 국가에서 볼 수 있는 서비스를 표시합니다: 구독, 무료, 광고 포함, 대여, 구매. 데이터: TMDB를 통한 JustWatch."
+  settings:
+    tmdb_key:
+      label: "TMDB API 키 또는 읽기 토큰"
+      help: "필요: 없으면 어떤 서비스도 표시되지 않습니다"
+    region:
+      label: "국가"
+      help: "두 글자(예: FR). 비워 두면 브라우저 언어에서, 없으면 US"
+    types:
+      label: "제공 유형"
+      help: "flatrate, free, ads, rent, buy 중에서; 이 순서로 표시"
+title: "시청 가능한 곳"
+flatrate: "구독"
+free: "무료"
+ads: "광고 포함"
+rent: "대여"
+buy: "구매"
+credit: "데이터: TMDB를 통한 JustWatch"

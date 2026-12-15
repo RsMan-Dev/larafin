@@ -1,0 +1,20 @@
+manifest:
+  name: "視聴方法"
+  description: "映画やドラマのページに、お住まいの国で視聴できるサービスを表示します: 見放題、無料、広告付き、レンタル、購入。データ: TMDB経由のJustWatch。"
+  settings:
+    tmdb_key:
+      label: "TMDB APIキーまたは読み取りトークン"
+      help: "必須: ないとサービスは表示されません"
+    region:
+      label: "国"
+      help: "2文字(例: FR)。空欄: ブラウザの言語から、なければUS"
+    types:
+      label: "提供の種類"
+      help: "flatrate, free, ads, rent, buy から。この順に表示"
+title: "視聴方法"
+flatrate: "見放題"
+free: "無料"
+ads: "広告付き"
+rent: "レンタル"
+buy: "購入"
+credit: "データ: TMDB経由のJustWatch"

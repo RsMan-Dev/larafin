@@ -1,0 +1,20 @@
+manifest:
+  name: "在哪里观看"
+  description: "在电影或剧集页面显示你所在国家提供它的服务：订阅、免费、含广告、租借、购买。数据来自 TMDB 上的 JustWatch。"
+  settings:
+    tmdb_key:
+      label: "TMDB API 密钥或读取令牌"
+      help: "必需：没有它就不显示任何服务"
+    region:
+      label: "国家"
+      help: "两个字母，例如 FR。留空：根据浏览器语言，否则为 US"
+    types:
+      label: "优惠类型"
+      help: "从 flatrate、free、ads、rent、buy 中选择；按此顺序显示"
+title: "在哪里观看"
+flatrate: "订阅"
+free: "免费"
+ads: "含广告"
+rent: "租借"
+buy: "购买"
+credit: "数据来自 TMDB 上的 JustWatch"

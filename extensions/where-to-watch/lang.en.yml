@@ -1,0 +1,20 @@
+manifest:
+  name: "Where to watch"
+  description: "Shows on a movie or series page the services that offer it in your country: subscription, free, with ads, rent, buy. JustWatch data via TMDB."
+  settings:
+    tmdb_key:
+      label: "TMDB API key or read token"
+      help: "Needed: without it no service is shown"
+    region:
+      label: "Country"
+      help: "Two letters, such as FR. Empty: from the browser's language, US otherwise"
+    types:
+      label: "Offer types"
+      help: "Among flatrate, free, ads, rent, buy; shown in this order"
+title: "Where to watch"
+flatrate: "Subscription"
+free: "Free"
+ads: "With ads"
+rent: "Rent"
+buy: "Buy"
+credit: "JustWatch data via TMDB"

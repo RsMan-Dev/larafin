@@ -1,0 +1,14 @@
+[package]
+name = "where-to-watch"
+description = "Where to watch: the services that offer a movie or series in the user's country, from TMDB's watch providers."
+edition.workspace = true
+version.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+larafin-sdk.workspace = true
+serde.workspace = true
+serde_json.workspace = true

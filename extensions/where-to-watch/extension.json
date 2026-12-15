@@ -1,0 +1,15 @@
+{
+    "id": "where-to-watch",
+    "name": "Where to watch",
+    "version": "1.0.0",
+    "api": 1,
+    "description": "Shows on a movie or series page the services that offer it in your country: subscription, free, ads, rent, buy. Data from JustWatch via TMDB.",
+    "permissions": ["http", "api"],
+    "hooks": ["routes"],
+    "disabled_by_default": true,
+    "settings": [
+        { "key": "tmdb_key", "label": "TMDB API key or read token", "kind": "secret", "default": "", "help": "Needed: without it no service is shown" },
+        { "key": "region", "label": "Country", "kind": "text", "default": "", "help": "Two letters, such as FR. Empty: taken from the browser's language, US otherwise" },
+        { "key": "types", "label": "Offer types", "kind": "text", "default": "flatrate,free,ads,rent,buy", "help": "Among flatrate, free, ads, rent, buy; in the order shown" }
+    ]
+}

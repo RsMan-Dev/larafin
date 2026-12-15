@@ -1,0 +1,20 @@
+manifest:
+  name: "Onde assistir"
+  description: "Mostra na página de um filme ou série os serviços que o oferecem no seu país: assinatura, grátis, com anúncios, aluguel, compra. Dados do JustWatch via TMDB."
+  settings:
+    tmdb_key:
+      label: "Chave de API do TMDB ou token de leitura"
+      help: "Necessária: sem ela nenhum serviço é mostrado"
+    region:
+      label: "País"
+      help: "Duas letras, por exemplo FR. Vazio: pelo idioma do navegador, senão US"
+    types:
+      label: "Tipos de oferta"
+      help: "Entre flatrate, free, ads, rent, buy; na ordem indicada"
+title: "Onde assistir"
+flatrate: "Assinatura"
+free: "Grátis"
+ads: "Com anúncios"
+rent: "Alugar"
+buy: "Comprar"
+credit: "Dados do JustWatch via TMDB"

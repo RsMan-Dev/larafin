@@ -1,0 +1,20 @@
+manifest:
+  name: "Waar te bekijken"
+  description: "Toont op de pagina van een film of serie de diensten die hem in jouw land aanbieden: abonnement, gratis, met advertenties, huren, kopen. Gegevens van JustWatch via TMDB."
+  settings:
+    tmdb_key:
+      label: "TMDB-API-sleutel of leestoken"
+      help: "Nodig: zonder deze wordt geen dienst getoond"
+    region:
+      label: "Land"
+      help: "Twee letters, bijvoorbeeld FR. Leeg: uit de taal van de browser, anders US"
+    types:
+      label: "Aanbiedingstypen"
+      help: "Uit flatrate, free, ads, rent, buy; in deze volgorde"
+title: "Waar te bekijken"
+flatrate: "Abonnement"
+free: "Gratis"
+ads: "Met advertenties"
+rent: "Huren"
+buy: "Kopen"
+credit: "Gegevens van JustWatch via TMDB"

@@ -1,0 +1,20 @@
+manifest:
+  name: "Nerede izlenir"
+  description: "Bir film veya dizi sayfasında, ülkende onu sunan hizmetleri gösterir: abonelik, ücretsiz, reklamlı, kiralama, satın alma. Veriler: TMDB üzerinden JustWatch."
+  settings:
+    tmdb_key:
+      label: "TMDB API anahtarı veya okuma belirteci"
+      help: "Gerekli: olmadan hiçbir hizmet gösterilmez"
+    region:
+      label: "Ülke"
+      help: "İki harf, ör. FR. Boş: tarayıcı dilinden, yoksa US"
+    types:
+      label: "Teklif türleri"
+      help: "flatrate, free, ads, rent, buy arasından; bu sırayla"
+title: "Nerede izlenir"
+flatrate: "Abonelik"
+free: "Ücretsiz"
+ads: "Reklamlı"
+rent: "Kiralama"
+buy: "Satın alma"
+credit: "Veriler: TMDB üzerinden JustWatch"
