@@ -2,13 +2,16 @@ use laravel::config::Section;
 use laravel::model::update;
 use laravel::queue::{Queueable, job};
 use laravel::str::Uuid;
+use serde_json::{Map, Value};
 
 use crate::config::server::Server;
 use crate::config::services::Tmdb;
 use crate::config::transcoding::Transcoding;
+use crate::extensions::calls;
+use crate::jellyfin::api::edit::sync_genres;
 use crate::jellyfin::api::{metadata, music_providers};
 use crate::jellyfin::local_metadata;
-use crate::models::{Item, Library, Media, MediaStream, media_file};
+use crate::models::{Item, LazyJson, Library, Media, MediaStream, media_file};
 use crate::scan;
 
 /// Probes again the files of an item and of the episodes under it; trickplay and uploaded subtitles stay.
@@ -42,6 +45,7 @@ impl RefreshItem {
                     tracing::warn!(item = %self.item_id, error = ?e, "music metadata refresh failed");
                 }
             }
+        laravel::task::spawn(from_extensions(self.item_id)).await??;
         let below = Item::query().with(Item::media).filter(Item::id.eq(self.item_id) | Item::parent_id.eq(self.item_id) | Item::series_id.eq(self.item_id) | Item::primary_version_id.eq(self.item_id));
         for mut item in below.get().await?.into_iter().filter(|i| matches!(i.kind.as_str(), "Movie" | "Episode")) {
             let Some(path) = item.path.clone() else { continue };
@@ -78,6 +82,51 @@ impl RefreshItem {
         local_metadata::save(self.item_id).await;
         Ok(())
     }
+}
+
+/// `metadata`: the fields and images the extensions give the item, after the providers.
+async fn from_extensions(id: Uuid) -> laravel::Result<()> {
+    let Some(mut item) = Item::find(id).await? else { return Ok(()) };
+    for fields in calls::item_metadata(&item).await {
+        merge_metadata(&mut item, &fields).await?;
+    }
+    for image in calls::item_images(&item).await {
+        let has = item.images.as_ref().is_some_and(|l| l.iter().any(|i| i.kind == image.kind));
+        if !has && let Err(e) = metadata::download_from_extension(&mut item, &image.kind, &image.url).await {
+            tracing::warn!(item = %id, error = ?e, "extension image not saved");
+        }
+    }
+    Ok(())
+}
+
+/// Writes the fields an extension gave, Jellyfin's names; a field the item locks (`LockData` locks all) and an unknown one stay.
+async fn merge_metadata(item: &mut Item, fields: &Map<String, Value>) -> laravel::Result<()> {
+    let texts = |value: &Value| -> Vec<String> { value.as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect() };
+    for (key, value) in fields {
+        if item.locked(key) {
+            continue;
+        }
+        match key.as_str() {
+            "Overview" => item.update().overview(value.as_str().map(str::to_owned)).await?,
+            "OriginalTitle" => item.update().original_title(value.as_str().map(str::to_owned)).await?,
+            "OfficialRating" => item.update().official_rating(value.as_str().map(str::to_owned)).await?,
+            "CommunityRating" => item.update().community_rating(value.as_f64()).await?,
+            "ProductionYear" => item.update().year(value.as_i64().and_then(|y| i32::try_from(y).ok())).await?,
+            "Genres" => sync_genres(item, &texts(value)).await?,
+            "Tags" => item.update().tags(Some(LazyJson::from(texts(value)))).await?,
+            "Studios" => {
+                let names: Vec<String> = value.as_array().into_iter().flatten().filter_map(|s| s["Name"].as_str().map(str::to_owned)).collect();
+                item.update().studios(Some(LazyJson::from(names))).await?
+            }
+            "ProviderIds" => {
+                let mut ids = item.provider_ids.clone().map(|p| p.value().clone()).unwrap_or_default();
+                ids.extend(value.as_object().into_iter().flatten().filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_owned()))));
+                item.update().provider_ids(Some(LazyJson::from(ids))).await?
+            }
+            _ => {}
+        }
+    }
+    Ok(())
 }
 
 /// Drops the extracted tracks (`hls-cache/{id}/subtitles`) once the subtitle streams changed.

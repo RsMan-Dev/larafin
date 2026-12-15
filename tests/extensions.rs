@@ -8,7 +8,7 @@ use serde_json::json;
 
 const MANIFEST: &str = r#"{
     "id": "hello", "name": "Hello", "version": "1.0.0", "api": 1,
-    "permissions": ["segments", "auth"], "hooks": ["routes", "segments", "subtitles", "playback", "auth", "login"],
+    "permissions": ["segments", "auth"], "hooks": ["routes", "segments", "subtitles", "playback", "auth", "login", "lyrics", "metadata"],
     "settings": [{ "key": "greeting", "label": "Greeting", "kind": "text", "default": "hi" }]
 }"#;
 
@@ -23,6 +23,17 @@ fn extensions_app() -> Application {
     std::fs::create_dir_all(root.join("standby")).unwrap();
     std::fs::write(root.join("standby/extension.json"), r#"{ "id": "standby", "name": "Standby", "version": "1.0.0", "api": 1, "disabled_by_default": true }"#).unwrap();
     app::testing::configure().with_envs([("EXTENSIONS_ROOT", root.to_str().unwrap())]).create()
+}
+
+async fn lyrics_and_tags(app: &Application, root: &str, guest: &str, library: laravel::str::Uuid) -> laravel::Result<()> {
+    let track = create!(Item { library_id: library, kind: "Audio", name: "Song", sort_name: "Song" }).await?;
+    let lyrics = app.get(format!("/Audio/{}/Lyrics", track.id.simple())).header("authorization", guest).await;
+    lyrics.assert_ok();
+    assert_eq!((lyrics.json()["Lyrics"][0]["Text"].as_str(), lyrics.json()["Lyrics"][0]["Start"].as_i64()), (Some("hello"), Some(10_000_000)));
+    app.post(format!("/Items/{}/Refresh", track.id.simple())).header("authorization", root).await.assert_no_content();
+    let shown = app.get(format!("/Items/{}", track.id.simple())).header("authorization", guest).await;
+    assert_eq!(shown.json()["Tags"], json!(["from-hello"]));
+    Ok(())
 }
 
 async fn token(app: &Application, name: &str) -> String {
@@ -129,6 +140,9 @@ async fn an_extension_answers_its_routes_keeps_its_data_and_detects_segments(app
     app.get(format!("/web/login/hello/start?user={}", guest_user.id.simple())).await.assert_redirect_to("/web").assert_authenticated_as(&guest_user);
     app.get("/web/login/hello/echo").await.assert_guest();
     app.get("/web/login/nobody/start").await.assert_status(404);
+
+    // Its lyrics fill a track without any, and its metadata tags the track at a refresh (boxed: the body's stack is small).
+    Box::pin(lyrics_and_tags(&app, &root, &guest, library.id)).await?;
 
     // Turned off, it answers nothing.
     app.post("/extensions/hello").header("authorization", &root).json(json!({ "enabled": false })).await.assert_status(204);

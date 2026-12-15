@@ -1,6 +1,7 @@
 //! Identification against TheMovieDb: remote search, apply a match, external ids and remote images.
 //! Without `TMDB_API_KEY` every search is empty, as Jellyfin with its provider disabled.
 
+use std::net::IpAddr;
 use std::cmp::Reverse;
 
 use laravel::config::Section;
@@ -335,11 +336,42 @@ async fn download_into(item: &mut Item, kind: &str, url: &str) -> laravel::Resul
     edit::add_image(item, entry).await
 }
 
+/// An extension's picture: any https URL to a public host, with the same limits as the providers' pictures.
+pub(crate) async fn download_from_extension(item: &mut Item, kind: &str, url: &str) -> laravel::Result<()> {
+    if !public_https(url) {
+        return Err(laravel::abort(400));
+    }
+    let entry = fetch_bytes(url, kind, &item.id.simple().to_string()).await?;
+    edit::add_image(item, entry).await
+}
+
+/// https to a public name or address: no `localhost`, `.local`, single-label or private, loopback, link-local IPv4 address.
+fn public_https(url: &str) -> bool {
+    let Some(rest) = url.strip_prefix("https://") else { return false };
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    if authority.contains(['@', '[']) || url.contains("..") {
+        return false;
+    }
+    let host = authority.rsplit_once(':').map_or(authority, |(host, _)| host);
+    if !host.contains('.') || host.ends_with(".localhost") || host.ends_with(".local") {
+        return false;
+    }
+    match host.parse::<IpAddr>() {
+        Ok(IpAddr::V4(ip)) => !(ip.is_private() || ip.is_loopback() || ip.is_link_local() || ip.is_unspecified() || ip.is_multicast() || ip.is_broadcast()),
+        Ok(IpAddr::V6(_)) => false,
+        Err(_) => true,
+    }
+}
+
 /// Stores a remote picture under `name`; only the providers' image hosts are trusted, the URL comes from the client.
 async fn fetch_image(url: &str, kind: &str, name: &str) -> laravel::Result<Image> {
     if !HOSTS.iter().any(|host| url.starts_with(host)) || url.contains("..") {
         return Err(laravel::abort(400));
     }
+    fetch_bytes(url, kind, name).await
+}
+
+async fn fetch_bytes(url: &str, kind: &str, name: &str) -> laravel::Result<Image> {
     let response = client::get(url).await.map_err(|_| laravel::abort(502))?;
     if !response.successful() {
         return Err(laravel::abort(502));
@@ -601,4 +633,19 @@ fn provider_list(kind: &str) -> Vec<Provider> {
 pub struct Provider {
     name: &'static str,
     supported_images: &'static [&'static str],
+}
+
+#[cfg(test)]
+mod tests {
+    use super::public_https;
+
+    #[test]
+    fn extension_pictures_come_from_public_https_hosts_only() {
+        assert!(public_https("https://s4.anilist.co/file/a.jpg"));
+        assert!(public_https("https://assets.fanart.tv/fanart/x.jpg?v=1"));
+        assert!(public_https("https://example.com:8443/a.jpg"));
+        for url in ["http://s4.anilist.co/a.jpg", "https://localhost/a.jpg", "https://intranet/a.jpg", "https://127.0.0.1/a.jpg", "https://10.0.0.5/a.jpg", "https://169.254.1.1/a.jpg", "https://[::1]/a.jpg", "https://u@example.com/a.jpg", "https://a.local/a.jpg", "https://example.com/../a.jpg"] {
+            assert!(!public_https(url), "{url}");
+        }
+    }
 }

@@ -58,6 +58,14 @@ impl Extension for Hello {
         })
     }
 
+    fn find_lyrics(_item: String) -> Result<Option<String>, String> {
+        Ok(Some("[00:01.00]hello".into()))
+    }
+
+    fn item_metadata(_item: String) -> Result<Option<String>, String> {
+        Ok(Some(r#"{"Tags":["from-hello"]}"#.into()))
+    }
+
     // Refuses playback while the greeting setting is `stop`.
     fn playback_start(_item: String, _user: String) -> PlaybackDecision {
         if host::settings().contains(r#""greeting":"stop""#) { PlaybackDecision::Deny("hello says stop".into()) } else { PlaybackDecision::Allow }

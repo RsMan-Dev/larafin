@@ -6,8 +6,9 @@ use std::time::Duration;
 
 use laravel::str::Uuid;
 use serde::Serialize;
+use serde_json::{Map, Value};
 
-use super::host::{Event, EventKind, PlaybackDecision, Request, Response, SubtitleFile, SubtitleInfo, kind_name, replace_segments};
+use super::host::{Event, EventKind, PlaybackDecision, RemoteImage, Request, Response, SubtitleFile, SubtitleInfo, kind_name, replace_segments};
 use super::{Caller, Extension};
 use crate::models::{Document, Item};
 
@@ -249,4 +250,87 @@ pub async fn check_password(name: &str, password: &str) -> Option<bool> {
         }
     }
     None
+}
+
+/// On the path of a track's lyrics request: a lyrics provider answers over the network.
+const LYRICS_BUDGET: Duration = Duration::from_secs(10);
+/// A refresh asks each metadata extension for the item's fields and images.
+const METADATA_BUDGET: Duration = Duration::from_secs(30);
+
+async fn brief_json(item: &Item) -> laravel::Result<String> {
+    Ok(serde_json::to_string(&brief(item).await?)?)
+}
+
+/// `lyrics`: the first extension with lyrics for the item answers, LRC or plain text.
+pub async fn find_lyrics(item: &Item) -> Option<String> {
+    let providers = super::with_hook("lyrics");
+    if providers.is_empty() {
+        return None;
+    }
+    let sent = brief_json(item).await.inspect_err(|error| tracing::error!(hook = "lyrics", "{error}")).ok()?;
+    for extension in providers {
+        let Some(server) = &extension.server else { continue };
+        let answer = async {
+            let (mut store, bindings) = server.instance(&extension, Caller::default(), Some(LYRICS_BUDGET)).await?;
+            bindings.larafin_extension_hooks().call_find_lyrics(&mut store, &sent).await
+        };
+        match within(LYRICS_BUDGET, answer).await {
+            Ok(Ok(Some(lyrics))) => return Some(lyrics),
+            Ok(Ok(None)) => {}
+            Ok(Err(error)) => failed(&extension, "lyrics", error),
+            Err(error) => failed(&extension, "lyrics", format!("{error:#}")),
+        }
+    }
+    None
+}
+
+/// `metadata`: the partial item JSON each extension gives at a refresh of `item`; a non-object is logged and dropped.
+pub async fn item_metadata(item: &Item) -> Vec<Map<String, Value>> {
+    let mut found = Vec::new();
+    let providers = super::with_hook("metadata");
+    if providers.is_empty() {
+        return found;
+    }
+    let Ok(sent) = brief_json(item).await else { return found };
+    for extension in providers {
+        let Some(server) = &extension.server else { continue };
+        let answer = async {
+            let (mut store, bindings) = server.instance(&extension, Caller::default(), Some(METADATA_BUDGET)).await?;
+            bindings.larafin_extension_hooks().call_item_metadata(&mut store, &sent).await
+        };
+        match within(METADATA_BUDGET, answer).await {
+            Ok(Ok(Some(json))) => match serde_json::from_str::<Value>(&json) {
+                Ok(Value::Object(fields)) => found.push(fields),
+                Ok(_) => failed(&extension, "metadata", "not a JSON object"),
+                Err(error) => failed(&extension, "metadata", error),
+            },
+            Ok(Ok(None)) => {}
+            Ok(Err(error)) => failed(&extension, "metadata", error),
+            Err(error) => failed(&extension, "metadata", format!("{error:#}")),
+        }
+    }
+    found
+}
+
+/// `metadata`: the images each extension offers `item` at a refresh.
+pub async fn item_images(item: &Item) -> Vec<RemoteImage> {
+    let mut found = Vec::new();
+    let providers = super::with_hook("metadata");
+    if providers.is_empty() {
+        return found;
+    }
+    let Ok(sent) = brief_json(item).await else { return found };
+    for extension in providers {
+        let Some(server) = &extension.server else { continue };
+        let answer = async {
+            let (mut store, bindings) = server.instance(&extension, Caller::default(), Some(METADATA_BUDGET)).await?;
+            bindings.larafin_extension_hooks().call_item_images(&mut store, &sent).await
+        };
+        match within(METADATA_BUDGET, answer).await {
+            Ok(Ok(list)) => found.extend(list),
+            Ok(Err(error)) => failed(&extension, "metadata", error),
+            Err(error) => failed(&extension, "metadata", format!("{error:#}")),
+        }
+    }
+    found
 }

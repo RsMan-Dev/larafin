@@ -27,7 +27,7 @@ wasmtime::component::bindgen!({
     exports: { default: async },
 });
 
-pub use larafin::extension::types::{Event, EventKind, Frame, LogLevel, PlaybackDecision, Request, Response, Segment, SegmentKind, SubtitleFile, SubtitleInfo};
+pub use larafin::extension::types::{Event, EventKind, Frame, LogLevel, PlaybackDecision, RemoteImage, Request, Response, Segment, SegmentKind, SubtitleFile, SubtitleInfo};
 
 const TICK: Duration = Duration::from_millis(10);
 

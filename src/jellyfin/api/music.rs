@@ -153,10 +153,13 @@ async fn mix(user: &User, server_id: &str, head: Option<Item>, genres: Vec<Uuid>
     Ok(Scoped(view, Page { items, total_record_count, start_index: 0, owner_id: None }))
 }
 
-/// `GET /audio/{id}/lyrics`: the uploaded text, else the `.lrc` or `.txt` beside the track, or 404.
+/// `GET /audio/{id}/lyrics`: the uploaded text, else the `.lrc` or `.txt` beside the track, else an extension's, or 404.
 pub async fn lyrics(Authenticated(user): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Json<Lyrics>> {
     let item = super::extras::visible(&user, &id).await?;
-    let text = text_of(&item).await?.or_abort(404)?;
+    let text = match text_of(&item).await? {
+        Some(text) => text,
+        None => crate::extensions::calls::find_lyrics(&item).await.or_abort(404)?,
+    };
     Ok(Json(parse_lrc(&text)))
 }
 
