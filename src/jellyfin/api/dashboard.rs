@@ -341,9 +341,7 @@ pub struct Session {
     has_custom_device_name: bool,
     play_state: PlayState,
     capabilities: Capabilities,
-    #[serde(skip_serializing_if = "Option::is_none")]
     now_playing_item: Option<Item>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     now_viewing_item: Option<Item>,
     additional_users: Vec<SessionUser>,
     now_playing_queue: Vec<QueueItem>,
@@ -355,17 +353,24 @@ pub struct Session {
 
 /// `GET /Sessions?deviceId=`: one session per signed-in device; we keep no playback state for remote control.
 pub async fn sessions(Authenticated(me): Authenticated<User>, Query(q): Query<Recent>) -> laravel::Result<Scoped<ItemView, Vec<Session>>> {
-    let (view, mut list) = session_list(&me, q.active_within_seconds).await?;
+    let controlled = q.controllable_by_user_id.filter(|id| !id.is_empty());
+    let (view, mut list) = match controlled {
+        Some(_) => all_sessions(&me, q.active_within_seconds).await?,
+        None => session_list(&me, q.active_within_seconds).await?,
+    };
     if let Some(device) = q.device_id {
         list.retain(|s| s.device_id.eq_ignore_ascii_case(&device));
     }
-    if let Some(controlled) = q.controllable_by_user_id.filter(|id| !id.is_empty()) {
-        // SessionManager.GetSessions: only sessions the client can drive, and the caller's own unless it may control others.
+    if let Some(controlled) = controlled {
+        // SessionManager.GetSessions: the sessions the caller can drive, of anyone when it may control others.
         if User::find(resources::parse_id(&controlled).or_abort(404)?).await?.is_none() {
             return Ok(Scoped(view, Vec::<Session>::new()));
         }
-        let (others, mine) = (resources::policy(&me).enable_remote_control_of_other_users, me.id.simple().to_string());
-        list.retain(|s| s.supports_remote_control && (others || s.user_id == mine || s.additional_users.iter().any(|u| u.user_id == mine)));
+        let policy = resources::policy(&me);
+        let (others, mine, admin) = (policy.enable_remote_control_of_other_users, me.id.simple().to_string(), AdminPolicy::manage(&me));
+        list.retain(|s| s.supports_remote_control
+            && (others || s.user_id == mine || s.additional_users.iter().any(|u| u.user_id == mine))
+            && (admin || policy.enable_all_devices || policy.enabled_devices.iter().any(|d| d.eq_ignore_ascii_case(&s.device_id))));
     }
     Ok(Scoped(view, list))
 }
@@ -373,16 +378,22 @@ pub async fn sessions(Authenticated(me): Authenticated<User>, Query(q): Query<Re
 /// When this process started serving; forced by the first server tick.
 pub static BOOTED: std::sync::LazyLock<i64> = std::sync::LazyLock::new(|| laravel::now().timestamp().as_second());
 
-/// The sessions `me` may see, as Jellyfin's in-memory list: devices active since the server started.
+/// The sessions `me` may see: all of them for an admin, else those where `me` is the user or an additional user.
 pub async fn session_list(me: &User, active_within_seconds: Option<i64>) -> laravel::Result<(ItemView, Vec<Session>)> {
+    let (view, mut list) = all_sessions(me, active_within_seconds).await?;
+    if !AdminPolicy::manage(me) {
+        let mine = me.id.simple().to_string();
+        list.retain(|s| s.user_id == mine || s.additional_users.iter().any(|u| u.user_id == mine));
+    }
+    Ok((view, list))
+}
+
+/// Every session active since the server started (or within the given seconds), whoever the user is.
+async fn all_sessions(me: &User, active_within_seconds: Option<i64>) -> laravel::Result<(ItemView, Vec<Session>)> {
     let now = laravel::now().timestamp().as_second();
-    let admin = AdminPolicy::manage(me);
     let users = user_names().await?;
     let since = laravel::time::Timestamp::from_second(active_within_seconds.map_or(*BOOTED, |s| (now - s).max(*BOOTED)))?;
-    let mut query = Device::query().filter(Device::api_key.is_null() & Device::last_activity_at.ge(since));
-    if !admin {
-        query = query.filter(Device::user_id.eq(me.id));
-    }
+    let query = Device::query().filter(Device::api_key.is_null() & Device::last_activity_at.ge(since));
     let visible: Vec<(Device, String)> = query.order_by(Device::last_activity_at.desc()).get().await?.into_iter()
         .map(|d| { let name = users.get(&d.user_id).cloned().unwrap_or_default(); (d, name) })
         .collect();
@@ -695,12 +706,14 @@ pub struct AuthProvider {
 }
 
 /// `GET /Auth/Providers` and `/Auth/PasswordResetProviders`: Jellyfin's built-in ones, the only kind we have.
-pub async fn auth_providers(Authenticated(_): Authenticated<User>) -> Json<Vec<AuthProvider>> {
-    Json(vec![AuthProvider { name: "Default", id: "Jellyfin.Server.Implementations.Users.DefaultAuthenticationProvider" }])
+pub async fn auth_providers(Authenticated(me): Authenticated<User>) -> laravel::Result<Json<Vec<AuthProvider>>> {
+    me.authorize(AdminPolicy::manage, ()).await?;
+    Ok(Json(vec![AuthProvider { name: "Default", id: "Jellyfin.Server.Implementations.Users.DefaultAuthenticationProvider" }]))
 }
 
-pub async fn reset_providers(Authenticated(_): Authenticated<User>) -> Json<Vec<AuthProvider>> {
-    Json(vec![AuthProvider { name: "Default Password Reset Provider", id: "Jellyfin.Server.Implementations.Users.DefaultPasswordResetProvider" }])
+pub async fn reset_providers(Authenticated(me): Authenticated<User>) -> laravel::Result<Json<Vec<AuthProvider>>> {
+    me.authorize(AdminPolicy::manage, ()).await?;
+    Ok(Json(vec![AuthProvider { name: "Default Password Reset Provider", id: "Jellyfin.Server.Implementations.Users.DefaultPasswordResetProvider" }]))
 }
 
 /// `GET /System/Configuration/MetadataOptions/Default`: no fetchers or savers to order.

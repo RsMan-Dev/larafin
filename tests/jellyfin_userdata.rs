@@ -112,3 +112,17 @@ async fn a_rating_is_a_number_out_of_ten_and_likes_follow_it(app: Application) -
     assert!(cleared.get("Likes").is_none());
     Ok(())
 }
+
+#[laravel::test]
+async fn a_played_mark_takes_the_date_and_counts_a_dated_play(app: Application) -> laravel::Result<()> {
+    let (mut user, movie) = seed().await?;
+    update!(user { policy: Some(app::models::UserPolicy { enable_user_preference_access: false, ..Default::default() }) }).await?;
+    let token = token(&app, &user).await;
+    let auth = format!("MediaBrowser Token=\"{}\"", token);
+    app.post(format!("/UserPlayedItems/{}", movie.id.simple())).header("authorization", auth.clone()).await.assert_ok()
+        .assert_json_path("PlayCount", 1);
+    app.post(format!("/UserPlayedItems/{}?datePlayed=2026-01-02T03:04:05", movie.id.simple())).header("authorization", auth).await.assert_ok()
+        .assert_json_path("PlayCount", 2)
+        .assert_json_path_where::<String>("LastPlayedDate", |d| d.starts_with("2026-01-02T03:04:05"));
+    Ok(())
+}
