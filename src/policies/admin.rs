@@ -1,5 +1,4 @@
 use laravel::auth::policy;
-use laravel::str::Uuid;
 
 use crate::models::User;
 
@@ -34,9 +33,5 @@ impl AdminPolicy {
 
     pub fn live_tv_management(user: &User) -> bool {
         Self::manage(user) || crate::models::policy(user).enable_live_tv_management
-    }
-
-    pub fn view_user(user: &User, id: &Uuid) -> bool {
-        user.id == *id || Self::manage(user)
     }
 }

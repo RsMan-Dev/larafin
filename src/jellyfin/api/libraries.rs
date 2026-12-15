@@ -2,18 +2,17 @@
 //! Paths are shown as Jellyfin's `/media/...` and stored relative to the `media` disk.
 
 use crate::openapi::UseApi;
-use laravel::validation::Valid;
+use laravel::validation::{Valid, ValidatesRequest};
 use laravel::db;
 use laravel::model::{create, update};
 use laravel::http::NoContent;
 use laravel::prelude::*;
 use laravel::storage;
-use laravel::stream::TryStreamExt;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 
+use crate::jellyfin::api::startup::open;
 use crate::jellyfin::configuration::LibraryOptions;
-use crate::jellyfin::defaults;
 use crate::jellyfin::resources;
 use crate::jobs::ScanLibrary;
 use crate::models::{Library, User};
@@ -375,27 +374,34 @@ pub struct Browse {
     path: Option<String>,
     #[serde(default)]
     include_files: bool,
-    #[serde(default = "defaults::yes")]
+    #[serde(default)]
     include_directories: bool,
 }
 
-/// `GET /Environment/DirectoryContents?path=`: folders (and files if asked) under `/media`.
-pub async fn contents(Authenticated(me): Authenticated<User>, Query(q): Query<Browse>) -> laravel::Result<Json<Vec<Entry>>> {
-    me.authorize(AdminPolicy::manage, ()).await?;
-    // As Jellyfin, `path` is required.
-    let dir = relative(q.path.as_deref().or_abort(400)?)?;
-    let disk = storage::disk("media")?;
+/// `GET /Environment/DirectoryContents?path=`: the folders (and files, if asked) of any folder, as Jellyfin lists them.
+pub async fn contents(Query(q): Query<Browse>, request: Request) -> laravel::Result<Json<Vec<Entry>>> {
+    open(&request).await?;
+    let dir = q.path.or_abort(400)?;
+    // Jellyfin lists nothing for a bare `\\server` share path.
+    if dir.starts_with(r"\\") && dir.rfind('\\') == Some(1) {
+        return Ok(Json(Vec::new()));
+    }
+    Ok(Json(laravel::task::spawn_blocking(move || list(&dir, q.include_directories, q.include_files)).await??))
+}
+
+/// The folders of `dir` and, if asked, its files, sorted by full path.
+fn list(dir: &str, directories: bool, files: bool) -> std::io::Result<Vec<Entry>> {
     let mut entries = Vec::new();
-    if q.include_directories {
-        let dirs: Vec<String> = disk.directories(&dir).try_collect().await?;
-        entries.extend(dirs.into_iter().map(|d| (d, "Directory")));
+    for entry in std::fs::read_dir(dir)? {
+        let entry = entry?;
+        let path = entry.path();
+        let is_dir = path.is_dir();
+        if (is_dir && directories) || (!is_dir && files) {
+            entries.push(Entry { name: entry.file_name().to_string_lossy().into_owned(), path: path.to_string_lossy().into_owned(), kind: if is_dir { "Directory" } else { "File" } });
+        }
     }
-    if q.include_files {
-        let files: Vec<String> = disk.files(&dir).try_collect().await?;
-        entries.extend(files.into_iter().map(|f| (f, "File")));
-    }
-    entries.sort();
-    Ok(Json(entries.iter().map(|(p, kind)| Entry { name: p.rsplit('/').next().unwrap_or(p).to_owned(), path: shown(p), kind }).collect()))
+    entries.sort_by(|a, b| a.path.cmp(&b.path));
+    Ok(entries)
 }
 
 /// A folder or file under `/media` as the folder browser lists it.
@@ -408,43 +414,118 @@ pub struct Entry {
     kind: &'static str,
 }
 
-/// `GET /Environment/Drives`: the media root is the only drive.
-pub async fn drives(Authenticated(me): Authenticated<User>) -> laravel::Result<Json<Vec<Entry>>> {
-    me.authorize(AdminPolicy::manage, ()).await?;
-    Ok(Json(vec![Entry { name: root(), path: root(), kind: "Directory" }]))
+/// `GET /Environment/Drives`: the mounted file systems .NET's `DriveInfo` lists on Linux, as Jellyfin's `GetDrives`.
+pub async fn drives(request: Request) -> laravel::Result<Json<Vec<Entry>>> {
+    open(&request).await?;
+    Ok(Json(laravel::task::spawn_blocking(mounts).await??))
+}
+
+/// The mount points of `/proc/self/mounts`, minus pseudo, optical and RAM file systems, each once.
+fn mounts() -> std::io::Result<Vec<Entry>> {
+    const SKIPPED: &[&str] = &["proc", "sysfs", "tmpfs", "devtmpfs", "devpts", "overlay", "squashfs", "securityfs", "debugfs", "tracefs", "pstore", "bpf", "mqueue", "hugetlbfs", "autofs", "fusectl", "configfs", "nsfs", "binfmt_misc", "ramfs", "efivarfs", "iso9660", "udf"];
+    let mut entries: Vec<Entry> = Vec::new();
+    for line in std::fs::read_to_string("/proc/self/mounts")?.lines() {
+        let mut fields = line.split_whitespace();
+        let (Some(_), Some(point), Some(kind)) = (fields.next(), fields.next(), fields.next()) else { continue };
+        let point = unescape(point);
+        if SKIPPED.contains(&kind) || kind.starts_with("cgroup") || entries.iter().any(|e| e.path == point) || !std::path::Path::new(&point).exists() {
+            continue;
+        }
+        entries.push(Entry { name: point.clone(), path: point, kind: "Directory" });
+    }
+    Ok(entries)
+}
+
+/// The octal escapes `/proc/self/mounts` writes for spaces, tabs, newlines and backslashes.
+fn unescape(field: &str) -> String {
+    let mut out = String::new();
+    let mut rest = field;
+    while let Some(at) = rest.find('\\') {
+        out.push_str(&rest[..at]);
+        match rest.get(at + 1..at + 4).and_then(|oct| u8::from_str_radix(oct, 8).ok()) {
+            Some(byte) => {
+                out.push(byte as char);
+                rest = &rest[at + 4..];
+            }
+            None => {
+                out.push('\\');
+                rest = &rest[at + 1..];
+            }
+        }
+    }
+    out.push_str(rest);
+    out
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct Browser {
-    path: String,
+    path: Option<String>,
 }
 
-pub async fn default_browser(Authenticated(_): Authenticated<User>) -> Json<Browser> {
-    Json(Browser { path: root() })
+/// `GET /Environment/DefaultDirectoryBrowser`: Jellyfin names no default folder.
+pub async fn default_browser(request: Request) -> laravel::Result<Json<Browser>> {
+    open(&request).await?;
+    Ok(Json(Browser { path: None }))
 }
 
-/// `GET /Environment/ParentPath?path=`: null at the media root.
-pub async fn parent(Authenticated(_): Authenticated<User>, Query(q): Query<Browse>) -> laravel::Result<Json<Option<String>>> {
-    let dir = relative(q.path.as_deref().or_abort(400)?)?;
-    Ok(Json((!dir.is_empty()).then(|| shown(dir.rsplit_once('/').map_or("", |(p, _)| p)))))
+/// `GET /Environment/ParentPath?path=`: Jellyfin's `Path.GetDirectoryName` with its UNC fallback; null at the top.
+pub async fn parent(Query(q): Query<Browse>, request: Request) -> laravel::Result<Json<Option<String>>> {
+    open(&request).await?;
+    Ok(Json(parent_of(&q.path.or_abort(400)?)))
 }
 
-/// `POST /Environment/ValidatePath` with `{Path, IsFile}`: 404 when it does not exist.
+fn parent_of(path: &str) -> Option<String> {
+    let trimmed = path.trim_end_matches('/');
+    if trimmed.is_empty() {
+        return None;
+    }
+    match trimmed.rsplit_once('/') {
+        Some(("", _)) => Some("/".to_owned()),
+        Some((head, _)) => Some(head.to_owned()),
+        None if path.starts_with('\\') => {
+            let parent = &path[..path.rfind('\\')?];
+            (!parent.trim_start_matches('\\').trim().is_empty()).then(|| parent.to_owned())
+        }
+        None => None,
+    }
+}
+
+/// `POST /Environment/ValidatePath` with `{Path, IsFile, ValidateWritable}`: 404 when it is missing, 500 when it can't be written.
 #[laravel::input]
 #[derive(schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
-#[validate(anyone)]
 pub struct ValidatePath {
     path: Option<String>,
+    is_file: Option<bool>,
     #[serde(default)]
-    is_file: bool,
+    validate_writable: bool,
 }
 
-pub async fn validate(Authenticated(me): Authenticated<User>, Valid(body): Valid<ValidatePath>) -> laravel::Result<UseApi<StatusCode, NoContent>> {
-    me.authorize(AdminPolicy::manage, ()).await?;
-    let path = relative(&body.path.or_abort(400)?)?;
-    let disk = storage::disk("media")?;
-    let found = if body.is_file { disk.exists(&path).await? } else { path.is_empty() || disk.directory_exists(&path).await? };
+impl ValidatesRequest for ValidatePath {
+    async fn authorize(request: &Request) -> laravel::Result<bool> {
+        open(request).await?;
+        Ok(true)
+    }
+}
+
+pub async fn validate(Valid(body): Valid<ValidatePath>) -> laravel::Result<UseApi<StatusCode, NoContent>> {
+    let found = laravel::task::spawn_blocking(move || exists(body.path.as_deref(), body.is_file, body.validate_writable)).await??;
     Ok((if found { StatusCode::NO_CONTENT } else { StatusCode::NOT_FOUND }).into())
+}
+
+/// Whether `path` is the kind of entry asked for; with `writable`, a probe file must be creatable in it.
+fn exists(path: Option<&str>, is_file: Option<bool>, writable: bool) -> std::io::Result<bool> {
+    let Some(path) = path.map(std::path::Path::new) else { return Ok(false) };
+    let found = match is_file {
+        Some(true) => path.is_file(),
+        Some(false) => path.is_dir(),
+        None => path.is_file() || path.is_dir(),
+    };
+    if found && is_file.is_none() && writable {
+        let probe = path.join(laravel::str::uuid().simple().to_string());
+        std::fs::write(&probe, "")?;
+        std::fs::remove_file(&probe)?;
+    }
+    Ok(found)
 }

@@ -18,7 +18,7 @@ use crate::models::{User, UserPolicy};
 #[derive(schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct FirstUser {
-    name: String,
+    name: Option<String>,
     #[serde(default)]
     password: String,
 }
@@ -48,7 +48,7 @@ async fn mark_running(server: &Server, running: bool) -> laravel::Result<()> {
 }
 
 /// Open until the first account exists, then to administrators only, as Jellyfin's `FirstTimeSetupOrElevated`; true while no account exists.
-async fn open(request: &Request) -> laravel::Result<bool> {
+pub(crate) async fn open(request: &Request) -> laravel::Result<bool> {
     if first_run().await? {
         return Ok(true);
     }
@@ -97,10 +97,9 @@ impl ValidatesRequest for LanguageUpdate {
 /// `POST /Startup/Configuration`: the three language fields, into the system settings.
 pub async fn update_configuration(server: Section<Server>, Valid(body): Valid<LanguageUpdate>) -> laravel::Result<NoContent> {
     let mut system = dashboard::section("system", &server).await?;
+    // Jellyfin writes every field, an omitted one as an empty string.
     for (key, value) in [("ServerName", body.server_name), ("UICulture", body.ui_culture), ("MetadataCountryCode", body.metadata_country_code), ("PreferredMetadataLanguage", body.preferred_metadata_language)] {
-        if let Some(value) = value {
-            system[key] = value.into();
-        }
+        system[key] = value.unwrap_or_default().into();
     }
     dashboard::save("system", &system).await?;
     Ok(NoContent)
@@ -121,26 +120,35 @@ pub async fn user(request: Request) -> laravel::Result<Json<StartupUser>> {
 
 /// `POST /Startup/User`: the first account, an administrator.
 pub async fn store_user(server: Section<Server>, Valid(input): Valid<FirstUser>) -> laravel::Result<NoContent> {
-    let name = input.name.trim();
-    if name.is_empty() {
-        return Err(laravel::abort(400));
-    }
+    let name = input.name.as_deref().map(str::trim);
     // Two wizards posting at once would both see no account and create two administrators.
     laravel::cache::lock("startup-user", 30.seconds())?.block(10.seconds()).get(|| create_first(&server, name, &input.password)).await?;
     Ok(NoContent)
 }
 
-async fn create_first(server: &Server, name: &str, password: &str) -> laravel::Result<()> {
+async fn create_first(server: &Server, name: Option<&str>, password: &str) -> laravel::Result<()> {
     if !first_run().await? {
-        // Like Jellyfin once set up: the wizard renames the first account and changes its password, it creates none.
+        // Like Jellyfin once set up: the wizard renames the first account and sets its password, once; it creates none.
         let mut user = User::query().order_by(User::created_at).first().await?.or_abort(404)?;
-        update!(user { name: name }).await?;
-        if !password.is_empty() {
-            update!(user { password: password }).await?;
-            crate::jellyfin::password::keep(&mut user, password).await?;
+        if !user.password.as_ref().is_empty() {
+            return Err(laravel::abort(403));
         }
+        if password.trim().is_empty() {
+            return Err(laravel::abort(400));
+        }
+        // Jellyfin renames only when the name differs, ignoring case, and keeps it when the wizard leaves it out.
+        let name = match name {
+            Some(name) if !name.eq_ignore_ascii_case(&user.name) => name.to_owned(),
+            _ => user.name.clone(),
+        };
+        update!(user { name: name, password: password }).await?;
+        crate::jellyfin::password::keep(&mut user, password).await?;
         crate::jellyfin::auth::forget();
         return Ok(());
+    }
+    let Some(name) = name.filter(|name| !name.is_empty()) else { return Err(laravel::abort(400)) };
+    if password.trim().is_empty() {
+        return Err(laravel::abort(400));
     }
     // Jellyfin's first user may delete media and control other users' sessions.
     let policy = UserPolicy { enable_content_deletion: true, enable_remote_control_of_other_users: true, ..UserPolicy::default() };
@@ -158,13 +166,19 @@ pub struct RemoteAccessBody {
     enable_automatic_port_mapping: Option<bool>,
 }
 
-/// `POST /Startup/RemoteAccess`: nothing to apply, the server always answers remote clients.
-pub async fn done(Valid(_): Valid<RemoteAccessBody>) -> NoContent {
-    NoContent
+/// `POST /Startup/RemoteAccess`: sets the network's `EnableRemoteAccess`, as Jellyfin's `SetRemoteAccess` (an omitted one is false).
+pub async fn done(server: Section<Server>, Valid(body): Valid<RemoteAccessBody>) -> laravel::Result<NoContent> {
+    let mut network = dashboard::section("network", &server).await?;
+    network["EnableRemoteAccess"] = body.enable_remote_access.unwrap_or(false).into();
+    dashboard::save("network", &network).await?;
+    Ok(NoContent)
 }
 
-/// `POST /Startup/Complete`: closes the web wizard; open to all, since it only ever closes.
-pub async fn complete(server: Section<Server>) -> laravel::Result<NoContent> {
+/// `POST /Startup/Complete`: closes the web wizard; anonymous while it runs, then administrators only, as Jellyfin.
+pub async fn complete(server: Section<Server>, request: Request) -> laravel::Result<NoContent> {
+    if !pending(&server).await? {
+        open(&request).await?;
+    }
     mark_running(&server, false).await?;
     Ok(NoContent)
 }

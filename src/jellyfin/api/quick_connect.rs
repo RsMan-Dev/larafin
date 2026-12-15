@@ -192,7 +192,7 @@ pub struct SecretInput {
 
 /// `POST /users/authenticate_with_quick_connect`: signs in once, then the secret is spent.
 pub async fn authenticate(input: ValidRequest<SecretInput>) -> laravel::Result<Scoped<UserView, SignIn>> {
-    let user = redeem(&input.secret).await?.or_abort(401)?;
+    let user = redeem(&input.secret).await?.or_abort(404)?;
     sign_in(&user, input.request()).await
 }
 

@@ -17,6 +17,11 @@ pub fn routes(route: &mut Router) {
     route.post("/Startup/User", api(startup::store_user));
     route.post("/Startup/RemoteAccess", api(startup::done));
     route.post("/Startup/Complete", api(startup::complete));
+    route.get("/Environment/DirectoryContents", api(libraries::contents));
+    route.get("/Environment/Drives", api(libraries::drives));
+    route.get("/Environment/DefaultDirectoryBrowser", api(libraries::default_browser));
+    route.get("/Environment/ParentPath", api(libraries::parent));
+    route.post("/Environment/ValidatePath", api(libraries::validate));
     route.get("/Localization/Cultures", api(localization::cultures));
     route.get("/Localization/Countries", api(localization::countries));
     route.get("/Localization/ParentalRatings", api(localization::parental_ratings));
@@ -137,11 +142,6 @@ pub fn routes(route: &mut Router) {
         route.post("/Library/VirtualFolders/Paths/Update", api(libraries::update_path));
         route.post("/Library/VirtualFolders/LibraryOptions", api(libraries::options));
         route.get("/Libraries/AvailableOptions", api(providers::available_options));
-        route.get("/Environment/DirectoryContents", api(libraries::contents));
-        route.get("/Environment/Drives", api(libraries::drives));
-        route.get("/Environment/DefaultDirectoryBrowser", api(libraries::default_browser));
-        route.get("/Environment/ParentPath", api(libraries::parent));
-        route.post("/Environment/ValidatePath", api(libraries::validate));
         route.post("/Sessions/Capabilities", api(remote::capabilities));
         route.post("/Sessions/Capabilities/Full", api(remote::full_capabilities));
         route.get("/Movies/Recommendations", api(recommendations::index));
@@ -155,6 +155,7 @@ pub fn routes(route: &mut Router) {
         route.post("/Users/New", api(users::store));
         route.delete("/Users/{userId}", api(users::destroy));
         route.post("/Users/{userId}/Policy", api(users::policy));
+        route.post("/Users/{userId}/Password", api(users::password_of));
         route.post("/Users/Configuration", api(users::configuration));
         route.post("/Users/{userId}/Configuration", api(users::configuration_of));
         route.post("/Sessions/Logout", api(users::logout));

@@ -653,7 +653,7 @@ pub async fn activity(Authenticated(me): Authenticated<User>, Query(q): Query<Ac
         ordered = ordered.order_by(if descending { col(column).desc() } else { col(column).asc() });
     }
     let start = q.start_index;
-    let rows = ordered.order_by(Activity::id.desc()).offset(start).limit(q.limit.min(500)).get().await?;
+    let rows = ordered.order_by(Activity::id.desc()).offset(start).limit(q.limit).get().await?;
     let items: Vec<ActivityEntry> = rows.iter().map(|a| ActivityEntry { id: a.id, name: a.name.clone(), short_overview: a.short_overview.clone(), kind: a.kind.clone(), date: a.created_at.to_string(),
         severity: severity(&a.kind), user_id: a.user_id.unwrap_or_default().simple().to_string(), item_id: a.item_id.map(|i| i.simple().to_string()) }).collect();
     Ok(Json(Page { items, total_record_count: total, start_index: start, owner_id: None }))
@@ -758,9 +758,11 @@ pub async fn api_key_store(Authenticated(me): Authenticated<User>, Query(q): Que
 pub async fn api_key_destroy(Authenticated(me): Authenticated<User>, Params(key): Params<String>) -> laravel::Result<NoContent> {
     me.authorize(AdminPolicy::manage, ()).await?;
     // The key is stored encrypted; its hash is the row's token.
-    let device = Device::first_where(Device::api_key.is_not_null() & Device::access_token.eq(auth::hash(&key))).await?.or_abort(404)?;
-    Device::query().filter(Device::id.eq(device.id)).delete().await?;
-    crate::jellyfin::auth::forget();
+    // Unknown keys are not an error, as in Jellyfin.
+    if let Some(device) = Device::first_where(Device::api_key.is_not_null() & Device::access_token.eq(auth::hash(&key))).await? {
+        Device::query().filter(Device::id.eq(device.id)).delete().await?;
+        crate::jellyfin::auth::forget();
+    }
     Ok(NoContent)
 }
 

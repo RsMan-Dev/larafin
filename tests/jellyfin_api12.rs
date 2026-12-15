@@ -108,6 +108,21 @@ async fn a_playlist_item_is_inserted_at_its_position(app: Application) -> larave
 }
 
 #[laravel::test]
+async fn the_activity_log_returns_the_limit_asked_for_beyond_500(app: Application) -> laravel::Result<()> {
+    let mut admin = User::factory().create().await?;
+    laravel::model::update!(admin { is_admin: true }).await?;
+    for n in 0..501 {
+        create!(Activity { name: format!("Entry {n}"), kind: "PlaybackStart", user_id: Some(admin.id), item_id: None }).await?;
+    }
+    let token = token(&app, &admin).await;
+
+    app.get("/System/ActivityLog/Entries?type=PlaybackStart&limit=600").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
+        .assert_json_path("TotalRecordCount", 501)
+        .assert_json_path("Items.500.Name", "Entry 0");
+    Ok(())
+}
+
+#[laravel::test]
 async fn the_activity_log_filters_by_text_and_sorts(app: Application) -> laravel::Result<()> {
     let mut admin = User::factory().create().await?;
     laravel::model::update!(admin { is_admin: true, name: "Annie Dare" }).await?;
