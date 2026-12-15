@@ -970,3 +970,16 @@ async fn min_segments_makes_the_first_segments_before_the_live_playlist_answers(
     assert!(!calls(&["minimum.mkv", "mpegts"]).is_empty());
     Ok(())
 }
+
+#[laravel::test(app = fake_app)]
+async fn copy_timestamps_keeps_the_burnt_in_subtitles_on_the_file_timeline(app: Application) -> laravel::Result<()> {
+    let _local = laravel::storage::fake("local")?;
+    let user = User::factory().create().await?;
+    let subtitles = json!([{ "index": 3, "type": "Subtitle", "codec": "ass" }]);
+    let film = film("burnts.mkv", json!({ "index": 1, "type": "Audio", "codec": "aac", "channels": 2 }), subtitles).await?;
+    let (id, token) = (film.id.simple().to_string(), token(&app, &user).await);
+    app.get(format!("/Videos/{id}/hls1/main/0.ts?VideoCodec=h264&SubtitleStreamIndex=3&SubtitleMethod=Encode&CopyTimestamps=true&ApiKey={token}")).await.assert_ok();
+    let call = calls(&["burnts.mkv", "mpegts"]).concat();
+    assert!(call.contains("-copyts") && call.contains("-avoid_negative_ts disabled") && call.contains("-start_at_zero"), "{call}");
+    Ok(())
+}
