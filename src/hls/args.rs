@@ -58,6 +58,9 @@ pub(super) fn copy_run(
         ]
         .map(OsString::from),
     );
+    if plan.m2ts {
+        args.extend(["-mpegts_m2ts_mode".into(), "1".into()]);
+    }
     args.extend(
         [
             "-f",
@@ -155,6 +158,9 @@ pub(super) fn continuous(
     let playlist = format!("{}/job.m3u8", files.dir.display());
     let kind = if plan.fmp4 { "fmp4" } else { "mpegts" };
     let mut add = |list: &[&str]| args.extend(list.iter().map(OsString::from));
+    if plan.m2ts {
+        add(&["-mpegts_m2ts_mode", "1"]);
+    }
     add(&[
         "-f",
         "hls",
@@ -237,7 +243,7 @@ fn audio(args: &mut Vec<OsString>, plan: &Plan, start: f64, end: Option<f64>) {
 /// The video chain: no larger than asked, tone mapped, in 8-bit 4:2:0, then the burnt subtitle track, then the upload.
 fn video_filter(file: &Path, plan: &Plan) -> laravel::Result<String> {
     let size = |v: Option<i64>, source: &str| v.map_or(source.to_owned(), |v| v.to_string());
-    let scale = plan.video.chain(&size(plan.width, "iw"), &size(plan.height, "ih"));
+    let scale = plan.video.chain(&size(plan.width, "iw"), &size(plan.height, "ih"), plan.exact);
     let upload = plan.video.upload();
     Ok(match &plan.burn {
         None => format!("[0:v:0]{scale}{upload}[v]"),

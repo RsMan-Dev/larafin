@@ -323,7 +323,7 @@ impl Video {
     /// The chain after any drawn subtitle: no larger than `width`×`height`, tone mapped, in the encoder's format.
     // shortcut: VA-API and QSV decode, scale and tone map in software (not `scale_vaapi`/`tonemap_vaapi`), and AMF
     // on Linux too, as Jellyfin's Windows-only d3d11va chain is not ported.
-    pub fn chain(&self, width: &str, height: &str) -> String {
+    pub fn chain(&self, width: &str, height: &str, exact: bool) -> String {
         let o = &self.options;
         // GetFixedOutputSize: hardware encoders take at most 4096 a side.
         let side = |asked: &str| {
@@ -333,11 +333,16 @@ impl Video {
                 asked.to_owned()
             }
         };
-        let size = format!(
-            "w='min(iw,{})':h='min(ih,{})':force_original_aspect_ratio=decrease:force_divisible_by=2",
-            side(width),
-            side(height)
-        );
+        // The size asked is exact, stretched as Jellyfin's scale; a maximum fits the picture inside it.
+        let size = if exact {
+            format!("w={width}:h={height}")
+        } else {
+            format!(
+                "w='min(iw,{})':h='min(ih,{})':force_original_aspect_ratio=decrease:force_divisible_by=2",
+                side(width),
+                side(height)
+            )
+        };
         // Jellyfin's default when the stored section names none.
         let algorithm = match o.tonemapping_algorithm.as_str() {
             "" => "bt2390",
@@ -538,7 +543,7 @@ mod tests {
         };
         let video = Video::choose(&options("none"), &caps, Some(&hdr()), false, false, false);
         assert_eq!(video.output(None)[..2], ["-c:v", "libx264"]);
-        let chain = video.chain("1280", "ih");
+        let chain = video.chain("1280", "ih", false);
         assert!(chain.starts_with("setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,scale=w='min(iw,1280)':h='min(ih,ih)'"), "{chain}");
         assert!(
             chain.ends_with("tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p"),
@@ -621,7 +626,7 @@ mod tests {
             "-init_hw_device vaapi=va:/dev/dri/renderD128 -filter_hw_device va"
         );
         assert_eq!(
-            video.chain("iw", "ih") + video.upload(),
+            video.chain("iw", "ih", false) + video.upload(),
             "setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709,scale=w='min(iw,4096)':h='min(ih,4096)':force_original_aspect_ratio=decrease:force_divisible_by=2,format=nv12,hwupload"
         );
         assert_eq!(

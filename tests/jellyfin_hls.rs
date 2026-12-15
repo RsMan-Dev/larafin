@@ -715,3 +715,63 @@ async fn the_master_playlist_needs_its_media_source(app: Application) -> laravel
     Ok(())
 }
 
+
+async fn film_with_video(path: &str, video: serde_json::Value) -> laravel::Result<Item> {
+    let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
+    let media = json!({ "container": "mkv", "streams": [video, { "index": 1, "type": "Audio", "codec": "aac", "channels": 2 }] });
+    let mut film = create!(Item { library_id: library.id, kind: "Movie", name: "Film", sort_name: "Film", runtime_seconds: 16, path: path }).await?;
+    film.save_media(serde_json::from_value::<Stored>(media).unwrap()).await?;
+    Ok(film)
+}
+
+#[laravel::test(app = fake_app)]
+async fn width_and_height_scale_the_picture_to_the_size_asked(app: Application) -> laravel::Result<()> {
+    let _local = laravel::storage::fake("local")?;
+    let user = User::factory().create().await?;
+    let film = film("size.mkv", json!({ "index": 1, "type": "Audio", "codec": "aac", "channels": 2 }), json!([])).await?;
+    let (id, token) = (film.id.simple().to_string(), token(&app, &user).await);
+    app.get(format!("/Videos/{id}/hls1/main/0.ts?VideoCodec=h264&AudioCodec=aac&AllowVideoStreamCopy=false&Width=640&Height=360&ApiKey={token}"))
+        .await
+        .assert_ok();
+    assert!(calls(&["size.mkv", "mpegts"]).concat().contains("scale=w=640:h=360"));
+    app.get(format!("/Videos/{id}/hls1/main/1.ts?VideoCodec=h264&AudioCodec=aac&AllowVideoStreamCopy=false&Height=360&ApiKey={token}"))
+        .await
+        .assert_ok();
+    assert!(calls(&["size.mkv", "mpegts"]).concat().contains("scale=w=640:h=360"));
+    Ok(())
+}
+
+#[laravel::test(app = fake_app)]
+async fn a_source_deeper_than_the_bit_depth_asked_is_encoded(app: Application) -> laravel::Result<()> {
+    let _local = laravel::storage::fake("local")?;
+    let user = User::factory().create().await?;
+    let video = json!({ "index": 0, "type": "Video", "codec": "h264", "width": 1920, "height": 1080, "bit_depth": 10 });
+    let film = film_with_video("deep.mkv", video).await?;
+    let (id, token) = (film.id.simple().to_string(), token(&app, &user).await);
+    app.get(format!("/Videos/{id}/hls1/main/0.ts?VideoCodec=h264&AudioCodec=aac&MaxVideoBitDepth=8&ApiKey={token}"))
+        .await
+        .assert_ok();
+    assert!(calls(&["deep.mkv", "mpegts"]).concat().contains("-c:v libx264"));
+    app.get(format!("/Videos/{id}/hls1/main/1.ts?VideoCodec=h264&AudioCodec=aac&MaxVideoBitDepth=10&ApiKey={token}"))
+        .await
+        .assert_ok();
+    assert!(calls(&["deep.mkv", "mpegts"]).last().is_some_and(|c| c.contains("-c:v copy")));
+    Ok(())
+}
+
+#[laravel::test(app = fake_app)]
+async fn mpegts_m2ts_mode_is_set_when_the_client_asks(app: Application) -> laravel::Result<()> {
+    let _local = laravel::storage::fake("local")?;
+    let user = User::factory().create().await?;
+    let film = film("m2ts.mkv", json!({ "index": 1, "type": "Audio", "codec": "aac", "channels": 2 }), json!([])).await?;
+    let (id, token) = (film.id.simple().to_string(), token(&app, &user).await);
+    app.get(format!("/Videos/{id}/hls1/main/0.ts?VideoCodec=h264&AudioCodec=aac&AllowVideoStreamCopy=false&EnableMpegtsM2TsMode=true&ApiKey={token}"))
+        .await
+        .assert_ok();
+    assert!(calls(&["m2ts.mkv", "mpegts"]).concat().contains("-mpegts_m2ts_mode 1"));
+    app.get(format!("/Videos/{id}/hls1/main/1.ts?VideoCodec=h264&AudioCodec=aac&AllowVideoStreamCopy=false&ApiKey={token}"))
+        .await
+        .assert_ok();
+    assert!(calls(&["m2ts.mkv", "mpegts"]).last().is_some_and(|c| !c.contains("-mpegts_m2ts_mode")));
+    Ok(())
+}

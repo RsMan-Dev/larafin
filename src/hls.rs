@@ -101,6 +101,13 @@ pub struct Output {
     #[serde(rename = "hevc-deinterlace")]
     pub hevc_deinterlace: Option<String>,
     pub de_interlace: Option<bool>,
+    /// The size asked for: the output keeps the source's aspect from the one side given, as Jellyfin's `DrawingUtils.Resize`.
+    pub width: Option<i64>,
+    pub height: Option<i64>,
+    /// A source deeper than this is encoded, not copied.
+    pub max_video_bit_depth: Option<i64>,
+    #[serde(rename = "enableMpegtsM2TsMode")]
+    pub enable_mpegts_m2ts_mode: Option<bool>,
     /// The play session the URL names: its transcoded runs are kept and stopped by it.
     pub play_session_id: Option<String>,
     /// The device of the request's session, the other owner a run is stopped by.
@@ -116,8 +123,12 @@ struct Plan {
     copy_video: bool,
     hevc: bool,
     fmp4: bool,
+    /// `-mpegts_m2ts_mode 1`: the TS segments carry 2M2TS timestamps, asked by the client.
+    m2ts: bool,
     /// The wanted length of a segment, in milliseconds.
     segment_ms: i64,
+    /// `Width` and `Height` asked with the source's size known: the scale stretches to them.
+    exact: bool,
     /// `MaxWidth` and `MaxHeight` once `ResolutionNormalizer` fitted them to the bitrate.
     width: Option<i64>,
     height: Option<i64>,
@@ -212,6 +223,7 @@ fn plan(item: &Item, o: &Output, options: &hardware::Options) -> Plan {
                     && within(o.max_width, v.width)
                     && within(o.max_height, v.height)
                     && within(o.video_bit_rate, v.bit_rate)
+                    && o.max_video_bit_depth.is_none_or(|m| v.bit_depth.is_none_or(|d| d <= m))
             }));
     let hevc = if copy_video {
         video.and_then(|v| v.codec.as_deref()) == Some("hevc")
@@ -222,7 +234,16 @@ fn plan(item: &Item, o: &Output, options: &hardware::Options) -> Plan {
         .video_bit_rate
         .filter(|_| !copy_video)
         .map(|asked| video_bitrate(asked, video, hevc));
+    let exact = (o.width.is_some() || o.height.is_some()) && video.is_some_and(|v| v.width.is_some() && v.height.is_some());
     let (width, height) = match video_bitrate {
+        // Jellyfin's OutputWidth and OutputHeight: the size asked, clamped to the maximum; without a source size, the asked one.
+        _ if o.width.is_some() || o.height.is_some() => match video.and_then(|v| Some((v.width?, v.height?))) {
+            Some(size) => {
+                let (w, h) = resize(size, (o.width, o.height), (o.max_width, o.max_height));
+                (Some(w), Some(h))
+            }
+            None => (o.max_width.or(o.width), o.max_height.or(o.height)),
+        },
         // StreamingHelpers: a bitrate no lower than the source's keeps its size when none was asked.
         _ if o.max_width.is_none()
             && o.max_height.is_none()
@@ -341,6 +362,8 @@ fn plan(item: &Item, o: &Output, options: &hardware::Options) -> Plan {
         copy_video,
         hevc,
         fmp4,
+        m2ts: o.enable_mpegts_m2ts_mode == Some(true) && !fmp4,
+        exact,
         segment_ms,
         width,
         height,
@@ -551,6 +574,25 @@ fn normalize(
     };
     let width = width.min(max_width.unwrap_or(width));
     (Some(width), max_height.filter(|_| max_width == Some(width)))
+}
+
+/// `DrawingUtils.Resize`: the asked size, or the aspect kept from the one side asked, then clamped to the maximum.
+fn resize(size: (i64, i64), asked: (Option<i64>, Option<i64>), max: (Option<i64>, Option<i64>)) -> (i64, i64) {
+    let (source_w, source_h) = (size.0 as f64, size.1 as f64);
+    let (mut w, mut h) = size;
+    match asked {
+        (Some(aw), Some(ah)) if aw > 0 && ah > 0 => (w, h) = (aw, ah),
+        (_, Some(ah)) if ah > 0 => (w, h) = ((ah as f64 / source_h * source_w).round_ties_even() as i64, ah),
+        (Some(aw), _) if aw > 0 => (w, h) = (aw, (aw as f64 / source_w * source_h).round_ties_even() as i64),
+        _ => {}
+    }
+    if let Some(mh) = max.1.filter(|m| *m > 0 && *m < h) {
+        (w, h) = ((mh as f64 / h as f64 * w as f64).round_ties_even() as i64, mh);
+    }
+    if let Some(mw) = max.0.filter(|m| *m > 0 && *m < w) {
+        (w, h) = (mw, (mw as f64 / w as f64 * h as f64).round_ties_even() as i64);
+    }
+    (w, h)
 }
 
 /// `GetAudioBitrateParam`: 640k from 5.1 up, else 128k a channel, never above what was asked.
