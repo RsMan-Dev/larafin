@@ -519,6 +519,7 @@ New hooks:
 | `fanart` (Fanart.tv) | Logos, backgrounds, banners, thumbnails, discs and posters from fanart.tv. Disabled by default |
 | `ldap` (LDAP) | Signs users in against an LDAP directory, creates their account at the first sign-in, and grants administrator rights by filter. Disabled by default |
 | `lastfm` (Last.fm) | Each user links a Last.fm account: now playing, scrobbles (queued when Last.fm is out of reach), and loved tracks imported as favourites |
+| `listenbrainz` (ListenBrainz) | Each user pastes a ListenBrainz token: playing now and listens, with MusicBrainz ids, queued when ListenBrainz is out of reach |
 | `merge-versions` (Merge versions) | Groups the movies with the same TMDB or IMDb id, and the same episodes, into one item with several versions, on demand or after each scan; and splits them back |
 | `newsletter` (Newsletter) | E-mails a digest of the movies, episodes and albums added since the last one, daily or weekly. Disabled by default |
 | `lrclib` (LRCLIB) | Synced or plain lyrics of a track from LRCLIB |
@@ -533,6 +534,7 @@ New hooks:
 | `seerr` (Seerr) | Seerr's rows, search results, request status and recommendations in the web client. Disabled by default |
 | `segments` (Segments) | Intros, recaps, credits and previews, from chapter names, TheIntroDB, SkipDB, and by comparing the episodes of a season |
 | `sleep-timer` (Sleep timer) | Fades out and pauses playback after a delay or at the end of the video |
+| `simkl` (Simkl) | Each user links a Simkl account by PIN: movies and episodes watched to the end are marked watched there |
 | `smart-playlists` (Smart playlists) | Each user's rules fill a playlist that follows the library, refreshed on every scan, each play and every six hours |
 | `spotlight` (Spotlight) | A carousel of featured movies and series at the top of the home page |
 | `stream-limit` (Stream limit) | Caps the streams played at once, per account and for the whole server |
