@@ -1,64 +1,46 @@
-//! The administrators' figures, aggregated from the plays of a period, and the latest plays. Pure.
+//! The administrators' figures, summed from the days of a period, and the latest plays. Pure.
 
 use std::collections::BTreeMap;
 
 use larafin_sdk::serde_json::{Value, json};
 
-use crate::model::{self, Play};
+use crate::model::{Day, Group, Play};
 
 const TOP: usize = 10;
 const HISTORY: usize = 500;
-
-#[derive(Default)]
-struct Tally {
-    plays: u64,
-    seconds: u64,
-}
 
 fn hours(seconds: u64) -> f64 {
     (seconds as f64 / 36.0).round() / 100.0
 }
 
-fn tally<K: Ord>(plays: &[Play], key: impl Fn(&Play) -> K) -> BTreeMap<K, Tally> {
-    let mut map: BTreeMap<K, Tally> = BTreeMap::new();
-    for play in plays {
-        let t = map.entry(key(play)).or_default();
-        t.plays += 1;
-        t.seconds += play.seconds;
-    }
-    map
-}
-
 /// The groups by time watched, the most first.
-fn ranked<K: Ord>(plays: &[Play], key: impl Fn(&Play) -> K) -> Vec<(K, Tally)> {
-    let mut groups: Vec<_> = tally(plays, key).into_iter().collect();
+fn ranked<K: Ord>(map: &BTreeMap<K, Group>) -> Vec<(&K, &Group)> {
+    let mut groups: Vec<_> = map.iter().collect();
     groups.sort_by(|a, b| b.1.seconds.cmp(&a.1.seconds));
     groups
 }
 
 /// A bucket of a fixed scale (hour, weekday), zero when nothing played in it.
-fn bucket(map: &BTreeMap<u64, Tally>, at: u64) -> (f64, u64) {
-    map.get(&at).map_or((0.0, 0), |t| (hours(t.seconds), t.plays))
+fn bucket(map: &BTreeMap<u64, Group>, at: u64) -> (f64, u64) {
+    map.get(&at).map_or((0.0, 0), |g| (hours(g.seconds), g.plays))
 }
 
-pub fn summary(plays: &[Play]) -> Value {
-    let by_user = ranked(plays, |p| (p.user.clone(), p.user_name.clone()));
-    let by_item = ranked(plays, |p| (p.item.clone(), p.series.clone(), p.name.clone(), p.kind.clone()));
-    let by_day = tally(plays, |p| model::date(p.started_at));
-    let by_hour = tally(plays, |p| model::hour(p.started_at));
-    let by_weekday = tally(plays, |p| model::weekday(p.started_at));
-    let by_kind = ranked(plays, |p| p.kind.clone());
-    let by_client = ranked(plays, |p| p.client.clone());
-    let seconds: u64 = plays.iter().map(|p| p.seconds).sum();
+pub fn summary(days: &BTreeMap<String, Day>) -> Value {
+    let mut all = Day::default();
+    days.values().for_each(|d| all.merge(d));
+    let mut weekdays: BTreeMap<u64, Group> = BTreeMap::new();
+    for d in days.values() {
+        weekdays.entry(d.weekday).or_default().merge(&d.total);
+    }
     json!({
-        "total": { "hours": hours(seconds), "plays": plays.len() },
-        "users": by_user.iter().map(|((id, name), t)| json!({ "id": id, "name": name, "hours": hours(t.seconds), "plays": t.plays })).collect::<Vec<_>>(),
-        "items": by_item.iter().take(TOP).map(|((id, series, name, kind), t)| json!({ "id": id, "series": series, "name": name, "kind": kind, "hours": hours(t.seconds), "plays": t.plays })).collect::<Vec<_>>(),
-        "days": by_day.iter().map(|(date, t)| json!({ "date": date, "hours": hours(t.seconds), "plays": t.plays })).collect::<Vec<_>>(),
-        "hours": (0..24).map(|h| { let (hours, plays) = bucket(&by_hour, h); json!({ "hour": h, "hours": hours, "plays": plays }) }).collect::<Vec<_>>(),
-        "weekdays": (0..7).map(|d| { let (hours, plays) = bucket(&by_weekday, d); json!({ "weekday": d, "hours": hours, "plays": plays }) }).collect::<Vec<_>>(),
-        "kinds": by_kind.iter().map(|(kind, t)| json!({ "kind": kind, "hours": hours(t.seconds), "plays": t.plays })).collect::<Vec<_>>(),
-        "clients": by_client.iter().map(|(client, t)| json!({ "client": client, "hours": hours(t.seconds), "plays": t.plays })).collect::<Vec<_>>(),
+        "total": { "hours": hours(all.total.seconds), "plays": all.total.plays },
+        "users": ranked(&all.users).iter().map(|(id, g)| json!({ "id": id, "name": g.name, "hours": hours(g.seconds), "plays": g.plays })).collect::<Vec<_>>(),
+        "items": ranked(&all.items).iter().take(TOP).map(|(id, g)| json!({ "id": id, "series": g.series, "name": g.name, "kind": g.kind, "hours": hours(g.seconds), "plays": g.plays })).collect::<Vec<_>>(),
+        "days": days.iter().map(|(date, d)| json!({ "date": date, "hours": hours(d.total.seconds), "plays": d.total.plays })).collect::<Vec<_>>(),
+        "hours": (0..24).map(|h| { let (hours, plays) = bucket(&all.hours, h); json!({ "hour": h, "hours": hours, "plays": plays }) }).collect::<Vec<_>>(),
+        "weekdays": (0..7).map(|d| { let (hours, plays) = bucket(&weekdays, d); json!({ "weekday": d, "hours": hours, "plays": plays }) }).collect::<Vec<_>>(),
+        "kinds": ranked(&all.kinds).iter().map(|(kind, g)| json!({ "kind": kind, "hours": hours(g.seconds), "plays": g.plays })).collect::<Vec<_>>(),
+        "clients": ranked(&all.clients).iter().map(|(client, g)| json!({ "client": client, "hours": hours(g.seconds), "plays": g.plays })).collect::<Vec<_>>(),
     })
 }
 
@@ -73,6 +55,7 @@ pub fn history(mut plays: Vec<Play>, user: Option<&str>) -> Vec<Play> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model;
 
     fn play(user: &str, kind: &str, started_at: u64, seconds: u64) -> Play {
         Play {
@@ -92,13 +75,27 @@ mod tests {
     #[test]
     fn summary_adds_up_by_user_kind_and_hour() {
         let plays = [play("a", "Movie", 3_600 * 5, 3_600), play("a", "Episode", 3_600 * 5 + 60, 1_800), play("b", "Movie", 0, 360)];
-        let s = summary(&plays);
+        let s = summary(&model::by_day(&plays));
         assert_eq!(s["total"], json!({ "hours": 1.6, "plays": 3 }));
         assert_eq!(s["users"][0], json!({ "id": "a", "name": "A", "hours": 1.5, "plays": 2 }));
         assert_eq!(s["kinds"][0]["kind"], "Movie");
         assert_eq!(s["hours"][5], json!({ "hour": 5, "hours": 1.5, "plays": 2 }));
         assert_eq!(s["hours"][0]["plays"], 1);
         assert_eq!(s["weekdays"].as_array().map(Vec::len), Some(7));
+    }
+
+    #[test]
+    fn day_records_add_up_into_the_period() {
+        let day = 86_400;
+        let plays = [play("a", "Movie", 10, 100), play("a", "Movie", day + 10, 50), play("b", "Episode", day + 20, 25)];
+        let days = model::by_day(&plays);
+        assert_eq!(days.len(), 2);
+        let s = summary(&days);
+        assert_eq!(s["days"][1], json!({ "date": "1970-01-02", "hours": 0.02, "plays": 2 }));
+        assert_eq!(s["total"]["plays"], 3);
+        assert_eq!(s["items"].as_array().map(Vec::len), Some(3));
+        assert_eq!(s["weekdays"][3]["plays"], 1);
+        assert_eq!(s["weekdays"][4]["plays"], 2);
     }
 
     #[test]

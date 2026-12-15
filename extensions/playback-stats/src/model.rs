@@ -1,5 +1,6 @@
 //! What a playback keeps and the calendar arithmetic of its keys and statistics. Pure.
 
+use std::collections::BTreeMap;
 use std::hash::{BuildHasher, Hasher, RandomState};
 
 use serde::{Deserialize, Serialize};
@@ -62,17 +63,104 @@ pub fn hour(secs: u64) -> u64 {
     secs % 86_400 / 3_600
 }
 
-/// The real time watched, never more than the item lasts (`RunTimeTicks`, in 100 ns); no duration, no cap.
-pub fn seconds(elapsed: u64, runtime_ticks: Option<i64>) -> u64 {
-    match runtime_ticks.map(|t| (t / 10_000_000) as u64).filter(|&d| d > 0) {
-        Some(duration) => elapsed.min(duration),
-        None => elapsed,
+const TICKS: u64 = 10_000_000;
+
+/// The time watched between two positions (100 ns ticks), never negative nor longer than the item (`RunTimeTicks`); no duration, no cap.
+pub fn seconds(start: i64, stop: u64, runtime_ticks: Option<i64>) -> u64 {
+    let watched = stop.saturating_sub(start.max(0) as u64) / TICKS;
+    let duration = runtime_ticks.filter(|&t| t > 0).map(|t| t as u64 / TICKS).filter(|&d| d > 0);
+    duration.map_or(watched, |d| watched.min(d))
+}
+
+/// What a stop counts: from the start position of its `open:` record, or from the beginning when that record is gone.
+pub fn watched(open: Option<&Open>, stop: u64, runtime_ticks: Option<i64>) -> u64 {
+    seconds(open.map_or(0, |o| o.position), stop, runtime_ticks)
+}
+
+/// What a group of plays watched in a day: plays and seconds, with the name the summary shows.
+#[derive(Serialize, Deserialize, Default, Clone)]
+pub struct Group {
+    pub name: String,
+    pub series: Option<String>,
+    pub kind: String,
+    pub plays: u64,
+    pub seconds: u64,
+}
+
+impl Group {
+    fn count(&mut self, seconds: u64) {
+        self.plays += 1;
+        self.seconds += seconds;
+    }
+
+    pub fn merge(&mut self, other: &Group) {
+        self.plays += other.plays;
+        self.seconds += other.seconds;
     }
 }
 
-/// The `play:` keys dated before `cutoff` (`yyyy-mm-dd`).
+/// The counters of one day, kept under `day:<yyyy-mm-dd>`, by user, item, kind, client and hour.
+#[derive(Serialize, Deserialize, Default)]
+pub struct Day {
+    pub weekday: u64,
+    pub total: Group,
+    pub users: BTreeMap<String, Group>,
+    pub items: BTreeMap<String, Group>,
+    pub kinds: BTreeMap<String, Group>,
+    pub clients: BTreeMap<String, Group>,
+    pub hours: BTreeMap<u64, Group>,
+}
+
+impl Day {
+    pub fn add(&mut self, p: &Play) {
+        self.weekday = weekday(p.started_at);
+        self.total.count(p.seconds);
+        let user = Group { name: p.user_name.clone(), ..Group::default() };
+        let item = Group { name: p.name.clone(), series: p.series.clone(), kind: p.kind.clone(), ..Group::default() };
+        group(&mut self.users, &p.user, user).count(p.seconds);
+        group(&mut self.items, &p.item, item).count(p.seconds);
+        self.kinds.entry(p.kind.clone()).or_default().count(p.seconds);
+        self.clients.entry(p.client.clone()).or_default().count(p.seconds);
+        self.hours.entry(hour(p.started_at)).or_default().count(p.seconds);
+    }
+
+    pub fn merge(&mut self, other: &Day) {
+        self.total.merge(&other.total);
+        merge_groups(&mut self.users, &other.users);
+        merge_groups(&mut self.items, &other.items);
+        merge_groups(&mut self.kinds, &other.kinds);
+        merge_groups(&mut self.clients, &other.clients);
+        merge_groups(&mut self.hours, &other.hours);
+    }
+}
+
+fn group<'a>(map: &'a mut BTreeMap<String, Group>, key: &str, new: Group) -> &'a mut Group {
+    map.entry(key.to_owned()).or_insert(new)
+}
+
+fn merge_groups<K: Ord + Clone>(into: &mut BTreeMap<K, Group>, from: &BTreeMap<K, Group>) {
+    for (key, g) in from {
+        match into.get_mut(key) {
+            Some(t) => t.merge(g),
+            None => {
+                into.insert(key.clone(), g.clone());
+            }
+        }
+    }
+}
+
+/// The days of some plays, keyed by `yyyy-mm-dd`.
+pub fn by_day(plays: &[Play]) -> BTreeMap<String, Day> {
+    let mut days: BTreeMap<String, Day> = BTreeMap::new();
+    for p in plays {
+        days.entry(date(p.started_at)).or_default().add(p);
+    }
+    days
+}
+
+/// The `play:` keys dated before `cutoff` (`yyyy-mm-dd`), of plays or of days.
 pub fn expired(keys: &[String], cutoff: &str) -> Vec<String> {
-    keys.iter().filter(|k| k.starts_with("play:") && k.split(':').nth(1).is_some_and(|d| d < cutoff)).cloned().collect()
+    keys.iter().filter(|k| k.split(':').nth(1).is_some_and(|d| d < cutoff)).cloned().collect()
 }
 
 #[cfg(test)]
@@ -92,10 +180,18 @@ mod tests {
     }
 
     #[test]
-    fn seconds_are_capped_by_the_duration() {
-        assert_eq!(seconds(100, Some(60 * 10_000_000)), 60);
-        assert_eq!(seconds(100, Some(0)), 100);
-        assert_eq!(seconds(100, None), 100);
+    fn seconds_are_the_stop_less_the_start_capped_by_the_duration() {
+        assert_eq!(seconds(10 * 10_000_000, 70 * 10_000_000, Some(100 * 10_000_000)), 60);
+        assert_eq!(seconds(0, 500 * 10_000_000, Some(120 * 10_000_000)), 120);
+        assert_eq!(seconds(90 * 10_000_000, 10 * 10_000_000, None), 0);
+        assert_eq!(seconds(0, 100 * 10_000_000, Some(0)), 100);
+    }
+
+    #[test]
+    fn a_stop_without_its_open_record_counts_from_zero() {
+        let open = Open { user: "u".into(), item: "i".into(), position: 30 * 10_000_000, started_at: 0, client: String::new(), device: String::new() };
+        assert_eq!(watched(Some(&open), 100 * 10_000_000, None), 70);
+        assert_eq!(watched(None, 100 * 10_000_000, Some(60 * 10_000_000)), 60);
     }
 
     #[test]

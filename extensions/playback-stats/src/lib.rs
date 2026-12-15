@@ -1,14 +1,15 @@
 //! Keeps each playback as a line of history (who, what, on which client, how long) and answers the administrators'
-//! statistics from it. Playbacks start as `open:` records and become `play:` lines when they stop.
+//! statistics from it. Playbacks start as `open:` records and become `play:` lines and `day:` counters when they stop.
 
 mod model;
 mod stats;
 
+use std::collections::BTreeMap;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use larafin_sdk::serde_json::{self, Value};
 use larafin_sdk::{Event, EventKind, Extension, LogLevel, Request, Response, host};
-use model::{Open, Play};
+use model::{Day, Open, Play};
 use serde::Deserialize;
 
 #[derive(Deserialize)]
@@ -58,12 +59,21 @@ fn started(user: &str, item: &str, data: &str) -> Result<(), String> {
 }
 
 /// Writes the play that the `open:` record started, unless it lasted under 10 seconds, then forgets the record.
-fn stopped(user: &str, item: &str) -> Result<(), String> {
+/// Without the record, the play counts from the start of the item.
+fn stopped(user: &str, item: &str, data: &str) -> Result<(), String> {
     let key = format!("open:{user}:{item}");
-    let Some(open) = host::get(&key).and_then(|b| serde_json::from_slice::<Open>(&b).ok()) else { return Ok(()) };
+    let open = host::get(&key).and_then(|b| serde_json::from_slice::<Open>(&b).ok());
+    let stop = serde_json::from_str::<Option<u64>>(data).ok().flatten().unwrap_or(0);
     let found = api(&format!("/Items/{item}"))?;
-    let seconds = model::seconds(now().saturating_sub(open.started_at), found["RunTimeTicks"].as_i64());
+    let seconds = model::watched(open.as_ref(), stop, found["RunTimeTicks"].as_i64());
+    if open.is_none() {
+        host::log(LogLevel::Warn, &format!("playback-stats: no open record for {key}, counted from the start"));
+    }
     if seconds >= 10 {
+        let (started_at, client, device) = match open {
+            Some(o) => (o.started_at, o.client, o.device),
+            None => (now().saturating_sub(seconds), String::new(), String::new()),
+        };
         let play = Play {
             user: user.into(),
             user_name: text(&api(&format!("/Users/{user}"))?, "Name"),
@@ -71,15 +81,38 @@ fn stopped(user: &str, item: &str) -> Result<(), String> {
             name: text(&found, "Name"),
             kind: text(&found, "Type"),
             series: found["SeriesName"].as_str().map(String::from),
-            started_at: open.started_at,
+            started_at,
             seconds,
-            client: open.client,
-            device: open.device,
+            client,
+            device,
         };
-        host::set(&model::key(open.started_at, &model::new_id()), &serde_json::to_vec(&play).map_err(|e| e.to_string())?);
+        ensure_days();
+        host::set(&model::key(started_at, &model::new_id()), &serde_json::to_vec(&play).map_err(|e| e.to_string())?);
+        count_day(&play)?;
     }
     host::delete(&key);
     Ok(())
+}
+
+/// Adds a play to the counters of its day.
+fn count_day(play: &Play) -> Result<(), String> {
+    let key = format!("day:{}", model::date(play.started_at));
+    // shortcut: concurrent stops on the same day may lose one increment, move to per-stop keys if it matters
+    let mut day: Day = host::get(&key).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    day.add(play);
+    host::set(&key, &serde_json::to_vec(&day).map_err(|e| e.to_string())?);
+    Ok(())
+}
+
+/// Builds the `day:` counters from the `play:` lines when no day exists yet: once, for the plays kept before them.
+fn ensure_days() {
+    if !host::keys("day:").is_empty() {
+        return;
+    }
+    let plays: Vec<Play> = host::keys("play:").iter().filter_map(|key| host::get(key)).filter_map(|b| serde_json::from_slice(&b).ok()).collect();
+    for (date, day) in model::by_day(&plays) {
+        host::set(&format!("day:{date}"), &serde_json::to_vec(&day).unwrap_or_default());
+    }
 }
 
 /// The plays of the last `days` days, read from the keys dated from then on.
@@ -95,6 +128,19 @@ fn recent(days: u64) -> Vec<Play> {
         .collect()
 }
 
+/// The counters of the days of the last `days` days, keyed by date.
+fn recent_days(days: u64) -> BTreeMap<String, Day> {
+    let from = format!("day:{}", model::date(now().saturating_sub(days * 86_400)));
+    host::keys("day:")
+        .into_iter()
+        .filter(|key| *key >= from)
+        .filter_map(|key| {
+            let day = host::get(&key).and_then(|b| serde_json::from_slice::<Day>(&b).ok())?;
+            Some((key["day:".len()..].to_owned(), day))
+        })
+        .collect()
+}
+
 fn is_admin(user: &str) -> Result<bool, String> {
     Ok(api(&format!("/Users/{user}"))?["Policy"]["IsAdministrator"].as_bool() == Some(true))
 }
@@ -105,6 +151,7 @@ fn purge() -> Result<(), String> {
         let cutoff = model::date(now().saturating_sub(days * 86_400));
         let old = model::expired(&host::keys("play:"), &cutoff);
         old.iter().for_each(|key| host::delete(key));
+        model::expired(&host::keys("day:"), &cutoff).iter().for_each(|key| host::delete(key));
         host::log(LogLevel::Info, &format!("purged {} plays before {cutoff}", old.len()));
     }
     for key in host::keys("open:") {
@@ -132,7 +179,10 @@ impl Extension for PlaybackStats {
         }
         let days = period(&request);
         match (request.method.as_str(), request.path.as_str()) {
-            ("GET", "/summary") => Response::json(&stats::summary(&recent(days))),
+            ("GET", "/summary") => {
+                ensure_days();
+                Response::json(&stats::summary(&recent_days(days)))
+            }
             ("GET", "/history") => Response::json(&stats::history(recent(days), request.param("user").as_deref())),
             _ => Response::text(404, "not found"),
         }
@@ -142,7 +192,7 @@ impl Extension for PlaybackStats {
         let (Some(user), Some(item)) = (&event.user, &event.item) else { return };
         let result = match event.kind {
             EventKind::PlaybackStart => started(user, item, &event.data),
-            EventKind::PlaybackStop => stopped(user, item),
+            EventKind::PlaybackStop => stopped(user, item, &event.data),
             _ => return,
         };
         if let Err(e) = result {

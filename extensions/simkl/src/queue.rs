@@ -1,39 +1,67 @@
-//! The marks Simkl did not take, kept per user, and sent again in one request by the hourly `flush` task.
+//! The marks Simkl did not take, kept per user as one key each, and sent again in batches by the hourly `flush` task.
 
-use larafin_sdk::{LogLevel, host};
+use std::hash::{BuildHasher, Hasher, RandomState};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use larafin_sdk::LogLevel;
+#[cfg(not(test))]
+use larafin_sdk::host;
 use serde_json::{Map, Value};
 
 use crate::simkl::{self, Outcome, Settings};
 
 const LIMIT: usize = 500;
+const BATCH: usize = 100;
 
-fn key(user: &str) -> String {
+fn prefix(user: &str) -> String {
+    format!("queue:{user}:")
+}
+
+/// The single-key list of earlier versions, moved into `prefix` keys by the first flush.
+fn legacy(user: &str) -> String {
     format!("queue:{user}")
 }
 
-fn load(user: &str) -> Vec<Value> {
-    host::get(&key(user)).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+fn now_ms() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
 }
 
-fn store(user: &str, list: &[Value]) {
-    if list.is_empty() {
-        host::delete(&key(user));
-    } else {
-        host::set(&key(user), &serde_json::to_vec(list).unwrap_or_default());
-    }
+fn entry_key(user: &str, ms: u64) -> String {
+    format!("{}{ms:013}:{:016x}", prefix(user), RandomState::new().build_hasher().finish())
+}
+
+/// The user's keys, oldest first: the zero-padded milliseconds sort them.
+fn keys(user: &str) -> Vec<String> {
+    let mut keys = host::keys(&prefix(user));
+    keys.sort();
+    keys
+}
+
+fn load(key: &str) -> Option<Value> {
+    host::get(key).and_then(|b| serde_json::from_slice(&b).ok())
 }
 
 pub fn forget(user: &str) {
-    host::delete(&key(user));
+    host::delete(&legacy(user));
+    keys(user).iter().for_each(|key| host::delete(key));
 }
 
 /// Keeps a body Simkl did not take; at most `LIMIT` are kept, the newest.
 pub fn push(user: &str, body: Value) {
-    let mut list = load(user);
-    list.push(body);
-    let excess = list.len().saturating_sub(LIMIT);
-    list.drain(..excess);
-    store(user, &list);
+    host::set(&entry_key(user, now_ms()), &serde_json::to_vec(&body).unwrap_or_default());
+    let keys = keys(user);
+    keys[..keys.len().saturating_sub(LIMIT)].iter().for_each(|key| host::delete(key));
+}
+
+/// Turns the single-key list into one key per body, in its order, then drops the list.
+fn migrate(user: &str) {
+    let Some(old) = host::get(&legacy(user)) else { return };
+    let list: Vec<Value> = serde_json::from_slice(&old).unwrap_or_default();
+    let base = now_ms();
+    for (i, body) in list.iter().enumerate() {
+        host::set(&entry_key(user, base + i as u64), &serde_json::to_vec(body).unwrap_or_default());
+    }
+    host::delete(&legacy(user));
 }
 
 /// The queued bodies as one: their movies, then their shows, in order.
@@ -54,17 +82,30 @@ fn merged(bodies: &[Value]) -> Value {
     Value::Object(all)
 }
 
-/// Sends a user's queue in one request. A network failure or a 5xx keeps it queued; a refusal drops it.
-fn flush(settings: &Settings, user: &str) -> Result<(), String> {
-    let list = load(user);
-    let Some(token) = simkl::token(user).filter(|_| !list.is_empty()) else { return Ok(()) };
-    match simkl::send_history(settings, &token, &merged(&list)) {
-        Outcome::Sent => {}
-        Outcome::Retry(e) => return Err(e),
-        Outcome::Refused(status) => host::log(LogLevel::Warn, &format!("marks dropped: Simkl HTTP {status}")),
+/// Sends the queue oldest first in batches of `BATCH`; a batch's keys go once `send` accepts it. An error stops, keeping the rest.
+fn send_batches<E>(user: &str, mut send: impl FnMut(&[Value]) -> Result<(), E>) -> Result<(), E> {
+    migrate(user);
+    for chunk in keys(user).chunks(BATCH) {
+        let bodies: Vec<Value> = chunk.iter().filter_map(|key| load(key)).collect();
+        if !bodies.is_empty() {
+            send(&bodies)?;
+        }
+        chunk.iter().for_each(|key| host::delete(key));
     }
-    host::delete(&key(user));
     Ok(())
+}
+
+/// Sends a user's queue in batches. A network failure or a 5xx keeps the rest queued; a refusal drops its batch.
+fn flush(settings: &Settings, user: &str) -> Result<(), String> {
+    let Some(token) = simkl::token(user) else { return Ok(()) };
+    send_batches(user, |bodies| match simkl::send_history(settings, &token, &merged(bodies)) {
+        Outcome::Sent => Ok(()),
+        Outcome::Retry(e) => Err(e),
+        Outcome::Refused(status) => {
+            host::log(LogLevel::Warn, &format!("marks dropped: Simkl HTTP {status}"));
+            Ok(())
+        }
+    })
 }
 
 /// The `flush` task: every linked user's queue.
@@ -75,6 +116,40 @@ pub fn run(settings: &Settings) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod host {
+    use std::cell::RefCell;
+    use std::collections::BTreeMap;
+
+    use larafin_sdk::LogLevel;
+
+    thread_local! {
+        static KV: RefCell<BTreeMap<String, Vec<u8>>> = RefCell::new(BTreeMap::new());
+    }
+
+    pub fn get(key: &str) -> Option<Vec<u8>> {
+        KV.with_borrow(|kv| kv.get(key).cloned())
+    }
+
+    pub fn set(key: &str, value: &[u8]) {
+        KV.with_borrow_mut(|kv| {
+            kv.insert(key.into(), value.to_vec());
+        });
+    }
+
+    pub fn delete(key: &str) {
+        KV.with_borrow_mut(|kv| {
+            kv.remove(key);
+        });
+    }
+
+    pub fn keys(prefix: &str) -> Vec<String> {
+        KV.with_borrow(|kv| kv.keys().filter(|k| k.starts_with(prefix)).cloned().collect())
+    }
+
+    pub fn log(_: LogLevel, _: &str) {}
 }
 
 #[cfg(test)]
@@ -94,5 +169,48 @@ mod tests {
             json!({ "movies": [{ "ids": { "imdb": "tt1" }, "watched_at": "t" }, { "ids": { "tmdb": 2 }, "watched_at": "t" }], "shows": [{ "ids": { "tvdb": 7 }, "seasons": [] }] })
         );
         assert_eq!(merged(&[]), json!({}));
+    }
+
+    #[test]
+    fn two_pushes_keep_two_keys() {
+        push("u", json!({ "shows": [] }));
+        push("u", json!({ "shows": [] }));
+        let keys = host::keys("queue:u:");
+        assert_eq!(keys.len(), 2);
+        assert!(keys.iter().all(|k| k.len() > "queue:u:".len() + 13));
+    }
+
+    #[test]
+    fn the_queue_keeps_the_newest_500() {
+        (0..LIMIT + 2).for_each(|i| push("u", json!({ "shows": [{ "n": i }] })));
+        assert_eq!(keys("u").len(), LIMIT);
+    }
+
+    #[test]
+    fn a_temporary_failure_keeps_its_batch_and_the_rest() {
+        (0..BATCH + 50).for_each(|i| push("p", json!({ "shows": [{ "n": i }] })));
+        let mut sent = 0;
+        let result = send_batches("p", |bodies| {
+            sent += bodies.len();
+            if sent > BATCH { Err("down") } else { Ok(()) }
+        });
+        assert_eq!(result, Err("down"));
+        assert_eq!(keys("p").len(), 50);
+        assert!(send_batches::<()>("p", |_| Ok(())).is_ok());
+        assert!(keys("p").is_empty());
+    }
+
+    #[test]
+    fn the_old_single_key_list_becomes_one_key_per_body() {
+        let old = json!([{ "shows": [{ "n": 1 }] }, { "shows": [{ "n": 2 }] }]);
+        host::set("queue:m", &serde_json::to_vec(&old).unwrap());
+        let mut order = Vec::new();
+        send_batches::<()>("m", |bodies| {
+            order.extend(bodies.iter().cloned());
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(order, vec![json!({ "shows": [{ "n": 1 }] }), json!({ "shows": [{ "n": 2 }] })]);
+        assert!(host::get("queue:m").is_none());
     }
 }
