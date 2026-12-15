@@ -278,6 +278,8 @@ pub struct GenreRef {
 pub struct GenreFilters {
     genres: Vec<GenreRef>,
     tags: Vec<String>,
+    years: Vec<i32>,
+    official_ratings: Vec<String>,
     audio_languages: Vec<LanguageRef>,
     subtitle_languages: Vec<LanguageRef>,
 }
@@ -293,6 +295,13 @@ pub struct LanguageRef {
 pub async fn filters2(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Query(query): Query<ItemQuery>) -> laravel::Result<Json<GenreFilters>> {
     let user = choice.user(me).await?;
     let matching = conditions(&user, &query).await?.into_iter().fold(Item::query(), |q, c| q.filter(c));
+    // shortcut: years and ratings read SQL over the SQL conditions, so an engine-only filter can widen them, until the engine indexes them as facets.
+    let mut years: Vec<i32> = matching.clone().filter(Item::year.gt(0)).pluck(Item::year).await?.into_iter().flatten().collect();
+    years.sort_unstable();
+    years.dedup();
+    let mut official_ratings: Vec<String> = matching.clone().filter(Item::official_rating.ne("")).pluck(Item::official_rating).await?.into_iter().flatten().collect();
+    official_ratings.sort_unstable();
+    official_ratings.dedup();
     let (tags, genres, audio, subtitle) = match engine_facets(&user, &query, &["genres", "tags", "audio_languages", "subtitle_languages"]).await? {
         Some(mut facets) => {
             let tags = browse::distinct_tags(facets.remove("tags").unwrap_or_default().iter().map(String::as_str));
@@ -325,7 +334,7 @@ pub async fn filters2(Authenticated(me): Authenticated<User>, Query(choice): Que
         found.sort_by(|a, b| a.name.cmp(&b.name));
         found
     };
-    Ok(Json(GenreFilters { genres, tags, audio_languages: languages(audio), subtitle_languages: languages(subtitle) }))
+    Ok(Json(GenreFilters { genres, tags, years, official_ratings, audio_languages: languages(audio), subtitle_languages: languages(subtitle) }))
 }
 
 #[derive(Serialize, schemars::JsonSchema)]

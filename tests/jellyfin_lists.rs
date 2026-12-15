@@ -29,6 +29,18 @@ async fn filters_list_tags_and_skip_unknown_years_and_empty_ratings(app: Applica
 }
 
 #[laravel::test]
+async fn filters2_lists_the_years_and_official_ratings_of_the_matches(app: Application) -> laravel::Result<()> {
+    let (user, library, mut movie) = library().await?;
+    update!(movie { year: 1995, official_rating: "R".to_owned() }).await?;
+    create!(Item { library_id: library.id, kind: "Movie", name: "Ronin", sort_name: "Ronin", year: 1998, official_rating: "PG".to_owned() }).await?;
+    let auth = header(&app, &user).await;
+    app.get("/Items/Filters2?Recursive=true").header("authorization", &auth).await.assert_ok()
+        .assert_json_path("Years", serde_json::json!([1995, 1998]))
+        .assert_json_path("OfficialRatings", serde_json::json!(["PG", "R"]));
+    Ok(())
+}
+
+#[laravel::test]
 async fn suggestions_include_played_items_of_the_asked_type(app: Application) -> laravel::Result<()> {
     let (user, _, mut movie) = library().await?;
     let media = serde_json::json!({ "container": "mkv,webm", "streams": [{ "index": 0, "type": "Video", "codec": "h264" }] });
