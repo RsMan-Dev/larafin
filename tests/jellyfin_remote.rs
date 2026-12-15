@@ -1,5 +1,5 @@
 use app::models::{Item, Library, User};
-use laravel::model::create;
+use laravel::model::{create, update};
 use laravel::testing::prelude::*;
 use serde_json::json;
 
@@ -12,17 +12,18 @@ async fn session(app: &Application, user: &User, device: &str) -> (String, Strin
 
 #[laravel::test]
 async fn sessions_take_commands_from_their_owner_only(app: Application) -> laravel::Result<()> {
-    let (me, other) = (User::factory().create().await?, User::factory().create().await?);
+    let (me, mut other) = (User::factory().create().await?, User::factory().create().await?);
     let (token, mine) = session(&app, &me, "a").await;
     let (_, theirs) = session(&app, &other, "b").await;
     let post = |path: String| app.post(path).header("authorization", format!("MediaBrowser Token=\"{}\"", token));
 
     post(format!("/Sessions/{mine}/Playing/Pause")).await.assert_no_content();
-    post(format!("/Sessions/{mine}/Playing?itemIds=0123456789abcdef0123456789abcdef")).await.assert_no_content();
+    post(format!("/Sessions/{mine}/Playing?playCommand=PlayNow&itemIds=0123456789abcdef0123456789abcdef")).await.assert_no_content();
     post(format!("/Sessions/{mine}/Command")).json(serde_json::json!({ "Name": "GoHome" })).await.assert_no_content();
     post(format!("/Sessions/{mine}/Message")).json(serde_json::json!({ "Text": "Salut" })).await.assert_no_content();
     post(format!("/Sessions/{theirs}/Playing/Pause")).await.assert_forbidden();
-    // Added to their session, I may drive it.
+    // Added to their session, I may drive it; attaching another user takes an administrator.
+    update!(other { is_admin: true }).await?;
     let (their_token, _) = session(&app, &other, "c").await;
     app.post(format!("/Sessions/{theirs}/User/{}", me.id.simple())).header("authorization", format!("MediaBrowser Token=\"{their_token}\"")).await.assert_no_content();
     post(format!("/Sessions/{theirs}/Playing/Pause")).await.assert_no_content();
@@ -33,7 +34,9 @@ async fn sessions_take_commands_from_their_owner_only(app: Application) -> larav
 
 #[laravel::test]
 async fn a_session_shows_its_item_and_its_added_users(app: Application) -> laravel::Result<()> {
-    let (me, other) = (User::factory().create().await?, User::factory().create().await?);
+    let (mut me, other) = (User::factory().create().await?, User::factory().create().await?);
+    // Attaching another user takes an administrator.
+    update!(me { is_admin: true }).await?;
     let (token, mine) = session(&app, &me, "a").await;
     let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
     let movie = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat", runtime_seconds: 100 }).await?;
@@ -88,5 +91,25 @@ async fn a_paused_session_keeps_the_time_it_paused(app: Application) -> laravel:
     report(false).await.assert_no_content();
     assert_eq!(paused_at().await, None);
     app::jellyfin::api::remote::stop_inactive().await?;
+    Ok(())
+}
+
+#[laravel::test]
+async fn session_commands_are_checked_before_they_are_sent(app: Application) -> laravel::Result<()> {
+    let me = User::factory().create().await?;
+    let (token, mine) = session(&app, &me, "a").await;
+    let post = |path: String| app.post(path).header("authorization", format!("MediaBrowser Token=\"{token}\""));
+    post(format!("/Sessions/{mine}/Playing?itemIds=0123456789abcdef0123456789abcdef")).await.assert_bad_request();
+    post(format!("/Sessions/{mine}/Playing?playCommand=Nope&itemIds=")).await.assert_bad_request();
+    post(format!("/Sessions/{mine}/Playing/Nope")).await.assert_bad_request();
+    post(format!("/Sessions/{mine}/System/Nope")).await.assert_bad_request();
+    post(format!("/Sessions/{mine}/Viewing?itemId=x")).await.assert_bad_request();
+    post("/Sessions/Viewing".into()).await.assert_bad_request();
+    // Attaching another user takes an administrator.
+    let other = User::factory().create().await?;
+    post(format!("/Sessions/{mine}/User/{}", other.id.simple())).await.assert_forbidden();
+    // The primary user of a session is never an additional one.
+    post(format!("/Sessions/{mine}/User/{}", me.id.simple())).await.assert_bad_request();
+    post(format!("/Sessions/{mine}/User/{}", me.id.simple())).await.assert_bad_request();
     Ok(())
 }

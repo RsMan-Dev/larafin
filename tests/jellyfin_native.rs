@@ -212,9 +212,9 @@ async fn reported_capabilities_show_in_sessions(app: Application) -> laravel::Re
     assert_eq!(session["PlayableMediaTypes"], json!(["Video", "Audio"]));
     assert_eq!(session["Capabilities"]["SupportsMediaControl"], true);
 
-    app.post("/Sessions/Capabilities?playableMediaTypes=Audio&supportedCommands=Play,Pause").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_status(204);
+    app.post("/Sessions/Capabilities?playableMediaTypes=Audio&supportedCommands=Play,Mute").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_status(204);
     let session = &app.get("/Sessions").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok().json()[0];
-    assert_eq!(session["SupportedCommands"], json!(["Play", "Pause"]));
+    assert_eq!(session["SupportedCommands"], json!(["Play", "Mute"]));
     assert_eq!(session["Capabilities"]["PlayableMediaTypes"], json!(["Audio"]));
     Ok(())
 }
