@@ -248,6 +248,8 @@ pub fn routes(route: &mut Router) {
         route.delete("/PlayingItems/{itemId}", api(extras::playing_stopped));
         route.post("/UserItems/{itemId}/Rating", api(userdata::rate));
         route.delete("/UserItems/{itemId}/Rating", api(userdata::unrate));
+        route.post("/Users/{userId}/Items/{itemId}/Rating", api(userdata::rate_for_user));
+        route.delete("/Users/{userId}/Items/{itemId}/Rating", api(userdata::unrate_for_user));
         route.get("/MediaSegments/{itemId}", api(media_segments::index));
         route.get("/Users/{userId}/Items/{itemId}", api(items::show_for_user));
         route.get("/UserItems/Resume", api(items::latest::resume));

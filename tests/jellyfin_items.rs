@@ -376,10 +376,11 @@ async fn latest_and_resume_list_the_user_items(app: Application) -> laravel::Res
     for name in ["Half Loop", "Defiant Jazz"] {
         create!(Item { library_id: library.id, parent_id: episode.parent_id, series_id: episode.series_id, kind: "Episode", name: name, sort_name: name }).await?;
     }
-    let grouped = app.get("/items/latest").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.json();
+    // A movies library lists Movie by default, as Jellyfin: the episodes are asked for.
+    let grouped = app.get("/items/latest?includeItemTypes=Movie,Episode").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.json();
     let kinds: Vec<(&str, u64)> = grouped.as_array().unwrap().iter().map(|i| (i["Type"].as_str().unwrap(), i["ChildCount"].as_u64().unwrap_or(0))).collect();
     assert!(kinds.len() == 2 && kinds.contains(&("Series", 2)), "{kinds:?}");
-    let flat = app.get("/items/latest?GroupItems=false").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.json();
+    let flat = app.get("/items/latest?GroupItems=false&includeItemTypes=Movie,Episode").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.json();
     assert_eq!(flat.as_array().map(Vec::len), Some(3));
     // The show is finished: its episode leaves Resume, the movie stays.
     SeriesProgress::rebuild().await?;

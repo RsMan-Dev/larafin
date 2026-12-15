@@ -7,14 +7,14 @@ use laravel::str::Uuid;
 use laravel::time::Timestamp;
 
 use crate::config::server::server_id;
-use crate::jellyfin::api::items::{self, ItemQuery, conditions_and_engine, library_allowed, parent_of, restricted, visible};
+use crate::jellyfin::api::items::{self, ItemQuery, conditions, conditions_and_engine, library_allowed, parent_of, restricted, visible};
 use crate::jellyfin::api::listing::{self, Page};
 use crate::jellyfin::api::search::engine_driver;
 use crate::jellyfin::item_attributes::ItemView;
 use crate::jellyfin::resources::{self, parse_id};
 use crate::jellyfin::scoped::Scoped;
 use crate::jellyfin::shape::Shape;
-use crate::models::{Item, Library, SeriesProgress, User};
+use crate::models::{Device, Item, Library, SeriesProgress, User};
 
 /// `GET /items/latest`, as Jellyfin 12.4: the newest videos under the parent, else under the user's first library not
 /// excluded from Latest, which picks the rule: a TV library gives one entry per series (`latest_shows`), a movie library
@@ -36,25 +36,27 @@ pub async fn latest(Authenticated(me): Authenticated<User>, Query(choice): Query
     // The kind of the parent library, read with the conditions: a library's own id only, as `Library::find` did.
     let parent_kind = parent.as_ref().and_then(|p| p.library.as_ref().filter(|(l, _)| l.id == p.id).map(|(l, _)| l.kind.clone()));
     let has_parent = parent.is_some();
-    // Named, so a library's collections are not read for a list that never holds one.
-    query.include_item_types.get_or_insert_with(|| "Movie,Episode,Video,MusicVideo,Trailer".into());
-    let (mut conds, engine) = conditions_and_engine(&user, &query, parent).await?;
     // The filters SQL and the engine both get: kept apart so the engine's list can take the same ones.
     let mut extra = Vec::new();
-    let kind = if has_parent {
-        parent_kind
+    let kinds: Vec<String> = if has_parent {
+        parent_kind.into_iter().collect()
     } else {
         let excluded: Vec<Uuid> = config.latest_items_excludes.iter().filter_map(|id| parse_id(id)).collect();
         if !excluded.is_empty() {
             extra.push(Item::library_id.is_null() | Item::library_id.is_not_in(excluded.clone()));
         }
         let libraries = Library::query().order_by(Library::name).get().await?;
-        libraries.into_iter().find(|l| library_allowed(&user, Some(l.id)) && !excluded.contains(&l.id)).map(|l| l.kind)
+        libraries.into_iter().filter(|l| library_allowed(&user, Some(l.id)) && !excluded.contains(&l.id)).map(|l| l.kind).collect()
     };
+    // Named by the libraries' kinds when none is asked, as Jellyfin's UserViewManager; named, so collections are not read for it.
+    query.include_item_types.get_or_insert_with(|| default_types(&kinds));
+    let (mut conds, engine) = conditions_and_engine(&user, &query, parent).await?;
     conds.extend(extra.iter().cloned());
     let base = conds.iter().cloned().fold(Item::query(), |q, c| q.filter(c));
     let newest = |q: db::Builder<Item>, n: usize| q.filter(Item::primary_version_id.is_null()).order_by(Item::created_at.desc()).order_by(Item::id.desc()).limit(n as u64).get();
-    let found = match (grouped, kind.as_deref()) {
+    // Shows are grouped when a shows library is among them, as latest_shows also reads the other kinds.
+    let grouped_kind = if kinds.iter().any(|k| k == "tvshows") { Some("tvshows") } else { kinds.first().map(String::as_str) };
+    let found = match (grouped, grouped_kind) {
         (true, Some("tvshows")) => latest_shows(&user, &conds, limit).await?,
         (true, Some("movies" | "music")) => match engine_latest(&user, engine.clone(), &extra, vec![col("created_micros").desc(), col("sort_name").desc()], limit).await? {
             Some(found) => found,
@@ -249,6 +251,28 @@ pub async fn resume(Authenticated(me): Authenticated<User>, Query(choice): Query
         others = others.filter(col("user_item.item_id").is_in(Item::query().filter(visible(&user).await?).select_column(Item::id)));
     }
     found.extend(others.get::<(Option<Timestamp>, Uuid)>().await?);
+    // As Jellyfin's resume: a parent or a term scopes the list recursively; without a parent, the libraries Latest excludes stay out.
+    let excluded: Vec<Uuid> = if query.parent_id.is_none() { user.configuration.as_ref().map(|c| c.value().latest_items_excludes.iter().filter_map(|id| parse_id(id)).collect()).unwrap_or_default() } else { Vec::new() };
+    let narrowed = query.parent_id.is_some() || query.search_term.is_some();
+    if narrowed || !excluded.is_empty() {
+        let mut keep = Item::query().filter(Item::id.is_in(found.iter().map(|f| f.1).collect::<Vec<_>>()));
+        if narrowed {
+            keep = conditions(&user, &ItemQuery { recursive: Some(true), ..query.clone() }).await?.into_iter().fold(keep, |q, c| q.filter(c));
+        }
+        if !excluded.is_empty() {
+            let libraries: Vec<Uuid> = Library::query().get().await?.into_iter().filter(|l| library_allowed(&user, Some(l.id)) && !excluded.contains(&l.id)).map(|l| l.id).collect();
+            keep = keep.filter(Item::library_id.is_in(libraries));
+        }
+        let kept: HashSet<Uuid> = keep.pluck(Item::id).await?.into_iter().collect();
+        found.retain(|f| kept.contains(&f.1));
+    }
+    // As Jellyfin's excludeActiveSessions: what the user's devices play now steps aside.
+    if query.exclude_active_sessions.unwrap_or(false) {
+        let devices = Device::query().filter(Device::user_id.eq(user.id) & Device::api_key.is_null()).pluck(Device::id).await?;
+        let (_, _, _, playing) = crate::jellyfin::api::remote::session_state(&devices).await?;
+        let playing: HashSet<Uuid> = playing.into_iter().flatten().map(|p| p.item).collect();
+        found.retain(|f| !playing.contains(&f.1));
+    }
     found.sort_by_key(|a| std::cmp::Reverse(a.0));
     let start = query.start_index as usize;
     let page: Vec<Uuid> = found.iter().skip(start).take(query.limit.map_or(usize::MAX, |l| l as usize)).map(|f| f.1).collect();
@@ -258,5 +282,25 @@ pub async fn resume(Authenticated(me): Authenticated<User>, Query(choice): Query
     items.sort_by_key(|e| place[&e.id]);
     let view = listing::view(&mut items, &user, server_id(), shape).await?;
     Ok(Scoped(view, Page { items, total_record_count, start_index: start as u64, owner_id: None }))
+}
+
+/// The types of the libraries' kinds, joined: a movies library gives Movie, a shows library Episode, and others the
+/// mixed set, unioned over the libraries since Jellyfin lists each library by its own kind.
+fn default_types(kinds: &[String]) -> String {
+    let mut types: Vec<&str> = Vec::new();
+    for kind in kinds {
+        let own: &[&str] = match kind.as_str() {
+            "movies" => &["Movie"],
+            "tvshows" => &["Episode"],
+            "music" => &["Audio"],
+            _ => &["Movie", "Episode", "Video", "MusicVideo", "Trailer"],
+        };
+        for &t in own {
+            if !types.contains(&t) {
+                types.push(t);
+            }
+        }
+    }
+    if types.is_empty() { "Movie,Episode,Video,MusicVideo,Trailer".into() } else { types.join(",") }
 }
 

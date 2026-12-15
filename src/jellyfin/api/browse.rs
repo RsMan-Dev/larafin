@@ -804,6 +804,7 @@ pub struct Counts {
     artist_count: u64,
     program_count: u64,
     trailer_count: u64,
+    game_count: u64,
     song_count: u64,
     album_count: u64,
     music_video_count: u64,
@@ -836,6 +837,9 @@ pub async fn counts(Authenticated(me): Authenticated<User>, Query(choice): Query
         album_count: of("MusicAlbum"),
         trailer_count: of("Trailer"),
         music_video_count: of("MusicVideo"),
+        program_count: of("Program"),
+        game_count: of("Game"),
+        book_count: of("Book"),
         // Jellyfin sums every type, folders included: the user's library folders are items of their own.
         item_count: rows.iter().map(|r| r.total as u64).sum::<u64>() + libraries,
         ..Default::default()

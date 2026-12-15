@@ -372,8 +372,8 @@ async fn seasons_and_episodes_send_an_empty_series_studio(app: Application) -> l
 #[laravel::test]
 async fn name_details_views_and_folders_have_chapters_and_genres_user_data(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
-    let token = token(&app, &user).await;
-    let get = |path: &str| app.get(path).header("authorization", format!("MediaBrowser Token=\"{}\"", token));
+    let user_token = token(&app, &user).await;
+    let get = |path: &str| app.get(path).header("authorization", format!("MediaBrowser Token=\"{}\"", user_token));
     let genre = get("/Genres/Drama").await.assert_ok().json();
     assert_eq!((&genre["Chapters"], &genre["UserData"]["Key"]), (&json!([]), &json!("Genre-Drama")));
     let music = get("/MusicGenres/Rock").await.assert_ok().json();
@@ -384,8 +384,13 @@ async fn name_details_views_and_folders_have_chapters_and_genres_user_data(app: 
     assert_eq!(artist["UserData"]["Key"], "Artist-Nobody");
     assert_eq!(get("/Years/2001").await.assert_ok().json()["Chapters"], json!([]));
     assert_eq!(get("/Items/root").await.assert_ok().json()["Chapters"], json!([]));
-    let folders = get("/Library/MediaFolders").await.assert_ok().json();
+    // As Jellyfin's RequiresElevation: the media folders are the administrators' alone.
+    let mut admin = User::factory().create().await?;
+    update!(admin { is_admin: true }).await?;
+    let admin_token = token(&app, &admin).await;
+    let folders = app.get("/Library/MediaFolders").header("authorization", format!("MediaBrowser Token=\"{}\"", admin_token)).await.assert_ok().json();
     assert!(folders.get("Items").is_some());
+    get("/Library/MediaFolders").await.assert_status(403);
     let views = get("/UserViews").await.assert_ok().json();
     assert!(views["Items"].as_array().unwrap().iter().all(|v| v["Chapters"] == json!([])));
     // Like Jellyfin, a roots listing sends DateLastMediaAdded and Chapters only when the fields are asked for.

@@ -5,7 +5,6 @@ use serde::Serialize;
 
 use crate::jellyfin::configuration::{ImageOption, ImageType};
 use crate::models::User;
-use crate::policies::AdminPolicy;
 
 const OMDB: &str = "The Open Movie Database";
 const EMBEDDED: &str = "Embedded Image Extractor";
@@ -139,8 +138,7 @@ fn similar_providers(kind: &str) -> Vec<Choice> {
 }
 
 /// `GET /Libraries/AvailableOptions?LibraryContentType=&IsNewLibrary=`
-pub async fn available_options(Authenticated(me): Authenticated<User>, Query(q): Query<OptionsQuery>) -> laravel::Result<Json<AvailableOptions>> {
-    me.authorize(AdminPolicy::manage, ()).await?;
+pub async fn available_options(Authenticated(_): Authenticated<User>, Query(q): Query<OptionsQuery>) -> laravel::Result<Json<AvailableOptions>> {
     let new = q.is_new_library;
     let (kinds, local) = kinds(q.library_content_type.as_deref());
     let type_options = kinds

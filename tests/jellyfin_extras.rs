@@ -34,7 +34,7 @@ async fn years_ancestors_rating_and_legacy_playing(app: Application) -> laravel:
     get(format!("/Items/{id}")).await.assert_ok().assert_json_path("Type", "Year").assert_json_path("Name", "1995");
     let ancestors = get(format!("/Items/{}/Ancestors", episode.id.simple())).await.assert_ok().json();
     let kinds: Vec<&str> = ancestors.as_array().unwrap().iter().map(|a| a["Type"].as_str().unwrap()).collect();
-    assert_eq!(kinds, ["Season", "Series", "CollectionFolder", "UserRootFolder"]);
+    assert_eq!(kinds, ["Season", "Series", "CollectionFolder", "AggregateFolder"]);
     let clock = get("/GetUtcTime".into()).await.assert_ok().json();
     assert!(clock["RequestReceptionTime"].as_str().unwrap().ends_with('Z'), "{clock}");
     assert!(clock["ResponseTransmissionTime"].as_str().unwrap().ends_with('Z'), "{clock}");

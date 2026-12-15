@@ -18,6 +18,7 @@ use crate::jellyfin::base_item::{BaseItem, extends};
 use crate::jellyfin::shape::Shape;
 use crate::jellyfin::resources::{self, csv_ids, parse_id};
 use crate::models::{Channel, Genre, Item, Library, Person, PlaylistEntry, PlaylistUser, Program, Text, Trailer, TunerHost, User, UserItem};
+use crate::policies::AdminPolicy;
 pub mod latest;
 pub(crate) use crate::jellyfin::api::access::{find_visible, library_allowed, may_see, restricted, user_item, visible, visible_engine, with_languages};
 
@@ -193,6 +194,7 @@ pub struct ItemQuery {
     #[serde(default)]
     pub(crate) start_index: u64,
     pub(crate) limit: Option<u64>,
+    exclude_active_sessions: Option<bool>,
     pub(crate) media_types: Option<String>,
     pub(crate) exclude_item_types: Option<String>,
     #[serde(default = "defaults::yes")]
@@ -230,7 +232,7 @@ pub struct ItemQuery {
 impl Default for ItemQuery {
     fn default() -> Self {
         Self { parent_id: None, include_item_types: None, search_term: None, genres: None, tags: None, ids: None, studios: None, studio_ids: None, is_favorite: None, is_played: None, is_locked: None, filters: None, recursive: None,
-            sort_by: None, sort_order: None, start_index: 0, limit: None, media_types: None, exclude_item_types: None, group_items: true, person_ids: None, artist_ids: None, album_artist_ids: None,
+            sort_by: None, sort_order: None, start_index: 0, limit: None, exclude_active_sessions: None, media_types: None, exclude_item_types: None, group_items: true, person_ids: None, artist_ids: None, album_artist_ids: None,
             contributing_artist_ids: None, album_ids: None, artists: None, audio_languages: None, subtitle_languages: None, name_starts_with: None, name_starts_with_or_greater: None, name_less_than: None,
             years: None, exclude_item_ids: None, ancestor_ids: None, parent_index_number: None, index_number: None, is_movie: None, is_series: None, is_missing: None, location_types: None,
             is_hd: None, is_4k: None, min_width: None, min_height: None, max_width: None, max_height: None }
@@ -316,7 +318,9 @@ pub(crate) fn folder(id: String, name: &str, kind: &'static str, collection_type
 }
 
 /// `GET /Library/MediaFolders`: one entry per library.
-pub async fn views() -> laravel::Result<Json<Page<View>>> {
+pub async fn views(Authenticated(me): Authenticated<User>) -> laravel::Result<Json<Page<View>>> {
+    // As Jellyfin's RequiresElevation: the libraries' paths and ids are the administrators' to see.
+    me.authorize(AdminPolicy::manage, ()).await?;
     let items: Vec<View> = library_views(server_id(), None).await?.into_iter().map(View::without_user).collect();
     let total_record_count = items.len() as u64;
     Ok(Json(Page { items, total_record_count, start_index: 0, owner_id: None }))
@@ -498,6 +502,17 @@ pub(crate) struct Parent {
 pub(crate) async fn parent_of(id: Uuid) -> laravel::Result<Parent> {
     let (kinds, library) = tokio::try_join!(Item::query().filter(Item::id.eq(id)).pluck(Item::kind), library_of(id))?;
     Ok(Parent { id, special: kinds.into_iter().filter(|k| k == "BoxSet" || k == "Playlist").collect(), library })
+}
+
+/// Whether the user may open the folder at `id`: its library, or the item itself. An unknown id is the user's root, open to all.
+async fn parent_visible(user: &User, id: Uuid) -> laravel::Result<bool> {
+    match library_of(id).await? {
+        Some((library, _)) => Ok(library_allowed(user, Some(library.id))),
+        None => Ok(match Item::find(id).await? {
+            Some(item) => may_see(user, &item).await?,
+            None => true,
+        }),
+    }
 }
 
 async fn parent_in(query: &ItemQuery) -> laravel::Result<Option<Parent>> {
@@ -782,9 +797,16 @@ async fn split_conditions(user: &User, query: &ItemQuery, parent: Option<Parent>
     if let Some(played) = query.is_played {
         flags.push(if played { "IsPlayed" } else { "IsUnplayed" }.to_owned());
     }
+    // As Jellyfin's ApplyFilters, opposite filters together are an ArgumentException: a 400.
+    if [("IsFolder", "IsNotFolder"), ("IsPlayed", "IsUnplayed"), ("Likes", "Dislikes")].iter().any(|(a, b)| flags.iter().any(|f| f == a) && flags.iter().any(|f| f == b)) {
+        return Err(laravel::abort(400));
+    }
     for flag in flags {
         // The likes have no document field the engine reads: they stay in SQL.
         let (sql, document) = match flag.as_str() {
+            "IsFolder" => (!Item::kind.is_in(listing::LEAF_KINDS), None),
+            "IsNotFolder" => (Item::kind.is_in(listing::LEAF_KINDS), None),
+            "Dislikes" => (user_item(user, UserItem::likes.eq(false)), None),
             "IsFavorite" => (user_item(user, UserItem::is_favorite.eq(true)), Some(col("favorite_of").is_in(vec![user.id]))),
             "IsPlayed" => (user_item(user, UserItem::played.eq(true)), Some(col("played_by").is_in(vec![user.id]))),
             "IsUnplayed" => (!user_item(user, UserItem::played.eq(true)), Some(col("played_by").is_not_in(vec![user.id]))),
@@ -870,10 +892,20 @@ pub async fn trailers(Authenticated(me): Authenticated<User>, Query(choice): Que
 }
 
 /// `GET /items`: a filtered, sorted page of items.
-pub async fn index(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Query(query): Query<ItemQuery>, Query(shape): Query<Shape>) -> laravel::Result<UseApi<Response, Json<Listing>>> {
+pub async fn index(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Query(mut query): Query<ItemQuery>, Query(shape): Query<Shape>) -> laravel::Result<UseApi<Response, Json<Listing>>> {
     let user = choice.user(me).await?;
     if query.include_item_types.as_deref() == Some("TvChannel") {
         return Ok(super::live_tv::channel_page(&user, query.start_index, query.limit, &Default::default(), true, server_id()).await?.into_response().into());
+    }
+    if let Some(id) = query.parent_id.as_deref().and_then(parse_id) {
+        // As Jellyfin's IsVisible on the parent: a folder the user may not open answers 401, not an empty page.
+        if !parent_visible(&user, id).await? {
+            return Err(laravel::abort(401));
+        }
+        // As Jellyfin, a library lists its items recursively when a type is asked and Recursive is not given.
+        if query.recursive.is_none() && query.include_item_types.as_deref().is_some_and(|t| !t.is_empty()) && matches!(library_of(id).await?, Some((l, None)) if l.id == id) {
+            query.recursive = Some(true);
+        }
     }
     // Like Jellyfin, no parent, recursion, ids or filter (`HasFilters` makes the root a search): the user's root folders.
     // The Folders view (EnableFolderView) lists the libraries too, without the playlists folder.

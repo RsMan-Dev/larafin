@@ -113,7 +113,8 @@ pub async fn of_item(Authenticated(me): Authenticated<User>, Query(choice): Quer
     if !Item::query().filter(items::visible(&user).await? & Item::id.eq(id)).exists().await? {
         return Err(laravel::abort(404));
     }
-    let base = Item::query().filter(Item::kind.eq("BoxSet") & Item::id.is_in(db::table("collection_item").select(["collection_id"]).filter(col("item_id").eq(id))));
+    // As Jellyfin's GetCollectionsContainingItem(user): only the BoxSets the user may see.
+    let base = Item::query().filter(Item::kind.eq("BoxSet") & Item::id.is_in(db::table("collection_item").select(["collection_id"]).filter(col("item_id").eq(id))) & items::visible(&user).await?);
     let total_record_count = base.clone().count().await?;
     let found = listing::eager(base.order_by(Item::sort_name.asc()).order_by(Item::name.asc()).offset(query.start_index), &shape, &user);
     let mut sets = match query.limit {

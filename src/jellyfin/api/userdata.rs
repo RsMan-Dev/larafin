@@ -25,7 +25,10 @@ pub struct UserDataInput {
     is_favorite: Option<bool>,
     played: Option<bool>,
     playback_position_ticks: Option<i64>,
+    play_count: Option<i32>,
+    likes: Option<bool>,
     rating: Option<f64>,
+    last_played_date: Option<String>,
 }
 
 /// The item at `id` when the user can see it; none for a person, genre or studio, or an unknown id.
@@ -105,7 +108,6 @@ async fn set_channel_rating(user: &User, id: &str, likes: Option<bool>) -> larav
 }
 
 async fn set_favorite(user: &User, id: &str, on: bool) -> laravel::Result<Json<UserDataResource>> {
-    user.authorize(AdminPolicy::edit_preferences, ()).await?;
     let Some(item) = visible_item(id, user).await? else { return set_name_favorite(user, id, on).await };
     let mut row = user_item(user, item.id).await?;
     update!(row { is_favorite: on }).await?;
@@ -194,7 +196,6 @@ pub struct RatingQuery {
 /// `POST /user_items/{id}/rating?likes=`
 pub async fn rate(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Params(id): Params<String>, Query(rating): Query<RatingQuery>) -> laravel::Result<Json<UserDataResource>> {
     let user = choice.user(me).await?;
-    user.authorize(AdminPolicy::edit_preferences, ()).await?;
     let Some(item) = visible_item(&id, &user).await? else { return set_channel_rating(&user, &id, Some(rating.likes)).await };
     let mut row = user_item(&user, item.id).await?;
     update!(row { rating: Some(if rating.likes { 10.0 } else { 1.0 }), likes: Some(rating.likes) }).await?;
@@ -205,12 +206,19 @@ pub async fn rate(Authenticated(me): Authenticated<User>, Query(choice): Query<U
 /// `DELETE /user_items/{id}/rating`
 pub async fn unrate(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Params(id): Params<String>) -> laravel::Result<Json<UserDataResource>> {
     let user = choice.user(me).await?;
-    user.authorize(AdminPolicy::edit_preferences, ()).await?;
     let Some(item) = visible_item(&id, &user).await? else { return set_channel_rating(&user, &id, None).await };
     let mut row = user_item(&user, item.id).await?;
     update!(row { rating: None, likes: None }).await?;
     calls::dispatch(EventKind::UserDataSaved, Some(user.id), Some(item.id), "UpdateUserRating");
     changed(&user, &row, &item).await
+}
+
+pub async fn rate_for_user(Authenticated(me): Authenticated<User>, Params((user_id, id)): Params<(String, String)>, Query(rating): Query<RatingQuery>) -> laravel::Result<Json<UserDataResource>> {
+    rate(Authenticated(super::users::target(&me, Some(&user_id)).await?), Query(super::users::UserChoice::default()), Params(id), Query(rating)).await
+}
+
+pub async fn unrate_for_user(Authenticated(me): Authenticated<User>, Params((user_id, id)): Params<(String, String)>) -> laravel::Result<Json<UserDataResource>> {
+    unrate(Authenticated(super::users::target(&me, Some(&user_id)).await?), Query(super::users::UserChoice::default()), Params(id)).await
 }
 
 /// `POST /user_favorite_items/{id}`
@@ -274,6 +282,8 @@ async fn name_data(user: &User, id: &str) -> laravel::Result<Json<UserDataResour
 /// `GET /user_items/{id}/user_data`
 pub async fn show_data(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Params(id): Params<String>) -> laravel::Result<Json<UserDataResource>> {
     let user = choice.user(me).await?;
+    // As Jellyfin's AssertCanUpdateUser with restrictUserPreferences: an admin, or a user allowed to edit preferences.
+    user.authorize(AdminPolicy::edit_preferences, ()).await?;
     let Some(item) = visible_item(&id, &user).await? else { return name_data(&user, &id).await };
     // As Jellyfin, reading data of an item never played answers the defaults without storing a row.
     let row = UserItem::first_where(UserItem::user_id.eq(user.id) & UserItem::item_id.eq(item.id)).await?;
@@ -307,6 +317,17 @@ pub async fn update_data(Authenticated(me): Authenticated<User>, Query(choice): 
     }
     if let Some(ticks) = input.playback_position_ticks {
         update = update.position_ms(resources::ms(ticks).max(0));
+    }
+    if let Some(count) = input.play_count {
+        update = update.play_count(count);
+    }
+    // As Jellyfin's UserItemData.Likes: a thumb is a rating of 10 or 1, unless a rating is given too.
+    if let Some(likes) = input.likes.filter(|_| input.rating.is_none()) {
+        update = update.likes(Some(likes)).rating(Some(if likes { 10.0 } else { 1.0 }));
+    }
+    if let Some(date) = input.last_played_date {
+        let at: laravel::time::Timestamp = date.parse().or_else(|_| format!("{date}Z").parse()).map_err(|_| laravel::abort(400))?;
+        update = update.last_played_at(Some(at));
     }
     update.await?;
     calls::dispatch(EventKind::UserDataSaved, Some(user.id), Some(item.id), "UpdateUserData");
