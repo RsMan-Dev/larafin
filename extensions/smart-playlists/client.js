@@ -62,7 +62,7 @@ export default async function (host) {
         }
 
         function editor(def) {
-            const draft = def ? structuredClone(def) : { id: '', name: '', media: 'Movie', rules: [], match: 'all', sort: { field: 'Name', order: 'asc' }, limit: null };
+            const draft = def ? JSON.parse(JSON.stringify(def)) : { id: '', name: '', media: 'Movie', rules: [], match: 'all', sort: { field: 'Name', order: 'asc' }, limit: null };
             const message = tag('div', '', 'alert');
             const rulesBox = tag('div');
             const redraw = () => {
@@ -104,7 +104,7 @@ export default async function (host) {
                 select(SORTABLE, draft.sort.field, (f) => host.t('field_' + f), (f) => (draft.sort.field = f)),
                 select(['asc', 'desc'], draft.sort.order, (o) => host.t(o), (o) => (draft.sort.order = o)),
                 tag('p', host.t('limit')),
-                Object.assign(tag('input', '', 'focusable'), { type: 'number', min: 1, value: draft.limit ?? '', oninput: (e) => (draft.limit = e.target.value) }),
+                Object.assign(tag('input', '', 'focusable'), { type: 'number', min: 1, value: draft.limit == null ? '' : draft.limit, oninput: (e) => (draft.limit = e.target.value) }),
                 message,
                 button(host.t('save'), save),
                 button(host.t('cancel'), lists),

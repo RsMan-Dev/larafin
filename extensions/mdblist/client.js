@@ -1,4 +1,9 @@
 // MDBList lists as collections, at /web/extensions/mdblist/: the lists, their editor and a sync button. Plain DOM.
+const refill = (el, ...nodes) => {
+    while (el.firstChild) el.removeChild(el.firstChild);
+    nodes.forEach((n) => el.appendChild(n));
+};
+
 const tag = (name, text, className) => Object.assign(document.createElement(name), className ? { className } : {}, text ? { textContent: text } : {});
 const button = (text, onClick) => {
     const b = Object.assign(tag('button', text, 'focusable'), { type: 'button', onclick: onClick });
@@ -22,9 +27,9 @@ export default function (host) {
         const failed = (m) => (note.textContent = typeof m === 'string' && m ? m : t('failed'));
 
         function list() {
-            box.replaceChildren(tag('p', t('loading')));
+            refill(box, tag('p', t('loading')));
             request('GET', '/lists').then((all) => {
-                box.replaceChildren(
+                refill(box, 
                     tag('h1', 'section-title', t('title')),
                     tag('p', t('ownNote')),
                     button(t('new'), () => editor(null)),
@@ -53,7 +58,7 @@ export default function (host) {
                 tag('label', label),
                 Object.assign(tag('input', '', 'focusable'), { type: 'text', value: draft[key], oninput: (e) => (draft[key] = e.target.value) }),
             ];
-            box.replaceChildren(
+            refill(box, 
                 tag('h1', 'section-title', t('title')),
                 tag('p', t('sourceHelp')),
                 ...field('source', t('source')),

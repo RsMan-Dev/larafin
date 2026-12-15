@@ -1,4 +1,9 @@
 // Automatic collections for administrators, at /web/extensions/auto-collections/: the rules, their editor, a preview and a sync button. Plain DOM.
+const refill = (el, ...nodes) => {
+    while (el.firstChild) el.removeChild(el.firstChild);
+    nodes.forEach((n) => el.appendChild(n));
+};
+
 const tag = (name, text, className) => Object.assign(document.createElement(name), className ? { className } : {}, text ? { textContent: text } : {});
 const button = (text, onClick) => {
     const b = Object.assign(tag('button', text, 'focusable'), { type: 'button', onclick: onClick });
@@ -36,9 +41,9 @@ export default function (host) {
         const failed = (m) => (note.textContent = typeof m === 'string' && m ? m : t('failed'));
 
         function list() {
-            box.replaceChildren(tag('p', t('loading')));
+            refill(box, tag('p', t('loading')));
             request('GET', '/rules').then((all) => {
-                box.replaceChildren(
+                refill(box, 
                     tag('h1', 'section-title', t('title')),
                     tag('p', t('ownNote')),
                     button(t('new'), () => editor(null)),
@@ -56,8 +61,8 @@ export default function (host) {
                 tag('span', rule.name),
                 ...(rule.error ? [tag('div', rule.error, 'alert')] : []),
                 button(t('preview'), () => request('GET', `/rules/${rule.id}/preview`).then((p) => {
-                    details.replaceChildren(tag('p', `${t('previewCount')}: ${p.count}`), ...(p.names.length ? p.names.map((n) => tag('div', n)) : [tag('p', t('noMatch'))]));
-                }, (m) => details.replaceChildren(tag('div', typeof m === 'string' && m ? m : t('failed'), 'alert')))),
+                    refill(details, tag('p', `${t('previewCount')}: ${p.count}`), ...(p.names.length ? p.names.map((n) => tag('div', n)) : [tag('p', t('noMatch'))]));
+                }, (m) => refill(details, tag('div', typeof m === 'string' && m ? m : t('failed'), 'alert')))),
                 button(t('edit'), () => editor(rule)),
                 button(t('delete'), () => window.confirm(t('confirmDelete')) && request('DELETE', `/rules/${rule.id}`).then(list, failed)),
             );
@@ -68,7 +73,7 @@ export default function (host) {
 
         function editor(rule) {
             note.textContent = '';
-            const draft = rule ? structuredClone(rule) : { id: '', name: '', match: 'all', kinds: ['Movie'], conditions: [] };
+            const draft = rule ? JSON.parse(JSON.stringify(rule)) : { id: '', name: '', match: 'all', kinds: ['Movie'], conditions: [] };
             const conditions = tag('div');
             const conditionRow = (c) => {
                 const value = Object.assign(tag('input', '', 'focusable'), { type: NUMBERS.includes(c.field) ? 'number' : 'text', value: c.value, oninput: (e) => (c.value = e.target.value) });
@@ -81,7 +86,7 @@ export default function (host) {
                 );
                 return line;
             };
-            const redraw = () => conditions.replaceChildren(...draft.conditions.map(conditionRow), button(t('conditionAdd'), () => (draft.conditions.push({ field: 'Title', op: 'is', value: '' }), redraw())));
+            const redraw = () => refill(conditions, ...draft.conditions.map(conditionRow), button(t('conditionAdd'), () => (draft.conditions.push({ field: 'Title', op: 'is', value: '' }), redraw())));
             const name = Object.assign(tag('input', '', 'focusable'), { type: 'text', value: draft.name, oninput: (e) => (draft.name = e.target.value) });
             const kinds = tag('div');
             kinds.append(...KINDS.map((k) => {
@@ -96,7 +101,7 @@ export default function (host) {
             }));
             const matching = select(['all', 'any'], draft.match, (m) => t(m === 'all' ? 'matchAll' : 'matchAny'), (m) => (draft.match = m));
             redraw();
-            box.replaceChildren(
+            refill(box, 
                 tag('h1', 'section-title', t('title')),
                 tag('label', t('name')), name,
                 tag('label', t('match')), matching,

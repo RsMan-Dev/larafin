@@ -1,6 +1,11 @@
 // The merge page for administrators, at /web/extensions/merge-versions/: the groups that would merge, a button to merge
 // them (a background task), and one to split every item with several versions in the chosen libraries. Plain DOM.
 
+const refill = (el, ...nodes) => {
+    while (el.firstChild) el.removeChild(el.firstChild);
+    nodes.forEach((n) => el.appendChild(n));
+};
+
 const tag = (name, className, text) => Object.assign(document.createElement(name), className ? { className } : {}, text == null ? {} : { textContent: text });
 
 export default function (host) {
@@ -12,7 +17,7 @@ export default function (host) {
     host.page((el) => {
         const box = tag('div', 'mx-auto max-w-5xl px-4 py-6');
         const out = tag('div');
-        const say = (node) => out.replaceChildren(node);
+        const say = (node) => refill(out, node);
         const fail = () => say(tag('p', 'empty', host.t('failed')));
         const call = (path, init) => host.fetch(path, init).catch(() => ({ ok: false, status: 0 }));
         const button = (label, onclick) => Object.assign(tag('button', '', label), { onclick });
@@ -35,7 +40,7 @@ export default function (host) {
         const row = tag('div');
         row.append(button(host.t('preview'), preview), button(host.t('merge'), merge), button(host.t('splitAll'), split));
         box.append(tag('h1', 'section-title', host.t('title')), row, out);
-        el.replaceChildren(box);
+        refill(el, box);
         preview();
     });
 }

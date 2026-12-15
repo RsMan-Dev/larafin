@@ -8,13 +8,19 @@ export default async function (host) {
     let themes, state, css;
     try {
         [themes, state, css] = await Promise.all([get('/themes').then((r) => r.json()), get('/me').then((r) => r.json()), get('/custom.css').then((r) => r.text())]);
-    } catch {
+    } catch (e) {
         return; // not signed in: the core's palette stays
     }
-    const base = Object.fromEntries(SWATCH.map((key) => [key, getComputedStyle(root).getPropertyValue(key).trim()]));
-    const keys = [...new Set(themes.flatMap((t) => t.vars.map(([key]) => key)))];
-    const find = (id) => themes.find((t) => t.id === id) ?? themes[0];
-    const colour = (theme, key) => theme.vars.find(([k]) => k === key)?.[1] ?? base[key];
+    const base = SWATCH.reduce((acc, key) => {
+        acc[key] = getComputedStyle(root).getPropertyValue(key).trim();
+        return acc;
+    }, {});
+    const keys = [...new Set([].concat(...themes.map((t) => t.vars.map(([key]) => key))))];
+    const find = (id) => themes.find((t) => t.id === id) || themes[0];
+    const colour = (theme, key) => {
+        const hit = theme.vars.find(([k]) => k === key);
+        return hit && hit[1] != null ? hit[1] : base[key];
+    };
     const apply = (theme) => {
         for (const key of keys) root.style.removeProperty(key);
         for (const [key, value] of theme.vars) root.style.setProperty(key, value);

@@ -64,7 +64,7 @@ export default function (host) {
             box.textContent = '';
             box.append(node);
         };
-        const saved = (r) => (r.ok ? reload() : r.text().then((message) => alert(message)));
+        const saved = (r) => (r.ok ? reload() : undefined);
         const move = (tabs, i, dir) => {
             const ids = tabs.map((tab) => tab.id);
             const j = i + dir;
@@ -116,6 +116,27 @@ export default function (host) {
             return panel;
         };
 
+        // The first click asks for a second one: the label changes, and a click elsewhere or 4 s later brings it back.
+        const removable = (tab) => {
+            const b = button('remove', null);
+            let timer = 0;
+            const calm = () => {
+                clearTimeout(timer);
+                document.removeEventListener('pointerdown', outside, true);
+                b.textContent = t('remove');
+                b.onclick = ask;
+            };
+            const outside = (e) => e.target !== b && calm();
+            const ask = () => {
+                b.textContent = t('removeConfirm');
+                b.onclick = () => (calm(), send(`/admin/tabs/${encodeURIComponent(tab.id)}`, 'DELETE').then(saved));
+                timer = setTimeout(calm, 4000);
+                document.addEventListener('pointerdown', outside, true);
+            };
+            b.onclick = ask;
+            return b;
+        };
+
         const list = (tabs, people) => {
             const root = tag('div');
             root.append(tag('h2', 'section-title', t('title')));
@@ -128,7 +149,7 @@ export default function (host) {
                     button('up', () => move(tabs, i, -1), i === 0),
                     button('down', () => move(tabs, i, 1), i === tabs.length - 1),
                     button('edit', () => show(form(tab, tabs, people))),
-                    button('remove', () => send(`/admin/tabs/${encodeURIComponent(tab.id)}`, 'DELETE').then(saved)),
+                    removable(tab),
                 );
                 root.append(row);
             });

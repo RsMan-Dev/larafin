@@ -27,7 +27,7 @@ function save(key, on, input) {
 }
 
 function randomTitle() {
-    app.fetch('/random?type=Any').then((r) => (r.ok ? r.json() : Promise.reject(r.status))).then((d) => app.visit(`/web/items/${d.Id}`), () => alert(t('none')));
+    app.fetch('/random?type=Any').then((r) => (r.ok ? r.json() : Promise.reject(r.status))).then((d) => app.visit(`/web/items/${d.Id}`), () => undefined);
 }
 
 function list() {

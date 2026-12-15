@@ -1,4 +1,9 @@
 // Trailer played in a card while focus or the pointer stays on it: one at a time in the page.
+const refill = (el, ...nodes) => {
+    while (el.firstChild) el.removeChild(el.firstChild);
+    nodes.forEach((n) => el.appendChild(n));
+};
+
 const TYPES = ['Movie', 'Series', 'Season', 'Episode'];
 const KEY = /(?:youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/)|youtu\.be\/)([\w-]{11})/;
 const cache = new Map();
@@ -247,7 +252,7 @@ function popup(host, id, first) {
     undo = host.mount(el, host.ui.Dialog, { label: host.t('popup'), wide: true, onClose: close, children: box, footer: button });
     const dialog = el.querySelector('dialog');
     if (dialog) dialog.style.maxWidth = 'none';
-    const show = (node) => (box.replaceChildren(node), box.classList.remove('trailer-wait'), node);
+    const show = (node) => (refill(box, node), box.classList.remove('trailer-wait'), node);
     const video = (src, broken) => {
         const v = show(Object.assign(document.createElement('video'), { src, controls: true, autoplay: true, muted: !conf.sound }));
         v.addEventListener('error', () => !closed && broken(), { once: true });

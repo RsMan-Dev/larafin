@@ -1,6 +1,11 @@
 // The playback statistics for administrators, at /web/extensions/playback-stats/: totals, time per user, top items, days,
 // hours, weekdays, kinds and clients as bars, then the latest plays. Plain DOM, bars as inline widths.
 
+const refill = (el, ...nodes) => {
+    while (el.firstChild) el.removeChild(el.firstChild);
+    nodes.forEach((n) => el.appendChild(n));
+};
+
 const DAYS = [7, 30, 90, 365];
 const WEEK = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 
@@ -86,8 +91,8 @@ export default function (host) {
     });
     host.page((el) => {
         const box = tag('div', 'mx-auto max-w-5xl px-4 py-6');
-        el.replaceChildren(box);
-        const show = (node) => box.replaceChildren(node);
+        refill(el, box);
+        const show = (node) => refill(box, node);
         const reload = (days, user) => {
             const query = `days=${days}${user ? `&user=${encodeURIComponent(user)}` : ''}`;
             const get = (path) => host.fetch(path).catch(() => ({ ok: false, status: 0 }));

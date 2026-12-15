@@ -1,4 +1,9 @@
 // Last.fm in the preferences: the user links the account on Last.fm's page, unlinks it, or imports the tracks they loved.
+const refill = (el, ...nodes) => {
+    while (el.firstChild) el.removeChild(el.firstChild);
+    nodes.forEach((n) => el.appendChild(n));
+};
+
 const tag = (name, text, className) => Object.assign(document.createElement(name), className ? { className } : {}, text ? { textContent: text } : {});
 const button = (text, onClick) => {
     const b = Object.assign(tag('button', text, 'focusable'), { type: 'button', onclick: onClick });
@@ -43,7 +48,7 @@ export default async function (host) {
                 tries = 0;
                 poll();
             }, () => {
-                page?.close();
+                if (page) page.close();
                 failed();
             });
         }
@@ -66,7 +71,7 @@ export default async function (host) {
     host.page((el, path) => {
         if (path.replace(/\/$/, '') !== 'callback') return;
         const box = tag('div', 'mx-auto max-w-5xl px-4 py-6');
-        el.replaceChildren(box);
+        refill(el, box);
         const params = new URLSearchParams(location.search);
         const state = params.get('state');
         const token = params.get('token');
@@ -74,6 +79,6 @@ export default async function (host) {
         if (!state || !token) return box.append(tag('p', host.t('failed')));
         host.fetch('/callback', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ state, token }) })
             .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
-            .then((d) => box.replaceChildren(tag('p', `${host.t('linked')} ${d.name}`)), () => box.replaceChildren(tag('p', host.t('failed'))));
+            .then((d) => refill(box, tag('p', `${host.t('linked')} ${d.name}`)), () => refill(box, tag('p', host.t('failed'))));
     });
 }

@@ -16,27 +16,28 @@ const link = (host, href, label, attrs = {}) => {
 };
 
 function slide(host, item, n, total) {
-    const logo = item.ImageTags?.Logo;
+    const logo = item.ImageTags && item.ImageTags.Logo;
     const meta = [item.ProductionYear, item.CommunityRating && `★ ${Number(item.CommunityRating).toFixed(1)}`, ...(item.Genres || []).slice(0, 3)]
         .filter(Boolean)
         .join(' · ');
-    const title = logo ? el('img', { class: 'spotlight-logo', src: `/Items/${item.Id}/Images/Logo?maxWidth=600`, alt: item.Name }) : el('h2', { class: 'spotlight-title' }, item.Name);
+    const title = logo ? el('img', { class: 'spotlight-logo', 'data-src': `/Items/${item.Id}/Images/Logo?maxWidth=600`, loading: 'lazy', alt: item.Name }) : el('h2', { class: 'spotlight-title' }, item.Name);
     return el('div', { class: 'spotlight-slide', role: 'group', 'aria-roledescription': 'slide', 'aria-label': `${n} / ${total}` },
-        el('img', { class: 'spotlight-art', src: `/Items/${item.Id}/Images/Backdrop?maxWidth=1920`, alt: '' }),
+        el('img', { class: 'spotlight-art', 'data-src': `/Items/${item.Id}/Images/Backdrop?maxWidth=1920`, loading: 'lazy', alt: '' }),
         el('div', { class: 'spotlight-text' },
             title,
             el('p', { class: 'spotlight-meta' }, meta),
             el('p', { class: 'spotlight-overview' }, item.Overview || ''),
             el('div', { class: 'spotlight-actions' },
-                link(host, `/web/items/${item.Id}/play`, host.t('play'), { 'data-ticks': item.UserData?.PlaybackPositionTicks, 'data-media': item.MediaType }),
+                link(host, `/web/items/${item.Id}/play`, host.t('play'), { 'data-ticks': item.UserData && item.UserData.PlaybackPositionTicks, 'data-media': item.MediaType }),
                 link(host, `/web/items/${item.Id}`, host.t('details')))));
 }
 
 export default function (host) {
     const root = el('section', { class: 'spotlight', 'aria-roledescription': 'carousel', 'aria-label': host.t('label'), hidden: '' });
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+    let start = () => {}; // turns the slides; set once they are drawn, and run again each time the home draws the carousel
     // Last of the home filters, so it stays first whatever the recommendations reorder.
-    host.filter('home.sections', (entries) => [{ key: 'spotlight', section: 'spotlight', view: () => root }, ...entries], 200);
+    host.filter('home.sections', (entries) => [{ key: 'spotlight', section: 'spotlight', view: () => (start(), root) }, ...entries], 200);
 
     Promise.all([host.settings(), host.fetch('/items').then((r) => (r.ok ? r.json() : []))]).then(([settings, items]) => {
         if (!items.length) return;
@@ -46,16 +47,27 @@ export default function (host) {
             at = (n + slides.length) % slides.length;
             slides.forEach((s, i) => {
                 s.classList.toggle('on', i === at);
-                s.toggleAttribute('inert', i !== at);
                 s.setAttribute('aria-hidden', String(i !== at));
+                for (const a of s.querySelectorAll('a')) a.setAttribute('tabindex', i === at ? '0' : '-1');
+                if (i === at || i === (at + 1) % slides.length) {
+                    for (const img of s.querySelectorAll('img[data-src]')) {
+                        img.setAttribute('src', img.getAttribute('data-src'));
+                        img.removeAttribute('data-src');
+                    }
+                }
             });
         };
         const arrow = (label, step) => Object.assign(el('button', { type: 'button', class: 'btn spotlight-arrow', 'data-nav': '', 'aria-label': label }, step < 0 ? '‹' : '›'), { onclick: () => show(at + step) });
         root.append(...slides, arrow(host.t('previous'), -1), arrow(host.t('next'), 1));
         show(0);
         root.hidden = false;
-        setInterval(() => {
-            if (root.isConnected && !reduced.matches && !root.matches(':hover') && !root.contains(document.activeElement)) show(at + 1);
-        }, (Number(settings.interval_seconds) || 8) * 1000);
+        let turn = 0;
+        start = () => {
+            if (!turn) turn = setInterval(() => {
+                if (!root.isConnected) return (clearInterval(turn), (turn = 0));
+                if (!reduced.matches && !root.matches(':hover') && !root.contains(document.activeElement)) show(at + 1);
+            }, (Number(settings.interval_seconds) || 8) * 1000);
+        };
+        start();
     }, (error) => console.error('spotlight', error));
 }

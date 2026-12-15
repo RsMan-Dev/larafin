@@ -1,6 +1,11 @@
 // The reports for administrators, at /web/extensions/reports/: the library as a table filtered by type, library and missing
 // field, sorted and paged here, with the CSV of the library and of the activity log. Plain DOM.
 
+const refill = (el, ...nodes) => {
+    while (el.firstChild) el.removeChild(el.firstChild);
+    nodes.forEach((n) => el.appendChild(n));
+};
+
 const TYPES = ['Movie', 'Series', 'Episode', 'Audio', 'MusicAlbum'];
 const MISSING = ['Overview', 'Image', 'ProviderIds', 'Subtitles'];
 const COLUMNS = ['Name', 'Year', 'Type', 'Library', 'Path', 'Container', 'VideoCodec', 'Resolution', 'AudioCodec', 'Size', 'RunTime', 'DateAdded', 'ProviderIds'];
@@ -39,12 +44,12 @@ export default function (host) {
         const status = tag('p', 'empty');
         const table = tag('div');
         const pager = tag('div');
-        el.replaceChildren(box);
+        refill(el, box);
         const state = { type: '', library: '', missing: '', days: 30, sort: 'Name', desc: false, page: 0, total: 0 };
         const query = () => `type=${state.type}&parent=${state.library}&missing=${state.missing}`;
         const save = async (path, name) => {
             const r = await host.fetch(path).catch(() => null);
-            if (!r?.ok) return (status.textContent = t('failed'));
+            if (!r || !r.ok) return (status.textContent = t('failed'));
             const url = URL.createObjectURL(await r.blob());
             Object.assign(tag('a'), { href: url, download: name }).click();
             setTimeout(() => URL.revokeObjectURL(url), 1000);
@@ -71,9 +76,9 @@ export default function (host) {
                 tr.append(...COLUMNS.map((c) => tag('td', '', shown(r[c]))));
                 return tr;
             }));
-            table.replaceChildren(grid);
+            refill(table, grid);
             const go = (page) => { state.page = page; reload(); };
-            pager.replaceChildren(
+            refill(pager, 
                 Object.assign(button(t('previous'), () => go(state.page - 1)), { disabled: state.page === 0 }),
                 tag('span', '', `${state.page + 1} / ${pages}`),
                 Object.assign(button(t('next'), () => go(state.page + 1)), { disabled: state.page >= pages - 1 }),
@@ -83,8 +88,8 @@ export default function (host) {
         const reload = async () => {
             const order = state.desc ? 'desc' : 'asc';
             const r = await host.fetch(`/items?${query()}&sort=${state.sort}&order=${order}&page=${state.page + 1}&limit=${PAGE}`).catch(() => null);
-            if (r?.status === 403) return (status.textContent = t('forbidden'));
-            if (!r?.ok) return (status.textContent = t('failed'));
+            if (r && r.status === 403) return (status.textContent = t('forbidden'));
+            if (!r || !r.ok) return (status.textContent = t('failed'));
             const data = await r.json();
             state.total = data.TotalRecordCount;
             draw(data.Items);
@@ -96,7 +101,7 @@ export default function (host) {
         };
         const folders = host.api('/Library/VirtualFolders').then((r) => (r.ok ? r.json() : [])).catch(() => []);
         folders.then((list) => {
-            const controls = tag('div', 'flex flex-wrap gap-2');
+            const controls = tag('div', 'flex flex-wrap');
             controls.append(
                 select([['', t('allTypes')], ...TYPES.map((k) => [k, t(`kind${k}`)])], '', (v) => reset('type', v)),
                 select([['', t('allLibraries')], ...list.map((f) => [f.ItemId, f.Name])], '', (v) => reset('library', v)),
@@ -105,7 +110,8 @@ export default function (host) {
                 select(DAYS.map((d) => [d, d]), state.days, (v) => { state.days = Number(v); }),
                 button(t('activityCsv'), () => save(`/activity.csv?days=${state.days}`, 'activity.csv')),
             );
-            box.replaceChildren(tag('h1', 'section-title', t('title')), controls, status, table, pager);
+            for (const c of controls.children) c.style.margin = '0 0.5rem 0.5rem 0';
+            refill(box, tag('h1', 'section-title', t('title')), controls, status, table, pager);
             reload();
         });
     });
