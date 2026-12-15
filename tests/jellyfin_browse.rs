@@ -392,3 +392,48 @@ async fn intros_are_empty_without_an_intros_extension(app: Application) -> larav
     app.get(format!("/Items/{}/Intros", laravel::str::Uuid::new_v4().simple())).header("authorization", &auth).await.assert_status(404);
     Ok(())
 }
+
+#[laravel::test]
+async fn hints_page_after_start_index_and_total_counts_all_matches(app: Application) -> laravel::Result<()> {
+    let (user, _, _, _, _) = seed().await?;
+    let token = token(&app, &user).await;
+    let auth = format!("MediaBrowser Token=\"{}\"", token);
+    app.get("/Search/Hints?searchTerm=e").header("authorization", auth.clone()).await.assert_ok().assert_json_path("TotalRecordCount", 4);
+    app.get("/Search/Hints?searchTerm=e&StartIndex=2").header("authorization", auth.clone()).await.assert_ok()
+        .assert_json_path("TotalRecordCount", 4).assert_json_count_at("SearchHints", 2);
+    app.get("/Search/Hints?searchTerm=e&IncludeMedia=false").header("authorization", auth).await.assert_ok().assert_json_count_at("SearchHints", 0);
+    Ok(())
+}
+
+#[laravel::test]
+async fn years_are_recursive_unless_asked_otherwise(app: Application) -> laravel::Result<()> {
+    let (user, library, _, series, _) = seed().await?;
+    create!(Item { library_id: library.id, parent_id: series.id, series_id: series.id, kind: "Episode", name: "Old", sort_name: "Old", year: Some(1996) }).await?;
+    let token = token(&app, &user).await;
+    let auth = format!("MediaBrowser Token=\"{}\"", token);
+    app.get("/Years").header("authorization", auth).await.assert_ok().assert_json_path("TotalRecordCount", 1);
+    Ok(())
+}
+
+#[laravel::test]
+async fn trailers_answer_for_the_user_asked(app: Application) -> laravel::Result<()> {
+    let (mut admin, library, _, _, _) = seed().await?;
+    update!(admin { is_admin: true }).await?;
+    let other = User::factory().create().await?;
+    let trailer = create!(Item { library_id: library.id, kind: "Trailer", name: "Heat trailer", sort_name: "Heat trailer" }).await?;
+    create!(UserItem { user_id: other.id, item_id: trailer.id, is_favorite: true }).await?;
+    let token = token(&app, &admin).await;
+    app.get(format!("/Trailers?userId={}", other.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
+        .assert_json_path("Items.0.UserData.IsFavorite", true);
+    Ok(())
+}
+
+#[laravel::test]
+async fn genre_asked_by_slug_or_name_is_kept_as_jellyfin_creates_it(app: Application) -> laravel::Result<()> {
+    let (user, _, _, _, _) = seed().await?;
+    let auth = token(&app, &user).await;
+    let auth = format!("MediaBrowser Token=\"{}\"", auth);
+    app.get("/Genres/Film-Noir").header("authorization", &auth).await.assert_ok().assert_json_path("Name", "Film-Noir");
+    assert!(Genre::query().filter(Genre::name.eq("Film-Noir")).exists().await?);
+    Ok(())
+}

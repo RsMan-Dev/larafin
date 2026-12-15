@@ -5,6 +5,7 @@ use laravel::db::{self, col};
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use serde::Serialize;
+use std::collections::HashSet;
 
 use crate::config::server::server_id;
 use crate::jellyfin::api::browse::ranked;
@@ -46,20 +47,26 @@ type Row = (usize, String, Uuid, Vec<Item>);
 pub async fn index(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Query(q): Query<RecommendationQuery>, Query(shape): Query<Shape>) -> laravel::Result<Scoped<ItemView, Vec<Recommendation>>> {
     let user = choice.user(me).await?;
     let (categories, per_row) = (q.category_limit, q.item_limit.min(1000));
-    let mut movies = Item::query().filter(Item::kind.eq("Movie") & Item::primary_version_id.is_null());
+    // Liked items may also be trailers and live programmes, as Jellyfin's EnableExternalContentInSuggestions allows.
+    let mut kinds = vec!["Movie"];
+    if crate::jellyfin::access::saved("system")["EnableExternalContentInSuggestions"].as_bool().unwrap_or(true) {
+        kinds.extend(["Trailer", "LiveTvProgram"]);
+    }
+    let mut media = Item::query().filter(Item::kind.is_in(kinds) & Item::primary_version_id.is_null());
     if let Some(parent) = q.parent_id.as_deref().and_then(parse_id) {
-        movies = movies.filter(Item::library_id.eq(parent));
+        media = media.filter(Item::library_id.eq(parent));
     }
     if restricted(&user) {
-        movies = movies.filter(visible(&user).await?);
+        media = media.filter(visible(&user).await?);
     }
+    let movies = media.clone().filter(Item::kind.eq("Movie"));
     let mine = |cond| UserItem::query().filter(UserItem::user_id.eq(user.id) & cond);
     let recent_ids: Vec<Uuid> = mine(UserItem::played.eq(true)).filter(UserItem::item_id.is_in(movies.clone().select_column(Item::id)))
         // Postgres puts NULLs first in a descending order, SQLite last: undated plays go last on both.
         .order_by(db::raw!("last_played_at is null")).order_by(UserItem::last_played_at.desc()).limit(7).pluck(UserItem::item_id).await?;
     let mut recent = movies.clone().filter(Item::id.is_in(&recent_ids)).get().await?;
     recent.sort_by_key(|i| recent_ids.iter().position(|r| *r == i.id));
-    let liked = movies.clone().filter(Item::id.is_in(mine(UserItem::is_favorite.eq(true) | UserItem::likes.eq(true)).select_column(UserItem::item_id)) & Item::id.is_not_in(&recent_ids))
+    let liked = media.clone().filter(Item::id.is_in(mine(UserItem::is_favorite.eq(true) | UserItem::likes.eq(true)).select_column(UserItem::item_id)) & Item::id.is_not_in(&recent_ids))
         .order_by(db::random()).limit(10).get().await?;
 
     let mut similar = Vec::new();
@@ -77,8 +84,18 @@ pub async fn index(Authenticated(me): Authenticated<User>, Query(choice): Query<
     let first: Vec<Uuid> = recent.iter().take(6).map(|i| i.id).collect();
     let mut people = Vec::new();
     for (kind, roles) in [(2, &["Director"][..]), (3, &["Actor", "GuestStar"][..])] {
-        let names: Vec<String> = db::table("item_person").join("people", col("people.id").eq(col("item_person.person_id")))
-            .filter(col("item_person.item_id").is_in(first.clone()) & col("item_person.kind").is_in(roles.to_vec())).distinct().order_by("people.name").pluck("people.name").await?;
+        // The names of the recent movies, in the order of those movies, then by name.
+        let credits: Vec<(Uuid, String)> = db::table("item_person").join("people", col("people.id").eq(col("item_person.person_id")))
+            .filter(col("item_person.item_id").is_in(first.clone()) & col("item_person.kind").is_in(roles.to_vec())).distinct().order_by("people.name")
+            .select(["item_person.item_id", "people.name"]).get().await?;
+        let mut names: Vec<String> = Vec::new();
+        for id in &first {
+            for (_, name) in credits.iter().filter(|(item, _)| item == id) {
+                if !names.contains(name) {
+                    names.push(name.clone());
+                }
+            }
+        }
         let mut rows = Vec::new();
         for name in names {
             // Directors match by role, actors by any role, unplayed only.
@@ -86,8 +103,12 @@ pub async fn index(Authenticated(me): Authenticated<User>, Query(choice): Query<
             if kind == 2 {
                 credited = credited.filter(col("item_person.kind").eq("Director"));
             }
-            let items = movies.clone().filter(Item::id.is_in(credited.select(["item_person.item_id"])) & Item::id.is_not_in(mine(UserItem::played.eq(true)).select_column(UserItem::item_id)))
-                .limit(per_row as u64).get().await?;
+            let items = media.clone().filter(Item::id.is_in(credited.select(["item_person.item_id"])) & Item::id.is_not_in(mine(UserItem::played.eq(true)).select_column(UserItem::item_id)))
+                .limit(per_row as u64 + 2).get().await?;
+            // Jellyfin lists one title per IMDb id, an item without one standing alone.
+            let mut seen = HashSet::new();
+            let mut items: Vec<Item> = items.into_iter().filter(|i| i.provider_ids.as_ref().and_then(|p| p.value().get("Imdb").cloned()).is_none_or(|imdb| seen.insert(imdb))).collect();
+            items.truncate(per_row);
             if !items.is_empty() {
                 rows.push((kind, name.clone(), guid(&name), items));
             }

@@ -25,7 +25,7 @@ pub async fn latest(Authenticated(me): Authenticated<User>, Query(choice): Query
     if config.hide_played_in_latest {
         query.is_played = query.is_played.or(Some(false));
     }
-    query.recursive = true;
+    query.recursive = Some(true);
     // Bounded: the scan below reads pages until `limit` shows are found.
     let limit = query.limit.unwrap_or(20).min(1_000) as usize;
     let grouped = query.group_items;

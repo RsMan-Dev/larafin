@@ -1,4 +1,8 @@
+mod hints;
+
 use crate::jellyfin::api::users::UserChoice;
+use crate::jellyfin::name_id::name_id;
+use laravel::model::row;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use laravel::db::{self, col};
@@ -10,10 +14,11 @@ use serde::Serialize;
 use crate::jellyfin::scoped::Scoped;
 use crate::jellyfin::item_attributes::ItemView;
 use crate::config::server::server_id;
-use crate::jellyfin::api::items::{ItemQuery, conditions, engine_facets, find_visible, restricted, searched, visible};
+use crate::jellyfin::api::items::{ItemQuery, conditions, engine_facets, find_visible, library_of, restricted, searched, visible};
 use crate::jellyfin::api::listing::{self, Page};
 use crate::jellyfin::api::search::Hit;
 use crate::jellyfin::shape::Shape;
+use crate::jellyfin::defaults;
 use crate::jellyfin::base_item::{BaseItem, extends};
 use crate::jellyfin::resources::{self, UserDataResource, parse_id};
 use crate::models::{Genre, Image, Item, LazyJson, Library, NameFavorite, Person, Text, User};
@@ -334,23 +339,60 @@ pub(crate) async fn name_detail<T>(resource: T, name: &str) -> laravel::Result<N
 pub async fn genres(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, query: Query<ItemQuery>, page: Query<Paging>, shape: Query<Shape>) -> laravel::Result<Json<Page<Named>>> {
     let auth = Authenticated(choice.user(me).await?);
     let counted = counts_asked(&query, &shape);
-    genres_of(auth, query, page, shape, counted).await
+    // A parent that is a music library lists its genres as Jellyfin's GetMusicGenres does.
+    let music = match query.parent_id.as_deref().and_then(parse_id) {
+        Some(parent) => library_of(parent).await?.is_some_and(|(l, path)| path.is_none() && matches!(l.kind.as_str(), "music" | "musicvideos")),
+        None => false,
+    };
+    genres_of(auth, query, page, shape, counted, if music { "MusicGenre" } else { "Genre" }).await
 }
 
-async fn genres_of(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>, Query(page): Query<Paging>, Query(shape): Query<Shape>, counted_asked: bool) -> laravel::Result<Json<Page<Named>>> {
+/// Whether a name passes the name bounds of `page`, compared by sort key as Jellyfin compares a name's SortName.
+fn within_bounds(name: &str, page: &Paging) -> bool {
+    let sort = Item::sort_key(name);
+    page.name_starts_with.as_deref().filter(|p| !p.is_empty()).is_none_or(|p| sort.starts_with(&Item::sort_filter(p)) || sort.starts_with(&p.to_lowercase()))
+        && page.name_starts_with_or_greater.as_deref().filter(|b| !b.is_empty()).is_none_or(|b| sort >= Item::sort_filter(b))
+        && page.name_less_than.as_deref().filter(|b| !b.is_empty()).is_none_or(|b| sort < Item::sort_filter(b))
+}
+
+/// Whether a genre name passes the term and the bounds of `page`: the term by search key.
+fn named_by(name: &str, page: &Paging) -> bool {
+    page.search_term.as_deref().map(str::trim).filter(|t| !t.is_empty()).is_none_or(|t| Item::search_key(name).contains(&Item::search_key(t)))
+        && within_bounds(name, page)
+}
+
+/// The ids of the genres named by `page`'s term or bounds, when it has any: the genres are filtered by name, not their items.
+async fn named_genres(page: &Paging) -> laravel::Result<Option<Vec<Uuid>>> {
+    let filtered = page.search_term.is_some() || page.name_starts_with.is_some() || page.name_starts_with_or_greater.is_some() || page.name_less_than.is_some();
+    if !filtered {
+        return Ok(None);
+    }
+    Ok(Some(all_genres().await?.into_iter().filter(|(_, name)| named_by(name, page)).map(|(id, _)| id).collect()))
+}
+
+/// Genres of `kind` ("Genre" or "MusicGenre") with an item matching the filters, by name, as Jellyfin's GetGenres lists them.
+async fn genres_of(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>, Query(page): Query<Paging>, Query(shape): Query<Shape>, counted_asked: bool, kind: &'static str) -> laravel::Result<Json<Page<Named>>> {
     let (favorite, query) = query.take_favorite();
-    let scope = match engine_facets(&user, &query, &["genres"]).await? {
+    // The items filter by the item query alone: the search term and name bounds are the genres' own.
+    let mut items = query.clone();
+    (items.search_term, items.name_starts_with, items.name_starts_with_or_greater, items.name_less_than) = (None, None, None, None);
+    let scope = match engine_facets(&user, &items, &["genres"]).await? {
         Some(mut facets) => Genre::name.is_in(facets.remove("genres").unwrap_or_default()),
-        None => tagging(conditions(&user, &query).await?.into_iter().fold(Item::query(), |q, c| q.filter(c)), &query),
+        None => tagging(conditions(&user, &items).await?.into_iter().fold(Item::query(), |q, c| q.filter(c)), &items),
     };
     let mut base = Genre::query().filter(scope);
     if let Some(favorite) = favorite {
         let ids = favorite_uuids(&favorite_names(&user).await?);
         base = base.filter(if favorite { Genre::id.is_in(ids) } else { Genre::id.is_not_in(ids) });
     }
+    if let Some(ids) = named_genres(&page).await? {
+        base = base.filter(Genre::id.is_in(ids));
+    }
+    // Only the name is sorted on; the other SortBy fields do not order genres.
+    let descending = resources::csv(query.sort_order.as_deref().unwrap_or_default()).first().is_some_and(|o| o == "Descending");
     let counted = base.clone();
     let start_index = page.start_index;
-    let found = base.order_by(Genre::name).offset(start_index);
+    let found = base.order_by(if descending { col("genres.name").desc() } else { col("genres.name").asc() }).offset(start_index);
     let genres = match page.limit {
         Some(limit) => found.limit(limit),
         None => found,
@@ -362,7 +404,7 @@ async fn genres_of(Authenticated(user): Authenticated<User>, Query(query): Query
     let tally = if counted_asked { Some(genre_counts(&user, &query, &ids).await?) } else { None };
     let items = genres.iter().map(|g| {
         let id = g.id.simple().to_string();
-        Named { counts: NameCounts::of(tally.as_ref(), &id), ..Named::new("Genre", id, &g.name, server_id(), None) }
+        Named { counts: NameCounts::of(tally.as_ref(), &id), ..Named::new(kind, id, &g.name, server_id(), None) }
     }).collect();
     Ok(Json(Page { items, total_record_count, start_index, owner_id: None }))
 }
@@ -373,9 +415,31 @@ pub async fn genre(Authenticated(me): Authenticated<User>, Query(choice): Query<
     genre_of("Genre", auth, name, query).await
 }
 
+/// A genre by its name, or by its slug: `-` stands for the `&`, `/` or `?` of the name, as Jellyfin's `GetItemFromSlugName` tries them.
+async fn genre_named(name: &str) -> laravel::Result<Option<Genre>> {
+    let mut candidates = vec![name.to_owned()];
+    if name.contains('-') {
+        candidates.extend(['&', '/', '?'].map(|sep| name.replace('-', &sep.to_string())));
+    }
+    for candidate in candidates {
+        if let Some(genre) = Genre::query().filter(Genre::name.eq(candidate)).first().await? {
+            return Ok(Some(genre));
+        }
+    }
+    Ok(None)
+}
+
 /// A genre answering as `kind` ("Genre" or "MusicGenre"), keyed `kind-name` like Jellyfin keys it.
 async fn genre_of(kind: &'static str, Authenticated(user): Authenticated<User>, Params(name): Params<String>, Query(query): Query<ItemQuery>) -> laravel::Result<Json<NameDetail<Named>>> {
-    let id = Genre::query().filter(Genre::name.eq(&name)).first().await?.map_or_else(|| crate::jellyfin::name_id::name_id("Genre", &name), |g| g.id);
+    let (id, name) = match genre_named(&name).await? {
+        Some(genre) => (genre.id, genre.name),
+        None => {
+            // As Jellyfin's CreateItemByName, the genre is kept once asked for, with no item yet.
+            let id = name_id("Genre", &name);
+            Genre::insert(std::iter::once(row!(Genre { id, name: name.clone() }))).await?;
+            (id, name)
+        }
+    };
     let tally = genre_counts(&user, &query, &[id]).await?;
     let id_text = id.simple().to_string();
     let favorite = favorite_names(&user).await?.contains(&id_text);
@@ -383,15 +447,12 @@ async fn genre_of(kind: &'static str, Authenticated(user): Authenticated<User>, 
     Ok(Json(name_detail(resource, &name).await?))
 }
 
-/// `GET /music_genres`: the genres of at least one track or album, as `MusicGenre`.
-pub async fn music_genres(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Query(mut query): Query<ItemQuery>, page: Query<Paging>, shape: Query<Shape>) -> laravel::Result<Json<Page<Named>>> {
+/// `GET /music_genres`: the genres of the items matching the filters, as `MusicGenre`.
+pub async fn music_genres(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, query: Query<ItemQuery>, page: Query<Paging>, shape: Query<Shape>) -> laravel::Result<Json<Page<Named>>> {
     let auth = Authenticated(choice.user(me).await?);
-    // Jellyfin counts a music genre's items only when asked: the kinds forced here are not a request for counts.
+    // Jellyfin counts a music genre's items only when asked.
     let counted = shape.has("ItemCounts");
-    query.include_item_types = Some("Audio,MusicAlbum".to_owned());
-    let Json(mut paged) = genres_of(auth, Query(query), page, shape, counted).await?;
-    paged.items.iter_mut().for_each(|g| g.base.kind = "MusicGenre".into());
-    Ok(Json(paged))
+    genres_of(auth, query, page, shape, counted, "MusicGenre").await
 }
 
 /// `GET /music_genres/{name}`: one genre as `MusicGenre`.
@@ -414,15 +475,19 @@ pub async fn album_artists(Authenticated(me): Authenticated<User>, Query(choice)
 
 async fn artist_page(user: &User, query: ItemQuery, page: Paging, shape: Shape, server_id: &str, with_album: bool) -> laravel::Result<Scoped<ItemView, Page<Item>>> {
     let mut conds = conditions(user, &query).await?;
-    conds.push(Item::kind.eq("MusicArtist"));
     if with_album {
-        // An album hangs under its artist.
-        conds.push(Item::id.is_in(Item::query().filter(Item::kind.eq("MusicAlbum")).select_column(Item::parent_id)));
+        // Jellyfin's album artists are the names in the album-artist lists of the items the query lets through.
+        let names: HashSet<String> = conds.iter().cloned().fold(Item::query(), |q, c| q.filter(c)).pluck(Item::album_artist_list).await?.into_iter().flatten().flat_map(|j| j.value().clone()).collect();
+        conds.push(Item::name.is_in(names.into_iter().collect::<Vec<String>>()));
     } else {
         // Jellyfin's artists are those of the tracks; an album's `Various Artists` is no artist of its own.
         // No `distinct()`: a JSON column has no equality in Postgres, so the names are deduplicated here.
         let names: HashSet<String> = Item::query().filter(Item::kind.eq("Audio")).pluck(Item::artists).await?.into_iter().flatten().flat_map(|j| j.value().clone()).collect();
         conds.push(Item::name.is_in(names.into_iter().collect::<Vec<String>>()));
+    }
+    conds.push(Item::kind.eq("MusicArtist"));
+    if let Some(term) = page.search_term.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
+        conds.push(Item::search_name.contains(Item::search_key(term)));
     }
     let base = conds.into_iter().fold(Item::query(), |q, c| q.filter(c));
     let counted = base.clone();
@@ -461,13 +526,13 @@ pub async fn artist(Authenticated(me): Authenticated<User>, Query(choice): Query
         let resource = Named { counts: NameCounts::of(Some(&Tally::new()), ""), ..Named::new("MusicArtist", id.simple().to_string(), &name, server_id(), Some(name_user_data("Artist", &name, &id.simple().to_string(), false))) };
         return Ok(Json(name_detail(resource, &name).await?).into_response().into());
     };
-    // Jellyfin counts the tracks the artist sings or heads, and the albums it heads.
-    let heads = Item::album_artist_list.json_contains(name.as_str()) | (Item::album_artist_list.is_null() & Item::artists.json_contains(name.as_str()));
+    // Jellyfin counts the items carrying the name as artist or album artist: the tracks, and the albums.
+    let named = Item::artists.json_contains(name.as_str()) | Item::album_artist_list.json_contains(name.as_str());
     let visible = super::access::visible(&user).await?;
-    let headed: Vec<Uuid> = Item::query().filter(Item::kind.eq("MusicAlbum") & heads & visible.clone()).pluck(Item::id).await?;
-    let albums = headed.len() as u64;
-    // A track's album artists are its album's.
-    let songs = Item::query().filter(Item::kind.eq("Audio") & (Item::artists.json_contains(name.as_str()) | Item::parent_id.is_in(headed)) & visible).count().await?;
+    // A track also counts for the album artists of its album, as Jellyfin gives it them.
+    let album_of_artist = Item::query().filter(Item::kind.eq("MusicAlbum") & Item::album_artist_list.json_contains(name.as_str()));
+    let albums = Item::query().filter(Item::kind.eq("MusicAlbum") & named.clone() & visible.clone()).count().await?;
+    let songs = Item::query().filter(Item::kind.eq("Audio") & (Item::artists.json_contains(name.as_str()) | Item::parent_id.is_in(album_of_artist.select_column(Item::id))) & visible).count().await?;
     let mut view = listing::view(std::slice::from_mut(&mut item), &user, server_id(), Shape::full()).await?;
     view.artist_counts.insert(item.id, (songs, albums));
     Ok(view.scope(|| Json(item).into_response()).into())
@@ -633,109 +698,7 @@ pub(crate) async fn ranked(item: &Item, user: &User, limit: usize) -> laravel::R
     Ok(items)
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
-#[serde(rename_all = "PascalCase")]
-pub struct SearchHint {
-    item_id: String,
-    id: String,
-    name: String,
-    #[serde(rename = "Type")]
-    kind: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    production_year: Option<i32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    index_number: Option<i32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    parent_index_number: Option<i32>,
-    media_type: &'static str,
-    // Jellyfin sets it only for folders.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    is_folder: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    primary_image_tag: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    thumb_image_tag: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    backdrop_image_tag: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    series: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    run_time_ticks: Option<i64>,
-    artists: Vec<String>,
-    channel_id: Option<String>,
-}
-
-impl SearchHint {
-    /// A genre, person or studio: only its name and type.
-    fn named(id: String, name: &str, kind: &str, primary_image_tag: Option<String>) -> Self {
-        Self {
-            item_id: id.clone(),
-            id,
-            name: name.to_owned(),
-            kind: kind.to_owned(),
-            production_year: None,
-            index_number: None,
-            parent_index_number: None,
-            media_type: "Unknown",
-            is_folder: None,
-            primary_image_tag,
-            thumb_image_tag: None,
-            backdrop_image_tag: None,
-            series: None,
-            run_time_ticks: None,
-            artists: Vec::new(),
-            channel_id: None,
-        }
-    }
-
-    fn of(item: &Item, series: Option<String>) -> Self {
-        let tag = |kind| resources::image(item, kind, 0).map(resources::image_tag);
-        let mut hint = Self::named(item.id.simple().to_string(), &item.name, &item.kind, tag("Primary"));
-        hint.production_year = item.year;
-        hint.index_number = item.index_number;
-        hint.parent_index_number = item.parent_index_number;
-        hint.media_type = match item.kind.as_str() {
-            "Audio" => "Audio",
-            "Movie" | "Episode" | "Video" | "Trailer" => "Video",
-            _ => "Unknown",
-        };
-        hint.is_folder = (!super::listing::leaf(item)).then_some(true);
-        hint.thumb_image_tag = tag("Thumb");
-        hint.artists = item.artists.as_ref().map(|a| a.value().clone()).unwrap_or_default();
-        hint.backdrop_image_tag = tag("Backdrop");
-        hint.series = series;
-        hint.run_time_ticks = resources::run_time_ticks(item);
-        hint
-    }
-}
-
-#[derive(Serialize, schemars::JsonSchema)]
-#[serde(rename_all = "PascalCase")]
-pub struct SearchHints {
-    search_hints: Vec<SearchHint>,
-    total_record_count: u64,
-}
-
-/// `GET /search/hints`: the items, people, genres and studios matching the term, best match first; like Jellyfin, a missing term is a 400.
-pub async fn hints(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Query(query): Query<ItemQuery>, Query(page): Query<Paging>) -> laravel::Result<Json<SearchHints>> {
-    let user = choice.user(me).await?;
-    let term = searched(&query).or_abort(400)?;
-    let limit = page.limit.unwrap_or(20);
-    let mut found = crate::jellyfin::api::search::candidates(&user, &query, term, limit).await?;
-    // Jellyfin keeps its item query's order, by sort name, within a score; the engine's rank comes first.
-    found.sort_by(|a, b| b.score.cmp(&a.score).then(a.rank.cmp(&b.rank)).then_with(|| a.sort.cmp(&b.sort)));
-    let series_ids: Vec<Uuid> = found.iter().filter_map(|c| match &c.hit { Hit::Item(i) => i.series_id, _ => None }).collect();
-    let series: HashMap<Uuid, String> = if series_ids.is_empty() { HashMap::new() } else { db::table("items").select(["id", "name"]).filter(col("id").is_in(&series_ids)).get::<(Uuid, String)>().await?.into_iter().collect() };
-    let hints: Vec<SearchHint> = found.into_iter().map(|c| match c.hit {
-        Hit::Item(i) => SearchHint::of(&i, i.series_id.and_then(|id| series.get(&id).cloned())),
-        Hit::Person(p) => SearchHint::named(p.id.simple().to_string(), &p.name, "Person", p.images.as_ref().and_then(|images| images.iter().find(|i| i.kind == "Primary")).map(resources::image_tag)),
-        Hit::Genre(id, name) => SearchHint::named(id.simple().to_string(), &name, "Genre", None),
-        Hit::Studio(name) => SearchHint::named(resources::studio_id(&name), &name, "Studio", None),
-    }).collect();
-    let found = hints.len() as u64;
-    let search_hints = hints;
-    Ok(Json(SearchHints { search_hints, total_record_count: found }))
-}
+pub use hints::{SearchHint, SearchHints, hints};
 
 #[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
@@ -812,7 +775,7 @@ pub async fn studios(Authenticated(me): Authenticated<User>, Query(choice): Quer
     };
     let favorites = favorite_names(&user).await?;
     let term = page.search_term.as_deref().map(str::to_lowercase);
-    let names: Vec<String> = studios.into_iter().filter(|n| term.as_ref().is_none_or(|t| n.to_lowercase().contains(t)))
+    let names: Vec<String> = studios.into_iter().filter(|n| term.as_ref().is_none_or(|t| n.to_lowercase().contains(t)) && within_bounds(n, &page))
         .filter(|n| favorite.is_none_or(|f| favorites.contains(&resources::studio_id(n)) == f)).collect();
     let start_index = page.start_index;
     let window: Vec<String> = names.iter().skip(start_index as usize).take(page.limit.unwrap_or(u64::MAX) as usize).cloned().collect();

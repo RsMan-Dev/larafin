@@ -1,6 +1,7 @@
 use app::models::{Item, SeriesProgress, User, UserItem};
 use laravel::model::{create, update};
 use laravel::testing::prelude::*;
+use laravel::time::{Dates, ToSpan};
 use laravel::time::Timestamp;
 
 #[laravel::test]
@@ -451,5 +452,61 @@ async fn episodes_start_item_id(app: Application) -> laravel::Result<()> {
         .assert_json_path("TotalRecordCount", 4)
         .assert_json_path("Items.0.Name", "Episode 2");
     app.get(url(&series)).header("authorization", auth(&token)).await.assert_ok().assert_json_count_at("Items", 5);
+    Ok(())
+}
+
+#[laravel::test]
+async fn upcoming_starts_yesterday_pages_and_scopes_to_the_parent(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d1", Version="1""#;
+    let token = app.post("/Users/AuthenticateByName").header("authorization", auth)
+        .json(json!({ "Username": user.name, "Pw": "password" })).await.json()["AccessToken"].as_str().unwrap().to_owned();
+    let series = create!(Item { kind: "Series", name: "Severance", sort_name: "Severance", original_language: "en" }).await?;
+    let today = laravel::time::today();
+    let yesterday = today.minus(1.days());
+    let old = today.minus(3.days());
+    for (name, premiere) in [("Old", old), ("Yesterday", yesterday), ("Today", today)] {
+        create!(Item { parent_id: series.id, series_id: series.id, kind: "Episode", name, sort_name: name, premiere_date: Some(premiere) }).await?;
+    }
+    let get = |path: String| app.get(path).header("authorization", format!("MediaBrowser Token=\"{}\"", token));
+    get("/Shows/Upcoming".into()).await.assert_ok().assert_json_path("TotalRecordCount", 2).assert_json_path("Items.0.Name", "Yesterday");
+    get(format!("/Shows/Upcoming?ParentId={}&StartIndex=1", series.id.simple())).await.assert_ok()
+        .assert_json_path("TotalRecordCount", 1).assert_json_path("Items.0.Name", "Today");
+    Ok(())
+}
+
+#[laravel::test]
+async fn episodes_by_unknown_season_id_are_not_found_and_missing_ones_are_none(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d1", Version="1""#;
+    let token = app.post("/Users/AuthenticateByName").header("authorization", auth)
+        .json(json!({ "Username": user.name, "Pw": "password" })).await.json()["AccessToken"].as_str().unwrap().to_owned();
+    let series = create!(Item { kind: "Series", name: "Severance", sort_name: "Severance", original_language: "en" }).await?;
+    create!(Item { parent_id: series.id, series_id: series.id, kind: "Episode", name: "One", sort_name: "One", listing_position: Some(1) }).await?;
+    let get = |path: String| app.get(path).header("authorization", format!("MediaBrowser Token=\"{}\"", token));
+    let show = series.id.simple();
+    get(format!("/Shows/{show}/Episodes?seasonId={}", series.id.simple())).await.assert_status(404);
+    get(format!("/Shows/{show}/Episodes?isMissing=true")).await.assert_ok().assert_json_path("TotalRecordCount", 0);
+    get(format!("/Shows/{show}/Episodes?isMissing=false&sortBy=Random")).await.assert_ok().assert_json_path("TotalRecordCount", 1);
+    Ok(())
+}
+
+#[laravel::test]
+async fn seasons_filter_specials_missing_and_adjacency(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d1", Version="1""#;
+    let token = app.post("/Users/AuthenticateByName").header("authorization", auth)
+        .json(json!({ "Username": user.name, "Pw": "password" })).await.json()["AccessToken"].as_str().unwrap().to_owned();
+    let series = create!(Item { kind: "Series", name: "Severance", sort_name: "Severance", original_language: "en" }).await?;
+    let mut seasons = Vec::new();
+    for number in [0, 1, 2] {
+        seasons.push(create!(Item { parent_id: series.id, series_id: series.id, kind: "Season", name: format!("Season {number}"), sort_name: format!("Season {number}"), index_number: Some(number) }).await?);
+    }
+    let get = |path: String| app.get(path).header("authorization", format!("MediaBrowser Token=\"{}\"", token));
+    let show = series.id.simple();
+    get(format!("/Shows/{show}/Seasons?isSpecialSeason=true")).await.assert_ok().assert_json_path("TotalRecordCount", 1);
+    get(format!("/Shows/{show}/Seasons?isSpecialSeason=false")).await.assert_ok().assert_json_path("TotalRecordCount", 2);
+    get(format!("/Shows/{show}/Seasons?isMissing=true")).await.assert_ok().assert_json_path("TotalRecordCount", 0);
+    get(format!("/Shows/{show}/Seasons?adjacentTo={}", seasons[1].id.simple())).await.assert_ok().assert_json_path("TotalRecordCount", 3);
     Ok(())
 }

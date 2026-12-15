@@ -399,3 +399,23 @@ async fn display_preferences_answer_the_guid_of_their_id(app: Application) -> la
     app.get("/DisplayPreferences/usersettings?client=emby").header("authorization", &auth).await.assert_ok().assert_json_path("Id", "3ce5b65d-e116-d731-65d1-efc4a30ec35c");
     Ok(())
 }
+
+#[laravel::test]
+async fn director_rows_list_one_title_per_imdb_id(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
+    let heat = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat" }).await?;
+    let mann = create!(Person { name: "Michael Mann" }).await?;
+    heat.people().attach([(&mann, joined!(ItemPerson { kind: "Director" }))]).await?;
+    let imdb = || Some(LazyJson::from(BTreeMap::from([("Imdb".to_owned(), "tt0113277".to_owned())])));
+    for (name, provider_ids) in [("Thief", imdb()), ("Manhunter", imdb()), ("Ali", None)] {
+        let movie = create!(Item { library_id: library.id, kind: "Movie", name, sort_name: name, provider_ids }).await?;
+        movie.people().attach([(&mann, joined!(ItemPerson { kind: "Director" }))]).await?;
+    }
+    create!(UserItem { user_id: user.id, item_id: heat.id, played: true, last_played_at: Some(laravel::now().timestamp()) }).await?;
+    let token = token(&app, &user).await;
+    let rows = app.get("/Movies/Recommendations?categoryLimit=3").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok().json();
+    let director = rows.as_array().unwrap().iter().find(|r| r["RecommendationType"] == "HasDirectorFromRecentlyPlayed").unwrap();
+    assert_eq!(director["Items"].as_array().unwrap().len(), 2);
+    Ok(())
+}

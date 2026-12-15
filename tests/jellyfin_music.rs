@@ -16,7 +16,7 @@ async fn seed() -> laravel::Result<(User, Item, Item)> {
     let library = create!(Library { name: "Music", kind: "music", paths: db::Json(vec!["/media/music".into()]) }).await?;
     let electronic = create!(Genre { name: "Electronic" }).await?;
     let artist = create!(Item { library_id: library.id, kind: "MusicArtist", name: "Daft Punk", sort_name: "daft punk" }).await?;
-    let album = create!(Item { library_id: library.id, kind: "MusicAlbum", parent_id: artist.id, name: "Discovery", sort_name: "discovery", artists: Some(LazyJson::from(vec!["Daft Punk".into()])) }).await?;
+    let album = create!(Item { library_id: library.id, kind: "MusicAlbum", parent_id: artist.id, name: "Discovery", sort_name: "discovery", artists: Some(LazyJson::from(vec!["Daft Punk".into()])), album_artist_list: Some(LazyJson::from(vec!["Daft Punk".into()])) }).await?;
     for (number, title) in [(1, "One More Time"), (2, "Aerodynamic")] {
         let track = create!(Item { library_id: library.id, kind: "Audio", parent_id: album.id, name: title, sort_name: title, index_number: number, parent_index_number: 1, artists: Some(LazyJson::from(vec!["Daft Punk".into()])) }).await?;
         track.genres().attach(&electronic).await?;

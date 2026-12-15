@@ -19,7 +19,7 @@ use crate::jellyfin::item_attributes::ItemView;
 use crate::jellyfin::scoped::Scoped;
 use crate::jellyfin::shape::Shape;
 use crate::jellyfin::resources::parse_id;
-use crate::models::{Genre, Item, Library, PlaylistEntry, User};
+use crate::models::{Genre, Item, Library, User};
 use crate::policies::AdminPolicy;
 
 fn two_hundred() -> u64 {
@@ -97,7 +97,8 @@ pub async fn by_playlist(Authenticated(me): Authenticated<User>, Query(choice): 
 }
 
 /// `GET /artists/instant_mix?id=`.
-pub async fn by_query(Authenticated(user): Authenticated<User>, Query(query): Query<MixQuery>, Query(shape): Query<Shape>) -> laravel::Result<Scoped<ItemView, Page>> {
+pub async fn by_query(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Query(query): Query<MixQuery>, Query(shape): Query<Shape>) -> laravel::Result<Scoped<ItemView, Page>> {
+    let user = choice.user(me).await?;
     let item = super::access::find_visible(parse_id(&query.id.or_abort(400)?).or_abort(400)?, &user).await?.or_abort(404)?;
     of_item(&user, server_id(), item, query.limit, shape).await
 }
@@ -113,8 +114,13 @@ pub async fn genre(Authenticated(me): Authenticated<User>, Query(choice): Query<
 /// `GET /music_genres/instant_mix?id=`.
 pub async fn genre_by_query(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Query(query): Query<MixQuery>, Query(shape): Query<Shape>) -> laravel::Result<Scoped<ItemView, Page>> {
     let user = choice.user(me).await?;
-    let genre = Genre::query().find_or_fail(parse_id(&query.id.or_abort(400)?).or_abort(400)?).await?;
-    mix(&user, server_id(), None, vec![genre.id], query.limit, shape).await
+    let id = parse_id(&query.id.or_abort(400)?).or_abort(400)?;
+    // Jellyfin looks the id up as any item: a genre mixes its tracks, anything else mixes as it does on its own route.
+    if let Some(genre) = Genre::query().filter(Genre::id.eq(id)).first().await? {
+        return mix(&user, server_id(), None, vec![genre.id], query.limit, shape).await;
+    }
+    let item = super::access::find_visible(id, &user).await?.or_abort(404)?;
+    of_item(&user, server_id(), item, query.limit, shape).await
 }
 
 async fn of_item(user: &User, server_id: &str, item: Item, limit: u64, shape: Shape) -> laravel::Result<Scoped<ItemView, Page>> {
@@ -123,26 +129,15 @@ async fn of_item(user: &User, server_id: &str, item: Item, limit: u64, shape: Sh
         let view = listing::view(&mut [], user, server_id, shape).await?;
         return Ok(Scoped(view, Page { items: Vec::<Item>::new(), total_record_count: 0, start_index: 0, owner_id: None }));
     }
-    let genres = genres_of(tracks_of(&item).await?).await?;
+    let genres = genres_of(item.id).await?;
     let head = (item.kind == "Audio").then_some(item);
     mix(user, server_id, head, genres, limit, shape).await
 }
 
-/// The tracks an item stands for: itself, an album's or an artist's tracks, or a playlist's entries.
-async fn tracks_of(item: &Item) -> laravel::Result<Vec<Uuid>> {
-    let albums: Vec<Uuid> = match item.kind.as_str() {
-        "Audio" => return Ok(vec![item.id]),
-        "MusicAlbum" => vec![item.id],
-        "MusicArtist" => Item::query().filter(Item::kind.eq("MusicAlbum") & Item::parent_id.eq(item.id)).get().await?.into_iter().map(|a| a.id).collect(),
-        "Playlist" => return Ok(PlaylistEntry::query().filter(PlaylistEntry::playlist_id.eq(item.id)).get().await?.into_iter().map(|e| e.item_id).collect()),
-        _ => return Err(laravel::abort(404)),
-    };
-    Ok(Item::query().filter(Item::kind.eq("Audio") & Item::parent_id.is_in(&albums)).get().await?.into_iter().map(|t| t.id).collect())
-}
-
-async fn genres_of(tracks: Vec<Uuid>) -> laravel::Result<Vec<Uuid>> {
-    let tracks = Item::query().with(Item::genres).filter(Item::id.is_in(&tracks)).get().await?;
-    let mut ids: Vec<Uuid> = tracks.iter().flat_map(|t| t.genres.try_loaded().into_iter().flatten().map(|g| g.id)).collect();
+/// The genres an item carries, as Jellyfin mixes by the item's own genre list.
+async fn genres_of(id: Uuid) -> laravel::Result<Vec<Uuid>> {
+    let items = Item::query().with(Item::genres).filter(Item::id.eq(id)).get().await?;
+    let mut ids: Vec<Uuid> = items.iter().flat_map(|t| t.genres.try_loaded().into_iter().flatten().map(|g| g.id)).collect();
     ids.sort();
     ids.dedup();
     Ok(ids)
@@ -150,10 +145,13 @@ async fn genres_of(tracks: Vec<Uuid>) -> laravel::Result<Vec<Uuid>> {
 
 /// Random tracks sharing one of `genres`; a track `head` comes first and counts towards `limit`.
 async fn mix(user: &User, server_id: &str, head: Option<Item>, genres: Vec<Uuid>, limit: u64, shape: Shape) -> laravel::Result<Scoped<ItemView, Page>> {
-    let found = Item::query().filter(Item::kind.eq("Audio") & Item::genres.exists_where(Genre::id.is_in(&genres)) & super::access::visible(user).await?).order_by(db::random()).limit(limit + 1).get().await?;
+    // Jellyfin draws up to 200 random tracks; the total counts them all, the page takes `limit` of them.
     let head_id = head.as_ref().map(|h| h.id);
-    let mut items: Vec<Item> = head.into_iter().chain(found.into_iter().filter(|i| Some(i.id) != head_id)).take(limit as usize).collect();
-    let total_record_count = items.len() as u64;
+    let found = Item::query().filter(Item::kind.eq("Audio") & Item::genres.exists_where(Genre::id.is_in(&genres)) & super::access::visible(user).await?).order_by(db::random()).limit(200).get().await?;
+    let mut all: Vec<Item> = head.into_iter().chain(found.into_iter().filter(|i| Some(i.id) != head_id)).collect();
+    let total_record_count = all.len() as u64;
+    all.truncate(limit as usize);
+    let mut items = all;
     let view = listing::view(&mut items, user, server_id, shape).await?;
     Ok(Scoped(view, Page { items, total_record_count, start_index: 0, owner_id: None }))
 }

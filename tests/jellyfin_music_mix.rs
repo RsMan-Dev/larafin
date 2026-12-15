@@ -23,6 +23,8 @@ async fn seed() -> laravel::Result<(User, Item, Item)> {
         track.genres().attach(genre).await?;
         tracks.push(track);
     }
+    // The scanner gives an album the genres of its tracks.
+    album.genres().attach([&electronic, &jazz]).await?;
     let first = tracks.remove(0);
     Ok((user, album, first))
 }
@@ -88,5 +90,14 @@ async fn instant_mix_keeps_to_the_libraries_the_user_may_open(app: Application) 
     let bearer = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
     app.get(format!("/Songs/{}/InstantMix", first.id.simple())).header("authorization", bearer.as_str()).await.assert_ok().assert_json_path("TotalRecordCount", 2);
     app.get(format!("/Songs/{}/InstantMix", hidden.id.simple())).header("authorization", bearer.as_str()).await.assert_not_found();
+    Ok(())
+}
+
+#[laravel::test]
+async fn instant_mix_totals_all_matches_before_the_limit(app: Application) -> laravel::Result<()> {
+    let (user, _, _) = seed().await?;
+    let token = token(&app, &user).await;
+    let body = app.get("/MusicGenres/Electronic/InstantMix?limit=1").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok().json();
+    assert_eq!((body["TotalRecordCount"].as_u64(), body["Items"].as_array().unwrap().len()), (Some(2), 1));
     Ok(())
 }

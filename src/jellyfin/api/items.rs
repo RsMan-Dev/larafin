@@ -187,7 +187,7 @@ pub struct ItemQuery {
     is_locked: Option<bool>,
     filters: Option<String>,
     #[serde(default)]
-    recursive: bool,
+    pub(crate) recursive: Option<bool>,
     pub(crate) sort_by: Option<String>,
     pub(crate) sort_order: Option<String>,
     #[serde(default)]
@@ -205,9 +205,9 @@ pub struct ItemQuery {
     artists: Option<String>,
     audio_languages: Option<String>,
     subtitle_languages: Option<String>,
-    name_starts_with: Option<String>,
-    name_starts_with_or_greater: Option<String>,
-    name_less_than: Option<String>,
+    pub(crate) name_starts_with: Option<String>,
+    pub(crate) name_starts_with_or_greater: Option<String>,
+    pub(crate) name_less_than: Option<String>,
     years: Option<String>,
     exclude_item_ids: Option<String>,
     is_movie: Option<bool>,
@@ -226,7 +226,7 @@ pub struct ItemQuery {
 /// As the request without parameters: `GroupItems` defaults to true, as its serde default.
 impl Default for ItemQuery {
     fn default() -> Self {
-        Self { parent_id: None, include_item_types: None, search_term: None, genres: None, tags: None, ids: None, studios: None, studio_ids: None, is_favorite: None, is_played: None, is_locked: None, filters: None, recursive: false,
+        Self { parent_id: None, include_item_types: None, search_term: None, genres: None, tags: None, ids: None, studios: None, studio_ids: None, is_favorite: None, is_played: None, is_locked: None, filters: None, recursive: None,
             sort_by: None, sort_order: None, start_index: 0, limit: None, media_types: None, exclude_item_types: None, group_items: true, person_ids: None, artist_ids: None, album_artist_ids: None,
             contributing_artist_ids: None, album_ids: None, artists: None, audio_languages: None, subtitle_languages: None, name_starts_with: None, name_starts_with_or_greater: None, name_less_than: None,
             years: None, exclude_item_ids: None, is_movie: None, is_series: None, is_missing: None, location_types: None,
@@ -563,7 +563,7 @@ async fn split_conditions(user: &User, query: &ItemQuery, parent: Option<Parent>
         }
     }
     if let Some(Parent { id, special, library }) = parent {
-        let recursive = query.recursive;
+        let recursive = query.recursive == Some(true);
         let (boxset, playlist) = (special.iter().any(|k| k == "BoxSet"), special.iter().any(|k| k == "Playlist"));
         let library = library.map(|(l, _)| l.id);
         // A merged view of GroupedFolders lists the items of its libraries, as its library alone would.
@@ -848,13 +848,13 @@ fn with_album_artist(names: &[String]) -> Condition {
     Item::id.is_in(albums.clone()) | Item::parent_id.is_in(albums)
 }
 
-/// `GET /items`: a filtered, sorted page of items.
-/// TrailersController: the items listing restricted to trailers.
-pub async fn trailers(user: Authenticated<User>, Query(mut query): Query<ItemQuery>, shape: Query<Shape>) -> laravel::Result<UseApi<Response, Json<Listing>>> {
+/// TrailersController: the items listing restricted to trailers, for the user asked.
+pub async fn trailers(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Query(mut query): Query<ItemQuery>, shape: Query<Shape>) -> laravel::Result<UseApi<Response, Json<Listing>>> {
     query.include_item_types = Some("Trailer".into());
-    index(user, Query(UserChoice::default()), Query(query), shape).await
+    index(Authenticated(me), Query(choice), Query(query), shape).await
 }
 
+/// `GET /items`: a filtered, sorted page of items.
 pub async fn index(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Query(query): Query<ItemQuery>, Query(shape): Query<Shape>) -> laravel::Result<UseApi<Response, Json<Listing>>> {
     let user = choice.user(me).await?;
     if query.include_item_types.as_deref() == Some("TvChannel") {
@@ -863,7 +863,7 @@ pub async fn index(Authenticated(me): Authenticated<User>, Query(choice): Query<
     // Like Jellyfin, no parent, recursion, ids or filter (`HasFilters` makes the root a search): the user's root folders.
     // The Folders view (EnableFolderView) lists the libraries too, without the playlists folder.
     let folders = query.parent_id.as_deref().and_then(parse_id) == Some(folders_view_id());
-    if folders || (query.parent_id.as_deref().and_then(parse_id).is_none() && !query.recursive && query.ids.is_none() && !query.has_filters()) {
+    if folders || (query.parent_id.as_deref().and_then(parse_id).is_none() && query.recursive != Some(true) && query.ids.is_none() && !query.has_filters()) {
         let mut items = library_views(server_id(), Some(user.clone())).await?;
         if !folders {
             items.push(playlists_folder(&user, server_id()).await?);

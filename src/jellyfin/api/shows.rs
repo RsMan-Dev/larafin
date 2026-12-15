@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 
 use laravel::prelude::*;
 use laravel::str::Uuid;
-use laravel::time::Timestamp;
+use laravel::time::{Dates, Timestamp, ToSpan};
 
 use crate::jellyfin::defaults;
 use crate::jellyfin::scoped::Scoped;
@@ -22,6 +22,8 @@ use crate::models::{Item, Library, SeriesProgress, User};
 pub struct EpisodeFilters {
     season_id: Option<Uuid>,
     season: Option<i32>,
+    is_missing: Option<bool>,
+    sort_by: Option<String>,
     adjacent_to: Option<Uuid>,
     start_item_id: Option<Uuid>,
     #[serde(default)]
@@ -80,16 +82,48 @@ async fn grouped_series(series: &Item, user: &User) -> laravel::Result<Vec<Uuid>
 }
 
 /// `GET /Shows/{id}/Seasons`: the series' seasons, specials included, by index.
-pub async fn seasons(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Params(id): Params<String>, Query(shape): Query<Shape>) -> laravel::Result<Scoped<ItemView, Page<Item>>> {
+pub async fn seasons(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Params(id): Params<String>, Query(filters): Query<SeasonFilters>, Query(shape): Query<Shape>) -> laravel::Result<Scoped<ItemView, Page<Item>>> {
     let user = choice.user(me).await?;
     let series = series_or_404(&id, &user).await?;
     let ids = grouped_series(&series, &user).await?;
     let mut seasons = listing::eager_series(Item::query().filter(Item::parent_id.is_in(&ids) & Item::kind.eq("Season")), &shape, &user).get().await?;
     // Like Jellyfin, a season without a number comes last.
     seasons.sort_by_key(|s| (s.index_number.is_none(), s.index_number));
+    match filters.is_special_season {
+        Some(true) => seasons.retain(|s| s.index_number == Some(0)),
+        Some(false) => seasons.retain(|s| s.index_number.is_some_and(|n| n != 0)),
+        None => {}
+    }
+    // Seasons missing from disk are not stored, so only `isMissing=false` keeps any.
+    if filters.is_missing == Some(true) {
+        seasons.clear();
+    }
+    // FilterForAdjacency: the season and its neighbours in the listing, none if it is not listed.
+    if let Some(at) = filters.adjacent_to {
+        seasons = match seasons.iter().position(|s| s.id == at) {
+            Some(p) => seasons.drain(p.saturating_sub(1)..(p + 2).min(seasons.len())).collect(),
+            None => Vec::new(),
+        };
+    }
     let total_record_count = seasons.len() as u64;
     let view = listing::view(&mut seasons, &user, server_id(), shape).await?;
     Ok(Scoped(view, Page { items: seasons, total_record_count, start_index: 0, owner_id: None }))
+}
+
+#[laravel::query]
+#[derive(schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SeasonFilters {
+    is_special_season: Option<bool>,
+    is_missing: Option<bool>,
+    adjacent_to: Option<Uuid>,
+}
+
+/// A random sort key: a shuffle of the listing, with no order to keep.
+fn random_key() -> u64 {
+    let mut bytes = [0u8; 8];
+    ring::rand::SecureRandom::fill(&ring::rand::SystemRandom::new(), &mut bytes).expect("the system has randomness");
+    u64::from_le_bytes(bytes)
 }
 
 /// `GET /Shows/{id}/Episodes`: optionally one season by id or by number, paged.
@@ -100,7 +134,10 @@ pub async fn episodes(Authenticated(me): Authenticated<User>, Query(choice): Que
     // Like the controller: `seasonId` wins, `season` is the first season with that number, an unknown one has no episodes.
     let seasons = Item::query().filter(Item::parent_id.is_in(&ids) & Item::kind.eq("Season")).order_by(Item::sort_name).order_by(Item::id);
     let season = match (filters.season_id, filters.season) {
-        (Some(id), _) => Some(seasons.filter(Item::id.eq(id)).first().await?),
+        (Some(id), _) => match seasons.filter(Item::id.eq(id)).first().await? {
+            Some(season) => Some(Some(season)),
+            None => return Err(laravel::abort(404)),
+        },
         (None, Some(n)) => Some(seasons.filter(Item::index_number.eq(n)).first().await?),
         (None, None) => None,
     };
@@ -132,6 +169,10 @@ pub async fn episodes(Authenticated(me): Authenticated<User>, Query(choice): Que
     } else {
         query.pluck(Item::id).await?
     };
+    // Episodes missing from disk are not stored, so only `isMissing=false` keeps any.
+    if filters.is_missing == Some(true) {
+        ids.clear();
+    }
     // FilterForAdjacency, the controller's last filter: the episode and its neighbours, none if it is not listed.
     if let Some(at) = filters.adjacent_to {
         ids = ids.iter().position(|&id| id == at).map_or(Vec::new(), |p| ids[p.saturating_sub(1)..(p + 2).min(ids.len())].to_vec());
@@ -139,6 +180,9 @@ pub async fn episodes(Authenticated(me): Authenticated<User>, Query(choice): Que
     // `startItemId`: the list from that episode on (inclusive), before the paging; an unlisted one changes nothing.
     if let Some(p) = filters.start_item_id.and_then(|from| ids.iter().position(|&id| id == from)) {
         ids = ids[p..].to_vec();
+    }
+    if filters.sort_by.as_deref() == Some("Random") {
+        ids.sort_by_cached_key(|_| random_key());
     }
     let start = filters.start_index;
     let total = ids.len() as u64;
@@ -264,14 +308,23 @@ pub async fn next_up(Authenticated(me): Authenticated<User>, Query(choice): Quer
 /// `GET /Shows/Upcoming`: episodes airing after today, soonest first.
 pub async fn upcoming(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Query(filters): Query<NextUpFilters>, Query(shape): Query<Shape>) -> laravel::Result<Scoped<ItemView, Page<Item>>> {
     let user = choice.user(me).await?;
-    let limit = filters.limit.unwrap_or(48);
-    let conds = vec![Item::kind.eq("Episode") & Item::premiere_date.gt(laravel::time::today())];
-    let query = Item::query().filter(Item::kind.eq("Episode") & Item::premiere_date.gt(laravel::time::today()) & items::visible(&user).await?);
-    let mut episodes = match items::keys_without_playlists(&user, conds, vec![laravel::db::col("premiere_date").asc()], 0, limit).await? {
+    // Jellyfin keeps the episodes premiering from yesterday on, under the parent recursively, and pages them without a default limit.
+    let since = laravel::time::today().minus(1.days());
+    let mut conds = vec![Item::kind.eq("Episode") & Item::premiere_date.ge(since)];
+    if let Some(parent) = filters.parent_id {
+        conds.push(Item::parent_id.eq(parent) | Item::series_id.eq(parent));
+    }
+    let limit = filters.limit.unwrap_or(u64::MAX);
+    let start = filters.start_index;
+    let query = conds.iter().cloned().fold(Item::query(), |q, c| q.filter(c)).filter(items::visible(&user).await?);
+    let mut episodes = match items::keys_without_playlists(&user, conds, vec![laravel::db::col("premiere_date").asc(), laravel::db::col("sort_name").asc()], start, limit).await? {
         Some((keys, _)) => items::in_key_order(listing::eager(Item::query(), &shape, &user), keys).await?,
-        None => listing::eager(query.order_by(Item::premiere_date).limit(limit), &shape, &user).get().await?,
+        None => {
+            let found = listing::eager(query.order_by(Item::premiere_date).offset(start), &shape, &user);
+            match filters.limit { Some(limit) => found.limit(limit), None => found }.get().await?
+        }
     };
     let total_record_count = episodes.len() as u64;
     let view = listing::view(&mut episodes, &user, server_id(), shape).await?;
-    Ok(Scoped(view, Page { items: episodes, total_record_count, start_index: 0, owner_id: None }))
+    Ok(Scoped(view, Page { items: episodes, total_record_count, start_index: start, owner_id: None }))
 }

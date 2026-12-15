@@ -30,8 +30,10 @@ pub(crate) fn year_resource(year: i32, server_id: &str) -> Named {
 }
 
 /// `GET /years`: the distinct years of the matching items, newest first.
-pub async fn years(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Query(query): Query<ItemQuery>, Query(page): Query<Paging>) -> laravel::Result<Json<Page<Named>>> {
+pub async fn years(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Query(mut query): Query<ItemQuery>, Query(page): Query<Paging>) -> laravel::Result<Json<Page<Named>>> {
     let user = choice.user(me).await?;
+    // Jellyfin lists the years of a parent recursively unless told otherwise.
+    query.recursive.get_or_insert(true);
     let matching = conditions(&user, &query).await?.into_iter().fold(Item::query(), |q, c| q.filter(c));
     // Jellyfin sorts ascending when a SortBy comes without SortOrder; without SortBy it leaves them unsorted, newest first here.
     let ascending = query.sort_by.is_some() && query.sort_order.as_deref().unwrap_or("Ascending").starts_with("Ascending");
