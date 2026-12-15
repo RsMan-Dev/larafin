@@ -23,6 +23,8 @@ pub struct CollectionQuery {
     name: Option<String>,
     #[serde(default)]
     ids: String,
+    #[serde(default)]
+    is_locked: bool,
 }
 
 /// Syncs the documents of the members whose sets changed: each one lists its sets.
@@ -32,6 +34,14 @@ async fn reindex(ids: Vec<Uuid>) -> laravel::Result<()> {
 
 fn ids(query: &CollectionQuery) -> Vec<Uuid> {
     csv_ids(&query.ids)
+}
+
+/// The `ids` of add and remove, required as in Jellyfin (an empty value counts as missing).
+fn required_ids(query: &CollectionQuery) -> laravel::Result<Vec<Uuid>> {
+    if query.ids.is_empty() {
+        return Err(laravel::abort(400));
+    }
+    Ok(ids(query))
 }
 
 async fn editable(user: &User, id: &str) -> laravel::Result<Item> {
@@ -55,7 +65,7 @@ pub async fn store(Authenticated(user): Authenticated<User>, Query(query): Query
         Some(library) => library,
         None => create!(Library { name: "Collections", kind: "boxsets", paths: laravel::db::Json(vec![]) }).await?,
     };
-    let set = create!(Item { library_id: Some(library.id), kind: "BoxSet", sort_name: Item::sort_key(&name), name: name }).await?;
+    let set = create!(Item { library_id: Some(library.id), kind: "BoxSet", sort_name: Item::sort_key(&name), name: name, lock_data: query.is_locked }).await?;
     let members = ids(&query);
     set.members().attach(members.clone()).await?;
     Item::refresh_members(vec![set.id]).await?;
@@ -65,9 +75,11 @@ pub async fn store(Authenticated(user): Authenticated<User>, Query(query): Query
 
 /// `POST /collections/{id}/items?ids=`
 pub async fn add(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(query): Query<CollectionQuery>) -> laravel::Result<NoContent> {
+    user.authorize(AdminPolicy::manage_collections, ()).await?;
+    let wanted = required_ids(&query)?;
     let set = editable(&user, &id).await?;
     let present: Vec<Uuid> = set.members().query().pluck(Item::id).await?;
-    let added: Vec<Uuid> = ids(&query).into_iter().filter(|id| !present.contains(id)).collect();
+    let added: Vec<Uuid> = wanted.into_iter().filter(|id| !present.contains(id)).collect();
     set.members().attach(added.clone()).await?;
     Item::refresh_members(vec![set.id]).await?;
     reindex(added).await?;
@@ -76,7 +88,8 @@ pub async fn add(Authenticated(user): Authenticated<User>, Params(id): Params<St
 
 /// `DELETE /collections/{id}/items?ids=`
 pub async fn remove(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(query): Query<CollectionQuery>) -> laravel::Result<NoContent> {
-    let members = ids(&query);
+    user.authorize(AdminPolicy::manage_collections, ()).await?;
+    let members = required_ids(&query)?;
     let set = editable(&user, &id).await?;
     set.members().detach(members.clone()).await?;
     Item::refresh_members(vec![set.id]).await?;

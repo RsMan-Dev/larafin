@@ -1,4 +1,4 @@
-use app::models::{Item, Library, User};
+use app::models::{Item, Library, User, UserPolicy};
 use laravel::model::{create, update};
 use laravel::testing::prelude::*;
 
@@ -12,7 +12,7 @@ async fn token(app: &Application, user: &User) -> String {
 #[laravel::test]
 async fn an_admin_groups_movies_into_a_collection(app: Application) -> laravel::Result<()> {
     let mut admin = User::factory().create().await?;
-    update!(admin { is_admin: true }).await?;
+    update!(admin { is_admin: true, policy: Some(UserPolicy { enable_collection_management: true, ..Default::default() }) }).await?;
     let viewer = User::factory().create().await?;
     let library = create!(Library { name: "Collections", kind: "boxsets", paths: laravel::db::Json(vec![]) }).await?;
     let films = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec![]) }).await?;
@@ -39,7 +39,7 @@ async fn an_admin_groups_movies_into_a_collection(app: Application) -> laravel::
 #[laravel::test]
 async fn a_new_collection_gets_a_collections_view(app: Application) -> laravel::Result<()> {
     let mut admin = User::factory().create().await?;
-    update!(admin { is_admin: true }).await?;
+    update!(admin { is_admin: true, policy: Some(UserPolicy { enable_collection_management: true, ..Default::default() }) }).await?;
     let heat = create!(Item { kind: "Movie", name: "Heat", sort_name: "Heat" }).await?;
     let admin_token = token(&app, &admin).await;
 
@@ -55,12 +55,40 @@ async fn a_new_collection_gets_a_collections_view(app: Application) -> laravel::
 #[laravel::test]
 async fn only_an_admin_manages_collections(app: Application) -> laravel::Result<()> {
     let mut admin = User::factory().create().await?;
-    update!(admin { is_admin: true }).await?;
+    update!(admin { is_admin: true, policy: Some(UserPolicy { enable_collection_management: true, ..Default::default() }) }).await?;
     let viewer = User::factory().create().await?;
     let heat = create!(Item { kind: "Movie", name: "Heat", sort_name: "Heat" }).await?;
     let (admin_token, viewer_token) = (token(&app, &admin).await, token(&app, &viewer).await);
 
     app.post(format!("/collections?name=Mann&ids={}", heat.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", viewer_token)).await.assert_forbidden();
     app.post(format!("/collections?name=Mann&ids={}", heat.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", admin_token)).await.assert_ok();
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_admin_without_the_collection_flag_is_refused(app: Application) -> laravel::Result<()> {
+    let mut admin = User::factory().create().await?;
+    update!(admin { is_admin: true }).await?;
+    let heat = create!(Item { kind: "Movie", name: "Heat", sort_name: "Heat" }).await?;
+    let admin_token = token(&app, &admin).await;
+
+    app.post(format!("/collections?name=Mann&ids={}", heat.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", admin_token)).await.assert_forbidden();
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_user_with_the_flag_manages_collections_and_locks_them(app: Application) -> laravel::Result<()> {
+    let mut user = User::factory().create().await?;
+    update!(user { policy: Some(UserPolicy { enable_collection_management: true, ..Default::default() }) }).await?;
+    let heat = create!(Item { kind: "Movie", name: "Heat", sort_name: "Heat" }).await?;
+    let thief = create!(Item { kind: "Movie", name: "Thief", sort_name: "Thief" }).await?;
+    let token = token(&app, &user).await;
+
+    app.post(format!("/collections?name=Mann&ids={}&isLocked=true", heat.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok();
+    let set = Item::first_where(Item::kind.eq("BoxSet")).await?.unwrap();
+    assert!(set.lock_data);
+    app.delete(format!("/collections/{}/items", set.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_bad_request();
+    app.post(format!("/collections/{}/items", set.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_bad_request();
+    app.post(format!("/collections/{}/items?ids={}", set.id.simple(), thief.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_no_content();
     Ok(())
 }

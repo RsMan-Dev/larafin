@@ -10,8 +10,9 @@ impl AdminPolicy {
         user.is_admin && !user.is_disabled
     }
 
+    /// Jellyfin's `EnableCollectionManagement` alone: an admin without the flag is refused too.
     pub fn manage_collections(user: &User) -> bool {
-        Self::manage(user)
+        !user.is_disabled && crate::models::policy(user).enable_collection_management
     }
 
     /// Jellyfin's `EnableUserPreferenceAccess`: password, name, settings, avatar and item data.

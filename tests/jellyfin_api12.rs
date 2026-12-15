@@ -23,7 +23,7 @@ async fn film(library: &Library, name: &str, streams: serde_json::Value) -> lara
 #[laravel::test]
 async fn an_item_lists_the_collections_holding_it(app: Application) -> laravel::Result<()> {
     let mut admin = User::factory().create().await?;
-    laravel::model::update!(admin { is_admin: true }).await?;
+    laravel::model::update!(admin { is_admin: true, policy: Some(app::models::UserPolicy { enable_collection_management: true, ..Default::default() }) }).await?;
     let heat = create!(Item { kind: "Movie", name: "Heat", sort_name: "Heat" }).await?;
     let thief = create!(Item { kind: "Movie", name: "Thief", sort_name: "Thief" }).await?;
     let token = token(&app, &admin).await;
