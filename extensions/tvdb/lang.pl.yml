@@ -1,0 +1,19 @@
+manifest:
+  name: "TheTVDB"
+  description: "Dodaje opisy, oceny, stacje, grafiki i numerację odcinków z TheTVDB do serii, sezonów i odcinków."
+  settings:
+    api_key:
+      label: "Klucz API TheTVDB"
+      help: "Klucz projektu z thetvdb.com; bez niego rozszerzenie jest nieaktywne"
+    pin:
+      label: "PIN TheTVDB"
+      help: "Opcjonalnie: PIN subskrybenta, dla klucza wspieranego przez użytkowników"
+    language:
+      label: "Język"
+      help: "Kod ISO 639-2, np. fra lub eng; zastępczo angielski"
+    country:
+      label: "Kraj klasyfikacji wiekowej"
+      help: "Kraj, którego klasyfikacja staje się oficjalną"
+    order:
+      label: "Kolejność odcinków"
+      help: "default, dvd, absolute lub official: odcinki są szukane po sezonie i numerze w tej kolejności"

@@ -1,0 +1,25 @@
+manifest:
+  name: "Lettre d'information"
+  description: "Envoie par e-mail un récapitulatif des films, épisodes et albums ajoutés depuis le dernier envoi, chaque jour ou chaque semaine."
+  settings:
+    recipients:
+      label: "Destinataires"
+      help: "Adresses e-mail, séparées par des virgules"
+    frequency:
+      label: "Fréquence"
+    weekday:
+      label: "Jour de la lettre hebdomadaire"
+      help: "Hebdomadaire uniquement"
+    public_url:
+      label: "Adresse publique"
+      help: "L'adresse de ce serveur vue de l'extérieur, pour les liens et les affiches"
+    include_movies:
+      label: "Films"
+    include_series:
+      label: "Épisodes de séries"
+    include_music:
+      label: "Albums"
+    subject_prefix:
+      label: "Préfixe de l'objet"
+  tasks:
+    send: "Envoyer la lettre d'information"

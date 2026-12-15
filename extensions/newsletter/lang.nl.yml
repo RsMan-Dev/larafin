@@ -1,0 +1,25 @@
+manifest:
+  name: "Nieuwsbrief"
+  description: "Mailt een overzicht van de films, afleveringen en albums die sinds de vorige keer zijn toegevoegd, dagelijks of wekelijks."
+  settings:
+    recipients:
+      label: "Ontvangers"
+      help: "E-mailadressen, gescheiden door komma's"
+    frequency:
+      label: "Frequentie"
+    weekday:
+      label: "Dag van de wekelijkse nieuwsbrief"
+      help: "Alleen wekelijks"
+    public_url:
+      label: "Publiek adres"
+      help: "Het adres van deze server van buitenaf, voor links en posters"
+    include_movies:
+      label: "Films"
+    include_series:
+      label: "Afleveringen van series"
+    include_music:
+      label: "Albums"
+    subject_prefix:
+      label: "Voorvoegsel van het onderwerp"
+  tasks:
+    send: "De nieuwsbrief versturen"

@@ -1,0 +1,25 @@
+manifest:
+  name: "뉴스레터"
+  description: "마지막 발송 이후 추가된 영화, 에피소드, 앨범 요약을 매일 또는 매주 이메일로 보냅니다."
+  settings:
+    recipients:
+      label: "수신자"
+      help: "쉼표로 구분한 이메일 주소"
+    frequency:
+      label: "주기"
+    weekday:
+      label: "주간 뉴스레터 요일"
+      help: "주간일 때만"
+    public_url:
+      label: "공개 주소"
+      help: "외부에서 보이는 이 서버의 주소(링크와 포스터용)"
+    include_movies:
+      label: "영화"
+    include_series:
+      label: "시리즈 에피소드"
+    include_music:
+      label: "앨범"
+    subject_prefix:
+      label: "제목 접두어"
+  tasks:
+    send: "뉴스레터 보내기"

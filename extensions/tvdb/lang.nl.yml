@@ -1,0 +1,19 @@
+manifest:
+  name: "TheTVDB"
+  description: "Voegt samenvattingen, beoordelingen, zenders, afbeeldingen en afleveringnummering van TheTVDB toe aan series, seizoenen en afleveringen."
+  settings:
+    api_key:
+      label: "TheTVDB-API-sleutel"
+      help: "Projectsleutel van thetvdb.com; zonder deze blijft de extensie inactief"
+    pin:
+      label: "TheTVDB-pincode"
+      help: "Optioneel: pincode van de abonnee, voor een door gebruikers gedragen sleutel"
+    language:
+      label: "Taal"
+      help: "ISO 639-2-code, zoals fra of eng; Engels is de terugval"
+    country:
+      label: "Land van de leeftijdsclassificatie"
+      help: "Land waarvan de classificatie de officiële wordt"
+    order:
+      label: "Afleveringsvolgorde"
+      help: "default, dvd, absolute of official: afleveringen worden in die volgorde op seizoen en nummer gezocht"

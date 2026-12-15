@@ -1,0 +1,25 @@
+manifest:
+  name: "Рассылка"
+  description: "Отправляет по e-mail сводку фильмов, серий и альбомов, добавленных с прошлой рассылки, ежедневно или еженедельно."
+  settings:
+    recipients:
+      label: "Получатели"
+      help: "Адреса e-mail через запятую"
+    frequency:
+      label: "Периодичность"
+    weekday:
+      label: "День еженедельной рассылки"
+      help: "Только для еженедельной"
+    public_url:
+      label: "Публичный адрес"
+      help: "Адрес этого сервера снаружи, для ссылок и постеров"
+    include_movies:
+      label: "Фильмы"
+    include_series:
+      label: "Серии сериалов"
+    include_music:
+      label: "Альбомы"
+    subject_prefix:
+      label: "Префикс темы"
+  tasks:
+    send: "Отправить рассылку"

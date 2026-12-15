@@ -1,0 +1,25 @@
+manifest:
+  name: "新闻简报"
+  description: "每天或每周通过电子邮件发送自上次发送以来新增的电影、剧集和专辑摘要。"
+  settings:
+    recipients:
+      label: "收件人"
+      help: "电子邮件地址，用逗号分隔"
+    frequency:
+      label: "频率"
+    weekday:
+      label: "每周简报的日期"
+      help: "仅每周"
+    public_url:
+      label: "公开地址"
+      help: "从外部访问本服务器的地址，用于链接和海报"
+    include_movies:
+      label: "电影"
+    include_series:
+      label: "剧集"
+    include_music:
+      label: "专辑"
+    subject_prefix:
+      label: "主题前缀"
+  tasks:
+    send: "发送新闻简报"

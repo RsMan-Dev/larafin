@@ -1,0 +1,16 @@
+{
+    "id": "tvdb",
+    "name": "TheTVDB",
+    "version": "1.0.0",
+    "api": 1,
+    "description": "Adds TheTVDB's overviews, ratings, networks, artwork and episode numbering to series, seasons and episodes.",
+    "permissions": ["http"],
+    "hooks": ["metadata"],
+    "disabled_by_default": true,
+    "settings": [
+        { "key": "api_key", "label": "TheTVDB API key", "kind": "secret", "default": "", "help": "Project key from thetvdb.com; the extension stays idle without it" },
+        { "key": "pin", "label": "TheTVDB PIN", "kind": "secret", "default": "", "help": "Optional: subscriber PIN, for a user-supported key" },
+        { "key": "language", "label": "Language", "kind": "text", "default": "eng", "help": "ISO 639-2 code, such as fra or eng; English is the fallback" },
+        { "key": "country", "label": "Rating country", "kind": "text", "default": "usa", "help": "Country whose content rating becomes the official rating" }
+    ]
+}

@@ -563,6 +563,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
 
 [[package]]
+name = "newsletter"
+version = "0.1.0"
+dependencies = [
+ "larafin-sdk",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "num-bigint-dig"
 version = "0.8.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1179,6 +1188,15 @@ dependencies = [
 
 [[package]]
 name = "trakt"
+version = "0.1.0"
+dependencies = [
+ "larafin-sdk",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "tvdb"
 version = "0.1.0"
 dependencies = [
  "larafin-sdk",

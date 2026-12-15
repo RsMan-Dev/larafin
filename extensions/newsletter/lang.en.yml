@@ -1,0 +1,25 @@
+manifest:
+  name: "Newsletter"
+  description: "E-mails a digest of the movies, episodes and albums added since the last one, daily or weekly."
+  settings:
+    recipients:
+      label: "Recipients"
+      help: "E-mail addresses, separated by commas"
+    frequency:
+      label: "Frequency"
+    weekday:
+      label: "Day of the weekly newsletter"
+      help: "Weekly only"
+    public_url:
+      label: "Public address"
+      help: "This server's address as seen from outside, for links and posters"
+    include_movies:
+      label: "Movies"
+    include_series:
+      label: "Episodes of series"
+    include_music:
+      label: "Albums"
+    subject_prefix:
+      label: "Subject prefix"
+  tasks:
+    send: "Send the newsletter"

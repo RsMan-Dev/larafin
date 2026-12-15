@@ -1,0 +1,19 @@
+manifest:
+  name: "TheTVDB"
+  description: "TheTVDB のあらすじ、評価、放送局、画像、エピソード番号をシリーズ、シーズン、エピソードに追加します。"
+  settings:
+    api_key:
+      label: "TheTVDB API キー"
+      help: "thetvdb.com のプロジェクトキー。ないと拡張機能は動作しません"
+    pin:
+      label: "TheTVDB PIN"
+      help: "任意: 購読者 PIN（ユーザー支援キー用）"
+    language:
+      label: "言語"
+      help: "fra や eng などの ISO 639-2 コード。英語が代替になります"
+    country:
+      label: "レーティングの国"
+      help: "公式レーティングとして使う国の分類"
+    order:
+      label: "エピソードの順序"
+      help: "default、dvd、absolute、official のいずれか。その順序で季と番号から探します"

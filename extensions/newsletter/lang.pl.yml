@@ -1,0 +1,25 @@
+manifest:
+  name: "Biuletyn"
+  description: "Wysyła e-mailem zestawienie filmów, odcinków i albumów dodanych od ostatniej wysyłki, codziennie lub co tydzień."
+  settings:
+    recipients:
+      label: "Odbiorcy"
+      help: "Adresy e-mail, oddzielone przecinkami"
+    frequency:
+      label: "Częstotliwość"
+    weekday:
+      label: "Dzień cotygodniowego biuletynu"
+      help: "Tylko co tydzień"
+    public_url:
+      label: "Adres publiczny"
+      help: "Adres tego serwera widziany z zewnątrz, dla linków i plakatów"
+    include_movies:
+      label: "Filmy"
+    include_series:
+      label: "Odcinki seriali"
+    include_music:
+      label: "Albumy"
+    subject_prefix:
+      label: "Prefiks tematu"
+  tasks:
+    send: "Wyślij biuletyn"

@@ -1,0 +1,25 @@
+manifest:
+  name: "Bülten"
+  description: "Son gönderimden bu yana eklenen filmlerin, bölümlerin ve albümlerin özetini günlük ya da haftalık olarak e-postayla gönderir."
+  settings:
+    recipients:
+      label: "Alıcılar"
+      help: "Virgülle ayrılmış e-posta adresleri"
+    frequency:
+      label: "Sıklık"
+    weekday:
+      label: "Haftalık bültenin günü"
+      help: "Yalnızca haftalık"
+    public_url:
+      label: "Genel adres"
+      help: "Bu sunucunun dışarıdan görünen adresi, bağlantılar ve afişler için"
+    include_movies:
+      label: "Filmler"
+    include_series:
+      label: "Dizi bölümleri"
+    include_music:
+      label: "Albümler"
+    subject_prefix:
+      label: "Konu öneki"
+  tasks:
+    send: "Bülteni gönder"

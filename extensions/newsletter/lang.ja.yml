@@ -1,0 +1,25 @@
+manifest:
+  name: "ニュースレター"
+  description: "前回の送信以降に追加された映画、エピソード、アルバムのまとめを、毎日または毎週メールで送信します。"
+  settings:
+    recipients:
+      label: "宛先"
+      help: "メールアドレスをカンマで区切って入力"
+    frequency:
+      label: "頻度"
+    weekday:
+      label: "週次ニュースレターの曜日"
+      help: "週次の場合のみ"
+    public_url:
+      label: "公開アドレス"
+      help: "外部から見たこのサーバーのアドレス（リンクとポスター用）"
+    include_movies:
+      label: "映画"
+    include_series:
+      label: "シリーズのエピソード"
+    include_music:
+      label: "アルバム"
+    subject_prefix:
+      label: "件名の接頭辞"
+  tasks:
+    send: "ニュースレターを送信"

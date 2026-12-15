@@ -1,0 +1,25 @@
+manifest:
+  name: "Boletim"
+  description: "Envia por e-mail um resumo dos filmes, episódios e álbuns adicionados desde o último envio, diária ou semanalmente."
+  settings:
+    recipients:
+      label: "Destinatários"
+      help: "Endereços de e-mail, separados por vírgulas"
+    frequency:
+      label: "Frequência"
+    weekday:
+      label: "Dia do boletim semanal"
+      help: "Apenas semanal"
+    public_url:
+      label: "Endereço público"
+      help: "O endereço deste servidor visto de fora, para os links e os cartazes"
+    include_movies:
+      label: "Filmes"
+    include_series:
+      label: "Episódios de séries"
+    include_music:
+      label: "Álbuns"
+    subject_prefix:
+      label: "Prefixo do assunto"
+  tasks:
+    send: "Enviar o boletim"

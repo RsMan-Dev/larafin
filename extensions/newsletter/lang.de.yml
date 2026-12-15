@@ -1,0 +1,25 @@
+manifest:
+  name: "Newsletter"
+  description: "Schickt per E-Mail eine Übersicht der seit dem letzten Versand hinzugefügten Filme, Episoden und Alben, täglich oder wöchentlich."
+  settings:
+    recipients:
+      label: "Empfänger"
+      help: "E-Mail-Adressen, durch Kommas getrennt"
+    frequency:
+      label: "Häufigkeit"
+    weekday:
+      label: "Tag des wöchentlichen Newsletters"
+      help: "Nur wöchentlich"
+    public_url:
+      label: "Öffentliche Adresse"
+      help: "Die Adresse dieses Servers von außen, für Links und Plakate"
+    include_movies:
+      label: "Filme"
+    include_series:
+      label: "Serienepisoden"
+    include_music:
+      label: "Alben"
+    subject_prefix:
+      label: "Betreff-Präfix"
+  tasks:
+    send: "Newsletter senden"

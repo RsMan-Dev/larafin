@@ -1,0 +1,25 @@
+manifest:
+  name: "Newsletter"
+  description: "Invia via e-mail un riepilogo di film, episodi e album aggiunti dall'ultimo invio, ogni giorno o ogni settimana."
+  settings:
+    recipients:
+      label: "Destinatari"
+      help: "Indirizzi e-mail, separati da virgole"
+    frequency:
+      label: "Frequenza"
+    weekday:
+      label: "Giorno della newsletter settimanale"
+      help: "Solo settimanale"
+    public_url:
+      label: "Indirizzo pubblico"
+      help: "L'indirizzo di questo server visto dall'esterno, per i link e le locandine"
+    include_movies:
+      label: "Film"
+    include_series:
+      label: "Episodi di serie"
+    include_music:
+      label: "Album"
+    subject_prefix:
+      label: "Prefisso dell'oggetto"
+  tasks:
+    send: "Invia la newsletter"

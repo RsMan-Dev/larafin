@@ -1,0 +1,19 @@
+manifest:
+  name: "TheTVDB"
+  description: "Adds TheTVDB's overviews, ratings, networks, artwork and episode numbering to series, seasons and episodes."
+  settings:
+    api_key:
+      label: "TheTVDB API key"
+      help: "Project key from thetvdb.com; the extension stays idle without it"
+    pin:
+      label: "TheTVDB PIN"
+      help: "Optional: subscriber PIN, for a user-supported key"
+    language:
+      label: "Language"
+      help: "ISO 639-2 code, such as fra or eng; English is the fallback"
+    country:
+      label: "Rating country"
+      help: "Country whose content rating becomes the official rating"
+    order:
+      label: "Episode order"
+      help: "default, dvd, absolute or official: episodes are looked up by the item's season and number in that order"

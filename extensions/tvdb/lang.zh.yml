@@ -1,0 +1,19 @@
+manifest:
+  name: "TheTVDB"
+  description: "为剧集、季和单集添加 TheTVDB 的简介、评分、播出网络、图片和集数编排。"
+  settings:
+    api_key:
+      label: "TheTVDB API 密钥"
+      help: "thetvdb.com 的项目密钥；没有它扩展保持空闲"
+    pin:
+      label: "TheTVDB PIN"
+      help: "可选：订阅者 PIN，用于用户支持的密钥"
+    language:
+      label: "语言"
+      help: "fra、eng 等 ISO 639-2 代码；回退为英语"
+    country:
+      label: "分级国家"
+      help: "其分级将作为官方分级的国家"
+    order:
+      label: "集数顺序"
+      help: "default、dvd、absolute 或 official；按该顺序以季和集号查找单集"

@@ -1,0 +1,19 @@
+manifest:
+  name: "TheTVDB"
+  description: "Fügt Serien, Staffeln und Episoden Beschreibungen, Bewertungen, Sender, Bilder und Episodennummerierung von TheTVDB hinzu."
+  settings:
+    api_key:
+      label: "TheTVDB-API-Schlüssel"
+      help: "Projektschlüssel von thetvdb.com; ohne ihn bleibt die Erweiterung untätig"
+    pin:
+      label: "TheTVDB-PIN"
+      help: "Optional: PIN des Abonnenten, für einen von Nutzern getragenen Schlüssel"
+    language:
+      label: "Sprache"
+      help: "ISO-639-2-Code, etwa fra oder eng; Englisch dient als Ersatz"
+    country:
+      label: "Land der Altersfreigabe"
+      help: "Land, dessen Altersfreigabe zur offiziellen wird"
+    order:
+      label: "Episodenreihenfolge"
+      help: "default, dvd, absolute oder official: Episoden werden in dieser Reihenfolge über Staffel und Nummer gesucht"

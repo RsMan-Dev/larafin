@@ -1,0 +1,19 @@
+manifest:
+  name: "TheTVDB"
+  description: "Dizilere, sezonlara ve bölümlere TheTVDB'den özet, puan, yayın kanalı, görsel ve bölüm numaralandırması ekler."
+  settings:
+    api_key:
+      label: "TheTVDB API anahtarı"
+      help: "thetvdb.com'dan proje anahtarı; anahtar olmadan eklenti boşta kalır"
+    pin:
+      label: "TheTVDB PIN"
+      help: "İsteğe bağlı: abone PIN'i, kullanıcı destekli anahtar için"
+    language:
+      label: "Dil"
+      help: "fra veya eng gibi ISO 639-2 kodu; yedek olarak İngilizce kullanılır"
+    country:
+      label: "Derecelendirme ülkesi"
+      help: "Resmi derecelendirme olacak ülkenin sınıflandırması"
+    order:
+      label: "Bölüm sırası"
+      help: "default, dvd, absolute veya official: bölüm, bu sıradaki sezon ve numarasıyla bulunur"

@@ -1,0 +1,19 @@
+manifest:
+  name: "TheTVDB"
+  description: "TheTVDB의 줄거리, 평점, 방송사, 이미지, 에피소드 번호를 시리즈, 시즌, 에피소드에 추가합니다."
+  settings:
+    api_key:
+      label: "TheTVDB API 키"
+      help: "thetvdb.com의 프로젝트 키. 없으면 확장 기능은 동작하지 않습니다"
+    pin:
+      label: "TheTVDB PIN"
+      help: "선택 사항: 구독자 PIN(사용자 지원 키용)"
+    language:
+      label: "언어"
+      help: "fra, eng 같은 ISO 639-2 코드. 대체로 영어를 사용합니다"
+    country:
+      label: "등급 국가"
+      help: "공식 등급으로 쓸 국가의 등급"
+    order:
+      label: "에피소드 순서"
+      help: "default, dvd, absolute, official 중 하나. 이 순서의 시즌과 번호로 찾습니다"
