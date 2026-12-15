@@ -1,0 +1,22 @@
+manifest:
+  name: "Last.fm"
+  description: "Her kullanıcının müziğini Last.fm'e şimdi çalınanlar ve scrobble olarak gönderir, başarısız olanları kuyruğa alır ve orada sevdiği parçaları favori olarak işaretler."
+  settings:
+    api_key:
+      label: "API anahtarı"
+      help: "Bir Last.fm API uygulamasından"
+    shared_secret:
+      label: "Paylaşılan gizli anahtar"
+  tasks:
+    flush: "Kuyruktaki scrobble'ları Last.fm'e gönder"
+    loved: "Last.fm'de sevilen parçaları içe aktar"
+title: "Last.fm"
+linked: "Hesaba bağlı:"
+unlinked: "Bağlı değil."
+link: "Last.fm'i bağla"
+unlink: "Bağlantıyı kaldır"
+loved: "Last.fm'de sevdiğim parçaları favori olarak içe aktar"
+approve: "Açılan Last.fm penceresinde larafin'i onaylayın, sonra buraya dönün."
+open: "Last.fm sayfasını aç"
+failed: "Last.fm yanıt vermedi."
+loading: "Yükleniyor..."

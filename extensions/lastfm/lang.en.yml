@@ -1,0 +1,22 @@
+manifest:
+  name: "Last.fm"
+  description: "Sends each user's music to Last.fm as now playing and scrobbles, queues what fails, and marks as favourites the tracks they loved there."
+  settings:
+    api_key:
+      label: "API key"
+      help: "Of a Last.fm API application"
+    shared_secret:
+      label: "Shared secret"
+  tasks:
+    flush: "Send the queued scrobbles to Last.fm"
+    loved: "Import the loved tracks from Last.fm"
+title: "Last.fm"
+linked: "Linked to the account:"
+unlinked: "Not linked."
+link: "Link Last.fm"
+unlink: "Unlink"
+loved: "Import the tracks I loved on Last.fm as favourites"
+approve: "Approve larafin in the Last.fm window that opened, then come back here."
+open: "Open the Last.fm page"
+failed: "Last.fm did not answer."
+loading: "Loading..."

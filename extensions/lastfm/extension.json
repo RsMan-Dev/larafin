@@ -1,0 +1,18 @@
+{
+    "id": "lastfm",
+    "name": "Last.fm",
+    "version": "1.0.0",
+    "api": 1,
+    "description": "Sends each user's music to Last.fm as now playing and scrobbles, queues what fails, and marks as favourites the tracks they loved there.",
+    "permissions": ["http", "api", "admin"],
+    "hooks": ["routes", "events", "tasks"],
+    "tasks": [
+        { "name": "flush", "title": "Send the queued scrobbles to Last.fm", "hours": 1 },
+        { "name": "loved", "title": "Import the loved tracks from Last.fm", "hours": 6 }
+    ],
+    "disabled_by_default": true,
+    "settings": [
+        { "key": "api_key", "label": "API key", "kind": "text", "default": "", "help": "Of a Last.fm API application" },
+        { "key": "shared_secret", "label": "Shared secret", "kind": "secret", "default": "" }
+    ]
+}

@@ -1,0 +1,22 @@
+manifest:
+  name: "Last.fm"
+  description: "Sendet die Musik jedes Benutzers als Now Playing und Scrobbles an Last.fm, stellt Fehlgeschlagenes in die Warteschlange und markiert dort geliebte Titel als Favoriten."
+  settings:
+    api_key:
+      label: "API-Schlüssel"
+      help: "Einer Last.fm-API-Anwendung"
+    shared_secret:
+      label: "Gemeinsames Geheimnis"
+  tasks:
+    flush: "Wartende Scrobbles an Last.fm senden"
+    loved: "Geliebte Titel von Last.fm importieren"
+title: "Last.fm"
+linked: "Verbunden mit dem Konto:"
+unlinked: "Nicht verbunden."
+link: "Last.fm verbinden"
+unlink: "Trennen"
+loved: "Auf Last.fm geliebte Titel als Favoriten importieren"
+approve: "Bestätige larafin im geöffneten Last.fm-Fenster und komm dann hierher zurück."
+open: "Last.fm-Seite öffnen"
+failed: "Last.fm hat nicht geantwortet."
+loading: "Lädt..."

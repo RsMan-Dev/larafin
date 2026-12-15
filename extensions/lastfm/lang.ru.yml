@@ -1,0 +1,22 @@
+manifest:
+  name: "Last.fm"
+  description: "Отправляет музыку каждого пользователя в Last.fm как «сейчас играет» и скробблы, ставит в очередь неудачные отправки и отмечает избранным треки, которые он там отметил как любимые."
+  settings:
+    api_key:
+      label: "Ключ API"
+      help: "От приложения API Last.fm"
+    shared_secret:
+      label: "Общий секрет"
+  tasks:
+    flush: "Отправить в Last.fm отложенные скробблы"
+    loved: "Импортировать любимые треки из Last.fm"
+title: "Last.fm"
+linked: "Связано с аккаунтом:"
+unlinked: "Не связано."
+link: "Связать Last.fm"
+unlink: "Отвязать"
+loved: "Импортировать любимые треки Last.fm как избранное"
+approve: "Подтвердите larafin в открывшемся окне Last.fm и вернитесь сюда."
+open: "Открыть страницу Last.fm"
+failed: "Last.fm не ответил."
+loading: "Загрузка..."

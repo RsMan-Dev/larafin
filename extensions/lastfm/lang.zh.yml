@@ -1,0 +1,22 @@
+manifest:
+  name: "Last.fm"
+  description: "将每位用户的音乐以正在播放和 scrobble 形式发送到 Last.fm，失败的放入队列，并把他在 Last.fm 上喜爱的曲目标记为收藏。"
+  settings:
+    api_key:
+      label: "API 密钥"
+      help: "来自 Last.fm API 应用"
+    shared_secret:
+      label: "共享密钥"
+  tasks:
+    flush: "将排队的 scrobble 发送到 Last.fm"
+    loved: "从 Last.fm 导入喜爱的曲目"
+title: "Last.fm"
+linked: "已关联账户："
+unlinked: "未关联。"
+link: "关联 Last.fm"
+unlink: "取消关联"
+loved: "将在 Last.fm 上喜爱的曲目导入为收藏"
+approve: "请在打开的 Last.fm 窗口中批准 larafin，然后回到这里。"
+open: "打开 Last.fm 页面"
+failed: "Last.fm 没有响应。"
+loading: "加载中..."

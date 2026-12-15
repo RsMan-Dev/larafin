@@ -1,0 +1,22 @@
+manifest:
+  name: "Last.fm"
+  description: "Envía la música de cada usuario a Last.fm como reproducción actual y scrobbles, pone en cola lo que falla y marca como favoritos los temas que le gustaron allí."
+  settings:
+    api_key:
+      label: "Clave de API"
+      help: "De una aplicación de API de Last.fm"
+    shared_secret:
+      label: "Secreto compartido"
+  tasks:
+    flush: "Enviar a Last.fm los scrobbles pendientes"
+    loved: "Importar los temas que te gustaron en Last.fm"
+title: "Last.fm"
+linked: "Vinculado a la cuenta:"
+unlinked: "No vinculado."
+link: "Vincular Last.fm"
+unlink: "Desvincular"
+loved: "Importar como favoritos los temas que te gustaron en Last.fm"
+approve: "Aprueba larafin en la ventana de Last.fm que se abrió y vuelve aquí."
+open: "Abrir la página de Last.fm"
+failed: "Last.fm no respondió."
+loading: "Cargando..."

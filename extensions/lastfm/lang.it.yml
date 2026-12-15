@@ -1,0 +1,22 @@
+manifest:
+  name: "Last.fm"
+  description: "Invia la musica di ogni utente a Last.fm come in riproduzione e come scrobble, accoda ciò che fallisce e segna come preferiti i brani che ha amato lì."
+  settings:
+    api_key:
+      label: "Chiave API"
+      help: "Di un'applicazione API di Last.fm"
+    shared_secret:
+      label: "Segreto condiviso"
+  tasks:
+    flush: "Invia a Last.fm gli scrobble in coda"
+    loved: "Importa i brani amati da Last.fm"
+title: "Last.fm"
+linked: "Collegato all'account:"
+unlinked: "Non collegato."
+link: "Collega Last.fm"
+unlink: "Scollega"
+loved: "Importa come preferiti i brani amati su Last.fm"
+approve: "Approva larafin nella finestra di Last.fm aperta, poi torna qui."
+open: "Apri la pagina di Last.fm"
+failed: "Last.fm non ha risposto."
+loading: "Caricamento..."

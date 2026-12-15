@@ -1,0 +1,22 @@
+manifest:
+  name: "Last.fm"
+  description: "각 사용자의 음악을 지금 재생 중 및 스크로블로 Last.fm에 보내고, 실패한 것은 대기열에 넣으며, Last.fm에서 좋아요 한 곡을 즐겨찾기로 표시합니다."
+  settings:
+    api_key:
+      label: "API 키"
+      help: "Last.fm API 애플리케이션의 키"
+    shared_secret:
+      label: "공유 비밀"
+  tasks:
+    flush: "대기 중인 스크로블을 Last.fm에 보내기"
+    loved: "Last.fm에서 좋아요 한 곡 가져오기"
+title: "Last.fm"
+linked: "계정에 연결됨:"
+unlinked: "연결되지 않음."
+link: "Last.fm 연결"
+unlink: "연결 해제"
+loved: "Last.fm에서 좋아요 한 곡을 즐겨찾기로 가져오기"
+approve: "열린 Last.fm 창에서 larafin을 승인한 뒤 여기로 돌아오세요."
+open: "Last.fm 페이지 열기"
+failed: "Last.fm이 응답하지 않았습니다."
+loading: "불러오는 중..."

@@ -1,0 +1,104 @@
+//! Last.fm's API 2.0 over `host::fetch`: every call is signed and posted as a form, and answers JSON.
+
+use std::collections::BTreeMap;
+use std::fmt;
+
+use larafin_sdk::{Request, host};
+use serde::Deserialize;
+use serde_json::Value;
+
+use crate::md5;
+
+const API: &str = "https://ws.audioscrobbler.com/2.0/";
+const AUTH: &str = "https://www.last.fm/api/auth/";
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+pub struct Settings {
+    pub api_key: String,
+    pub shared_secret: String,
+}
+
+impl Settings {
+    pub fn configured(&self) -> bool {
+        !self.api_key.is_empty() && !self.shared_secret.is_empty()
+    }
+}
+
+/// Why a call failed: `Unreachable` when it may be sent again, `Refused` when Last.fm answered no.
+#[derive(Debug)]
+pub enum Failure {
+    Unreachable(String),
+    Refused(String),
+}
+
+impl fmt::Display for Failure {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Failure::Unreachable(m) | Failure::Refused(m) => f.write_str(m),
+        }
+    }
+}
+
+impl From<Failure> for String {
+    fn from(failure: Failure) -> String {
+        failure.to_string()
+    }
+}
+
+/// The `api_sig` of parameters: each name and value joined in name order, then the shared secret; MD5, hexadecimal.
+pub fn sign(params: &BTreeMap<String, String>, secret: &str) -> String {
+    let mut text: String = params.iter().map(|(k, v)| format!("{k}{v}")).collect();
+    text.push_str(secret);
+    md5::hex(text.as_bytes())
+}
+
+/// A signed call of `method` with `params`, as `session`'s user when given; its JSON answer, or why it failed.
+pub fn call(settings: &Settings, method: &str, params: Vec<(String, String)>, session: Option<&str>) -> Result<Value, Failure> {
+    let mut signed: BTreeMap<String, String> = params.into_iter().collect();
+    signed.insert("api_key".into(), settings.api_key.clone());
+    signed.insert("method".into(), method.into());
+    if let Some(key) = session {
+        signed.insert("sk".into(), key.into());
+    }
+    let mut form: Vec<String> = signed.iter().map(|(k, v)| format!("{}={}", larafin_sdk::encode(k), larafin_sdk::encode(v))).collect();
+    form.push(format!("api_sig={}", sign(&signed, &settings.shared_secret)));
+    form.push("format=json".into());
+    let mut request = Request::get(API).with_header("content-type", "application/x-www-form-urlencoded");
+    request.method = "POST".into();
+    request.body = form.join("&").into_bytes();
+    let answer = host::fetch(&request).map_err(Failure::Unreachable)?;
+    let body: Value = serde_json::from_slice(&answer.body).unwrap_or(Value::Null);
+    if let Some(code) = body.get("error").and_then(Value::as_u64) {
+        let message = body["message"].as_str().unwrap_or_default();
+        return Err(Failure::Refused(format!("Last.fm error {code}: {message}")));
+    }
+    match answer.status {
+        200..=299 => Ok(body),
+        500..=599 => Err(Failure::Unreachable(format!("Last.fm HTTP {}", answer.status))),
+        status => Err(Failure::Refused(format!("Last.fm HTTP {status}"))),
+    }
+}
+
+/// The page where the user approves larafin; Last.fm sends the browser back to `callback` with a `token`.
+pub fn sign_in_url(settings: &Settings, callback: &str) -> String {
+    format!("{AUTH}?api_key={}&cb={}", larafin_sdk::encode(&settings.api_key), larafin_sdk::encode(callback))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_signature_is_the_md5_of_the_sorted_pairs_and_the_secret() {
+        let params: BTreeMap<String, String> = [("api_key", "test_key"), ("method", "auth.getSession"), ("token", "tok")].into_iter().map(|(k, v)| (k.to_owned(), v.to_owned())).collect();
+        // "api_keytest_keymethodauth.getSessiontokentok" + "secret", checked with md5sum
+        assert_eq!(sign(&params, "secret"), "5cba657107ad5bb8f5322e23a884eb56");
+    }
+
+    #[test]
+    fn the_sign_in_url_carries_the_key_and_the_encoded_callback() {
+        let settings = Settings { api_key: "k1".into(), shared_secret: "s".into() };
+        assert_eq!(sign_in_url(&settings, "https://l.example/a?state=x"), "https://www.last.fm/api/auth/?api_key=k1&cb=https%3A%2F%2Fl.example%2Fa%3Fstate%3Dx");
+    }
+}

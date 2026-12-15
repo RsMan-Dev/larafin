@@ -1,0 +1,15 @@
+[package]
+name = "lastfm"
+description = "Last.fm in larafin: playback sent as now playing and scrobbles, loved tracks imported as favourites."
+edition.workspace = true
+version.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+larafin-sdk.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+getrandom = "0.3"

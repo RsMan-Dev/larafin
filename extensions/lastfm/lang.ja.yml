@@ -1,0 +1,22 @@
+manifest:
+  name: "Last.fm"
+  description: "各ユーザーの音楽を再生中およびスクロブルとして Last.fm に送り、失敗したものはキューに入れ、Last.fm で好きにした曲をお気に入りにします。"
+  settings:
+    api_key:
+      label: "APIキー"
+      help: "Last.fm API アプリケーションのキー"
+    shared_secret:
+      label: "共有シークレット"
+  tasks:
+    flush: "キューに入ったスクロブルを Last.fm に送信"
+    loved: "Last.fm で好きにした曲をインポート"
+title: "Last.fm"
+linked: "アカウントに接続済み:"
+unlinked: "未接続です。"
+link: "Last.fm に接続"
+unlink: "接続を解除"
+loved: "Last.fm で好きにした曲をお気に入りとしてインポート"
+approve: "開いた Last.fm のウィンドウで larafin を承認してから、ここに戻ってください。"
+open: "Last.fm のページを開く"
+failed: "Last.fm が応答しませんでした。"
+loading: "読み込み中..."

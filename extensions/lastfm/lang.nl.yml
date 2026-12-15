@@ -1,0 +1,22 @@
+manifest:
+  name: "Last.fm"
+  description: "Stuurt de muziek van elke gebruiker als nu aan het spelen en als scrobbles naar Last.fm, zet mislukte verzendingen in de wachtrij en markeert de daar geliefde nummers als favoriet."
+  settings:
+    api_key:
+      label: "API-sleutel"
+      help: "Van een Last.fm-API-toepassing"
+    shared_secret:
+      label: "Gedeeld geheim"
+  tasks:
+    flush: "Wachtende scrobbles naar Last.fm sturen"
+    loved: "Geliefde nummers uit Last.fm importeren"
+title: "Last.fm"
+linked: "Gekoppeld aan het account:"
+unlinked: "Niet gekoppeld."
+link: "Last.fm koppelen"
+unlink: "Ontkoppelen"
+loved: "Geliefde nummers van Last.fm als favoriet importeren"
+approve: "Keur larafin goed in het geopende Last.fm-venster en kom dan hier terug."
+open: "Last.fm-pagina openen"
+failed: "Last.fm heeft niet geantwoord."
+loading: "Laden..."

@@ -1,0 +1,22 @@
+manifest:
+  name: "Last.fm"
+  description: "Envoie la musique de chaque utilisateur à Last.fm en lecture et en scrobble, met en file ce qui échoue, et marque en favoris les titres qu'il a aimés là-bas."
+  settings:
+    api_key:
+      label: "Clé d'API"
+      help: "D'une application d'API Last.fm"
+    shared_secret:
+      label: "Secret partagé"
+  tasks:
+    flush: "Envoyer à Last.fm les scrobbles en attente"
+    loved: "Importer les titres aimés depuis Last.fm"
+title: "Last.fm"
+linked: "Relié au compte :"
+unlinked: "Non relié."
+link: "Relier Last.fm"
+unlink: "Délier"
+loved: "Importer en favoris les titres aimés sur Last.fm"
+approve: "Approuve larafin dans la fenêtre Last.fm qui s'est ouverte, puis reviens ici."
+open: "Ouvrir la page Last.fm"
+failed: "Last.fm n'a pas répondu."
+loading: "Chargement..."
