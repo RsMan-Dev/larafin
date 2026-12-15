@@ -1,5 +1,5 @@
-use app::models::{Item, Library, Stored, User};
-use laravel::model::create;
+use app::models::{Item, Library, Stored, User, UserPolicy};
+use laravel::model::{create, update};
 use laravel::testing::prelude::*;
 use serde_json::json;
 
@@ -786,8 +786,8 @@ async fn legacy_segments_are_named_by_the_playlist_live_m3u8_issues(app: Applica
     let live = app.get(format!("/Videos/{id}/live.m3u8?{query}&ApiKey={token}")).await.assert_ok().text();
     let issued = live.split("hls/").nth(1).and_then(|rest| rest.split('/').next()).unwrap_or_default().to_owned();
     assert_eq!(issued.len(), 64, "{live}");
-    app.get(format!("/Videos/{id}/hls/{issued}/0.ts?{query}")).await.assert_ok();
-    app.get(format!("/Videos/{id}/hls/{}/0.ts?{query}", "0".repeat(64))).await.assert_status(404);
+    app.get(format!("/Videos/{id}/hls/{issued}/0.ts?{query}&UserId={}", user.id.simple())).await.assert_ok();
+    app.get(format!("/Videos/{id}/hls/{}/0.ts?{query}&UserId={}", "0".repeat(64), user.id.simple())).await.assert_status(404);
     Ok(())
 }
 
@@ -876,5 +876,27 @@ async fn max_ref_frames_encodes_a_source_with_more_reference_frames(app: Applica
     assert!(calls(&["refs.mkv", "mpegts"]).last().is_some_and(|c| c.contains("-c:v libx264")));
     app.get(format!("/Videos/{id}/hls1/main/1.ts?VideoCodec=h264&AudioCodec=aac&AllowVideoStreamCopy=true&MaxRefFrames=8&ApiKey={token}")).await.assert_ok();
     assert!(calls(&["refs.mkv", "mpegts"]).last().is_some_and(|c| c.contains("-c:v copy")));
+    Ok(())
+}
+
+#[laravel::test(app = fake_app)]
+async fn a_legacy_segment_keeps_the_limits_of_the_user_its_id_names(app: Application) -> laravel::Result<()> {
+    let _local = laravel::storage::fake("local")?;
+    let mut limited = User::factory().create().await?;
+    update!(limited { policy: Some(UserPolicy { enable_all_folders: true, enable_video_playback_transcoding: false, ..Default::default() }) }).await?;
+    let open = User::factory().create().await?;
+    let video = json!({ "index": 0, "type": "Video", "codec": "h264", "width": 1920, "height": 1080 });
+    let film = film_with_video("bound.mkv", video).await?;
+    let id = film.id.simple().to_string();
+    let (token_limited, token_open) = (token(&app, &limited).await, token(&app, &open).await);
+    let body = app.get(format!("/Videos/{id}/live.m3u8?VideoCodec=h264&AllowVideoStreamCopy=false&ApiKey={token_limited}")).await.assert_ok().text();
+    let legacy = body.lines().find(|l| l.starts_with("hls/")).and_then(|l| l.split('/').nth(1)).unwrap().to_owned();
+    app.get(format!("/Videos/{id}/hls/{legacy}/0.ts?VideoCodec=h264&AllowVideoStreamCopy=false&AudioCodec=aac&ApiKey={token_limited}&UserId={}", limited.id.simple())).await.assert_ok();
+    assert!(calls(&["bound.mkv", "mpegts"]).last().is_some_and(|c| c.contains("-c:v copy")));
+    let other = app.get(format!("/Videos/{id}/live.m3u8?VideoCodec=h264&AllowVideoStreamCopy=false&ApiKey={token_open}")).await.assert_ok().text();
+    let other_legacy = other.lines().find(|l| l.starts_with("hls/")).and_then(|l| l.split('/').nth(1)).unwrap().to_owned();
+    app.get(format!("/Videos/{id}/hls/{other_legacy}/1.ts?VideoCodec=h264&AllowVideoStreamCopy=false&AudioCodec=aac&ApiKey={token_open}&UserId={}", open.id.simple())).await.assert_ok();
+    assert!(calls(&["bound.mkv", "mpegts"]).last().is_some_and(|c| c.contains("-c:v libx264")));
+    app.get(format!("/Videos/{id}/hls/{legacy}/2.ts?VideoCodec=h264&AllowVideoStreamCopy=false&AudioCodec=aac&UserId={}", open.id.simple())).await.assert_status(404);
     Ok(())
 }
