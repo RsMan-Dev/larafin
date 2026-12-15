@@ -516,6 +516,7 @@ New hooks:
 | `badges` (Poster badges) | Quality, language, genre, rating, age, people, studio, status and direct-play badges on posters, each in a corner you choose |
 | `custom-tabs` (Custom tabs) | Tabs in the navigation, set by the administrator: a link to a web page or a Markdown page, for everyone or some users |
 | `enhanced` (Enhancements) | Small improvements of the web client, each one switched on by the user in the preferences: keyboard shortcuts, a random title button |
+| `episode-list` (Episode list) | A button in the player lists the season's episodes, with their progress, and plays the one chosen |
 | `fanart` (Fanart.tv) | Logos, backgrounds, banners, thumbnails, discs and posters from fanart.tv. Disabled by default |
 | `ldap` (LDAP) | Signs users in against an LDAP directory, creates their account at the first sign-in, and grants administrator rights by filter. Disabled by default |
 | `lastfm` (Last.fm) | Each user links a Last.fm account: now playing, scrobbles (queued when Last.fm is out of reach), and loved tracks imported as favourites |
