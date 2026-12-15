@@ -273,3 +273,22 @@ async fn a_transcode_without_its_job_plays_direct_and_a_bad_report_is_refused(ap
     assert_eq!(row.position_ms, 0);
     Ok(())
 }
+
+#[laravel::test]
+async fn playback_info_plays_by_the_profile_the_device_registered(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
+    let mut movie = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat", runtime_seconds: 100 }).await?;
+    movie.save_media(serde_json::from_value::<Stored>(json!({ "container": "mkv", "streams": [{ "index": 0, "type": "Video", "codec": "h264", "bit_rate": 4000000 }, { "index": 1, "type": "Audio", "codec": "aac", "is_default": true }] })).unwrap()).await?;
+    let auth = |t: &str| format!("MediaBrowser Token=\"{t}\"");
+    let token = token(&app, &user).await;
+    let info = format!("/items/{}/playback_info", movie.id.simple());
+    app.post(&info).header("authorization", auth(&token)).await.assert_ok().assert_json_path("MediaSources.0.SupportsDirectPlay", true);
+    let webm_only = json!({ "DeviceProfile": { "DirectPlayProfiles": [{ "Type": "Video", "Container": "webm" }] } });
+    app.post("/Sessions/Capabilities/Full").header("authorization", auth(&token)).json(webm_only).await.assert_no_content();
+    app.post(&info).header("authorization", auth(&token)).await.assert_ok().assert_json_path("MediaSources.0.SupportsDirectPlay", false);
+    // A DeviceProfile in the body still wins over the registered one.
+    let mkv = json!({ "DeviceProfile": { "DirectPlayProfiles": [{ "Type": "Video", "Container": "mkv,mp4" }] } });
+    app.post(&info).header("authorization", auth(&token)).json(mkv).await.assert_ok().assert_json_path("MediaSources.0.SupportsDirectPlay", true);
+    Ok(())
+}

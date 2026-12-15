@@ -231,7 +231,6 @@ pub struct LiveMediaStream {
 #[derive(schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CloseStream {
-    #[serde(default)]
     live_stream_id: String,
 }
 
@@ -890,15 +889,13 @@ pub(crate) async fn program_page(ids: &[Uuid], me: &User, server_id: &str) -> la
 /// `POST /live_streams/open`: the channel named by `ItemId` as a media source that plays through its stream file.
 pub async fn open_stream(Authenticated(me): Authenticated<User>, Query(who): Query<UserChoice>, input: ValidRequest<OpenStream>) -> laravel::Result<Json<LiveStreamResponse>> {
     who.user(me.clone()).await?;
-    me.authorize(AdminPolicy::live_tv_access, ()).await?;
     let channel = Channel::find(uuid(input.item_id.as_deref())?).await?.or_abort(404)?;
     let token = auth::token(input.request(), crate::jellyfin::api::dashboard::legacy_authorization().await?).unwrap_or_default();
     Ok(Json(LiveStreamResponse { media_source: media_source(&channel, &token) }))
 }
 
 /// `POST /live_streams/close`: stops the channel's live encode; its next viewer starts a new one.
-pub async fn close_stream(Authenticated(me): Authenticated<User>, Query(close): Query<CloseStream>) -> laravel::Result<NoContent> {
-    me.authorize(AdminPolicy::live_tv_access, ()).await?;
+pub async fn close_stream(Authenticated(_): Authenticated<User>, Query(close): Query<CloseStream>) -> laravel::Result<NoContent> {
     if let Some(id) = resources::parse_id(&close.live_stream_id) {
         hls::stop(id);
     }

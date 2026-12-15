@@ -79,6 +79,11 @@ async fn the_bitrate_test_sends_random_bytes(app: Application) -> laravel::Resul
     // The test response only reads text: random bytes come back lossy, zeros stay zeros.
     let body = response.text();
     assert!(body.chars().filter(|c| *c == '\0').count() < 50);
+    // As Jellyfin: sizes from 1 to 100 MB, the default 102400 bytes; outside that range 400.
+    app.get("/Playback/BitrateTest").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok().assert_header("content-length", "102400");
+    app.get("/Playback/BitrateTest?size=0").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_bad_request();
+    app.get("/Playback/BitrateTest?size=100000001").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_bad_request();
+    app.get("/Playback/BitrateTest?size=10000001").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok().assert_header("content-length", "10000001");
     Ok(())
 }
 

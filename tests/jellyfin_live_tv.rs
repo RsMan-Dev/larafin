@@ -265,8 +265,10 @@ async fn live_tv_reads_need_access_and_timer_writes_need_management(app: Applica
         app.get(&path).header("authorization", auth(&b)).await.assert_forbidden();
     }
     app.post(format!("/Items/{id}/PlaybackInfo")).header("authorization", auth(&b)).json(json!({})).await.assert_forbidden();
-    app.post(format!("/LiveStreams/Close?LiveStreamId={id}")).header("authorization", auth(&b)).await.assert_forbidden();
-    app.post("/LiveStreams/Open").header("authorization", auth(&b)).json(json!({ "OpenToken": id.to_string() })).await.assert_forbidden();
+    // As Jellyfin: the live stream calls need no live TV right; an open without a channel finds none.
+    app.post(format!("/LiveStreams/Close?LiveStreamId={id}")).header("authorization", auth(&b)).await.assert_no_content();
+    app.post("/LiveStreams/Close").header("authorization", auth(&b)).await.assert_bad_request();
+    app.post("/LiveStreams/Open").header("authorization", auth(&b)).json(json!({ "OpenToken": id.to_string() })).await.assert_not_found();
     app.get(format!("/LiveTv/LiveStreamFiles/{id}/stream.ts")).header("authorization", auth(&v)).await.assert_ok();
     Ok(())
 }

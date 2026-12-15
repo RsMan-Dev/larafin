@@ -165,6 +165,9 @@ pub async fn info_for(item: Option<Item>, user: User, choice: StreamChoice, inpu
     let config = user.configuration.as_ref().map(|c| c.value().clone()).unwrap_or_default();
     let culture = resources::culture(&request).await?;
     let asked = choice.media_source_id.clone().or_else(|| body.media_source_id.clone());
+    // Jellyfin: the body's DeviceProfile, else the one the device registered with its capabilities.
+    let registered: Option<super::dashboard::Capabilities> = laravel::cache::get(&remote::key(auth::session(&request).await?.id, "capabilities")).await?;
+    let profile = body.device_profile.clone().or_else(|| registered?.device_profile.and_then(|p| serde_json::from_value(p).ok()));
     let mut sources = Vec::new();
     // The user's data and the parent are the same for every version: asked once.
     let tracks = crate::jellyfin::tracks::Context::of(&item, &user).await?;
@@ -174,7 +177,7 @@ pub async fn info_for(item: Option<Item>, user: User, choice: StreamChoice, inpu
             source.path = user.is_admin.then(|| resources::server_path(&version)).flatten();
             tracks.apply(&item, &config, std::slice::from_mut(&mut source));
             let ids = Ids { item: item.id, play_session_id: &play_session_id, device_id: &device_id, token: &token };
-            let source = match &body.device_profile {
+            let source = match &profile {
                 Some(profile) if item.media_type() != "Audio" => decided(source, profile, &choice, &body, &config, &ids, asked.as_deref()),
                 Some(_) => source_for(source, &version, &choice, &body, &play_session_id, &token),
                 // As Jellyfin: without a DeviceProfile the stored source is returned untouched.

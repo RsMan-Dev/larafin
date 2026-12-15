@@ -16,14 +16,14 @@ use crate::policies::AdminPolicy;
 pub async fn of(item: &Item) -> laravel::Result<Vec<Item>> {
     let others = Item::query().with(Item::media).filter(Item::primary_version_id.eq(item.id)).order_by(Item::name).get().await?;
     let mut all: Vec<Item> = std::iter::once(item.clone()).chain(others).collect();
-    all.sort_by_key(|v| std::cmp::Reverse(width(v)));
+    all.sort_by_key(|v| (v.id != item.id, std::cmp::Reverse(width(v))));
     Ok(all)
 }
 
 /// `of` from the versions already loaded on the item (with their media), without asking the database again.
 pub fn loaded(item: &Item) -> Vec<&Item> {
     let mut all: Vec<&Item> = std::iter::once(item).chain(item.versions.try_loaded().into_iter().flatten()).collect();
-    all.sort_by_key(|v| std::cmp::Reverse(width(v)));
+    all.sort_by_key(|v| (v.id != item.id, std::cmp::Reverse(width(v))));
     all
 }
 

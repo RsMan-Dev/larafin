@@ -281,6 +281,7 @@ pub async fn capabilities(Authenticated(me): Authenticated<User>, Query(q): Quer
         supported_commands: commands,
         supports_media_control: q.supports_media_control,
         supports_persistent_identifier: q.supports_persistent_identifier,
+        device_profile: None,
     };
     remember(reported_session(&me, id.id, &request).await?, reported).await
 }

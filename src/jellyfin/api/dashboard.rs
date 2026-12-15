@@ -253,11 +253,14 @@ pub struct Capabilities {
     pub supported_commands: Vec<String>,
     pub supports_media_control: bool,
     pub supports_persistent_identifier: bool,
+    // The reported DeviceProfile, kept as sent: PlaybackInfo plays a client's device by it when the request has none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub device_profile: Option<Value>,
 }
 
 impl Default for Capabilities {
     fn default() -> Self {
-        Self { playable_media_types: Vec::new(), supported_commands: Vec::new(), supports_media_control: false, supports_persistent_identifier: true }
+        Self { playable_media_types: Vec::new(), supported_commands: Vec::new(), supports_media_control: false, supports_persistent_identifier: true, device_profile: None }
     }
 }
 

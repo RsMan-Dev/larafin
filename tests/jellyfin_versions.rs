@@ -45,6 +45,10 @@ async fn merged_files_play_as_versions_of_one_movie(app: Application) -> laravel
     let shown = app.get(format!("/Items/{l}")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
     assert_eq!(shown["MediaSourceCount"], 2);
     assert_eq!(shown["MediaSources"][1]["Id"], s.as_str());
+    // The version asked for comes first, as Jellyfin's preferred source, whatever its width.
+    let asked = app.get(format!("/Items/{s}")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
+    assert_eq!(asked["MediaSources"][0]["Id"], s.as_str());
+    app.post(format!("/items/{s}/playback_info")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("MediaSources.0.Id", s.as_str());
     let mut keyed: Vec<_> = shown["Trickplay"].as_object().unwrap().keys().cloned().collect();
     keyed.sort();
     assert_eq!(keyed, { let mut both = vec![s.clone(), l.clone()]; both.sort(); both });
