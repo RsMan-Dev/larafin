@@ -17,6 +17,7 @@ mod jellyfin_browse;
 mod jellyfin_collections;
 mod jellyfin_discovery;
 mod jellyfin_extras;
+mod jellyfin_hls_fmp4_time;
 mod jellyfin_hls_hardware;
 mod jellyfin_hls;
 mod jellyfin_images;

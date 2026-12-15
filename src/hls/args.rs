@@ -68,7 +68,14 @@ pub(super) fn copy_run(
         .map(OsString::from),
     );
     // Without avoid_negative_ts the child muxer shifts a first run whose first dts is negative (B-frames), overlapping
-    // segments 0 and 1. AC-3 and E-AC-3 packets must be parsed before the moov can be written (delay_moov), which adds an edit list shifting video against audio: use_editlist=0.
+    // segments 0 and 1. AC-3 and E-AC-3 packets must be parsed before the moov can be written (delay_moov), which adds an
+    // edit list shifting video against audio: use_editlist=0. Its first dts then stays negative, and a negative `tfdt` makes
+    // Safari drop the video: every fMP4 run moves both streams one second later (same shift in every run, so the segments
+    // of a late run still match the first), more than any reordering delay.
+    // shortcut: a constant, not the stream's real delay; upgrade if a source reorders more than one second.
+    if plan.fmp4 {
+        args.extend(["-output_ts_offset", "1"].map(OsString::from));
+    }
     let options = if plan.fmp4 {
         "movflags=+frag_keyframe+empty_moov+default_base_moof+frag_discont+skip_sidx+delay_moov:use_editlist=0:avoid_negative_ts=disabled"
     } else {
