@@ -546,6 +546,7 @@ New hooks:
 | `trakt` (Trakt) | Scrobbles each user's playback to Trakt live, and marks as played what they watched there, every six hours. Disabled by default |
 | `tvdb` (TheTVDB) | Overviews, ratings, networks, artwork and episode numbering of TheTVDB on series, seasons and episodes. Disabled by default |
 | `tvmaze` (TVmaze) | Series, season and episode metadata from TVmaze, without an API key |
+| `watchlist` (Watchlist) | Movies and series to watch later, apart from the favorites, on a page of their own; a movie watched to the end leaves the list |
 | `webhooks` (Webhooks) | New items, and optionally playback and user events, posted to Discord, Slack, ntfy, Gotify, Telegram or any URL. Disabled by default |
 
 Example Prometheus scrape target: `https://<host>/extensions/prometheus/api/metrics?ApiKey=<key>`.
