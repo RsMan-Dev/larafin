@@ -34,7 +34,7 @@ pub(super) fn copy_run(
         "-i".into(),
         file.into(),
     ]);
-    args.extend(["-map", "0:v:0", "-c:v", "copy"].map(OsString::from));
+    args.extend(["-map".into(), plan.video_map.clone().into(), "-c:v".into(), "copy".into()]);
     if plan.hevc && plan.fmp4 {
         args.extend(["-tag:v".into(), "hvc1".into()]);
     }
@@ -245,11 +245,12 @@ fn video_filter(file: &Path, plan: &Plan) -> laravel::Result<String> {
     let size = |v: Option<i64>, source: &str| v.map_or(source.to_owned(), |v| v.to_string());
     let scale = plan.video.chain(&size(plan.width, "iw"), &size(plan.height, "ih"), plan.exact);
     let upload = plan.video.upload();
+    let input = format!("[{}]", plan.video_map);
     Ok(match &plan.burn {
-        None => format!("[0:v:0]{scale}{upload}[v]"),
+        None => format!("{input}{scale}{upload}[v]"),
         // As Jellyfin: the pictures stretched to the scaled video, a DVD's 720x576 canvas over 1080p included.
         Some((track, _)) if !text(track) => format!(
-            "[0:v:0]{scale}[base];[0:{}][base]scale2ref=w=rw:h=rh[sub][main];[main][sub]overlay=eof_action=pass:repeatlast=0{upload}[v]",
+            "{input}{scale}[base];[0:{}][base]scale2ref=w=rw:h=rh[sub][main];[main][sub]overlay=eof_action=pass:repeatlast=0{upload}[v]",
             track.index.unwrap_or_default()
         ),
         Some((track, rank)) => {
@@ -260,7 +261,7 @@ fn video_filter(file: &Path, plan: &Plan) -> laravel::Result<String> {
             };
             // A path in an option value in a filtergraph: escaped for each level. libass reads the fonts the file carries.
             let path = escape(&escape(&path.to_string_lossy(), "\\':"), "\\'[],;");
-            format!("[0:v:0]{scale},subtitles=filename={path}{rank}{upload}[v]")
+            format!("{input}{scale},subtitles=filename={path}{rank}{upload}[v]")
         }
     })
 }

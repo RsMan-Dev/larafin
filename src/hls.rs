@@ -108,6 +108,8 @@ pub struct Output {
     pub max_video_bit_depth: Option<i64>,
     #[serde(rename = "enableMpegtsM2TsMode")]
     pub enable_mpegts_m2ts_mode: Option<bool>,
+    /// The video stream asked for, by its index in the file; the first video stream when none is.
+    pub video_stream_index: Option<i64>,
     /// The play session the URL names: its transcoded runs are kept and stopped by it.
     pub play_session_id: Option<String>,
     /// The device of the request's session, the other owner a run is stopped by.
@@ -138,6 +140,8 @@ struct Plan {
     burn: Option<(MediaStream, usize)>,
     audio: Option<MediaStream>,
     audio_map: String,
+    /// The video stream as ffmpeg maps it, as Jellyfin's `GetMapArgs`: `0:{index}`.
+    video_map: String,
     /// The audio encoder, none when the track is copied.
     audio_codec: Option<&'static str>,
     channels: Option<i64>,
@@ -209,7 +213,7 @@ fn plan(item: &Item, o: &Output, options: &hardware::Options) -> Plan {
             )
         });
     let container = media.and_then(|m| m.container.as_deref()).unwrap_or_default();
-    let video = find("Video", None);
+    let video = find("Video", o.video_stream_index);
     let within = |max: Option<i64>, value: Option<i64>| max.is_none_or(|max| value.is_some_and(|v| v <= max));
     // shortcut: frame rate and reference frame conditions are not read, as long as no client sends them.
     let copy_video = (o.force_copy && video.is_some())
@@ -281,6 +285,7 @@ fn plan(item: &Item, o: &Output, options: &hardware::Options) -> Plan {
         .map_or("0:a:0?".to_owned(), |i| {
             format!("0:{}", crate::models::file_index(streams, i))
         });
+    let video_map = video.and_then(|v| v.index).map_or("0:v:0".to_owned(), |i| format!("0:{}", crate::models::file_index(streams, i)));
     let asked = o
         .max_audio_channels
         .or(o.audio_channels)
@@ -372,6 +377,7 @@ fn plan(item: &Item, o: &Output, options: &hardware::Options) -> Plan {
         burn,
         audio: audio.cloned(),
         audio_map,
+        video_map,
         audio_codec,
         channels,
         audio_bitrate,

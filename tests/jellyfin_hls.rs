@@ -257,7 +257,7 @@ async fn text_subtitles_are_drawn_when_asked_to_encode(app: Application) -> lara
     .assert_ok();
     let call = calls(&["subs.mkv", "mpegts"]).concat();
     assert!(
-        call.contains("[0:v:0]setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709,scale=")
+        call.contains("[0:0]setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709,scale=")
             && call.contains(",subtitles=filename=")
             && call.contains("subs.mkv:si=1[v]")
             && call.contains("-c:v libx264")
@@ -788,5 +788,23 @@ async fn legacy_segments_are_named_by_the_playlist_live_m3u8_issues(app: Applica
     assert_eq!(issued.len(), 64, "{live}");
     app.get(format!("/Videos/{id}/hls/{issued}/0.ts?{query}")).await.assert_ok();
     app.get(format!("/Videos/{id}/hls/{}/0.ts?{query}", "0".repeat(64))).await.assert_status(404);
+    Ok(())
+}
+
+#[laravel::test(app = fake_app)]
+async fn video_stream_index_picks_the_stream_mapped_to_ffmpeg(app: Application) -> laravel::Result<()> {
+    let _local = laravel::storage::fake("local")?;
+    let user = User::factory().create().await?;
+    let more = json!([{ "index": 2, "type": "Video", "codec": "h264", "width": 1280, "height": 720 }]);
+    let film = film("vidindex.mkv", json!({ "index": 1, "type": "Audio", "codec": "aac", "channels": 2 }), more).await?;
+    let (id, token) = (film.id.simple().to_string(), token(&app, &user).await);
+    app.get(format!("/Videos/{id}/hls1/main/0.ts?VideoCodec=h264&AudioCodec=aac&AllowVideoStreamCopy=false&VideoStreamIndex=2&ApiKey={token}"))
+        .await
+        .assert_ok();
+    assert!(calls(&["vidindex.mkv", "mpegts"]).concat().contains("[0:2]"));
+    app.get(format!("/Videos/{id}/hls1/main/1.ts?VideoCodec=h264&AudioCodec=aac&AllowVideoStreamCopy=true&VideoStreamIndex=2&ApiKey={token}"))
+        .await
+        .assert_ok();
+    assert!(calls(&["vidindex.mkv", "mpegts"]).last().is_some_and(|c| c.contains("-map 0:2")));
     Ok(())
 }
