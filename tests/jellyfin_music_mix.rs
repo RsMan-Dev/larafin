@@ -50,6 +50,11 @@ async fn instant_mix_of_an_album_and_of_a_genre(app: Application) -> laravel::Re
 #[laravel::test]
 async fn lyrics_are_uploaded_by_admins_read_and_deleted(app: Application) -> laravel::Result<()> {
     let _local = laravel::storage::fake("local")?;
+    // The extension registry is process-wide: hold it, with no lyrics provider, so the 404 below is this test's.
+    let _turn = crate::EXTENSIONS.lock().await;
+    for provider in app::extensions::with_hook("lyrics") {
+        app::extensions::set_enabled(&provider.manifest.id, false).await?;
+    }
     let (user, _, first) = seed().await?;
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
     let admin_token = token(&app, &admin).await;
