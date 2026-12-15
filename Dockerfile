@@ -19,6 +19,7 @@ WORKDIR /src
 # Only what the binary is built from: a front-end change keeps this layer cached.
 COPY Cargo.toml Cargo.lock build.rs ./
 COPY .cargo .cargo
+COPY patches patches
 COPY macros macros
 COPY database database
 COPY resources/jellyfin resources/jellyfin
