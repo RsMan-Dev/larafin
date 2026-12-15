@@ -1,0 +1,66 @@
+{
+  "servers": ["Jellyfin 12.4", "Ferrofin 1.5", "Larafin SQLite", "Larafin SQLite + embedded", "Larafin PostgreSQL", "Larafin PostgreSQL + embedded"],
+  "charts": [
+    {
+      "file": "screens",
+      "title": "Median time to display a screen, 5 screens/s (ms, lower is better)",
+      "unit": "ms",
+      "log": false,
+      "rows": {
+        "Home": [53, 14, 5, 5, 5, 5],
+        "Movies": [40, 11, 7, 6, 8, 7],
+        "Movie page": [46, 6, 5, 5, 5, 5],
+        "Series page": [46, 8, 7, 6, 6, 6],
+        "Search": [63, 7, 5, 4, 3, 3],
+        "Start of playback": [36, 6, 4, 4, 4, 4]
+      }
+    },
+    {
+      "file": "startup",
+      "title": "Cold start to first authenticated screen (ms, lower is better, log scale)",
+      "unit": "ms",
+      "log": true,
+      "rows": {
+        "Cold start": [3351, 312, 45, 54, 108, 101]
+      }
+    },
+    {
+      "file": "cpu",
+      "title": "CPU time per screen, 5 screens/s (ms, lower is better)",
+      "unit": "ms",
+      "log": false,
+      "rows": {
+        "CPU per screen": [145, 18.5, 9.2, 7.6, 8.6, 8.5]
+      }
+    },
+    {
+      "file": "memory",
+      "title": "Memory, server and its database (MiB, lower is better)",
+      "unit": "MiB",
+      "log": false,
+      "rows": {
+        "Peak under load": [283, 121, 104, 109, 420, 401],
+        "Idle": [211, 91, 67, 67, 395, 372]
+      }
+    },
+    {
+      "file": "throughput",
+      "title": "Requests per second per route, wrk, 32 connections (higher is better, log scale)",
+      "unit": "req/s",
+      "log": true,
+      "rows": {
+        "Movie page": [130, 4940, 24100, 24140, 18880, 18470],
+        "50 movies": [219, 1552, 4851, 7802, 6086, 7287],
+        "Latest additions": [134, 543, 5887, 4762, 5945, 4986],
+        "Resume": [167, 10370, 3995, 4014, 5111, 5058],
+        "Next up": [1060, 2512, 12790, 12790, 15460, 15240],
+        "All episodes of a show": [61, 201, 510, 522, 585, 579],
+        "Search hints \"the\"": [270, 268, 1209, 8012, 2900, 7746],
+        "Search hints \"star\"": [296, 588, 1437, 9002, 7971, 8877],
+        "Items searchTerm \"star\"": [391, 2600, 2780, 8438, 6516, 8840],
+        "PlaybackInfo": [2948, 18940, 41480, 40990, 36160, 35720],
+        "Ping": [64260, 38780, 498800, 487500, 487700, 493500]
+      }
+    }
+  ]
+}

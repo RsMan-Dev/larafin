@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 204" width="860" height="204" role="img" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif"><title>CPU time per screen, 5 screens/s (ms, lower is better)</title><rect width="860" height="204" rx="6" fill="#0d1117"/>
+<text x="16" y="28" font-size="15" font-weight="bold" text-anchor="start" fill="#e6edf3">CPU time per screen, 5 screens/s (ms, lower is better)</text>
+<rect x="16" y="46" width="10" height="10" rx="2" fill="#aa5cc3"/>
+<text x="30" y="55" font-size="12" font-weight="normal" text-anchor="start" fill="#e6edf3">Jellyfin 12.4</text>
+<rect x="134.4" y="46" width="10" height="10" rx="2" fill="#e8833a"/>
+<text x="148.4" y="55" font-size="12" font-weight="normal" text-anchor="start" fill="#e6edf3">Ferrofin 1.5</text>
+<rect x="246" y="46" width="10" height="10" rx="2" fill="#2f81f7"/>
+<text x="260" y="55" font-size="12" font-weight="normal" text-anchor="start" fill="#e6edf3">Larafin SQLite</text>
+<rect x="371.2" y="46" width="10" height="10" rx="2" fill="#79b8ff"/>
+<text x="385.2" y="55" font-size="12" font-weight="normal" text-anchor="start" fill="#e6edf3">Larafin SQLite + embedded</text>
+<rect x="571.2" y="46" width="10" height="10" rx="2" fill="#1a7f37"/>
+<text x="585.2" y="55" font-size="12" font-weight="normal" text-anchor="start" fill="#e6edf3">Larafin PostgreSQL</text>
+<rect x="16" y="64" width="10" height="10" rx="2" fill="#56d364"/>
+<text x="30" y="73" font-size="12" font-weight="normal" text-anchor="start" fill="#e6edf3">Larafin PostgreSQL + embedded</text>
+<line x1="206.0" y1="86" x2="206.0" y2="178" stroke="#30363d"/>
+<text x="206" y="192" font-size="12" font-weight="normal" text-anchor="middle" fill="#e6edf3">0</text>
+<line x1="322.8" y1="86" x2="322.8" y2="178" stroke="#30363d"/>
+<text x="322.8" y="192" font-size="12" font-weight="normal" text-anchor="middle" fill="#e6edf3">50</text>
+<line x1="439.6" y1="86" x2="439.6" y2="178" stroke="#30363d"/>
+<text x="439.6" y="192" font-size="12" font-weight="normal" text-anchor="middle" fill="#e6edf3">100</text>
+<line x1="556.4" y1="86" x2="556.4" y2="178" stroke="#30363d"/>
+<text x="556.4" y="192" font-size="12" font-weight="normal" text-anchor="middle" fill="#e6edf3">150</text>
+<line x1="673.2" y1="86" x2="673.2" y2="178" stroke="#30363d"/>
+<text x="673.2" y="192" font-size="12" font-weight="normal" text-anchor="middle" fill="#e6edf3">200</text>
+<line x1="790.0" y1="86" x2="790.0" y2="178" stroke="#30363d"/>
+<text x="790" y="192" font-size="12" font-weight="normal" text-anchor="middle" fill="#e6edf3">250</text>
+<text x="196" y="137" font-size="12" font-weight="normal" text-anchor="end" fill="#e6edf3">CPU per screen</text>
+<rect x="206" y="92" width="338.7" height="12" fill="#aa5cc3"/>
+<text x="549.72" y="102" font-size="12" font-weight="normal" text-anchor="start" fill="#e6edf3">145</text>
+<rect x="206" y="106" width="43.2" height="12" fill="#e8833a"/>
+<text x="254.216" y="116" font-size="12" font-weight="normal" text-anchor="start" fill="#e6edf3">18.5</text>
+<rect x="206" y="120" width="21.5" height="12" fill="#2f81f7"/>
+<text x="232.491" y="130" font-size="12" font-weight="normal" text-anchor="start" fill="#e6edf3">9.2</text>
+<rect x="206" y="134" width="17.8" height="12" fill="#79b8ff"/>
+<text x="228.754" y="144" font-size="12" font-weight="normal" text-anchor="start" fill="#e6edf3">7.6</text>
+<rect x="206" y="148" width="20.1" height="12" fill="#1a7f37"/>
+<text x="231.09" y="158" font-size="12" font-weight="normal" text-anchor="start" fill="#e6edf3">8.6</text>
+<rect x="206" y="162" width="19.9" height="12" fill="#56d364"/>
+<text x="230.856" y="172" font-size="12" font-weight="normal" text-anchor="start" fill="#e6edf3">8.5</text>
+</svg>

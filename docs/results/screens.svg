@@ -1,0 +1,105 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 684" width="860" height="684" role="img" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif"><title>Median time to display a screen, 5 screens/s (ms, lower is better)</title><rect width="860" height="684" rx="6" fill="#ffffff"/>
+<text x="16" y="28" font-size="15" font-weight="bold" text-anchor="start" fill="#1f2328">Median time to display a screen, 5 screens/s (ms, lower is better)</text>
+<rect x="16" y="46" width="10" height="10" rx="2" fill="#aa5cc3"/>
+<text x="30" y="55" font-size="12" font-weight="normal" text-anchor="start" fill="#1f2328">Jellyfin 12.4</text>
+<rect x="134.4" y="46" width="10" height="10" rx="2" fill="#e8833a"/>
+<text x="148.4" y="55" font-size="12" font-weight="normal" text-anchor="start" fill="#1f2328">Ferrofin 1.5</text>
+<rect x="246" y="46" width="10" height="10" rx="2" fill="#2f81f7"/>
+<text x="260" y="55" font-size="12" font-weight="normal" text-anchor="start" fill="#1f2328">Larafin SQLite</text>
+<rect x="371.2" y="46" width="10" height="10" rx="2" fill="#79b8ff"/>
+<text x="385.2" y="55" font-size="12" font-weight="normal" text-anchor="start" fill="#1f2328">Larafin SQLite + embedded</text>
+<rect x="571.2" y="46" width="10" height="10" rx="2" fill="#1a7f37"/>
+<text x="585.2" y="55" font-size="12" font-weight="normal" text-anchor="start" fill="#1f2328">Larafin PostgreSQL</text>
+<rect x="16" y="64" width="10" height="10" rx="2" fill="#56d364"/>
+<text x="30" y="73" font-size="12" font-weight="normal" text-anchor="start" fill="#1f2328">Larafin PostgreSQL + embedded</text>
+<line x1="206.0" y1="86" x2="206.0" y2="658" stroke="#d0d7de"/>
+<text x="206" y="672" font-size="12" font-weight="normal" text-anchor="middle" fill="#1f2328">0</text>
+<line x1="322.8" y1="86" x2="322.8" y2="658" stroke="#d0d7de"/>
+<text x="322.8" y="672" font-size="12" font-weight="normal" text-anchor="middle" fill="#1f2328">20</text>
+<line x1="439.6" y1="86" x2="439.6" y2="658" stroke="#d0d7de"/>
+<text x="439.6" y="672" font-size="12" font-weight="normal" text-anchor="middle" fill="#1f2328">40</text>
+<line x1="556.4" y1="86" x2="556.4" y2="658" stroke="#d0d7de"/>
+<text x="556.4" y="672" font-size="12" font-weight="normal" text-anchor="middle" fill="#1f2328">60</text>
+<line x1="673.2" y1="86" x2="673.2" y2="658" stroke="#d0d7de"/>
+<text x="673.2" y="672" font-size="12" font-weight="normal" text-anchor="middle" fill="#1f2328">80</text>
+<line x1="790.0" y1="86" x2="790.0" y2="658" stroke="#d0d7de"/>
+<text x="790" y="672" font-size="12" font-weight="normal" text-anchor="middle" fill="#1f2328">100</text>
+<text x="196" y="137" font-size="12" font-weight="normal" text-anchor="end" fill="#1f2328">Home</text>
+<rect x="206" y="92" width="309.5" height="12" fill="#aa5cc3"/>
+<text x="520.52" y="102" font-size="12" font-weight="normal" text-anchor="start" fill="#1f2328">53</text>
+<rect x="206" y="106" width="81.8" height="12" fill="#e8833a"/>
+<text x="292.76" y="116" font-size="12" font-weight="normal" text-anchor="start" fill="#1f2328">14</text>
+<rect x="206" y="120" width="29.2" height="12" fill="#2f81f7"/>
+<text x="240.2" y="130" font-size="12" font-weight="normal" text-anchor="start" fill="#1f2328">5</text>
+<rect x="206" y="134" width="29.2" height="12" fill="#79b8ff"/>
+<text x="240.2" y="144" font-size="12" font-weight="normal" text-anchor="start" fill="#1f2328">5</text>
+<rect x="206" y="148" width="29.2" height="12" fill="#1a7f37"/>
+<text x="240.2" y="158" font-size="12" font-weight="normal" text-anchor="start" fill="#1f2328">5</text>
+<rect x="206" y="162" width="29.2" height="12" fill="#56d364"/>
+<text x="240.2" y="172" font-size="12" font-weight="normal" text-anchor="start" fill="#1f2328">5</text>
+<text x="196" y="233" font-size="12" font-weight="normal" text-anchor="end" fill="#1f2328">Movies</text>
+<rect x="206" y="188" width="233.6" height="12" fill="#aa5cc3"/>
+<text x="444.6" y="198" font-size="12" font-weight="normal" text-anchor="start" fill="#1f2328">40</text>
+<rect x="206" y="202" width="64.2" height="12" fill="#e8833a"/>
+<text x="275.24" y="212" font-size="12" font-weight="normal" text-anchor="start" fill="#1f2328">11</text>
+<rect x="206" y="216" width="40.9" height="12" fill="#2f81f7"/>
+<text x="251.88" y="226" font-size="12" font-weight="normal" text-anchor="start" fill="#1f2328">7</text>
+<rect x="206" y="230" width="35.0" height="12" fill="#79b8ff"/>
+<text x="246.04" y="240" font-size="12" font-weight="normal" text-anchor="start" fill="#1f2328">6</text>
+<rect x="206" y="244" width="46.7" height="12" fill="#1a7f37"/>
+<text x="257.72" y="254" font-size="12" font-weight="normal" text-anchor="start" fill="#1f2328">8</text>
+<rect x="206" y="258" width="40.9" height="12" fill="#56d364"/>
+<text x="251.88" y="268" font-size="12" font-weight="normal" text-anchor="start" fill="#1f2328">7</text>
+<text x="196" y="329" font-size="12" font-weight="normal" text-anchor="end" fill="#1f2328">Movie page</text>
+<rect x="206" y="284" width="268.6" height="12" fill="#aa5cc3"/>
+<text x="479.64" y="294" font-size="12" font-weight="normal" text-anchor="start" fill="#1f2328">46</text>
+<rect x="206" y="298" width="35.0" height="12" fill="#e8833a"/>
+<text x="246.04" y="308" font-size="12" font-weight="normal" text-anchor="start" fill="#1f2328">6</text>
+<rect x="206" y="312" width="29.2" height="12" fill="#2f81f7"/>
+<text x="240.2" y="322" font-size="12" font-weight="normal" text-anchor="start" fill="#1f2328">5</text>
+<rect x="206" y="326" width="29.2" height="12" fill="#79b8ff"/>
+<text x="240.2" y="336" font-size="12" font-weight="normal" text-anchor="start" fill="#1f2328">5</text>
+<rect x="206" y="340" width="29.2" height="12" fill="#1a7f37"/>
+<text x="240.2" y="350" font-size="12" font-weight="normal" text-anchor="start" fill="#1f2328">5</text>
+<rect x="206" y="354" width="29.2" height="12" fill="#56d364"/>
+<text x="240.2" y="364" font-size="12" font-weight="normal" text-anchor="start" fill="#1f2328">5</text>
+<text x="196" y="425" font-size="12" font-weight="normal" text-anchor="end" fill="#1f2328">Series page</text>
+<rect x="206" y="380" width="268.6" height="12" fill="#aa5cc3"/>
+<text x="479.64" y="390" font-size="12" font-weight="normal" text-anchor="start" fill="#1f2328">46</text>
+<rect x="206" y="394" width="46.7" height="12" fill="#e8833a"/>
+<text x="257.72" y="404" font-size="12" font-weight="normal" text-anchor="start" fill="#1f2328">8</text>
+<rect x="206" y="408" width="40.9" height="12" fill="#2f81f7"/>
+<text x="251.88" y="418" font-size="12" font-weight="normal" text-anchor="start" fill="#1f2328">7</text>
+<rect x="206" y="422" width="35.0" height="12" fill="#79b8ff"/>
+<text x="246.04" y="432" font-size="12" font-weight="normal" text-anchor="start" fill="#1f2328">6</text>
+<rect x="206" y="436" width="35.0" height="12" fill="#1a7f37"/>
+<text x="246.04" y="446" font-size="12" font-weight="normal" text-anchor="start" fill="#1f2328">6</text>
+<rect x="206" y="450" width="35.0" height="12" fill="#56d364"/>
+<text x="246.04" y="460" font-size="12" font-weight="normal" text-anchor="start" fill="#1f2328">6</text>
+<text x="196" y="521" font-size="12" font-weight="normal" text-anchor="end" fill="#1f2328">Search</text>
+<rect x="206" y="476" width="367.9" height="12" fill="#aa5cc3"/>
+<text x="578.92" y="486" font-size="12" font-weight="normal" text-anchor="start" fill="#1f2328">63</text>
+<rect x="206" y="490" width="40.9" height="12" fill="#e8833a"/>
+<text x="251.88" y="500" font-size="12" font-weight="normal" text-anchor="start" fill="#1f2328">7</text>
+<rect x="206" y="504" width="29.2" height="12" fill="#2f81f7"/>
+<text x="240.2" y="514" font-size="12" font-weight="normal" text-anchor="start" fill="#1f2328">5</text>
+<rect x="206" y="518" width="23.4" height="12" fill="#79b8ff"/>
+<text x="234.36" y="528" font-size="12" font-weight="normal" text-anchor="start" fill="#1f2328">4</text>
+<rect x="206" y="532" width="17.5" height="12" fill="#1a7f37"/>
+<text x="228.52" y="542" font-size="12" font-weight="normal" text-anchor="start" fill="#1f2328">3</text>
+<rect x="206" y="546" width="17.5" height="12" fill="#56d364"/>
+<text x="228.52" y="556" font-size="12" font-weight="normal" text-anchor="start" fill="#1f2328">3</text>
+<text x="196" y="617" font-size="12" font-weight="normal" text-anchor="end" fill="#1f2328">Start of playback</text>
+<rect x="206" y="572" width="210.2" height="12" fill="#aa5cc3"/>
+<text x="421.24" y="582" font-size="12" font-weight="normal" text-anchor="start" fill="#1f2328">36</text>
+<rect x="206" y="586" width="35.0" height="12" fill="#e8833a"/>
+<text x="246.04" y="596" font-size="12" font-weight="normal" text-anchor="start" fill="#1f2328">6</text>
+<rect x="206" y="600" width="23.4" height="12" fill="#2f81f7"/>
+<text x="234.36" y="610" font-size="12" font-weight="normal" text-anchor="start" fill="#1f2328">4</text>
+<rect x="206" y="614" width="23.4" height="12" fill="#79b8ff"/>
+<text x="234.36" y="624" font-size="12" font-weight="normal" text-anchor="start" fill="#1f2328">4</text>
+<rect x="206" y="628" width="23.4" height="12" fill="#1a7f37"/>
+<text x="234.36" y="638" font-size="12" font-weight="normal" text-anchor="start" fill="#1f2328">4</text>
+<rect x="206" y="642" width="23.4" height="12" fill="#56d364"/>
+<text x="234.36" y="652" font-size="12" font-weight="normal" text-anchor="start" fill="#1f2328">4</text>
+</svg>
