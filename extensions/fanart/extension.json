@@ -1,0 +1,15 @@
+{
+    "id": "fanart",
+    "name": "Fanart.tv",
+    "version": "1.0.0",
+    "api": 1,
+    "description": "Adds fanart.tv's logos, backgrounds, banners, thumbnails, discs and posters to movies, series, seasons, artists and albums.",
+    "permissions": ["http", "api", "admin"],
+    "hooks": ["metadata"],
+    "disabled_by_default": true,
+    "settings": [
+        { "key": "api_key", "label": "fanart.tv API key", "kind": "secret", "default": "", "help": "Personal key from fanart.tv, Account page; the extension stays idle without it" },
+        { "key": "client_key", "label": "fanart.tv client key", "kind": "secret", "default": "", "help": "Optional: a VIP client key, which gives access to the newest images" },
+        { "key": "language", "label": "Preferred image language", "kind": "text", "default": "en", "help": "Images in this language come first, then those without a language" }
+    ]
+}

@@ -304,6 +304,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "00d174d5400e5e8fd687ad1049e2f578285fa914201b1af7e8b112a4546bd826"
 
 [[package]]
+name = "fanart"
+version = "0.1.0"
+dependencies = [
+ "larafin-sdk",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "ff"
 version = "0.13.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -763,6 +772,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "prometheus"
+version = "0.1.0"
+dependencies = [
+ "larafin-sdk",
+]
+
+[[package]]
 name = "quote"
 version = "1.0.47"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1081,6 +1097,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "spotlight"
+version = "0.1.0"
+dependencies = [
+ "larafin-sdk",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "stream-limit"
 version = "0.1.0"
 dependencies = [
@@ -1115,6 +1140,15 @@ dependencies = [
  "proc-macro2",
  "quote",
  "unicode-ident",
+]
+
+[[package]]
+name = "tmdb-collections"
+version = "0.1.0"
+dependencies = [
+ "larafin-sdk",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

@@ -1,0 +1,12 @@
+manifest:
+  name: "TMDb-Sammlungen"
+  description: "Fasst die Filme der Bibliothek, die zu einer TMDB-Sammlung (Filmreihe) gehören, zu einer Sammlung zusammen; täglich geprüft."
+  settings:
+    tmdb_key:
+      label: "TMDB-API-Schlüssel oder Lese-Token"
+      help: "Erforderlich: ohne ihn wird nichts zusammengefasst"
+    min_movies:
+      label: "Mindestanzahl Filme für eine Sammlung"
+      help: "Eine Sammlung entsteht nur, wenn mindestens so viele Bibliotheksfilme zur Reihe gehören"
+  tasks:
+    sync: "Filme der TMDB-Sammlungen zusammenfassen"

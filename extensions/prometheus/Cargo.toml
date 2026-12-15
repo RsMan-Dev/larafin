@@ -1,0 +1,12 @@
+[package]
+name = "prometheus"
+description = "Server counts as Prometheus metrics, for supervision."
+edition.workspace = true
+version.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+larafin-sdk.workspace = true

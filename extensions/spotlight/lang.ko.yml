@@ -1,0 +1,19 @@
+label: "추천"
+play: "재생"
+details: "상세"
+previous: "이전"
+next: "다음"
+manifest:
+  name: "추천"
+  description: "홈 화면 상단에 라이브러리 배경 이미지를 사용한 추천 영화와 시리즈 캐러셀을 표시합니다."
+  settings:
+    count:
+      label: "제목 수"
+    source:
+      label: "소스"
+      help: "recent(최신순), random(매시간 바뀜), favorites, 또는 collection:<이름>(이름 있는 컬렉션)"
+    hide_played:
+      label: "본 제목 숨기기"
+    interval_seconds:
+      label: "제목당 초"
+      help: "동작 줄이기를 요청한 사용자에게는 자동으로 넘기지 않습니다"

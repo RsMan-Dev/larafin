@@ -1,0 +1,12 @@
+manifest:
+  name: "Collezioni TMDb"
+  description: "Raggruppa in una collezione i film della libreria che appartengono a una collezione TMDB (saga), controllata ogni giorno."
+  settings:
+    tmdb_key:
+      label: "Chiave API TMDB o token di lettura"
+      help: "Necessaria: senza di essa non si raggruppa nulla"
+    min_movies:
+      label: "Film minimi per una collezione"
+      help: "Una collezione viene creata solo se almeno questo numero di film della libreria fa parte della saga"
+  tasks:
+    sync: "Raggruppare i film delle collezioni TMDB"

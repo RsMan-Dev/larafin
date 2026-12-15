@@ -1,0 +1,13 @@
+manifest:
+  name: "Fanart.tv"
+  description: "为电影、剧集、季、艺术家和专辑添加 fanart.tv 的标志、背景、横幅、缩略图、光盘和海报。"
+  settings:
+    api_key:
+      label: "fanart.tv API 密钥"
+      help: "在 fanart.tv 账户页面获取的个人密钥；没有它扩展不会工作"
+    client_key:
+      label: "fanart.tv 客户端密钥"
+      help: "可选：一个 VIP 客户端密钥，可访问最新图片"
+    language:
+      label: "首选图片语言"
+      help: "该语言的图片优先，其次是没有语言的图片"

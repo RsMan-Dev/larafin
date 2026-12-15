@@ -1,0 +1,19 @@
+label: "Öne çıkanlar"
+play: "Oynat"
+details: "Ayrıntılar"
+previous: "Önceki"
+next: "Sonraki"
+manifest:
+  name: "Öne çıkanlar"
+  description: "Ana sayfanın üstünde, kitaplıktaki arka planlarla öne çıkan film ve dizilerin karuselini gösterir."
+  settings:
+    count:
+      label: "Başlık sayısı"
+    source:
+      label: "Kaynak"
+      help: "recent (en yeniler önce), random (her saat değişir), favorites veya adlı bir koleksiyon için collection:<ad>"
+    hide_played:
+      label: "İzlenen başlıkları gizle"
+    interval_seconds:
+      label: "Başlık başına saniye"
+      help: "Hareketi azaltmak isteyen kullanıcılar için kendiliğinden geçmez"

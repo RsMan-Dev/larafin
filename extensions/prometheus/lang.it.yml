@@ -1,0 +1,3 @@
+manifest:
+  name: "Prometheus"
+  description: "Espone utenti, elementi, sessioni, flussi, librerie e versione del server come metriche Prometheus su /extensions/prometheus/api/metrics, per gli amministratori. I collector si autenticano con una chiave API, come ApiKey nella query o nell'intestazione MediaBrowser Token."

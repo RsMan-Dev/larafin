@@ -1,0 +1,13 @@
+manifest:
+  name: "Fanart.tv"
+  description: "Adds fanart.tv's logos, backgrounds, banners, thumbnails, discs and posters to movies, series, seasons, artists and albums."
+  settings:
+    api_key:
+      label: "fanart.tv API key"
+      help: "Personal key from fanart.tv, Account page; the extension stays idle without it"
+    client_key:
+      label: "fanart.tv client key"
+      help: "Optional: a VIP client key, which gives access to the newest images"
+    language:
+      label: "Preferred image language"
+      help: "Images in this language come first, then those without a language"

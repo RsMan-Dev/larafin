@@ -1,0 +1,12 @@
+manifest:
+  name: "Kolekcje TMDb"
+  description: "Grupuje filmy z biblioteki należące do kolekcji TMDB (sagi) w jedną kolekcję; sprawdzane codziennie."
+  settings:
+    tmdb_key:
+      label: "Klucz API TMDB lub token odczytu"
+      help: "Wymagany: bez niego nic nie jest grupowane"
+    min_movies:
+      label: "Najmniej filmów w kolekcji"
+      help: "Kolekcja powstaje tylko wtedy, gdy co najmniej tyle filmów z biblioteki należy do sagi"
+  tasks:
+    sync: "Grupowanie filmów z kolekcji TMDB"

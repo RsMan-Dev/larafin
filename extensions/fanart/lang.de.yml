@@ -1,0 +1,13 @@
+manifest:
+  name: "Fanart.tv"
+  description: "Fügt Logos, Hintergründe, Banner, Vorschaubilder, Discs und Poster von fanart.tv zu Filmen, Serien, Staffeln, Künstlern und Alben hinzu."
+  settings:
+    api_key:
+      label: "fanart.tv-API-Schlüssel"
+      help: "Persönlicher Schlüssel von fanart.tv, Seite Konto; ohne ihn bleibt die Erweiterung untätig"
+    client_key:
+      label: "fanart.tv-Client-Schlüssel"
+      help: "Optional: ein VIP-Client-Schlüssel, der Zugriff auf die neuesten Bilder gibt"
+    language:
+      label: "Bevorzugte Bildsprache"
+      help: "Bilder in dieser Sprache kommen zuerst, dann die ohne Sprache"

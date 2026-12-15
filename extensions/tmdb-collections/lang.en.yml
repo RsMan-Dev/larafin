@@ -1,0 +1,12 @@
+manifest:
+  name: "TMDb Collections"
+  description: "Groups the library's movies of a TMDB collection (a saga) into a collection, checked every day."
+  settings:
+    tmdb_key:
+      label: "TMDB API key or read token"
+      help: "Needed: without it nothing is grouped"
+    min_movies:
+      label: "Fewest movies for a collection"
+      help: "A collection is made only when this many library movies belong to the saga"
+  tasks:
+    sync: "Group the movies of TMDB collections"

@@ -1,0 +1,13 @@
+manifest:
+  name: "Fanart.tv"
+  description: "Aggiunge loghi, sfondi, banner, miniature, dischi e poster di fanart.tv a film, serie, stagioni, artisti e album."
+  settings:
+    api_key:
+      label: "Chiave API di fanart.tv"
+      help: "Chiave personale di fanart.tv, pagina dell'account; senza di essa l'estensione resta inattiva"
+    client_key:
+      label: "Chiave client di fanart.tv"
+      help: "Facoltativa: una chiave client VIP, che dà accesso alle immagini più recenti"
+    language:
+      label: "Lingua preferita delle immagini"
+      help: "Le immagini in questa lingua vengono prima, poi quelle senza lingua"

@@ -1,0 +1,19 @@
+label: "Wyróżnione"
+play: "Odtwórz"
+details: "Szczegóły"
+previous: "Poprzedni"
+next: "Następny"
+manifest:
+  name: "Wyróżnione"
+  description: "Karuzela wyróżnionych filmów i seriali u góry strony głównej, z tłami z biblioteki."
+  settings:
+    count:
+      label: "Tytuły"
+    source:
+      label: "Źródło"
+      help: "recent (najnowsze najpierw), random (zmienia się co godzinę), favorites lub collection:<nazwa> dla nazwanej kolekcji"
+    hide_played:
+      label: "Ukryj obejrzane tytuły"
+    interval_seconds:
+      label: "Sekundy na tytuł"
+      help: "Nie przewija się, gdy użytkownik prosi o ograniczenie ruchu"

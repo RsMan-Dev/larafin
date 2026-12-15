@@ -1,0 +1,14 @@
+[package]
+name = "spotlight"
+description = "Spotlight: the carousel of featured titles at the top of the home page."
+edition.workspace = true
+version.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+larafin-sdk.workspace = true
+serde.workspace = true
+serde_json.workspace = true

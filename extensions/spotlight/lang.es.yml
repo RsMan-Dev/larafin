@@ -1,0 +1,19 @@
+label: "Destacados"
+play: "Reproducir"
+details: "Detalles"
+previous: "Anterior"
+next: "Siguiente"
+manifest:
+  name: "Destacados"
+  description: "Un carrusel de películas y series destacadas en la parte superior de la página de inicio, con los fondos de la biblioteca."
+  settings:
+    count:
+      label: "Títulos"
+    source:
+      label: "Origen"
+      help: "recent (más recientes primero), random (cambia cada hora), favorites o collection:<nombre> para una colección con nombre"
+    hide_played:
+      label: "Ocultar títulos vistos"
+    interval_seconds:
+      label: "Segundos por título"
+      help: "No avanza para quien pide menos movimiento en el sistema"

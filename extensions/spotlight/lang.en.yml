@@ -1,0 +1,19 @@
+label: "Featured"
+play: "Play"
+details: "Details"
+previous: "Previous"
+next: "Next"
+manifest:
+  name: "Spotlight"
+  description: "A carousel of featured movies and series at the top of the home page, from the backdrops of the library."
+  settings:
+    count:
+      label: "Titles"
+    source:
+      label: "Source"
+      help: "recent (newest first), random (changes every hour), favorites, or collection:<name> for a named collection"
+    hide_played:
+      label: "Hide played titles"
+    interval_seconds:
+      label: "Seconds per title"
+      help: "Stays still for users who ask the system to reduce motion"

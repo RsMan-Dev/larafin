@@ -1,0 +1,13 @@
+manifest:
+  name: "Fanart.tv"
+  description: "영화, 시리즈, 시즌, 아티스트, 앨범에 fanart.tv의 로고, 배경, 배너, 썸네일, 디스크, 포스터를 추가합니다."
+  settings:
+    api_key:
+      label: "fanart.tv API 키"
+      help: "fanart.tv 계정 페이지에서 받은 개인 키입니다. 없으면 확장이 동작하지 않습니다"
+    client_key:
+      label: "fanart.tv 클라이언트 키"
+      help: "선택 사항: 최신 이미지에 접근할 수 있는 VIP 클라이언트 키"
+    language:
+      label: "선호하는 이미지 언어"
+      help: "이 언어의 이미지가 먼저 나오고, 그다음 언어가 없는 이미지가 나옵니다"

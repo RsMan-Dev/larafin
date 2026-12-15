@@ -1,0 +1,13 @@
+manifest:
+  name: "Fanart.tv"
+  description: "映画、シリーズ、シーズン、アーティスト、アルバムに fanart.tv のロゴ、背景、バナー、サムネイル、ディスク、ポスターを追加します。"
+  settings:
+    api_key:
+      label: "fanart.tv API キー"
+      help: "fanart.tv のアカウントページで取得する個人用キー。これがないと拡張機能は動作しません"
+    client_key:
+      label: "fanart.tv クライアントキー"
+      help: "任意：最新の画像にアクセスできる VIP クライアントキー"
+    language:
+      label: "優先する画像の言語"
+      help: "この言語の画像を先に表示し、次に言語のない画像を表示します"

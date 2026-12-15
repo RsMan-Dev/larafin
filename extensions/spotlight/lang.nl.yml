@@ -1,0 +1,19 @@
+label: "Uitgelicht"
+play: "Afspelen"
+details: "Details"
+previous: "Vorige"
+next: "Volgende"
+manifest:
+  name: "Uitgelicht"
+  description: "Een carrousel met uitgelichte films en series bovenaan de startpagina, met de achtergronden uit de bibliotheek."
+  settings:
+    count:
+      label: "Titels"
+    source:
+      label: "Bron"
+      help: "recent (nieuwste eerst), random (verandert elk uur), favorites of collection:<naam> voor een benoemde collectie"
+    hide_played:
+      label: "Bekeken titels verbergen"
+    interval_seconds:
+      label: "Seconden per titel"
+      help: "Blijft stilstaan voor gebruikers die minder beweging vragen"

@@ -1,0 +1,19 @@
+label: "À la une"
+play: "Lire"
+details: "Détails"
+previous: "Précédent"
+next: "Suivant"
+manifest:
+  name: "À la une"
+  description: "Un carrousel de films et séries mis en avant en haut de l'accueil, avec les fonds de la médiathèque."
+  settings:
+    count:
+      label: "Titres"
+    source:
+      label: "Source"
+      help: "recent (les plus récents d'abord), random (change chaque heure), favorites, ou collection:<nom> pour une collection nommée"
+    hide_played:
+      label: "Masquer les titres vus"
+    interval_seconds:
+      label: "Secondes par titre"
+      help: "Reste immobile pour ceux qui demandent moins de mouvement au système"

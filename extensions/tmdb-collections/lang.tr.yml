@@ -1,0 +1,12 @@
+manifest:
+  name: "TMDb Koleksiyonları"
+  description: "Kütüphanedeki, bir TMDB koleksiyonuna (seri) ait filmleri tek bir koleksiyonda toplar; her gün denetlenir."
+  settings:
+    tmdb_key:
+      label: "TMDB API anahtarı veya okuma belirteci"
+      help: "Gerekli: o olmadan hiçbir şey toplanmaz"
+    min_movies:
+      label: "Bir koleksiyon için en az film sayısı"
+      help: "Koleksiyon, kütüphanedeki bu kadar film seriye aitse oluşturulur"
+  tasks:
+    sync: "TMDB koleksiyonlarının filmlerini topla"

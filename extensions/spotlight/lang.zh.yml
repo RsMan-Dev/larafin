@@ -1,0 +1,19 @@
+label: "精选"
+play: "播放"
+details: "详情"
+previous: "上一个"
+next: "下一个"
+manifest:
+  name: "精选"
+  description: "在首页顶部轮播媒体库中精选的电影和剧集，使用其背景图。"
+  settings:
+    count:
+      label: "标题数"
+    source:
+      label: "来源"
+      help: "recent（最新优先）、random（每小时变化）、favorites，或 collection:<名称>（指定的合集）"
+    hide_played:
+      label: "隐藏已看标题"
+    interval_seconds:
+      label: "每个标题的秒数"
+      help: "对于要求减少动态效果的用户，不会自动切换"

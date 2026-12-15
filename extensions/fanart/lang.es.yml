@@ -1,0 +1,13 @@
+manifest:
+  name: "Fanart.tv"
+  description: "Añade logotipos, fondos, banners, miniaturas, discos y carteles de fanart.tv a películas, series, temporadas, artistas y álbumes."
+  settings:
+    api_key:
+      label: "Clave de API de fanart.tv"
+      help: "Clave personal de fanart.tv, página de la cuenta; sin ella la extensión no hace nada"
+    client_key:
+      label: "Clave de cliente de fanart.tv"
+      help: "Opcional: una clave de cliente VIP, que da acceso a las imágenes más recientes"
+    language:
+      label: "Idioma de imagen preferido"
+      help: "Las imágenes en este idioma van primero, luego las que no tienen idioma"

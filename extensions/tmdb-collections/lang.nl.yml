@@ -1,0 +1,12 @@
+manifest:
+  name: "TMDb-collecties"
+  description: "Groepeert de films van de bibliotheek die bij een TMDB-collectie (reeks) horen in één collectie; elke dag gecontroleerd."
+  settings:
+    tmdb_key:
+      label: "TMDB-API-sleutel of leestoken"
+      help: "Nodig: zonder deze wordt niets gegroepeerd"
+    min_movies:
+      label: "Minimum aantal films voor een collectie"
+      help: "Een collectie wordt alleen gemaakt als minstens zoveel bibliotheekfilms bij de reeks horen"
+  tasks:
+    sync: "Films van TMDB-collecties groeperen"

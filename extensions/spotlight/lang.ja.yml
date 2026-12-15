@@ -1,0 +1,19 @@
+label: "注目"
+play: "再生"
+details: "詳細"
+previous: "前へ"
+next: "次へ"
+manifest:
+  name: "注目"
+  description: "ホーム画面の上部に、ライブラリの背景画像を使った注目の映画とシリーズのカルーセルを表示します。"
+  settings:
+    count:
+      label: "タイトル数"
+    source:
+      label: "ソース"
+      help: "recent（新しい順）、random（1時間ごとに変わる）、favorites、または collection:<名前>（名前付きコレクション）"
+    hide_played:
+      label: "視聴済みのタイトルを隠す"
+    interval_seconds:
+      label: "タイトルごとの秒数"
+      help: "視覚効果の軽減を求めるユーザーには自動で切り替えません"

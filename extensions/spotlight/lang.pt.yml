@@ -1,0 +1,19 @@
+label: "Em destaque"
+play: "Reproduzir"
+details: "Detalhes"
+previous: "Anterior"
+next: "Seguinte"
+manifest:
+  name: "Em destaque"
+  description: "Um carrossel de filmes e séries em destaque no topo da página inicial, com os fundos da biblioteca."
+  settings:
+    count:
+      label: "Títulos"
+    source:
+      label: "Origem"
+      help: "recent (mais recentes primeiro), random (muda a cada hora), favorites ou collection:<nome> para uma coleção com nome"
+    hide_played:
+      label: "Ocultar títulos vistos"
+    interval_seconds:
+      label: "Segundos por título"
+      help: "Fica parado para quem pede menos movimento"

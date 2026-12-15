@@ -1,0 +1,12 @@
+manifest:
+  name: "TMDb 合集"
+  description: "将媒体库中属于同一 TMDB 合集（系列）的电影归入一个合集，每天检查。"
+  settings:
+    tmdb_key:
+      label: "TMDB API 密钥或读取令牌"
+      help: "必填：没有它则不会归类任何内容"
+    min_movies:
+      label: "合集所需的最少电影数"
+      help: "仅当媒体库中至少有这么多部电影属于该系列时才会创建合集"
+  tasks:
+    sync: "归类 TMDB 合集的电影"

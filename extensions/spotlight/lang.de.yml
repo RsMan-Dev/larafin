@@ -1,0 +1,19 @@
+label: "Im Fokus"
+play: "Abspielen"
+details: "Details"
+previous: "Zurück"
+next: "Weiter"
+manifest:
+  name: "Im Fokus"
+  description: "Ein Karussell mit ausgewählten Filmen und Serien oben auf der Startseite, mit den Hintergrundbildern der Mediathek."
+  settings:
+    count:
+      label: "Titel"
+    source:
+      label: "Quelle"
+      help: "recent (neueste zuerst), random (wechselt jede Stunde), favorites oder collection:<Name> für eine benannte Sammlung"
+    hide_played:
+      label: "Gesehene Titel ausblenden"
+    interval_seconds:
+      label: "Sekunden pro Titel"
+      help: "Bleibt stehen für Nutzer, die weniger Bewegung wünschen"

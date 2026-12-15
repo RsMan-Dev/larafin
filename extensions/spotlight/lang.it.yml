@@ -1,0 +1,19 @@
+label: "In evidenza"
+play: "Riproduci"
+details: "Dettagli"
+previous: "Precedente"
+next: "Successivo"
+manifest:
+  name: "In evidenza"
+  description: "Un carosello di film e serie in evidenza in cima alla home, con gli sfondi della libreria."
+  settings:
+    count:
+      label: "Titoli"
+    source:
+      label: "Origine"
+      help: "recent (i più recenti prima), random (cambia ogni ora), favorites o collection:<nome> per una raccolta con nome"
+    hide_played:
+      label: "Nascondi i titoli visti"
+    interval_seconds:
+      label: "Secondi per titolo"
+      help: "Resta fermo per chi chiede di ridurre il movimento"

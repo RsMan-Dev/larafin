@@ -1,0 +1,12 @@
+manifest:
+  name: "Collections TMDb"
+  description: "Regroupe dans une collection les films de la bibliothèque qui appartiennent à une collection TMDB (saga), vérifiée chaque jour."
+  settings:
+    tmdb_key:
+      label: "Clé d'API TMDB ou jeton de lecture"
+      help: "Nécessaire : sans elle, rien n'est regroupé"
+    min_movies:
+      label: "Films minimum pour une collection"
+      help: "Une collection n'est créée que si au moins ce nombre de films de la bibliothèque font partie de la saga"
+  tasks:
+    sync: "Regrouper les films des collections TMDB"

@@ -1,0 +1,13 @@
+manifest:
+  name: "Fanart.tv"
+  description: "Filmlere, dizilere, sezonlara, sanatçılara ve albümlere fanart.tv'nin logolarını, arka planlarını, afişlerini, küçük resimlerini, disklerini ve posterlerini ekler."
+  settings:
+    api_key:
+      label: "fanart.tv API anahtarı"
+      help: "fanart.tv hesap sayfasındaki kişisel anahtar; anahtar olmadan eklenti etkin olmaz"
+    client_key:
+      label: "fanart.tv istemci anahtarı"
+      help: "İsteğe bağlı: en yeni görsellere erişim sağlayan bir VIP istemci anahtarı"
+    language:
+      label: "Tercih edilen görsel dili"
+      help: "Bu dildeki görseller önce, ardından dili olmayanlar gelir"

@@ -1,0 +1,3 @@
+manifest:
+  name: "Prometheus"
+  description: "Sunucunun kullanıcılarını, öğelerini, oturumlarını, akışlarını, kitaplıklarını ve sürümünü /extensions/prometheus/api/metrics adresinde Prometheus ölçümleri olarak sunar, yöneticiler için. Toplayıcılar bir API anahtarıyla kimlik doğrular: sorguda ApiKey ya da MediaBrowser Token başlığı olarak."

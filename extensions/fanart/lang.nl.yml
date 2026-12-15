@@ -1,0 +1,13 @@
+manifest:
+  name: "Fanart.tv"
+  description: "Voegt logo's, achtergronden, banners, miniaturen, schijven en posters van fanart.tv toe aan films, series, seizoenen, artiesten en albums."
+  settings:
+    api_key:
+      label: "fanart.tv-API-sleutel"
+      help: "Persoonlijke sleutel van fanart.tv, pagina Account; zonder die sleutel blijft de extensie inactief"
+    client_key:
+      label: "fanart.tv-clientsleutel"
+      help: "Optioneel: een VIP-clientsleutel, die toegang geeft tot de nieuwste afbeeldingen"
+    language:
+      label: "Voorkeurstaal van afbeeldingen"
+      help: "Afbeeldingen in deze taal komen eerst, daarna die zonder taal"

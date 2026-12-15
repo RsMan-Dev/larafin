@@ -1,0 +1,15 @@
+{
+    "id": "spotlight",
+    "name": "Spotlight",
+    "version": "1.0.0",
+    "api": 1,
+    "description": "A carousel of featured movies and series at the top of the home page, from the backdrops of the library.",
+    "permissions": ["api"],
+    "hooks": ["routes"],
+    "settings": [
+        { "key": "count", "label": "Titles", "kind": "number", "default": 10 },
+        { "key": "source", "label": "Source", "kind": "text", "default": "recent", "help": "recent (newest first), random (changes every hour), favorites, or collection:<name> for a named collection" },
+        { "key": "hide_played", "label": "Hide played titles", "kind": "bool", "default": true },
+        { "key": "interval_seconds", "label": "Seconds per title", "kind": "number", "default": 8, "help": "Stays still for users who ask the system to reduce motion" }
+    ]
+}
