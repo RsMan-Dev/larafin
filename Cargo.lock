@@ -2338,6 +2338,7 @@ dependencies = [
  "md-5",
  "notify",
  "percent-encoding",
+ "pin-project-lite",
  "ring",
  "rmp-serde",
  "rustix",

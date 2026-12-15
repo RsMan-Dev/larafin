@@ -32,7 +32,7 @@ pub fn configure() -> ApplicationBuilder {
         .with_middleware(|middleware, _| {
             middleware.prepend(laravel::http::layer(tower::util::MapRequestLayer::new(crate::jellyfin::case::rewrite)));
             // API answers and pages leave compressed; media, images and the prebuilt assets keep their own encoding.
-            middleware.prepend(laravel::http::layer(CompressionLayer::new().compress_when(SizeAbove::new(1024).and(compressible))));
+            middleware.prepend(laravel::http::layer(crate::extensions::UnlessInProcess(CompressionLayer::new().compress_when(SizeAbove::new(1024).and(compressible)))));
             // Like Jellyfin, any host: clients reach the server by LAN address, name or proxy alike.
             // BaseUrl comes off first, so the case rewrite and the router see Jellyfin's paths.
             middleware.prepend(laravel::http::layer(laravel::axum::middleware::from_fn(crate::http::middleware::built_assets)));

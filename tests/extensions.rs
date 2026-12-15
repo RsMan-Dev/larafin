@@ -223,3 +223,18 @@ async fn json_answers_messagepack_only_in_process() {
     let bytes = laravel::axum::body::to_bytes(answer.into_body(), usize::MAX).await.unwrap();
     assert_eq!(rmp_serde::from_slice::<serde_json::Value>(&bytes).unwrap(), serde_json::to_value(shaped()).unwrap());
 }
+
+#[tokio::test]
+async fn an_in_process_call_skips_the_layers_meant_for_the_network() {
+    use tower::{Layer, ServiceExt};
+    use tower_http::compression::CompressionLayer;
+    let answer = tower::service_fn(|_: axum::extract::Request| async { Ok::<_, std::convert::Infallible>(axum::response::IntoResponse::into_response("x".repeat(4096))) });
+    let service = extensions::UnlessInProcess(CompressionLayer::new()).layer(answer);
+    let request = || axum::extract::Request::builder().header("accept-encoding", "gzip").body(axum::body::Body::empty()).unwrap();
+    let outside = service.clone().oneshot(request()).await.unwrap();
+    assert_eq!(outside.headers()["content-encoding"], "gzip");
+    let mut inside = request();
+    inside.extensions_mut().insert(extensions::InProcess);
+    let inside = service.oneshot(inside).await.unwrap();
+    assert!(inside.headers().get("content-encoding").is_none());
+}
