@@ -592,6 +592,10 @@ impl larafin::extension::host::Host for State {
         // other users' names and roles: the same permission as `/Users` through `api`
         self.allow("api").ok()?;
         let uuid = Uuid::parse_str(&id).ok()?;
+        // the caller is already loaded by authentication: no query for them
+        if let Some((me, name, is_admin)) = self.caller.me.clone().filter(|(me, ..)| *me == uuid) {
+            return Some(larafin::extension::types::Account { id: me.simple().to_string(), name, is_admin });
+        }
         let user = User::find(uuid).await.ok().flatten()?;
         Some(larafin::extension::types::Account { id: uuid.simple().to_string(), name: user.name, is_admin: user.is_admin })
     }
