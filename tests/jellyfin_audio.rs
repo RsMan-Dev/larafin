@@ -33,7 +33,7 @@ async fn token(app: &Application, user: &User) -> String {
 async fn audio_is_read_as_stored_redirected_to_hls_or_listed(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
     let library = create!(Library { name: "Music", kind: "music", paths: laravel::db::Json(vec!["/media/music".into()]) }).await?;
-    let media = json!({ "container": "mp3", "streams": [{ "index": 0, "type": "Audio", "codec": "mp3" }] });
+    let media = json!({ "container": "mp3", "bitrate": 320000, "streams": [{ "index": 0, "type": "Audio", "codec": "mp3" }] });
     let mut song = create!(Item { library_id: library.id, kind: "Audio", name: "Song", sort_name: "Song", runtime_seconds: 13, path: "song.mp3" }).await?;
     song.save_media(serde_json::from_value::<Stored>(media).unwrap()).await?;
     let (id, token) = (song.id.simple().to_string(), token(&app, &user).await);
@@ -80,3 +80,41 @@ async fn legacy_segments_exist_only_as_mp3_and_aac(app: Application) -> laravel:
     Ok(())
 }
 
+#[laravel::test(app = transcoding_app)]
+async fn universal_transcodes_above_the_channel_limit(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let library = create!(Library { name: "Music", kind: "music", paths: laravel::db::Json(vec!["/media/music".into()]) }).await?;
+    let media = json!({ "container": "mp3", "bitrate": 320000, "streams": [{ "index": 0, "type": "Audio", "codec": "mp3", "channels": 6 }] });
+    let mut song = create!(Item { library_id: library.id, kind: "Audio", name: "Song", sort_name: "Song", runtime_seconds: 13, path: "song.mp3" }).await?;
+    song.save_media(serde_json::from_value::<Stored>(media).unwrap()).await?;
+    let (id, token) = (song.id.simple().to_string(), token(&app, &user).await);
+    assert_eq!(app.get(format!("/Audio/{id}/universal?Container=mp3&ApiKey={token}")).await.assert_ok().text(), "ID3 test audio");
+    assert!(app.get(format!("/Audio/{id}/universal?Container=mp3&MaxAudioChannels=2&ApiKey={token}")).await.assert_ok().text().contains("TRANSCODED"));
+    Ok(())
+}
+
+#[laravel::test(app = transcoding_app)]
+async fn universal_transcodes_above_the_bit_rate_limit_or_the_default_of_8_mbit(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let library = create!(Library { name: "Music", kind: "music", paths: laravel::db::Json(vec!["/media/music".into()]) }).await?;
+    let media = json!({ "container": "mp3", "bitrate": 9_000_000, "streams": [{ "index": 0, "type": "Audio", "codec": "mp3" }] });
+    let mut song = create!(Item { library_id: library.id, kind: "Audio", name: "Song", sort_name: "Song", runtime_seconds: 13, path: "song.mp3" }).await?;
+    song.save_media(serde_json::from_value::<Stored>(media).unwrap()).await?;
+    let (id, token) = (song.id.simple().to_string(), token(&app, &user).await);
+    assert!(app.get(format!("/Audio/{id}/universal?Container=mp3&ApiKey={token}")).await.assert_ok().text().contains("TRANSCODED"));
+    assert_eq!(app.get(format!("/Audio/{id}/universal?Container=mp3&MaxStreamingBitrate=10000000&ApiKey={token}")).await.assert_ok().text(), "ID3 test audio");
+    Ok(())
+}
+
+#[laravel::test(app = fake_app)]
+async fn universal_streams_a_codec_listed_without_its_container(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let library = create!(Library { name: "Music", kind: "music", paths: laravel::db::Json(vec!["/media/music".into()]) }).await?;
+    let media = json!({ "container": "ogg", "bitrate": 320000, "streams": [{ "index": 0, "type": "Audio", "codec": "opus" }] });
+    let mut song = create!(Item { library_id: library.id, kind: "Audio", name: "Song", sort_name: "Song", runtime_seconds: 13, path: "song.mp3" }).await?;
+    song.save_media(serde_json::from_value::<Stored>(media).unwrap()).await?;
+    let (id, token) = (song.id.simple().to_string(), token(&app, &user).await);
+    assert_eq!(app.get(format!("/Audio/{id}/universal?Container=opus&ApiKey={token}")).await.assert_ok().text(), "ID3 test audio");
+    app.get(format!("/Audio/{id}/universal?Container=opus&TranscodingProtocol=hls&ApiKey={token}")).await.assert_redirect_contains(&format!("/audio/{id}/main.m3u8"));
+    Ok(())
+}

@@ -328,7 +328,7 @@ fn decided(mut source: resources::MediaSourceJson, profile: &DeviceProfile, choi
 }
 
 /// Whether a `DirectPlayProfiles` entry of the item's kind lists its container and codecs; without a profile, as a browser.
-fn direct_playable(profile: Option<&DeviceProfile>, item: &Item) -> bool {
+pub(crate) fn direct_playable(profile: Option<&DeviceProfile>, item: &Item) -> bool {
     let Some(profiles) = profile.and_then(|p| p.direct_play_profiles.as_deref()) else { return item.browser_playable() };
     let container = item.media_data().and_then(|m| m.container.as_deref()).unwrap_or("");
     let lists = |list: Option<&str>, value: &str| list.is_none_or(|l| l.is_empty() || value.is_empty() || resources::csv(l).iter().any(|v| v.eq_ignore_ascii_case(value)));

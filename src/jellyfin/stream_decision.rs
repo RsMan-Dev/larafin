@@ -10,8 +10,8 @@ use crate::jellyfin::device_profile::{self as dp, CodecProfile, DeviceProfile, D
 use crate::jellyfin::resources::{self, MediaSourceJson, MediaStreamJson};
 
 const HLS_VIDEO: [&str; 4] = ["h264", "hevc", "vp9", "av1"];
-const HLS_AUDIO_TS: [&str; 4] = ["aac", "ac3", "eac3", "mp3"];
-const HLS_AUDIO_MP4: [&str; 9] = ["aac", "ac3", "eac3", "mp3", "alac", "flac", "opus", "dts", "truehd"];
+pub(crate) const HLS_AUDIO_TS: [&str; 4] = ["aac", "ac3", "eac3", "mp3"];
+pub(crate) const HLS_AUDIO_MP4: [&str; 9] = ["aac", "ac3", "eac3", "mp3", "alac", "flac", "opus", "dts", "truehd"];
 const RANGE_TYPES: [&str; 13] = [
     "Unknown", "SDR", "HDR10", "HLG", "DOVI", "DOVIWithHDR10", "DOVIWithHLG", "DOVIWithSDR", "DOVIWithEL", "DOVIWithHDR10Plus", "DOVIWithELHDR10Plus",
     "DOVIInvalid", "HDR10Plus",
