@@ -101,27 +101,20 @@ async fn a_copied_hevc_with_b_frames_has_no_negative_tfdt_and_stays_in_sync(app:
     let streams = vec![
         json!({ "index": 0, "type": "Video", "codec": "hevc", "width": 320, "height": 180, "bit_rate": 2_000_000 }),
         json!({ "index": 1, "type": "Audio", "codec": "ac3", "channels": 6 }),
+        json!({ "index": 2, "type": "Subtitle", "codec": "subrip", "language": "eng" }),
     ];
-    let mut film = create!(Item {
-        library_id: library.id,
-        kind: "Movie",
-        name: "Film",
-        sort_name: "Film",
-        runtime_seconds: 14,
-        path: "bframes.mkv"
-    })
-    .await?;
-    film.save_media(serde_json::from_value::<Stored>(json!({ "container": "mkv", "streams": streams })).unwrap())
-        .await?;
-    let user = User::factory().create().await?;
-    let auth = format!(r#"MediaBrowser Client="Test", Device="Box", DeviceId="{}", Version="1""#, user.id.simple());
-    let login = app.post("/Users/AuthenticateByName").header("authorization", auth).json(json!({ "Username": user.name, "Pw": "password" })).await;
-    let token = login.json()["AccessToken"].as_str().unwrap().to_owned();
+    let film = film_of(library.id, streams.clone()).await?;
     let id = film.id.simple().to_string();
-    let query = format!("VideoCodec=hevc&AudioCodec=copy&SegmentContainer=mp4&ApiKey={token}");
+    let key = login(&app).await;
+    let query = format!("VideoCodec=hevc&AudioCodec=copy&SegmentContainer=mp4&ApiKey={key}");
     for n in [0, 1] {
         app.get(format!("/Videos/{id}/hls1/main/{n}.mp4?{query}")).await.assert_ok();
     }
+    // The WebVTT map of the playlist names the one second the media starts late (90 kHz).
+    let master = app
+        .get(format!("/Videos/{id}/master.m3u8?MediaSourceId={id}&VideoCodec=hevc&AudioCodec=copy&SegmentContainer=mp4&SubtitleMethod=Hls&ApiKey={key}"))
+        .await;
+    assert!(master.text().contains("VttTimestampMapMpegts=90000"), "{}", master.text());
     let files = runs(&dir().join("transcodes"), "0.mp4");
     assert_eq!(files.len(), 1, "one run from the start");
     let (first, second) = (std::fs::read(&files[0]).unwrap(), std::fs::read(files[0].with_file_name("1.mp4")).unwrap());
@@ -132,5 +125,33 @@ async fn a_copied_hevc_with_b_frames_has_no_negative_tfdt_and_stays_in_sync(app:
         let (video, audio) = first_times(header, segment);
         assert!((video - audio).abs() < 0.05, "video {video} audio {audio}");
     }
+    // A player resuming at segment 1 gets a run of its own: its times are those of the run from the start.
+    let resumed = film_of(library.id, streams).await?.id.simple().to_string();
+    app.get(format!("/Videos/{resumed}/hls1/main/1.mp4?{query}")).await.assert_ok();
+    // One run per device: the run from the start is gone, its segment 1 was read above.
+    let files = runs(&dir().join("transcodes"), "1.mp4");
+    assert_eq!(tfdts(&std::fs::read(&files[0]).unwrap())[0], tfdts(&second)[0], "segment 1 of a late run");
     Ok(())
+}
+
+async fn login(app: &Application) -> String {
+    let user = User::factory().create().await.unwrap();
+    let auth = format!(r#"MediaBrowser Client="Test", Device="Box", DeviceId="{}", Version="1""#, user.id.simple());
+    let login = app.post("/Users/AuthenticateByName").header("authorization", auth).json(json!({ "Username": user.name, "Pw": "password" })).await;
+    login.json()["AccessToken"].as_str().unwrap().to_owned()
+}
+
+async fn film_of(library: laravel::str::Uuid, streams: Vec<serde_json::Value>) -> laravel::Result<Item> {
+    let mut film = create!(Item {
+        library_id: library,
+        kind: "Movie",
+        name: "Film",
+        sort_name: "Film",
+        runtime_seconds: 14,
+        path: "bframes.mkv"
+    })
+    .await?;
+    film.save_media(serde_json::from_value::<Stored>(json!({ "container": "mkv", "streams": streams })).unwrap())
+        .await?;
+    Ok(film)
 }
