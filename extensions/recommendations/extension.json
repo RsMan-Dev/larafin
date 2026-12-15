@@ -7,7 +7,10 @@
     "permissions": ["http", "api"],
     "hooks": ["routes", "events", "tasks"],
     "events": ["playback-stop"],
-    "tasks": [{ "name": "plan", "title": "Make the pending recommendation plans", "hours": 0 }],
+    "tasks": [
+        { "name": "plan", "title": "Make the pending recommendation plans", "hours": 0 },
+        { "name": "warm", "title": "Fill the day's TMDB lists", "hours": 24 }
+    ],
     "settings": [
         { "key": "shelves", "label": "Shelves", "kind": "area", "default": "for-you\nbecause 3\ngenre 2\npopular netflix prime disney canal\nnew\nperson 1\ngems\ncombo 2\nstart\nshort\nstudio 1\ndecade 1\npopular top\nbecause *\ngenre *\ncombo *\ntag *\nperson *\nstudio *", "help": "One per line, `kind [count or sources] | title` ({} is the subject); the plan orders them by relevance, kinds alternating. Once: for-you, new, gems, start, short, movies, popular <sources>. Per subject the user likes, with a count or * for all of them (50 at most): because, genre, person, studio, tag, decade, combo (a genre in a decade). Sources: trending, popular, top, netflix, prime, disney, canal, apple, max, paramount, crunchyroll or a TMDB provider id, each with an optional *weight." },
         { "key": "pinned", "label": "Kept at the top", "kind": "text", "default": "smallLibraryTiles,resume,resumeaudio,resumebook,nextup", "help": "Home sections that stay first, in the user's order; the others are mixed. Among smallLibraryTiles, resume, resumeaudio, resumebook, livetv, nextup, latestmedia" },

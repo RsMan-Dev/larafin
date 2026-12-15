@@ -39,6 +39,17 @@ fn same(id: &Value, other: &str) -> bool {
     id.as_str().is_some_and(|id| id.replace('-', "").eq_ignore_ascii_case(other))
 }
 
+/// The item as the API gives it, kept an hour: its name and runtime hardly change, and a stop reads them.
+fn item_info(item: &str) -> Result<Value, String> {
+    let key = format!("item:{item}");
+    if let Some(found) = host::cache_get(&key).and_then(|t| serde_json::from_str(&t).ok()) {
+        return Ok(found);
+    }
+    let found = api(&format!("/Items/{item}"))?;
+    host::cache_put(&key, &found.to_string(), 3600);
+    Ok(found)
+}
+
 /// Remembers the playback under way with its client and device, from the sessions the API lists now.
 fn started(user: &str, item: &str, data: &str) -> Result<(), String> {
     let position = serde_json::from_str::<Option<i64>>(data).ok().flatten().unwrap_or(0);
@@ -64,7 +75,7 @@ fn stopped(user: &str, item: &str, data: &str) -> Result<(), String> {
     let key = format!("open:{user}:{item}");
     let open = host::get(&key).and_then(|b| serde_json::from_slice::<Open>(&b).ok());
     let stop = serde_json::from_str::<Option<u64>>(data).ok().flatten().unwrap_or(0);
-    let found = api(&format!("/Items/{item}"))?;
+    let found = item_info(item)?;
     let seconds = model::watched(open.as_ref(), stop, found["RunTimeTicks"].as_i64());
     if open.is_none() {
         host::log(LogLevel::Warn, &format!("playback-stats: no open record for {key}, counted from the start"));
@@ -76,7 +87,7 @@ fn stopped(user: &str, item: &str, data: &str) -> Result<(), String> {
         };
         let play = Play {
             user: user.into(),
-            user_name: text(&api(&format!("/Users/{user}"))?, "Name"),
+            user_name: host::user(user).map(|a| a.name).unwrap_or_default(),
             item: item.into(),
             name: text(&found, "Name"),
             kind: text(&found, "Type"),
@@ -97,11 +108,16 @@ fn stopped(user: &str, item: &str, data: &str) -> Result<(), String> {
 /// Adds a play to the counters of its day.
 fn count_day(play: &Play) -> Result<(), String> {
     let key = format!("day:{}", model::date(play.started_at));
-    // shortcut: concurrent stops on the same day may lose one increment, move to per-stop keys if it matters
+    let owner = (0..3).find_map(|_| host::lock(&key, 10));
+    let Some(owner) = owner else {
+        host::log(larafin_sdk::LogLevel::Warn, &format!("{key} locked by another stop, count skipped"));
+        return Ok(());
+    };
     let mut day: Day = host::get(&key).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
     day.add(play);
-    host::set(&key, &serde_json::to_vec(&day).map_err(|e| e.to_string())?);
-    Ok(())
+    let written = serde_json::to_vec(&day).map_err(|e| e.to_string()).map(|b| host::set(&key, &b));
+    host::unlock(&key, &owner);
+    written
 }
 
 /// Builds the `day:` counters from the `play:` lines when no day exists yet: once, for the plays kept before them.
@@ -119,11 +135,10 @@ fn ensure_days() {
 fn recent(days: u64) -> Vec<Play> {
     let since = now().saturating_sub(days * 86_400);
     let from = format!("play:{}", model::date(since));
-    host::keys("play:")
+    host::values("play:")
         .into_iter()
-        .filter(|key| *key >= from)
-        .filter_map(|key| host::get(&key))
-        .filter_map(|b| serde_json::from_slice::<Play>(&b).ok())
+        .filter(|(key, _)| *key >= from)
+        .filter_map(|(_, b)| serde_json::from_slice::<Play>(&b).ok())
         .filter(|p| p.started_at >= since)
         .collect()
 }
@@ -131,18 +146,11 @@ fn recent(days: u64) -> Vec<Play> {
 /// The counters of the days of the last `days` days, keyed by date.
 fn recent_days(days: u64) -> BTreeMap<String, Day> {
     let from = format!("day:{}", model::date(now().saturating_sub(days * 86_400)));
-    host::keys("day:")
+    host::values("day:")
         .into_iter()
-        .filter(|key| *key >= from)
-        .filter_map(|key| {
-            let day = host::get(&key).and_then(|b| serde_json::from_slice::<Day>(&b).ok())?;
-            Some((key["day:".len()..].to_owned(), day))
-        })
+        .filter(|(key, _)| *key >= from)
+        .filter_map(|(key, b)| Some((key["day:".len()..].to_owned(), serde_json::from_slice::<Day>(&b).ok()?)))
         .collect()
-}
-
-fn is_admin(user: &str) -> Result<bool, String> {
-    Ok(api(&format!("/Users/{user}"))?["Policy"]["IsAdministrator"].as_bool() == Some(true))
 }
 
 fn purge() -> Result<(), String> {
@@ -171,11 +179,11 @@ struct PlaybackStats;
 
 impl Extension for PlaybackStats {
     fn handle(request: Request) -> Response {
-        let Some(user) = request.user.clone() else { return Response::text(401, "sign in") };
-        match is_admin(&user) {
-            Ok(true) => {}
-            Ok(false) => return Response::text(403, "administrators only"),
-            Err(e) => return Response::text(500, &e),
+        if request.user.is_none() {
+            return Response::text(401, "sign in");
+        }
+        if !host::authenticated_user().is_some_and(|a| a.is_admin) {
+            return Response::text(403, "administrators only");
         }
         let days = period(&request);
         match (request.method.as_str(), request.path.as_str()) {

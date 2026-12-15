@@ -20,16 +20,16 @@ pub fn get(user: &str, id: &str) -> Option<Def> {
 
 /// The lists of one user, as stored.
 pub fn of(user: &str) -> Vec<Def> {
-    host::keys(&format!("def:{user}:")).iter().filter_map(|k| read(k)).collect()
+    host::values(&format!("def:{user}:")).iter().filter_map(|(_, b)| serde_json::from_slice(b).ok()).collect()
 }
 
 /// Every list, with its user's id.
 pub fn all() -> Vec<(String, Def)> {
-    host::keys("def:")
-        .iter()
-        .filter_map(|k| {
+    host::values("def:")
+        .into_iter()
+        .filter_map(|(k, b)| {
             let (user, _) = k.strip_prefix("def:")?.split_once(':')?;
-            read(k).map(|d| (user.to_owned(), d))
+            Some((user.to_owned(), serde_json::from_slice(&b).ok()?))
         })
         .collect()
 }

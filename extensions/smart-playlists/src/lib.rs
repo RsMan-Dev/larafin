@@ -8,7 +8,22 @@ mod refresh;
 mod rules;
 mod store;
 
+use std::time::{SystemTime, UNIX_EPOCH};
+
 use larafin_sdk::{Event, EventKind, Extension, LogLevel, Request, Response, host};
+
+/// Seconds between two refreshes; the last one's time is kept in the cache.
+const SPACING: u64 = 60;
+const LAST: &str = "refresh:last";
+
+/// Whether a refresh may start at `now`, given the last one (seconds since 1970).
+fn due(last: Option<u64>, now: u64) -> bool {
+    last.is_none_or(|t| now >= t + SPACING)
+}
+
+fn now() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
+}
 
 /// Whether the pending marks ask for every list: a scan, or the scheduled run that finds none.
 fn is_global(pending: &[String]) -> bool {
@@ -48,7 +63,16 @@ impl Extension for SmartPlaylists {
             },
             _ => return,
         };
+        if host::keys("def:").is_empty() {
+            return;
+        }
         host::set(&key, b"1");
+        let now = now();
+        // shortcut: a mark within a minute of the last refresh waits for the next event or the six-hourly task.
+        if !due(host::cache_get(LAST).and_then(|t| t.parse().ok()), now) {
+            return;
+        }
+        host::cache_put(LAST, &now.to_string(), 3600);
         if let Err(e) = host::start_task("refresh") {
             host::log(LogLevel::Warn, &format!("smart-playlists: {e}"));
         }
@@ -69,12 +93,19 @@ larafin_sdk::export!(SmartPlaylists);
 
 #[cfg(test)]
 mod tests {
-    use super::is_global;
+    use super::{due, is_global};
 
     #[test]
     fn a_scan_or_a_scheduled_run_is_global() {
         assert!(is_global(&[]));
         assert!(is_global(&["pending:*".into(), "pending:a".into()]));
         assert!(!is_global(&["pending:a".into(), "pending:b".into()]));
+    }
+
+    #[test]
+    fn a_refresh_waits_a_minute_after_the_last() {
+        assert!(due(None, 5));
+        assert!(!due(Some(100), 159));
+        assert!(due(Some(100), 160));
     }
 }
