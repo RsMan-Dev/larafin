@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="resources/images/icon.png" alt="Larafin logo" width="96">
+
 # Larafin
 
 **A Jellyfin-compatible media server written in Rust, on the Laravel for Rust framework.**
