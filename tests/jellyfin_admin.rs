@@ -232,6 +232,17 @@ async fn sign_ins_and_new_users_reach_the_activity_log(app: Application) -> lara
 }
 
 #[laravel::test]
+async fn the_activity_log_filters_from_min_date(app: Application) -> laravel::Result<()> {
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let t = token(&app, &admin).await;
+    app.post("/Users/New").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(json!({ "Name": "eve", "Password": "x" })).await.assert_ok();
+    let since = |date: &str| format!("/System/ActivityLog/Entries?startIndex=0&limit=1&minDate={date}");
+    app.get(since("2000-01-01T00:00:00Z")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("TotalRecordCount", 3);
+    app.get(since("2999-01-01T00:00:00Z")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("TotalRecordCount", 0);
+    Ok(())
+}
+
+#[laravel::test]
 async fn the_activity_log_speaks_the_server_culture(app: Application) -> laravel::Result<()> {
     let _local = laravel::storage::fake("local")?;
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;

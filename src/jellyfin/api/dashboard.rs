@@ -612,6 +612,9 @@ pub async fn activity(Authenticated(me): Authenticated<User>, Query(q): Query<Ac
     if let Some(date) = q.max_date.as_deref().map(|t| t.parse::<laravel::time::Timestamp>().map_err(|_| laravel::abort(400))).transpose()? {
         query = query.filter(Activity::created_at.le(date));
     }
+    if let Some(date) = q.min_date.as_deref().map(|t| t.parse::<laravel::time::Timestamp>().map_err(|_| laravel::abort(400))).transpose()? {
+        query = query.filter(Activity::created_at.ge(date));
+    }
     if let Some(name) = q.name.as_deref().filter(|s| !s.is_empty()) {
         query = query.filter(Activity::name.contains(name));
     }
@@ -666,6 +669,7 @@ pub struct ActivityQuery {
     limit: u64,
     has_user_id: Option<bool>,
     max_date: Option<String>,
+    min_date: Option<String>,
     name: Option<String>,
     overview: Option<String>,
     short_overview: Option<String>,
