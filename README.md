@@ -520,6 +520,7 @@ New hooks:
 | `ldap` (LDAP) | Signs users in against an LDAP directory, creates their account at the first sign-in, and grants administrator rights by filter. Disabled by default |
 | `lastfm` (Last.fm) | Each user links a Last.fm account: now playing, scrobbles (queued when Last.fm is out of reach), and loved tracks imported as favourites |
 | `listenbrainz` (ListenBrainz) | Each user pastes a ListenBrainz token: playing now and listens, with MusicBrainz ids, queued when ListenBrainz is out of reach |
+| `mdblist` (MDBList) | Each MDBList list chosen by the administrator becomes a collection of the library's matching movies and series, kept in step |
 | `merge-versions` (Merge versions) | Groups the movies with the same TMDB or IMDb id, and the same episodes, into one item with several versions, on demand or after each scan; and splits them back |
 | `newsletter` (Newsletter) | E-mails a digest of the movies, episodes and albums added since the last one, daily or weekly. Disabled by default |
 | `lrclib` (LRCLIB) | Synced or plain lyrics of a track from LRCLIB |
@@ -543,6 +544,7 @@ New hooks:
 | `trailer` (Trailers on cards) | Plays the local or YouTube trailer inside a card |
 | `trakt` (Trakt) | Scrobbles each user's playback to Trakt live, and marks as played what they watched there, every six hours. Disabled by default |
 | `tvdb` (TheTVDB) | Overviews, ratings, networks, artwork and episode numbering of TheTVDB on series, seasons and episodes. Disabled by default |
+| `tvmaze` (TVmaze) | Series, season and episode metadata from TVmaze, without an API key |
 | `webhooks` (Webhooks) | New items, and optionally playback and user events, posted to Discord, Slack, ntfy, Gotify, Telegram or any URL. Disabled by default |
 
 Example Prometheus scrape target: `https://<host>/extensions/prometheus/api/metrics?ApiKey=<key>`.
