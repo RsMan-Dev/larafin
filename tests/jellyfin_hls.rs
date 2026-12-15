@@ -7,9 +7,9 @@ use serde_json::json;
 /// segments from `-start_number` for `-f hls`, three from `-segment_start_number` for `-f segment`, after an fMP4 header it creates empty once its input is open and fills half a second later, and an fMP4 header then a fragment for `-f mp4`; a fake ffprobe that logs
 /// its calls and lists key frames at 0, 7 and 13 s.
 fn fake_app() -> Application {
-    static SETUP: std::sync::Once = std::sync::Once::new();
-    let dir = std::env::temp_dir().join("larafin-hls-test");
-    SETUP.call_once(|| {
+    static APPS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let dir = std::env::temp_dir().join(format!("larafin-hls-test-{}-{}", std::process::id(), APPS.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+    {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let calls = dir.join("calls").display().to_string();
@@ -36,7 +36,7 @@ case "$*" in *'-f hls'*) hls "$@";; *'-f segment'*) seg "$@";; *'-f mp4'*) print
             std::fs::write(dir.join(name), body).unwrap();
             std::fs::set_permissions(dir.join(name), std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
         }
-    });
+    }
     let tool = |name: &str| dir.join(name).display().to_string();
     app::testing::configure()
         .with_envs([
@@ -48,10 +48,17 @@ case "$*" in *'-f hls'*) hls "$@";; *'-f segment'*) seg "$@";; *'-f mp4'*) print
         .create()
 }
 
+/// The test's own directory: its media root, transcodes and journal, the folder the fake tools sit in.
+fn dir() -> std::path::PathBuf {
+    let config = laravel::config();
+    let ffmpeg = &config.section::<app::config::transcoding::Transcoding>().ffmpeg.clone();
+    std::path::Path::new(ffmpeg).parent().unwrap().to_owned()
+}
+
 /// Calls logged so far whose arguments contain every one of `markers`: `mpegts` for copied segments, `-f hls` for runs,
 /// `srt` for subtitles.
 fn calls(markers: &[&str]) -> Vec<String> {
-    let log = std::fs::read_to_string(std::env::temp_dir().join("larafin-hls-test/calls")).unwrap_or_default();
+    let log = std::fs::read_to_string(dir().join("calls")).unwrap_or_default();
     log.lines()
         .filter(|l| markers.iter().all(|m| l.contains(m)))
         .map(str::to_owned)
@@ -625,7 +632,7 @@ pub(crate) fn indexed_matroska() -> Vec<u8> {
 async fn a_copied_matroska_is_cut_on_its_index(app: Application) -> laravel::Result<()> {
     let _local = laravel::storage::fake("local")?;
     std::fs::write(
-        std::env::temp_dir().join("larafin-hls-test/indexed.mkv"),
+        dir().join("indexed.mkv"),
         indexed_matroska(),
     )
     .unwrap();

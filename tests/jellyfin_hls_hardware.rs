@@ -6,9 +6,9 @@ use serde_json::json;
 /// A fake ffmpeg built with NVENC, CUDA, Vulkan and libplacebo, that logs its arguments and fails to encode `broken.mkv`
 /// on the GPU.
 fn fake_app() -> Application {
-    static SETUP: std::sync::Once = std::sync::Once::new();
-    let dir = std::env::temp_dir().join("larafin-hls-hardware-test");
-    SETUP.call_once(|| {
+    static APPS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let dir = std::env::temp_dir().join(format!("larafin-hls-hardware-test-{}-{}", std::process::id(), APPS.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+    {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let calls = dir.join("calls").display().to_string();
@@ -17,7 +17,7 @@ fn fake_app() -> Application {
         );
         std::fs::write(dir.join("ffmpeg"), ffmpeg).unwrap();
         std::fs::set_permissions(dir.join("ffmpeg"), std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
-    });
+    }
     app::testing::configure()
         .with_envs([
             ("FFMPEG", dir.join("ffmpeg").display().to_string()),
@@ -28,7 +28,8 @@ fn fake_app() -> Application {
 }
 
 fn calls(file: &str) -> Vec<String> {
-    let log = std::fs::read_to_string(std::env::temp_dir().join("larafin-hls-hardware-test/calls")).unwrap_or_default();
+    let ffmpeg = laravel::config().section::<app::config::transcoding::Transcoding>().ffmpeg.clone();
+    let log = std::fs::read_to_string(std::path::Path::new(&ffmpeg).with_file_name("calls")).unwrap_or_default();
     log.lines().filter(|l| l.contains(file) && l.contains("mpegts")).map(str::to_owned).collect()
 }
 
