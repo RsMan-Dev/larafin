@@ -35,7 +35,7 @@ async fn uploaded_subtitles_are_listed_served_and_removed(app: Application) -> l
     assert_eq!(columns(Item::find(film.id).await?.unwrap()), (Some(String::from("mkv")), true, Some(1)));
     let list = app.get(format!("/Videos/{id}/{id}/Subtitles/1/subtitles.m3u8?ApiKey={token}")).await.assert_ok().text();
     assert!(list.contains(&format!("#EXTINF:250,\n0/stream.vtt?ApiKey={token}")));
-    app.delete(format!("/Videos/{id}/Subtitles/0")).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_not_found();
+    app.delete(format!("/Videos/{id}/Subtitles/0")).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_no_content();
     app.delete(format!("/Videos/{id}/Subtitles/1")).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_no_content();
     assert_eq!(Item::query().with(Item::media).find(film.id).await?.unwrap().media_data().unwrap().streams.len(), 1);
     assert!(!Item::find(film.id).await?.unwrap().has_subtitles);
@@ -102,5 +102,19 @@ async fn only_administrators_see_file_paths(app: Application) -> laravel::Result
             assert_eq!(path.as_str().is_some_and(|p| p.ends_with("films/Heat.mkv")), shown, "{path}");
         }
     }
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_subtitle_manager_uploads_but_only_an_admin_removes_a_track(app: Application) -> laravel::Result<()> {
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let manager = create!(User { name: "manager", password: "password", policy: Some(app::models::UserPolicy { enable_subtitle_management: true, ..Default::default() }) }).await?;
+    let film = movie(json!({ "container": "mkv", "streams": [{ "index": 0, "type": "Video" }] })).await?;
+    let (id, token, manager_token) = (film.id.simple().to_string(), token(&app, &admin).await, token(&app, &manager).await);
+    let body = json!({ "Language": "fre", "Format": "srt", "IsForced": false, "Data": base64::engine::general_purpose::STANDARD.encode("1\n00:00:01,000 --> 00:00:02,000\nBonjour\n") });
+    app.post(format!("/Videos/{id}/Subtitles")).header("authorization", format!("MediaBrowser Token=\"{manager_token}\"")).json(body).await.assert_no_content();
+    app.delete(format!("/Videos/{id}/Subtitles/1")).header("authorization", format!("MediaBrowser Token=\"{manager_token}\"")).await.assert_forbidden();
+    app.delete(format!("/Videos/{id}/Subtitles/1")).header("authorization", format!("MediaBrowser Token=\"{token}\"")).await.assert_no_content();
+    assert_eq!(Item::query().with(Item::media).find(film.id).await?.unwrap().media_data().unwrap().streams.len(), 1);
     Ok(())
 }

@@ -2,14 +2,18 @@
 
 use http::{HeaderValue, header};
 use image::codecs::png::PngEncoder;
-use image::imageops::FilterType;
+use image::codecs::webp::WebPEncoder;
+use image::imageops::{self, FilterType};
+use image::{DynamicImage, Rgba, RgbaImage};
 use jpeg_encoder::{ColorType, Encoder, SamplingFactor};
 use base64::Engine;
+use sha2::{Digest, Sha256};
 use laravel::config::Section;
 use laravel::http::NoContent;
 use crate::openapi::UseApi;
 use laravel::prelude::*;
 use laravel::storage::{self, Disk};
+use laravel::stream::TryStreamExt;
 use laravel::str::Uuid;
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
@@ -17,6 +21,8 @@ use tokio::sync::Semaphore;
 
 use crate::config::server::Server;
 use crate::jellyfin::api::dashboard;
+use laravel::auth::RequestGuard;
+use crate::jellyfin::auth::DeviceTokens;
 
 use crate::jellyfin::{media, resources};
 use crate::models::{Channel, Image, Item, LazyJson, Person, Program, User};
@@ -36,6 +42,20 @@ pub struct ImageQuery {
     pub quality: u32,
     /// The image's `image_tag`: the URL changes with the image, so the answer can be cached for good.
     pub tag: Option<String>,
+    /// `png`, `webp` or `jpg`; another value keeps the default (PNG when transparent, else JPEG).
+    pub format: Option<String>,
+    /// The share of the item played, in percent: a bar along the bottom edge.
+    pub percent_played: Option<f64>,
+    /// Unplayed episodes: a count badge in the top right corner.
+    pub unplayed_count: Option<u32>,
+    /// A radius of blur, in pixels.
+    pub blur: Option<u32>,
+    /// A `#rrggbb` or `#aarrggbb` colour behind the picture.
+    pub background_color: Option<String>,
+    /// The opacity of the shade over the picture, 0.4 when not a number; absent, no shade.
+    pub foreground_layer: Option<String>,
+    /// The image's position of its type, when the path has none.
+    pub image_index: Option<usize>,
 }
 
 /// `GET /items/{id}/images/{type}/{index?}`: clients load images without a token.
@@ -44,8 +64,9 @@ pub async fn item(Params((id, kind, index)): Params<(String, String, Option<usiz
         return Ok(hit.into());
     }
     let id = resources::parse_id(&id).or_abort(404)?;
+    let index = index.or(query.image_index).unwrap_or(0);
     if kind == "Chapter" {
-        return chapter(id, index.unwrap_or(0)).await.map(Into::into);
+        return chapter(id, index).await.map(Into::into);
     }
     // Clients ask for a person's portrait here too, by the person's id.
     let images = match Item::find(id).await? {
@@ -55,7 +76,7 @@ pub async fn item(Params((id, kind, index)): Params<(String, String, Option<usiz
             None => return library_or_logo(id, &kind, query).await.map(Into::into),
         },
     };
-    serve(images.as_deref().map_or(&[], Vec::as_slice), &kind, index.unwrap_or(0), query).await.map(Into::into)
+    serve(images.as_deref().map_or(&[], Vec::as_slice), &kind, index, query).await.map(Into::into)
 }
 
 /// A library's primary image is its cover; anything else of a library, and any other id, is the channel logo's lookup.
@@ -105,7 +126,52 @@ pub async fn person(Params((name, kind, index)): Params<(String, String, Option<
         return Ok(hit.into());
     }
     let person = Person::first_where(Person::name.eq(&name)).await?.or_abort(404)?;
-    serve(person.images.as_deref().map_or(&[], Vec::as_slice), &kind, index.unwrap_or(0), query).await.map(Into::into)
+    serve(person.images.as_deref().map_or(&[], Vec::as_slice), &kind, index.or(query.image_index).unwrap_or(0), query).await.map(Into::into)
+}
+
+/// `GET /genres/{name}/images/{type}/{index?}`, and studios and music genres alike: the files Jellyfin keeps by name under `metadata/<folder>/<name>/`.
+pub async fn named(folder: &str, name: &str, kind: &str, index: usize, query: ImageQuery) -> laravel::Result<Response> {
+    // The folder is Jellyfin's, from the name: a path separator or a bare `..` leaves nothing to look up.
+    let name = crate::models::name_id::folder(name);
+    if name.is_empty() {
+        return Err(laravel::abort(404));
+    }
+    let kind = kind.to_ascii_lowercase();
+    let mut paths: Vec<String> = storage::disk("local")?.files(&format!("metadata/{folder}/{name}")).try_collect().await.unwrap_or_default();
+    paths.sort();
+    // Jellyfin's file names per type: a primary is poster (or folder, the legacy one), numbered past the first.
+    let bases: Vec<&str> = match kind.as_str() {
+        "primary" => vec!["poster", "folder"],
+        "art" => vec!["clearart"],
+        "boxrear" => vec!["back"],
+        _ => vec![kind.as_str()],
+    };
+    let images: Vec<Image> = paths.into_iter()
+        .filter(|p| {
+            let stem = p.rsplit('/').next().unwrap_or_default().split('.').next().unwrap_or_default().to_ascii_lowercase();
+            bases.iter().any(|b| stem == *b || stem.strip_prefix(b).is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())))
+        })
+        .map(|path| Image { kind: kind.clone(), disk: "local".into(), path, ..Default::default() })
+        .collect();
+    serve(&images, &kind, index, query).await
+}
+
+/// `GET /genres/{name}/images/{type}/{index?}`: the genre's images under `metadata/Genre`.
+pub async fn genre(Params((name, kind, index)): Params<(String, String, Option<usize>)>, Query(query): Query<ImageQuery>) -> laravel::Result<UseApi<Response, media::Image>> {
+    let index = index.or(query.image_index).unwrap_or(0);
+    named("Genre", &name, &kind, index, query).await.map(Into::into)
+}
+
+/// `GET /studios/{name}/images/{type}/{index?}`: the studio's images under `metadata/Studio`.
+pub async fn studio(Params((name, kind, index)): Params<(String, String, Option<usize>)>, Query(query): Query<ImageQuery>) -> laravel::Result<UseApi<Response, media::Image>> {
+    let index = index.or(query.image_index).unwrap_or(0);
+    named("Studio", &name, &kind, index, query).await.map(Into::into)
+}
+
+/// `GET /musicgenres/{name}/images/{type}/{index?}`: the music genre's images under `metadata/MusicGenre`.
+pub async fn music_genre(Params((name, kind, index)): Params<(String, String, Option<usize>)>, Query(query): Query<ImageQuery>) -> laravel::Result<UseApi<Response, media::Image>> {
+    let index = index.or(query.image_index).unwrap_or(0);
+    named("MusicGenre", &name, &kind, index, query).await.map(Into::into)
 }
 
 /// `GET /artists/{name}/images/{type}/{index}`: the image of the music artist item.
@@ -127,8 +193,11 @@ pub struct UserImageQuery {
 type SizedPath = (String, String, usize, String, String, u32, u32, String, String);
 
 /// `GET /items/{id}/images/{type}/{index}/{tag}/{format}/{max_width}/{max_height}/{percent_played}/{unplayed_count}`: the old form, sizes in the path.
-pub async fn item_sized(Params((id, kind, index, tag, _, max_width, max_height, _, _)): Params<SizedPath>, request: Request) -> laravel::Result<UseApi<Response, media::Image>> {
-    let query = ImageQuery { max_width: Some(max_width), max_height: Some(max_height), fill_width: None, fill_height: None, width: None, height: None, quality: 90, tag: Some(tag) };
+pub async fn item_sized(Params((id, kind, index, tag, format, max_width, max_height, percent, unplayed)): Params<SizedPath>, request: Request) -> laravel::Result<UseApi<Response, media::Image>> {
+    let query = ImageQuery {
+        max_width: Some(max_width), max_height: Some(max_height), fill_width: None, fill_height: None, width: None, height: None, quality: 90, tag: Some(tag),
+        format: Some(format), percent_played: percent.parse().ok(), unplayed_count: unplayed.parse().ok(), blur: None, background_color: None, foreground_layer: None, image_index: None,
+    };
     item(Params((id, kind, Some(index))), Query(query), request).await
 }
 
@@ -145,9 +214,13 @@ async fn avatar_owner(me: User, user_id: Option<String>) -> laravel::Result<User
     User::find(id).await?.or_abort(404)
 }
 
-/// `GET /user_image?user_id=`
-pub async fn user_show(Query(target): Query<UserImageQuery>, Query(query): Query<ImageQuery>) -> laravel::Result<UseApi<Response, media::Image>> {
-    let user = User::find(target.user_id.as_deref().and_then(resources::parse_id).or_abort(404)?).await?.or_abort(404)?;
+/// `GET /user_image?user_id=`: without `user_id`, the caller's avatar; anonymous and without one, a 400 as Jellyfin.
+pub async fn user_show(Query(target): Query<UserImageQuery>, Query(query): Query<ImageQuery>, request: Request) -> laravel::Result<UseApi<Response, media::Image>> {
+    let id = match target.user_id.as_deref() {
+        Some(id) => resources::parse_id(id).or_abort(404)?,
+        None => DeviceTokens.user(&request).await?.or_abort(400)?.id,
+    };
+    let user = User::find(id).await?.or_abort(404)?;
     serve(&[user.image.as_ref().map(|i| i.value().clone()).or_abort(404)?], "Primary", 0, query).await.map(Into::into)
 }
 
@@ -236,13 +309,13 @@ pub async fn serve(images: &[Image], kind: &str, index: usize, query: ImageQuery
     // A file gone from the media share since the scan is a missing image, not a server fault.
     original.exists(path).await?.then_some(()).or_abort(404)?;
     let size = image.width.zip(image.height).and_then(|(w, h)| Some((u64::try_from(w).ok()?, u64::try_from(h).ok()?)));
-    // Without a requested size, or without the stored size to fit it against, the file goes out untouched.
-    let (Some(size), Some(bounds)) = (size, bounds(&query)) else {
+    // Without a requested size or effect, or without the stored size to fit it against, the file goes out untouched.
+    let (Some(size), Some((bounds, fx))) = (size, asked(&query)) else {
         return serve_file(&original, path, versioned);
     };
     let quality = quality(&query);
     let cache = storage::disk("local")?;
-    let stem = stem(&resources::image_tag(image), bounds, quality);
+    let stem = stem(&resources::image_tag(image), bounds, quality, &fx);
     if let Some(key) = find(&cache, &stem).await? {
         return serve_fitted(&cache, &key, &stem, versioned);
     }
@@ -256,8 +329,8 @@ pub async fn serve(images: &[Image], kind: &str, index: usize, query: ImageQuery
         let bytes = original.get(path).await?;
         let _slot = DECODERS.acquire().await.expect("the decoder semaphore is never closed");
         let (w, h) = fit(size, bounds);
-        let (out, alpha) = tokio::task::spawn_blocking(move || encode(&bytes, w, h, quality)).await??;
-        let key = format!("{stem}.{}", if alpha { "png" } else { "jpg" });
+        let (out, ext) = tokio::task::spawn_blocking(move || encode(&bytes, w, h, quality, &fx)).await??;
+        let key = format!("{stem}.{ext}");
         cache.put(&key, out).await?;
         Ok(key)
     }
@@ -276,8 +349,8 @@ static DECODERS: Semaphore = Semaphore::const_new(4);
 /// A client that already holds the file, as its `ETag` says, gets a `304` without even that lookup.
 async fn cached(query: &ImageQuery, request: &Request) -> laravel::Result<Option<Response>> {
     let tag = query.tag.as_deref().filter(|t| t.len() == 32 && t.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')));
-    let (Some(tag), Some(bounds)) = (tag, bounds(query)) else { return Ok(None) };
-    let stem = stem(tag, bounds, quality(query));
+    let (Some(tag), Some((bounds, fx))) = (tag, asked(query)) else { return Ok(None) };
+    let stem = stem(tag, bounds, quality(query), &fx);
     if request.header("if-none-match").is_some_and(|tags| tags.split(',').any(|t| t.trim().trim_start_matches("W/") == etag(&stem))) {
         let mut response = StatusCode::NOT_MODIFIED.into_response();
         response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static(IMMUTABLE));
@@ -292,7 +365,7 @@ async fn cached(query: &ImageQuery, request: &Request) -> laravel::Result<Option
 }
 
 async fn find(cache: &Disk, stem: &str) -> laravel::Result<Option<String>> {
-    for key in [format!("{stem}.jpg"), format!("{stem}.png")] {
+    for key in ["jpg", "png", "webp"].map(|ext| format!("{stem}.{ext}")) {
         if cache.exists(&key).await? {
             return Ok(Some(key));
         }
@@ -302,8 +375,8 @@ async fn find(cache: &Disk, stem: &str) -> laravel::Result<Option<String>> {
 
 /// The cache file of an image fitted to a box, named from the box asked for so that the URL alone finds it.
 /// The folder changes with the encoding, so that files an older encoder made are never served again.
-fn stem(tag: &str, (bw, bh): (Option<u32>, Option<u32>), quality: u8) -> String {
-    format!("images/resized/{tag}-box{}x{}-q{quality}", bw.unwrap_or(0), bh.unwrap_or(0))
+fn stem(tag: &str, (bw, bh): (Option<u32>, Option<u32>), quality: u8, fx: &Effects) -> String {
+    format!("images/resized/{tag}-box{}x{}-q{quality}{}", bw.unwrap_or(0), bh.unwrap_or(0), fx.key())
 }
 
 /// A resized file never changes under its name, so the name is its tag.
@@ -315,11 +388,66 @@ fn quality(query: &ImageQuery) -> u8 {
     query.quality.clamp(1, 100) as u8
 }
 
-/// The requested box, the smallest width and height asked for; `None` when no size was asked.
-fn bounds(query: &ImageQuery) -> Option<(Option<u32>, Option<u32>)> {
+/// What a request asks of the picture: the box to fit in, the smallest width and height asked for, and the effects.
+/// `None` when it asks for neither a size nor an effect.
+fn asked(query: &ImageQuery) -> Option<((Option<u32>, Option<u32>), Effects)> {
     let min = |sizes: [Option<u32>; 3]| sizes.into_iter().flatten().min();
     let bounds = (min([query.max_width, query.width, query.fill_width]), min([query.max_height, query.height, query.fill_height]));
-    (bounds != (None, None)).then_some(bounds)
+    let fx = Effects::of(query);
+    (bounds != (None, None) || fx != Effects::default()).then_some((bounds, fx))
+}
+
+/// Jellyfin's processing options: the format, the blur, the background, the shade, and the played and unplayed badges.
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Effects {
+    format: Option<&'static str>,
+    blur: u32,
+    background: Option<[u8; 4]>,
+    shade: Option<f64>,
+    percent: f64,
+    unplayed: Option<u32>,
+}
+
+impl Effects {
+    fn of(query: &ImageQuery) -> Self {
+        Self {
+            format: match query.format.as_deref().map(str::to_ascii_lowercase).as_deref() {
+                Some("png") => Some("png"),
+                Some("webp") => Some("webp"),
+                Some("jpg" | "jpeg") => Some("jpg"),
+                _ => None,
+            },
+            blur: query.blur.unwrap_or(0),
+            background: given(&query.background_color).and_then(hex),
+            shade: given(&query.foreground_layer).map(|layer| layer.parse().unwrap_or(0.4)),
+            percent: query.percent_played.unwrap_or(0.0),
+            unplayed: query.unplayed_count,
+        }
+    }
+
+    /// Names the cache file of these effects, empty for a plain resize so that its name stays.
+    fn key(&self) -> String {
+        if *self == Self::default() {
+            return String::new();
+        }
+        hex::encode(&Sha256::digest(format!("{self:?}"))[..8])
+    }
+}
+
+fn given(text: &Option<String>) -> Option<&str> {
+    text.as_deref().map(str::trim).filter(|t| !t.is_empty())
+}
+
+/// `#rrggbb` or `#aarrggbb`, as Skia reads a colour; another spelling is ignored.
+// shortcut: colour names are not read, only the hexadecimal forms, as jellyfin-web sends them.
+fn hex(text: &str) -> Option<[u8; 4]> {
+    let digits = text.strip_prefix('#')?;
+    let value = u32::from_str_radix(digits, 16).ok()?;
+    match digits.len() {
+        6 => Some([(value >> 16) as u8, (value >> 8) as u8, value as u8, 255]),
+        8 => Some([(value >> 16) as u8, (value >> 8) as u8, value as u8, (value >> 24) as u8]),
+        _ => None,
+    }
 }
 
 /// The size that fits the box, keeping the ratio and never enlarging.
@@ -329,20 +457,123 @@ fn fit((w0, h0): (u64, u64), (bw, bh): (Option<u32>, Option<u32>)) -> (u32, u32)
     ((w0 as f64 * scale).round().max(1.0) as u32, (h0 as f64 * scale).round().max(1.0) as u32)
 }
 
-/// Decodes and shrinks on a blocking thread; a transparent image (a logo) stays PNG, the rest goes out as JPEG.
-fn encode(bytes: &[u8], w: u32, h: u32, quality: u8) -> laravel::Result<(Vec<u8>, bool)> {
-    let img = image::load_from_memory(bytes)?.resize_exact(w, h, FilterType::Triangle);
+/// Decodes and shrinks on a blocking thread, then paints the effects; a transparent image (a logo) stays PNG, the rest goes out as JPEG.
+fn encode(bytes: &[u8], w: u32, h: u32, quality: u8, fx: &Effects) -> laravel::Result<(Vec<u8>, &'static str)> {
+    let picture = image::load_from_memory(bytes)?.resize_exact(w, h, FilterType::Triangle);
+    let alpha = picture.color().has_alpha() || fx.background.is_some_and(|c| c[3] < 255);
+    let img = if *fx == Effects::default() { picture } else { DynamicImage::ImageRgba8(paint(&picture, fx)) };
+    let ext = fx.format.unwrap_or(if alpha { "png" } else { "jpg" });
     let mut out = Vec::new();
-    if img.color().has_alpha() {
-        img.into_rgba8().write_with_encoder(PngEncoder::new(&mut out))?;
-        return Ok((out, true));
+    match ext {
+        "png" => img.into_rgba8().write_with_encoder(PngEncoder::new(&mut out))?,
+        // shortcut: the WebP encoder is lossless, so the quality setting does not apply to it.
+        "webp" => img.into_rgba8().write_with_encoder(WebPEncoder::new_lossless(&mut out))?,
+        _ => {
+            // Baseline 4:2:0 with optimised tables decodes fastest in Chromium: a third faster than 4:4:4, twice as fast as progressive or WebP.
+            let mut encoder = Encoder::new(&mut out, quality);
+            encoder.set_sampling_factor(SamplingFactor::R_4_2_0);
+            encoder.set_optimized_huffman_tables(true);
+            encoder.encode(img.into_rgb8().as_raw(), u16::try_from(w)?, u16::try_from(h)?, ColorType::Rgb)?;
+        }
     }
-    // Baseline 4:2:0 with optimised tables decodes fastest in Chromium: a third faster than 4:4:4, twice as fast as progressive or WebP.
-    let mut encoder = Encoder::new(&mut out, quality);
-    encoder.set_sampling_factor(SamplingFactor::R_4_2_0);
-    encoder.set_optimized_huffman_tables(true);
-    encoder.encode(img.into_rgb8().as_raw(), u16::try_from(w)?, u16::try_from(h)?, ColorType::Rgb)?;
-    Ok((out, false))
+    Ok((out, ext))
+}
+
+/// Jellyfin's overlay: the picture on its background, blurred, shaded, then the unplayed badge and the played bar.
+fn paint(picture: &DynamicImage, fx: &Effects) -> RgbaImage {
+    let (w, h) = (picture.width(), picture.height());
+    let mut canvas = RgbaImage::from_pixel(w, h, Rgba(fx.background.unwrap_or([0; 4])));
+    let mut layer = picture.to_rgba8();
+    if fx.blur > 0 {
+        layer = imageops::blur(&layer, fx.blur as f32);
+    }
+    imageops::overlay(&mut canvas, &layer, 0, 0);
+    if let Some(opacity) = fx.shade {
+        for pixel in canvas.pixels_mut() {
+            for channel in &mut pixel.0[..3] {
+                *channel = (f64::from(*channel) * opacity.clamp(0.0, 1.0)) as u8;
+            }
+        }
+    }
+    if let Some(count) = fx.unplayed {
+        badge(&mut canvas, count);
+    }
+    if fx.percent > 0.0 {
+        played_bar(&mut canvas, fx.percent);
+    }
+    canvas
+}
+
+/// The bottom 8 rows: a dark track, and the played part in blue, as Jellyfin's `PercentPlayedDrawer`.
+fn played_bar(canvas: &mut RgbaImage, percent: f64) {
+    let (w, h) = canvas.dimensions();
+    let filled = (f64::from(w.saturating_sub(1)) * percent / 100.0) as u32;
+    for y in h.saturating_sub(8)..h {
+        for x in 0..w {
+            let src = if x < filled { [0, 0xa4, 0xdc, 0xff] } else { [0, 0, 0, 0x99] };
+            over(canvas.get_pixel_mut(x, y), src);
+        }
+    }
+}
+
+/// A blue disc of radius 20 at 38 pixels from the top right corner, the count in white over it.
+// shortcut: the digits come from a 3x5 bitmap font scaled by 3, as no font is shipped; counts over 3 digits overflow the disc.
+fn badge(canvas: &mut RgbaImage, count: u32) {
+    let (cx, cy) = (i64::from(canvas.width()) - 38, 38);
+    for dy in -20i64..=20 {
+        for dx in -20i64..=20 {
+            if dx * dx + dy * dy <= 400 {
+                put(canvas, cx + dx, cy + dy, [0, 0xa4, 0xdc, 0xcc]);
+            }
+        }
+    }
+    let text = count.to_string();
+    let left = cx - (text.len() as i64 * 12 - 3) / 2;
+    for (i, digit) in text.bytes().enumerate() {
+        for (row, bits) in DIGITS[usize::from(digit - b'0')].iter().enumerate() {
+            for col in 0..3u8 {
+                if bits >> (2 - col) & 1 == 1 {
+                    for sy in 0..3 {
+                        for sx in 0..3 {
+                            put(canvas, left + i as i64 * 12 + i64::from(col) * 3 + sx, cy - 7 + row as i64 * 3 + sy, [255; 4]);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The digits 0 to 9, one row per entry, the 3 low bits of each row being the pixels from left to right.
+const DIGITS: [[u8; 5]; 10] = [
+    [0b111, 0b101, 0b101, 0b101, 0b111],
+    [0b010, 0b110, 0b010, 0b010, 0b111],
+    [0b111, 0b001, 0b111, 0b100, 0b111],
+    [0b111, 0b001, 0b111, 0b001, 0b111],
+    [0b101, 0b101, 0b111, 0b001, 0b001],
+    [0b111, 0b100, 0b111, 0b001, 0b111],
+    [0b111, 0b100, 0b111, 0b101, 0b111],
+    [0b111, 0b001, 0b010, 0b010, 0b010],
+    [0b111, 0b101, 0b111, 0b101, 0b111],
+    [0b111, 0b101, 0b111, 0b001, 0b111],
+];
+
+/// Sets a pixel if it is on the canvas.
+fn put(canvas: &mut RgbaImage, x: i64, y: i64, src: [u8; 4]) {
+    if let (Ok(x), Ok(y)) = (u32::try_from(x), u32::try_from(y)) {
+        if x < canvas.width() && y < canvas.height() {
+            over(canvas.get_pixel_mut(x, y), src);
+        }
+    }
+}
+
+/// Source-over blending of one colour onto a pixel.
+fn over(dst: &mut Rgba<u8>, src: [u8; 4]) {
+    let a = f32::from(src[3]) / 255.0;
+    for c in 0..3 {
+        dst.0[c] = (f32::from(src[c]) * a + f32::from(dst.0[c]) * (1.0 - a)).round() as u8;
+    }
+    dst.0[3] = (f32::from(src[3]) + f32::from(dst.0[3]) * (1.0 - a)).round() as u8;
 }
 
 const IMMUTABLE: &str = "public, max-age=31536000, immutable";

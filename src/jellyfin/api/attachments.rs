@@ -6,14 +6,23 @@ use crate::openapi::UseApi;
 use laravel::prelude::*;
 use laravel::process::Process;
 use laravel::storage;
+use laravel::stream::TryStreamExt;
 
 use crate::config::transcoding::Transcoding;
 use crate::jellyfin::{media, resources};
 use crate::models::User;
 
 /// `GET /videos/{id}/{source}/attachments/{index}`: pulled out by ffmpeg once, then cached.
-pub async fn show(Authenticated(user): Authenticated<User>, Params((id, _, index)): Params<(String, String, u32)>, transcoding: Section<Transcoding>) -> laravel::Result<UseApi<Response, media::Bytes>> {
+pub async fn show(Authenticated(user): Authenticated<User>, Params((id, source, index)): Params<(String, String, u32)>, transcoding: Section<Transcoding>) -> laravel::Result<UseApi<Response, media::Bytes>> {
     let item = crate::jellyfin::access::playable(&user, resources::parse_id(&id).or_abort(404)?).await?;
+    // The media source is the item or one of its versions, which carry the attachments of their own file.
+    let item = match resources::parse_id(&source) {
+        Some(version) if version != item.id => {
+            let found = crate::jellyfin::access::playable(&user, version).await?;
+            (found.primary_version_id == Some(item.id)).then_some(found).or_abort(404)?
+        }
+        _ => item,
+    };
     let streams = item.media_data().map(|m| m.streams.as_slice()).or_abort(404)?;
     let stream = streams.iter().find(|s| s.index == Some(i64::from(index)) && s.file_name.is_some()).or_abort(404)?;
     let cache = storage::disk("local")?;
@@ -50,13 +59,23 @@ pub async fn fonts() -> laravel::Result<Json<Vec<super::maintenance::LogFile>>> 
 
 /// `GET /fallback_font/fonts/{name}`: an unknown font is 200 with no body, as Jellyfin answers (a 204 breaks SubtitlesOctopus).
 pub async fn font(Params(name): Params<String>) -> laravel::Result<UseApi<Response, media::Font>> {
-    let name = Some(name).filter(|n| !n.contains('/') && !n.starts_with('.'));
-    let bytes = match name {
-        Some(name) => storage::disk("local")?.get(&format!("fonts/{name}")).await.ok(),
-        None => None,
+    let disk = storage::disk("local")?;
+    // As Jellyfin's GetFallbackFont: the name matches a file of the folder ignoring case, an empty file is no font.
+    let files: Vec<String> = disk.files("fonts").try_collect().await.unwrap_or_default();
+    let path = files.into_iter().find(|p| p.rsplit('/').next().is_some_and(|f| f.eq_ignore_ascii_case(&name)));
+    let bytes = match path {
+        Some(path) if disk.size(&path).await.is_ok_and(|s| s > 0) => disk.get(&path).await.ok(),
+        _ => None,
+    };
+    let mime = match name.rsplit('.').next().map(str::to_ascii_lowercase).as_deref() {
+        Some("ttf") => "font/ttf",
+        Some("otf") => "font/otf",
+        Some("woff") => "font/woff",
+        Some("woff2") => "font/woff2",
+        _ => "application/octet-stream",
     };
     Ok(match bytes {
-        Some(bytes) => bytes.with_header("content-type", "application/octet-stream"),
+        Some(bytes) => bytes.with_header("content-type", mime),
         None => StatusCode::OK.into_response(),
     }.into())
 }

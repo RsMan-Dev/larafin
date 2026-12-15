@@ -20,7 +20,8 @@ use crate::jellyfin::api::images;
 use crate::jellyfin::api::localization::{self, Country, Culture, ParentalRating};
 use crate::jellyfin::resources::{self, parse_id};
 use crate::jellyfin::name_id::name_id;
-use crate::models::{Genre, Image, Item, ItemGenre, LazyJson, User};
+use crate::jellyfin::configuration::NameValuePair;
+use crate::models::{Genre, Image, Item, ItemGenre, LazyJson, Library, User};
 use crate::policies::AdminPolicy;
 
 /// The fields of the client's item the editor can change; the client sends the whole item back.
@@ -42,6 +43,7 @@ pub struct ItemInput {
     status: Option<String>,
     index_number: Option<i32>,
     parent_index_number: Option<i32>,
+    display_order: Option<String>,
     community_rating: Option<f64>,
     critic_rating: Option<f64>,
     official_rating: Option<String>,
@@ -99,6 +101,9 @@ pub async fn update(Authenticated(user): Authenticated<User>, Params(id): Params
         None => item.locked_fields.clone(),
     };
     let lock_changed = lock_data != item.lock_data;
+    let display_order = blank(input.display_order);
+    // As Jellyfin: a series whose display order changes is refreshed in full, with its metadata replaced.
+    let order_changed = item.kind == "Series" && display_order != item.display_order;
     item.update()
         .name(name)
         .sort_name(sort_name)
@@ -112,6 +117,7 @@ pub async fn update(Authenticated(user): Authenticated<User>, Params(id): Params
         .status(input.status.filter(|s| matches!(s.as_str(), "Continuing" | "Ended" | "Unreleased")))
         .index_number(input.index_number)
         .parent_index_number(input.parent_index_number)
+        .display_order(display_order)
         .community_rating(input.community_rating)
         .critic_rating(input.critic_rating)
         .official_rating(blank(input.official_rating))
@@ -127,6 +133,9 @@ pub async fn update(Authenticated(user): Authenticated<User>, Params(id): Params
         if !children.is_empty() {
             Item::query().filter(Item::id.is_in(children)).update().lock_data(lock_data).await?;
         }
+    }
+    if order_changed {
+        crate::jobs::RefreshItem { item_id: item.id, replace_all_metadata: true, replace_all_images: false, full_refresh: true, regenerate_trickplay: false }.dispatch().await?;
     }
     sync_genres(&item, &input.genres).await?;
     if let Some(people) = input.people {
@@ -163,7 +172,7 @@ async fn descendants(roots: Vec<Uuid>) -> laravel::Result<Vec<Uuid>> {
 pub(crate) async fn sync_genres(item: &Item, names: &[String]) -> laravel::Result<()> {
     let mut names: Vec<String> = names.iter().map(|g| g.trim().to_owned()).filter(|g| !g.is_empty()).collect();
     let mut seen = std::collections::HashSet::new();
-    names.retain(|n| seen.insert(n.clone()));
+    names.retain(|n| seen.insert(n.to_lowercase()));
     let known: Vec<String> = Genre::query().filter(Genre::name.is_in(&names)).pluck(Genre::name).await?;
     let missing: Vec<String> = names.iter().filter(|n| !known.contains(n)).cloned().collect();
     Genre::insert(missing.iter().map(|name| row!(Genre { id: name_id("Genre", name), name: name.clone() }))).await?;
@@ -185,14 +194,25 @@ pub struct EditorOptions {
     countries: &'static Vec<Country>,
     cultures: &'static Vec<Culture>,
     external_id_infos: Vec<super::metadata::ExternalIdInfo>,
-    content_type_options: Vec<String>,
+    content_type: Option<String>,
+    content_type_options: Vec<NameValuePair>,
 }
 
 /// `GET /items/{id}/metadata_editor`
-pub async fn editor(Authenticated(user): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Json<EditorOptions>> {
+pub async fn editor(Authenticated(user): Authenticated<User>, Params(id): Params<String>, server: Section<Server>) -> laravel::Result<Json<EditorOptions>> {
     let item = editable(&user, &id).await?;
     let (parental_rating_options, countries, cultures) = localization::lists().await?;
-    Ok(Json(EditorOptions { parental_rating_options, countries, cultures, external_id_infos: super::metadata::infos(&item.kind), content_type_options: Vec::new() }))
+    // As Jellyfin: the type of the item's folder, and the options, when nothing is inherited or the folder has its own type.
+    let stored = stored_types(&server).await?;
+    let folder = containing_folder(&item);
+    let configured = folder.as_ref().and_then(|f| stored.0.get(f).cloned().flatten());
+    let inherited = match item.library_id {
+        Some(library) => Library::find(library).await?.map(|l| l.kind).filter(|k| k != "mixed"),
+        None => None,
+    }.or_else(|| folder.as_deref().and_then(|f| ancestors(f).filter_map(|p| stored.0.get(p).cloned().flatten()).last()));
+    let offered = inherited.is_none() || configured.is_some();
+    Ok(Json(EditorOptions { parental_rating_options, countries, cultures, external_id_infos: super::metadata::infos(&item.kind),
+        content_type: configured.filter(|_| offered), content_type_options: if offered { content_type_options(inherited.as_deref()) } else { Vec::new() } }))
 }
 
 
@@ -257,9 +277,21 @@ pub(crate) async fn add_image(item: &mut Item, entry: Image) -> laravel::Result<
     Ok(())
 }
 
-/// `POST /items/{id}/images/{kind}/{index}`: same as without the index, which jellyfin-web never sets apart from 0.
-pub async fn image_store_at(user: Authenticated<User>, Params((id, kind, _)): Params<(String, String, usize)>, body: UseApi<Bytes, media::Base64Image>) -> laravel::Result<NoContent> {
-    image_store(user, Params((id, kind)), body).await
+/// `POST /items/{id}/images/{kind}/{index}`: replaces the `index`th image of that kind, or adds it, as Jellyfin's `SetImage`.
+pub async fn image_store_at(Authenticated(user): Authenticated<User>, Params((id, kind, index)): Params<(String, String, usize)>, UseApi(body, _): UseApi<Bytes, media::Base64Image>) -> laravel::Result<NoContent> {
+    if !KINDS.contains(&kind.as_str()) {
+        return Err(laravel::abort(400));
+    }
+    let mut item = editable(&user, &id).await?;
+    let entry = images::store(&body, &kind, &item.id.simple().to_string()).await?;
+    let mut list = images(&item);
+    match list.iter().enumerate().filter(|(_, i)| i.kind == kind.as_str()).nth(index).map(|(at, _)| at) {
+        Some(at) => list[at] = entry,
+        None => list.push(entry),
+    }
+    item.update().images(Some(LazyJson::from(list))).await?;
+    local_metadata::save(item.id).await;
+    Ok(NoContent)
 }
 
 #[laravel::query]
@@ -301,19 +333,59 @@ pub struct ContentType {
     content_type: Option<String>,
 }
 
-/// The `contenttypes` section: the content type of each item, by item id; `None` clears it.
+/// The `contenttypes` section: the content type of each containing folder, as Jellyfin's `ContentTypes`.
 #[derive(Serialize, Deserialize, Default, schemars::JsonSchema)]
 #[serde(transparent)]
 struct ContentTypes(BTreeMap<String, Option<String>>);
 
-/// `POST /items/{id}/content_type?contentType=`: kept in the `contenttypes` section, by item.
+/// Entries keyed by item id (before folders) move to the item's containing folder, unless it has its own.
+async fn stored_types(server: &Section<Server>) -> laravel::Result<ContentTypes> {
+    let mut stored: ContentTypes = serde_json::from_value(super::dashboard::section("contenttypes", server).await?)?;
+    let by_id: Vec<(String, Uuid)> = stored.0.keys().filter_map(|k| Uuid::parse_str(k).ok().map(|id| (k.clone(), id))).collect();
+    for (key, id) in by_id {
+        let value = stored.0.remove(&key).flatten();
+        if let (Some(item), Some(value)) = (Item::find(id).await?, value) {
+            if let Some(folder) = containing_folder(&item) {
+                stored.0.entry(folder).or_insert(Some(value));
+            }
+        }
+    }
+    Ok(stored)
+}
+
+/// The folders above `folder`, nearest first, as Jellyfin's item parents.
+fn ancestors(folder: &str) -> impl Iterator<Item = &str> {
+    std::iter::successors(folder.rsplit_once('/').map(|(p, _)| p), |p| p.rsplit_once('/').map(|(q, _)| q))
+}
+
+/// Jellyfin's `ContainingFolderPath`: a folder is its own, a file's is its parent.
+fn containing_folder(item: &Item) -> Option<String> {
+    let path = item.path.as_deref()?.trim_end_matches('/');
+    Some(if item.is_folder() { path.to_owned() } else { path.rsplit_once('/').map_or(String::new(), |(dir, _)| dir.to_owned()) })
+}
+
+/// `POST /items/{id}/content_type?contentType=`: kept by containing folder, as Jellyfin; an empty type clears it.
 pub async fn content_type(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(q): Query<ContentType>, server: Section<Server>) -> laravel::Result<NoContent> {
     user.authorize(AdminPolicy::manage, ()).await?;
     let item = Item::find(parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
-    let mut stored: ContentTypes = serde_json::from_value(super::dashboard::section("contenttypes", &server).await?)?;
-    stored.0.insert(item.id.simple().to_string(), q.content_type);
+    let Some(folder) = containing_folder(&item) else { return Ok(NoContent) };
+    let mut stored = stored_types(&server).await?;
+    match q.content_type.filter(|t| !t.trim().is_empty()) {
+        Some(content_type) => stored.0.insert(folder, Some(content_type)),
+        None => stored.0.remove(&folder),
+    };
     super::dashboard::save("contenttypes", &serde_json::to_value(&stored)?).await?;
     Ok(NoContent)
+}
+
+/// As Jellyfin's `GetContentTypeOptions`; a movie or show level (or none inherited) offers only those.
+fn content_type_options(inherited: Option<&str>) -> Vec<NameValuePair> {
+    const ALL: [(&str, &str); 7] = [("Movies", "movies"), ("Music", "music"), ("Shows", "tvshows"), ("Books", "books"), ("HomeVideos", "homevideos"), ("MusicVideos", "musicvideos"), ("Photos", "photos")];
+    let restricted = matches!(inherited, None | Some("movies") | Some("tvshows"));
+    std::iter::once(("Inherit", "")).chain(ALL)
+        .filter(|(_, value)| !restricted || value.is_empty() || matches!(*value, "movies" | "tvshows"))
+        .map(|(name, value)| NameValuePair { name: Some(name.into()), value: Some(value.into()) })
+        .collect()
 }
 
 #[laravel::query]
@@ -327,6 +399,8 @@ pub struct RefreshOptions {
     #[serde(default)]
     metadata_refresh_mode: String,
     #[serde(default)]
+    image_refresh_mode: String,
+    #[serde(default)]
     regenerate_trickplay: bool,
 }
 
@@ -334,6 +408,6 @@ pub struct RefreshOptions {
 pub async fn refresh(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(options): Query<RefreshOptions>) -> laravel::Result<NoContent> {
     user.authorize(AdminPolicy::manage, ()).await?;
     let item = Item::find(parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
-    crate::jobs::RefreshItem { item_id: item.id, replace_all_metadata: options.replace_all_metadata, replace_all_images: options.replace_all_images, full_refresh: options.metadata_refresh_mode == "FullRefresh", regenerate_trickplay: options.regenerate_trickplay }.dispatch().await?;
+    crate::jobs::RefreshItem { item_id: item.id, replace_all_metadata: options.replace_all_metadata, replace_all_images: options.replace_all_images, full_refresh: options.metadata_refresh_mode == "FullRefresh" || options.image_refresh_mode == "FullRefresh", regenerate_trickplay: options.regenerate_trickplay }.dispatch().await?;
     Ok(NoContent)
 }

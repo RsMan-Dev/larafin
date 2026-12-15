@@ -65,7 +65,7 @@ pub(crate) fn guid(text: &str) -> Uuid {
 }
 
 /// Path characters become spaces, then trimmed with any trailing dots; a long name keeps a prefix and a hash of itself.
-fn folder(name: &str) -> String {
+pub fn folder(name: &str) -> String {
     let valid: String = name.chars().map(|c| if c < ' ' || "\"<>|:*?\\/".contains(c) { ' ' } else { c }).collect();
     let valid = valid.trim().trim_end_matches('.');
     if valid.len() <= MAX_FOLDER_BYTES {

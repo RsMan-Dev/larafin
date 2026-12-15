@@ -65,7 +65,13 @@ async fn an_admin_manages_libraries_and_browses_the_media_folders(app: Applicati
         .json(json!({ "LibraryOptions": { "EnableRealtimeMonitor": true, "PathInfos": [{ "Path": "/media/movies" }], "TypeOptions": [{ "Type": "Movie" }] } })).await.assert_no_content();
     app.post("/Library/VirtualFolders/Paths").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(json!({ "Name": "Films", "PathInfo": { "Path": "/media/tv" } })).await.assert_no_content();
     app.delete("/Library/VirtualFolders/Paths?name=Films&path=/media/tv").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_no_content();
-    app.post("/Library/VirtualFolders/Name?name=Films&newName=Cinéma").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_no_content();
+    app.post("/Library/VirtualFolders?name=Shows&collectionType=tvshows&paths=/media/tv,/media/movies&refreshLibrary=false").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(json!({})).await.assert_no_content();
+    app.get("/Library/VirtualFolders").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("1.Locations", json!(["/media/movies", "/media/tv"]));
+    app.delete("/Library/VirtualFolders?name=Shows").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_no_content();
+    app.post("/Library/VirtualFolders/Name?name=Films&newName=%20%20").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_bad_request();
+    app.post("/Library/VirtualFolders/Name?name=Films&newName=%20Cinéma%20").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_no_content();
+    app.get("/Library/VirtualFolders").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_json_path("0.Name", " Cinéma ");
+    app.post("/Library/VirtualFolders/Name?name=%20Cinéma%20&newName=Cinéma").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_no_content();
     app.get("/Library/VirtualFolders").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("0.Name", "Cinéma")
         .assert_json_path("0.Locations", json!(["/media/movies"])).assert_json_path("0.CollectionType", "movies")
         .assert_json_path("0.LibraryOptions.EnableRealtimeMonitor", true).assert_json_path("0.LibraryOptions.PathInfos.0.Path", "/media/movies")
@@ -159,7 +165,7 @@ async fn an_admin_uploads_and_removes_an_item_image(app: Application) -> laravel
     app.get(&path).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_count(0);
 
     for kind in ["Backdrop", "Backdrop"] {
-        app.post(format!("{path}/{kind}/0")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).body(png).await.assert_no_content();
+        app.post(format!("{path}/{kind}")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).body(png).await.assert_no_content();
     }
     let before = app.get(&path).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.json();
     app.post(format!("{path}/Backdrop/1/Index?newIndex=0")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_no_content();
@@ -357,5 +363,16 @@ async fn admin_routes_and_other_users_data_are_refused_to_a_plain_user(app: Appl
     app.post(format!("/Users/{}/PlayedItems/{}", user.id.simple(), movie.id.simple())).header("authorization", bearer.as_str()).await.assert_ok();
     let root = format!("MediaBrowser Token=\"{}\"", token(&app, &admin).await);
     app.post(&theirs).header("authorization", root.as_str()).await.assert_ok().assert_json_path("Played", true);
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_library_without_collection_type_is_mixed_content(app: Application) -> laravel::Result<()> {
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let t = token(&app, &admin).await;
+    app.post("/Library/VirtualFolders?name=%20Mixte").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_bad_request();
+    app.post("/Library/VirtualFolders?name=Mixte").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_no_content();
+    app.get("/Library/VirtualFolders").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok()
+        .assert_json_path("0.Name", "Mixte").assert_json_path("0.PrimaryImageItemId", json!(null));
     Ok(())
 }

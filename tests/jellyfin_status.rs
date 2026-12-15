@@ -197,3 +197,17 @@ async fn trailers_answer_200_where_jellyfin_fails_on_a_null_user(app: Applicatio
     app.get("/Trailers").header("authorization", &auth).await.assert_ok();
     Ok(())
 }
+
+#[laravel::test]
+async fn a_fallback_font_is_found_ignoring_case_and_typed_by_its_extension(app: Application) -> laravel::Result<()> {
+    let _local = laravel::storage::fake("local")?;
+    laravel::storage::disk("local")?.put("fonts/Arial.TTF", b"font".to_vec()).await?;
+    laravel::storage::disk("local")?.put("fonts/empty.ttf", Vec::new()).await?;
+    let user = User::factory().create().await?;
+    let token = login(&app, &user).await;
+    let auth = format!("MediaBrowser Token=\"{}\"", token);
+    app.get("/FallbackFont/Fonts/arial.ttf").header("authorization", &auth).await.assert_ok().assert_header_contains("content-type", "font/ttf");
+    assert_eq!(app.get("/FallbackFont/Fonts/Arial.TTF").header("authorization", &auth).await.text(), "font");
+    assert!(app.get("/FallbackFont/Fonts/empty.ttf").header("authorization", &auth).await.text().is_empty());
+    Ok(())
+}

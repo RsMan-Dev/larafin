@@ -241,3 +241,13 @@ async fn text_tracks_answer_as_srt_vtt_and_track_events(app: Application) -> lar
     app.get(format!("/Videos/{id}/{id}/Subtitles/2/0/Stream.vtt?ApiKey={other}")).await.assert_not_found();
     Ok(())
 }
+
+#[laravel::test]
+async fn an_attachment_is_looked_up_only_in_the_item_or_its_versions(app: Application) -> laravel::Result<()> {
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let t = token(&app, &admin).await;
+    let movie = create!(Item { kind: "Movie", name: "Heat", sort_name: "heat" }).await?;
+    let other = create!(Item { kind: "Movie", name: "Alien", sort_name: "alien" }).await?;
+    app.get(format!("/Videos/{}/{}/Attachments/0", movie.id.simple(), other.id.simple())).header("authorization", format!("MediaBrowser Token=\"{t}\"")).await.assert_not_found();
+    Ok(())
+}

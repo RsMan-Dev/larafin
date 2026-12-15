@@ -2,6 +2,7 @@ use app::models::LazyJson;
 use app::jellyfin::auth::hash;
 use app::jellyfin::import::run;
 use laravel::db::{self, col};
+use laravel::storage;
 use laravel::str::Uuid;
 use laravel::testing::prelude::*;
 
@@ -396,5 +397,25 @@ async fn round_trips_edited_metadata(_app: Application) -> laravel::Result<()> {
     let data: serde_json::Value = serde_json::from_str(&data)?;
     assert_eq!((data["AirsBeforeSeasonNumber"].as_i64(), data["AirsAfterSeasonNumber"].as_i64(), data["IndexNumberEnd"].as_i64()), (Some(2), Some(1), Some(3)));
     let _ = std::fs::remove_file(std::env::temp_dir().join(format!("jellyfin12-metadata-{}.sqlite", std::process::id())));
+    Ok(())
+}
+
+/// The images Jellyfin keeps by name under `metadata/Genre/<folder>` come over to our disk at the same paths.
+#[laravel::test(app = jellyfin_app)]
+async fn copies_the_images_kept_by_name(_app: Application) -> laravel::Result<()> {
+    db::connection("jellyfin")?.query(include_str!("fixtures/jellyfin.sql")).unprepared().await?;
+    let _local = storage::fake("local")?;
+    let config = std::env::temp_dir().join(format!("jellyfin-named-{}", std::process::id()));
+    let options = config.join("root/default/Films");
+    std::fs::create_dir_all(&options)?;
+    std::fs::write(options.join("options.xml"), "<LibraryOptions><PathInfos><PathInfo><Path>/media/movies</Path></PathInfo></PathInfos></LibraryOptions>")?;
+    let genre = config.join("metadata/Genre/Science Fiction");
+    std::fs::create_dir_all(&genre)?;
+    std::fs::write(genre.join("poster.jpg"), b"poster")?;
+
+    run(&config, &config.join("config")).await?;
+    std::fs::remove_dir_all(&config)?;
+
+    assert!(storage::disk("local")?.exists("metadata/Genre/Science Fiction/poster.jpg").await?);
     Ok(())
 }

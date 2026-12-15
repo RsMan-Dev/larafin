@@ -10,7 +10,7 @@ use laravel::http::{client, NoContent};
 use laravel::prelude::*;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use crate::config::server::Server;
 use crate::config::services::Tmdb;
@@ -499,13 +499,7 @@ async fn provider_images(name: &str, item: &Item, tmdb: &Tmdb, preferred: &str) 
 /// TMDb's pictures of a movie, trailer, series, collection or person; seasons and episodes have none here.
 async fn tmdb_images(item: &Item, tmdb: &Tmdb, preferred: &str) -> laravel::Result<Vec<RemoteImage>> {
     let Some(path) = path(&item.kind) else { return Ok(vec![]) };
-    let ids = item.provider_ids.as_deref();
-    let mut id = ids.and_then(|p| p.get("Tmdb")).cloned();
-    if let (None, Some(imdb), "movie") = (&id, ids.and_then(|p| p.get("Imdb")), path) {
-        let found = fetch(tmdb, &format!("find/{imdb}"), &[("external_source", "imdb_id".into())]).await?;
-        id = found["movie_results"][0]["id"].as_i64().map(|i| i.to_string());
-    }
-    let Some(id) = id.filter(|i| i.chars().all(|c| c.is_ascii_digit())) else { return Ok(vec![]) };
+    let Some(id) = tmdb_id_of(tmdb, path, item.provider_ids.as_deref()).await?.filter(|i| i.chars().all(|c| c.is_ascii_digit())) else { return Ok(vec![]) };
     let found = fetch(tmdb, &format!("{path}/{id}/images"), &[]).await?;
     let mut list = Vec::new();
     for (field, origin) in [("posters", "Primary"), ("backdrops", "Backdrop"), ("logos", "Logo"), ("stills", "Primary"), ("profiles", "Primary")] {
@@ -532,6 +526,16 @@ fn image_language(lang: &str, region: &str, request: &str) -> String {
     let wanted = parts[1];
     let same_region = if wanted == "419" { !region.eq_ignore_ascii_case("ES") } else { wanted.eq_ignore_ascii_case("CH") || region.eq_ignore_ascii_case(wanted) };
     if region.is_empty() || same_region { request.to_owned() } else { format!("{lang}-{}", region.to_ascii_uppercase()) }
+}
+
+/// The TMDb id of an item: its own, else the movie its IMDb id finds.
+pub(crate) async fn tmdb_id_of(tmdb: &Tmdb, path: &str, ids: Option<&BTreeMap<String, String>>) -> laravel::Result<Option<String>> {
+    if let Some(id) = ids.and_then(|p| p.get("Tmdb")) {
+        return Ok(Some(id.clone()));
+    }
+    let Some(imdb) = ids.and_then(|p| p.get("Imdb")).filter(|_| path == "movie") else { return Ok(None) };
+    let found = fetch(tmdb, &format!("find/{imdb}"), &[("external_source", "imdb_id".into())]).await?;
+    Ok(found["movie_results"][0]["id"].as_i64().map(|i| i.to_string()))
 }
 
 /// The Open Movie Database poster of the item's IMDb id, when it has one.

@@ -80,12 +80,28 @@ pub struct VirtualFolderQuery {
 pub async fn index(Authenticated(me): Authenticated<User>) -> laravel::Result<Json<Vec<VirtualFolder>>> {
     me.authorize(AdminPolicy::manage, ()).await?;
     let libraries = Library::query().order_by(Library::name).get().await?;
-    let folders = libraries.iter().map(|l| -> laravel::Result<VirtualFolder> {
-        let locations: Vec<String> = paths(l).iter().map(|p| shown(p)).collect();
+    let mut folders = Vec::new();
+    for l in &libraries {
+        let mut locations: Vec<String> = paths(l).iter().map(|p| shown(p)).collect();
+        locations.sort();
         let options = reported(l, &locations)?;
-        Ok(VirtualFolder { name: l.name.clone(), locations, collection_type: l.kind.clone(), library_options: options, item_id: l.id.simple().to_string(), primary_image_item_id: l.id.simple().to_string(), refresh_status: "Idle" })
-    }).collect::<laravel::Result<Vec<_>>>()?;
+        let collection_type = if l.kind == "mixed" { String::new() } else { l.kind.clone() };
+        let primary_image_item_id = super::images::cover(l.id).await?.is_some().then(|| l.id.simple().to_string());
+        let refresh_status = refresh_status(l).await?;
+        folders.push(VirtualFolder { name: l.name.clone(), locations, collection_type, library_options: options, item_id: l.id.simple().to_string(), primary_image_item_id, refresh_status });
+    }
     Ok(Json(folders))
+}
+
+/// Jellyfin's `RefreshStatus`: `Active` while the library scans, `Queued` while a scan waits, else `Idle`.
+// shortcut: no RefreshProgress, the scan does not count its files; clients see Active without a percentage.
+async fn refresh_status(library: &Library) -> laravel::Result<&'static str> {
+    if crate::jobs::scan_library::scanning(library.id).await? {
+        return Ok("Active");
+    }
+    let payloads: Vec<String> = db::table("jobs").pluck("payload").await?;
+    let queued = payloads.iter().any(|p| p.contains("ScanLibrary") && p.contains(&library.id.to_string()));
+    Ok(if queued { "Queued" } else { "Idle" })
 }
 
 /// A library's options as Jellyfin reports them: its defaults, then what the client sent, its paths and type lists.
@@ -208,16 +224,18 @@ pub struct VirtualFolder {
     collection_type: String,
     library_options: LibraryOptions,
     item_id: String,
-    primary_image_item_id: String,
+    primary_image_item_id: Option<String>,
     refresh_status: &'static str,
 }
 
 /// `POST /Library/VirtualFolders?name=&collectionType=&paths=`: options may also carry the paths.
 pub async fn store(Authenticated(me): Authenticated<User>, Query(q): Query<VirtualFolderQuery>, Valid(body): Valid<NewLibrary>) -> laravel::Result<NoContent> {
     me.authorize(AdminPolicy::manage, ()).await?;
-    let name = q.name.as_deref().map(str::trim).filter(|n| !n.is_empty()).or_abort(400)?;
-    // jellyfin-web's "Home videos and photos" library is scanned as photos.
+    // As Jellyfin's name pattern: no empty name, no leading or trailing space.
+    let name = q.name.as_deref().filter(|n| !n.is_empty() && n.trim() == *n).or_abort(400)?;
+    // jellyfin-web's "Home videos and photos" library is scanned as photos; no collectionType is mixed content.
     let kind = match q.collection_type.as_deref() {
+        None => "mixed",
         Some("homevideos") => "photos",
         k => k.filter(|k| matches!(*k, "movies" | "tvshows" | "music" | "boxsets" | "photos" | "books" | "musicvideos" | "mixed")).or_abort(400)?,
     };
@@ -251,7 +269,7 @@ pub async fn destroy(Authenticated(me): Authenticated<User>, Query(q): Query<Vir
 pub async fn rename(Authenticated(me): Authenticated<User>, Query(q): Query<VirtualFolderQuery>) -> laravel::Result<NoContent> {
     me.authorize(AdminPolicy::manage, ()).await?;
     let mut library = by_name(q.name.as_deref().unwrap_or_default()).await?;
-    let new = q.new_name.as_deref().map(str::trim).filter(|n| !n.is_empty()).or_abort(400)?;
+    let new = q.new_name.as_deref().filter(|n| !n.trim().is_empty()).or_abort(400)?;
     if new != library.name && Library::first_where(Library::name.eq(new)).await?.is_some() {
         return Err(laravel::abort(409));
     }

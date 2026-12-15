@@ -40,10 +40,10 @@ pub fn routes(route: &mut Router) {
     route.get("/Items/{itemId}/Images/{imageType}/{imageIndex?}", api(images::item));
     route.get("/Persons/{name}/Images/{imageType}/{imageIndex?}", api(images::person));
     route.get("/Artists/{name}/Images/{imageType}/{imageIndex}", api(images::artist));
-    route.get("/MusicGenres/{name}/Images/{imageType}/{imageIndex?}", api(images::none));
+    route.get("/MusicGenres/{name}/Images/{imageType}/{imageIndex?}", api(images::music_genre));
     route.get("/Items/{itemId}/Images/{imageType}/{imageIndex}/{tag}/{format}/{maxWidth}/{maxHeight}/{percentPlayed}/{unplayedCount}", api(images::item_sized));
-    route.get("/Genres/{name}/Images/{imageType}/{imageIndex?}", api(images::none));
-    route.get("/Studios/{name}/Images/{imageType}/{imageIndex?}", api(images::none));
+    route.get("/Genres/{name}/Images/{imageType}/{imageIndex?}", api(images::genre));
+    route.get("/Studios/{name}/Images/{imageType}/{imageIndex?}", api(images::studio));
     route.get("/UserImage", api(images::user_show));
     route.get("/Branding/Splashscreen", api(images::splash_show));
     route.get("/GetUtcTime", api(extras::utc_time));

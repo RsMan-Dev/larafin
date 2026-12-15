@@ -102,6 +102,24 @@ async fn applying_a_music_match_replaces_the_item_ids(app: Application) -> larav
     Ok(())
 }
 
+#[laravel::test(app = tmdb_app)]
+async fn applying_an_imdb_match_to_a_movie_looks_it_up_in_tmdb(app: Application) -> laravel::Result<()> {
+    let http = client::fake()
+        .with("tmdb.test/3/find/tt0078748*", json!({ "movie_results": [{ "id": 348 }] }))
+        .with("tmdb.test/3/movie/348?*", json!({ "title": "Alien", "release_date": "1979-05-25" }))
+        .prevent_stray_requests();
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let t = token(&app, &admin).await;
+    let movie = create!(Item { kind: "Movie", name: "Alien", sort_name: "alien", library_id: None, provider_ids: None }).await?;
+    let id = movie.id.simple().to_string();
+
+    app.post(format!("/Items/RemoteSearch/Apply/{id}")).header("authorization", format!("MediaBrowser Token=\"{t}\"")).json(json!({ "ProviderIds": { "Imdb": "tt0078748" } })).await.assert_no_content();
+    http.assert_sent(|r| r.url().contains("find/tt0078748"));
+    let shown = app.get(format!("/Items/{id}")).header("authorization", format!("MediaBrowser Token=\"{t}\"")).await.assert_ok().json();
+    assert_eq!(shown["Name"], "Alien", "{shown}");
+    Ok(())
+}
+
 /// A music library as the dashboard creates it: Jellyfin's server defaults keep TheAudioDB off for a type no library configured.
 async fn music() -> laravel::Result<laravel::str::Uuid> {
     let fetchers = json!(["TheAudioDB", "MusicBrainz"]);

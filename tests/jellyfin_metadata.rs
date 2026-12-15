@@ -156,6 +156,32 @@ async fn refresh_passes_regenerate_trickplay_to_the_job(app: Application) -> lar
     Ok(())
 }
 
+#[laravel::test]
+async fn refresh_with_a_full_image_refresh_runs_the_full_refresh(app: Application) -> laravel::Result<()> {
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let t = token(&app, &admin).await;
+    let movie = create!(Item { kind: "Movie", name: "Alien", sort_name: "alien" }).await?;
+    let queue = laravel::queue::fake();
+    app.post(format!("/Items/{}/Refresh?ImageRefreshMode=FullRefresh", movie.id.simple())).header("authorization", format!("MediaBrowser Token=\"{t}\"")).await.assert_no_content();
+    app.post(format!("/Items/{}/Refresh", movie.id.simple())).header("authorization", format!("MediaBrowser Token=\"{t}\"")).await.assert_no_content();
+    assert_eq!(queue.pushed::<app::jobs::RefreshItem>().iter().map(|p| p.job().full_refresh).collect::<Vec<_>>(), [true, false]);
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_series_display_order_change_is_stored_and_refreshed_in_full(app: Application) -> laravel::Result<()> {
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let t = token(&app, &admin).await;
+    let series = create!(Item { kind: "Series", name: "Show", sort_name: "show" }).await?;
+    let movie = create!(Item { kind: "Movie", name: "Alien", sort_name: "alien" }).await?;
+    let queue = laravel::queue::fake();
+    app.post(format!("/Items/{}", series.id.simple())).header("authorization", format!("MediaBrowser Token=\"{t}\"")).json(json!({ "DisplayOrder": "Absolute" })).await.assert_no_content();
+    app.post(format!("/Items/{}", movie.id.simple())).header("authorization", format!("MediaBrowser Token=\"{t}\"")).json(json!({ "DisplayOrder": "Absolute" })).await.assert_no_content();
+    assert_eq!(Item::find(series.id).await?.unwrap().display_order.as_deref(), Some("Absolute"));
+    assert_eq!(queue.pushed::<app::jobs::RefreshItem>().iter().map(|p| p.job().full_refresh).collect::<Vec<_>>(), [true]);
+    Ok(())
+}
+
 /// A show folder with one empty episode, a fake ffprobe, and the media root the scan reads.
 fn shows_app() -> Application {
     let file = shows_root().join("tv/Show (2020)/Season 1/Show S01E01.mkv");
@@ -227,5 +253,32 @@ async fn remote_trailers_put_the_user_language_first(app: Application) -> larave
     assert_eq!(admin_shown["RemoteTrailers"][0]["Url"], "https://www.youtube.com/watch?v=en1", "{admin_shown}");
     let shown = app.get(format!("/Items/{id}?Fields=RemoteTrailers")).header("authorization", format!("MediaBrowser Token=\"{}\"", v)).await.assert_ok().json();
     assert_eq!(shown["RemoteTrailers"][0]["Url"], "https://www.youtube.com/watch?v=fr1", "{shown}");
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_content_type_is_kept_by_folder_and_offered_by_the_editor(app: Application) -> laravel::Result<()> {
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let t = token(&app, &admin).await;
+    let auth = format!("MediaBrowser Token=\"{t}\"");
+    let heat = create!(Item { kind: "Movie", name: "Heat", sort_name: "heat", path: "films/Heat/Heat.mkv".to_owned() }).await?;
+    let copy = create!(Item { kind: "Movie", name: "Heat copy", sort_name: "heat copy", path: "films/Heat/Heat-copy.mkv".to_owned() }).await?;
+    let other = create!(Item { kind: "Movie", name: "Other", sort_name: "other", path: "films/Other.mkv".to_owned() }).await?;
+    app.post(format!("/Items/{}/ContentType?contentType=movies", heat.id.simple())).header("authorization", &auth).await.assert_no_content();
+    let editor = app.get(format!("/Items/{}/MetadataEditor", copy.id.simple())).header("authorization", &auth).await.assert_ok().json();
+    assert_eq!(editor["ContentType"], json!("movies"));
+    assert_eq!(editor["ContentTypeOptions"], json!([{ "Name": "Inherit", "Value": "" }, { "Name": "Movies", "Value": "movies" }, { "Name": "Shows", "Value": "tvshows" }]));
+    app.post(format!("/Items/{}/ContentType?contentType=", heat.id.simple())).header("authorization", &auth).await.assert_no_content();
+    let editor = app.get(format!("/Items/{}/MetadataEditor", copy.id.simple())).header("authorization", &auth).await.assert_ok().json();
+    assert!(editor["ContentType"].is_null());
+    // An entry keyed by item id (older) moves to the item's folder; the folder above offers a type to its items.
+    app::jellyfin::api::dashboard::save("contenttypes", &json!({ (heat.id.simple().to_string()): "movies" })).await?;
+    let editor = app.get(format!("/Items/{}/MetadataEditor", copy.id.simple())).header("authorization", &auth).await.assert_ok().json();
+    assert_eq!(editor["ContentType"], json!("movies"));
+    app.post(format!("/Items/{}/ContentType?contentType=", heat.id.simple())).header("authorization", &auth).await.assert_no_content();
+    app.post(format!("/Items/{}/ContentType?contentType=tvshows", other.id.simple())).header("authorization", &auth).await.assert_no_content();
+    let editor = app.get(format!("/Items/{}/MetadataEditor", heat.id.simple())).header("authorization", &auth).await.assert_ok().json();
+    assert!(editor["ContentType"].is_null());
+    assert_eq!(editor["ContentTypeOptions"], json!([]));
     Ok(())
 }

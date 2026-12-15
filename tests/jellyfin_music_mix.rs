@@ -101,3 +101,17 @@ async fn instant_mix_totals_all_matches_before_the_limit(app: Application) -> la
     assert_eq!((body["TotalRecordCount"].as_u64(), body["Items"].as_array().unwrap().len()), (Some(2), 1));
     Ok(())
 }
+
+#[laravel::test]
+async fn lyrics_need_a_file_name_with_an_extension_a_body_and_a_track(app: Application) -> laravel::Result<()> {
+    let (_, _, first) = seed().await?;
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let t = format!("MediaBrowser Token=\"{}\"", token(&app, &admin).await);
+    let path = format!("/Audio/{}/Lyrics", first.id.simple());
+    app.post(&path).header("authorization", &t).body("[00:12.50]Hello").await.assert_status(400);
+    app.post(format!("{path}?fileName=x")).header("authorization", &t).body("[00:12.50]Hello").await.assert_status(400);
+    app.post(format!("{path}?fileName=x.lrc")).header("authorization", &t).body("").await.assert_status(400);
+    let movie = create!(Item { kind: "Movie", name: "Heat", sort_name: "heat" }).await?;
+    app.post(format!("/Audio/{}/Lyrics?fileName=x.lrc", movie.id.simple())).header("authorization", &t).body("[00:12.50]Hello").await.assert_status(404);
+    Ok(())
+}

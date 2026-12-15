@@ -1,6 +1,7 @@
 //! Genres and people, with their links to items.
 
 use std::collections::{HashMap, HashSet};
+use std::path::Path;
 
 use laravel::db::{self, Values, values};
 use laravel::str::Uuid;
@@ -68,6 +69,23 @@ pub(super) async fn genres(ids: &HashSet<Uuid>) -> laravel::Result<(Vec<Values>,
         }
     }
     Ok((genres, genre_items, by_name))
+}
+
+/// Copies the images Jellyfin keeps by name, `metadata/{Genre,MusicGenre,Studio}/<folder>`, to our `local` disk at the same paths.
+pub(super) async fn named_images(config_dir: &Path, genres: Vec<String>) -> laravel::Result<()> {
+    let studios: Vec<String> = read::<ItemValueRow>("ItemValues").await?.into_iter().filter(|v| v.r#Type == 3).map(|v| v.Value).collect();
+    let local = laravel::storage::disk("local")?;
+    for (kind, names) in [("Genre", &genres), ("MusicGenre", &genres), ("Studio", &studios)] {
+        for name in names {
+            let folder = crate::models::name_id::folder(name);
+            let Ok(entries) = std::fs::read_dir(config_dir.join("metadata").join(kind).join(&folder)) else { continue };
+            for entry in entries.flatten().filter(|e| e.path().is_file()) {
+                let path = format!("metadata/{kind}/{folder}/{}", entry.file_name().to_string_lossy());
+                local.put(&path, tokio::fs::read(entry.path()).await?).await?;
+            }
+        }
+    }
+    Ok(())
 }
 
 /// The person, studio and genre items of Jellyfin, by id, with our kind of each and its name.

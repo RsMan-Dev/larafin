@@ -168,3 +168,22 @@ fn base64_decode(text: &str) -> Vec<u8> {
     use base64::Engine;
     base64::engine::general_purpose::STANDARD.decode(text).unwrap()
 }
+
+#[laravel::test(app = image_app)]
+async fn an_indexed_image_upload_replaces_that_image(app: Application) -> laravel::Result<()> {
+    let _local = laravel::storage::fake("local")?;
+    let auth = admin_token(&app).await;
+    let movie = create!(Item { kind: "Movie", name: "Alien", sort_name: "alien" }).await?;
+    let id = movie.id.simple().to_string();
+
+    app.post(format!("/Items/{id}/Images/Backdrop")).header("authorization", &auth).body(PNG).await.assert_no_content();
+    app.post(format!("/Items/{id}/Images/Backdrop")).header("authorization", &auth).body(PNG).await.assert_no_content();
+    app.post(format!("/Items/{id}/Images/Backdrop/0")).header("authorization", &auth).body(PNG).await.assert_no_content();
+    let backdrops = |shown: serde_json::Value| shown.as_array().unwrap().iter().filter(|i| i["ImageType"] == "Backdrop").count();
+    let shown = app.get(format!("/Items/{id}/Images")).header("authorization", &auth).await.assert_ok().json();
+    assert_eq!(backdrops(shown), 2);
+    app.post(format!("/Items/{id}/Images/Backdrop/2")).header("authorization", &auth).body(PNG).await.assert_no_content();
+    let shown = app.get(format!("/Items/{id}/Images")).header("authorization", &auth).await.assert_ok().json();
+    assert_eq!(backdrops(shown), 3);
+    Ok(())
+}

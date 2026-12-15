@@ -47,6 +47,8 @@ pub fn configure() -> ApplicationBuilder {
             middleware.append(crate::jellyfin::access::network);
             // Like Jellyfin, no X-Frame-Options: the webOS app shows the web pages inside its own frame.
             middleware.remove::<laravel::http::middleware::SecurityHeaders>();
+            // Jellyfin keeps the spaces of a library name, which must then be refused: `name` and `newName` are not trimmed.
+            middleware.replace(laravel::http::middleware::TrimStrings::except(["name", "newName"]));
             middleware.append(crate::http::middleware::security_headers);
             middleware.append(crate::http::middleware::search_commits);
             middleware.append(crate::jellyfin::resources::content_language);

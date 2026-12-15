@@ -149,3 +149,31 @@ async fn an_empty_library_has_no_cover(app: Application) -> laravel::Result<()> 
     app.get(format!("/Items/{}/Images/Primary", library.id.simple())).await.assert_not_found();
     Ok(())
 }
+
+#[laravel::test]
+async fn played_and_unplayed_badges_and_the_requested_format(app: Application) -> laravel::Result<()> {
+    let _jellyfin = storage::fake("jellyfin")?;
+    let _local = storage::fake("local")?;
+    let item = item_with_cover().await?;
+    let path = format!("/items/{}/images/Primary", item.id.simple());
+    app.get(format!("{path}?maxWidth=40&percentPlayed=50&unplayedCount=3")).await.assert_ok().assert_header_contains("content-type", "image/jpeg");
+    app.get(format!("{path}?percentPlayed=50&format=webp")).await.assert_ok().assert_header_contains("content-type", "image/webp");
+    app.get(format!("{path}?format=png")).await.assert_ok().assert_header_contains("content-type", "image/png");
+    app.get(format!("{path}?imageIndex=0")).await.assert_ok();
+    app.get(format!("{path}?imageIndex=1")).await.assert_not_found();
+    Ok(())
+}
+
+#[laravel::test]
+async fn genre_studio_and_music_genre_images_are_kept_by_name(app: Application) -> laravel::Result<()> {
+    let _local = storage::fake("local")?;
+    storage::disk("local")?.put("metadata/Genre/Rock/poster.jpg", png()?).await?;
+    app.get("/Genres/Rock/Images/Primary").await.assert_ok();
+    app.get("/Genres/Rock./Images/Primary").await.assert_ok();
+    app.get("/Genres/Rock/Images/Backdrop").await.assert_not_found();
+    app.get("/Genres/Rock/Images/Primary/1").await.assert_not_found();
+    app.get("/Studios/Rock/Images/Primary").await.assert_not_found();
+    app.get("/MusicGenres/Rock/Images/Primary").await.assert_not_found();
+    app.get("/Genres/a..b/Images/Primary").await.assert_not_found();
+    Ok(())
+}

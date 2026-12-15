@@ -64,6 +64,19 @@ async fn a_locked_item_is_not_refreshed(app: Application) -> laravel::Result<()>
 }
 
 #[laravel::test]
+async fn the_editor_keeps_the_first_spelling_of_a_genre(app: Application) -> laravel::Result<()> {
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &admin).await);
+    let movie = create!(Item { kind: "Movie", name: "Alien", sort_name: "alien" }).await?;
+    let id = movie.id.simple().to_string();
+
+    app.post(format!("/Items/{id}")).header("authorization", &auth).json(json!({ "Name": "Alien", "Genres": ["Horror", "horror", "Science Fiction"] })).await.assert_no_content();
+    let shown = app.get(format!("/Items/{id}")).header("authorization", &auth).await.assert_ok().json();
+    assert_eq!(shown["Genres"], json!(["Horror", "Science Fiction"]), "{shown}");
+    Ok(())
+}
+
+#[laravel::test]
 async fn the_editor_replaces_the_people(app: Application) -> laravel::Result<()> {
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
     let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &admin).await);

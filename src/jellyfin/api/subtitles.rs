@@ -54,10 +54,12 @@ pub(crate) async fn keep(item: &mut Item, language: String, format: String, forc
 }
 
 /// `DELETE /videos/{id}/subtitles/{index}`: only tracks added here; files beside the video are the library's.
+/// Admins only, as Jellyfin's `RequiresElevation`; an unknown index is a 204 with no effect.
 pub async fn destroy(Authenticated(user): Authenticated<User>, Params((id, index)): Params<(String, i64)>) -> laravel::Result<NoContent> {
+    user.authorize(AdminPolicy::manage, ()).await?;
     let mut item = editable(&user, &id).await?;
     let mut media = item.media_data().cloned().or_abort(404)?;
-    let at = media.streams.iter().position(|s| s.index == Some(index) && s.kind == "Subtitle").or_abort(404)?;
+    let Some(at) = media.streams.iter().position(|s| s.index == Some(index) && s.kind == "Subtitle") else { return Ok(NoContent) };
     if !media.streams[at].uploaded {
         return Err(laravel::abort(400));
     }
@@ -125,8 +127,11 @@ pub async fn search_remote(Authenticated(user): Authenticated<User>, Params((id,
 pub async fn download_remote(Authenticated(user): Authenticated<User>, Params((id, subtitle)): Params<(String, String)>) -> laravel::Result<NoContent> {
     let mut item = video(&user, &id).await?;
     let (extension, id) = parse_remote_id(&subtitle).or_abort(404)?;
-    let file = calls::fetch_subtitle(&extension, &id).await.or_abort(404)?;
-    keep(&mut item, file.language, file.format.to_ascii_lowercase(), false, false, file.data).await?;
+    // As Jellyfin: a failed download is logged and still answers 204.
+    match calls::fetch_subtitle(&extension, &id).await {
+        Some(file) => keep(&mut item, file.language, file.format.to_ascii_lowercase(), false, false, file.data).await?,
+        None => tracing::warn!(item = %item.id, "subtitle download failed"),
+    }
     Ok(NoContent)
 }
 

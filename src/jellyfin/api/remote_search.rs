@@ -401,9 +401,12 @@ pub async fn apply(Authenticated(user): Authenticated<User>, Params(id): Params<
     if matches!(item.kind.as_str(), "MusicArtist" | "MusicAlbum") {
         music_providers::refresh(item, &language, true, replace).await
     } else {
-        match (metadata::path(&item.kind), tmdb_id(&ids).filter(|_| tmdb.key.is_some())) {
-            (Some(path), Some(tmdb_id)) => metadata::apply_details(&mut item, &tmdb, path, tmdb_id, language, replace, false).await,
-            _ => Ok(()),
+        match metadata::path(&item.kind).filter(|_| tmdb.key.is_some()) {
+            Some(path) => match metadata::tmdb_id_of(&tmdb, path, Some(&ids)).await? {
+                Some(tmdb_id) => metadata::apply_details(&mut item, &tmdb, path, &tmdb_id, language, replace, false).await,
+                None => Ok(()),
+            },
+            None => Ok(()),
         }
     }?;
     Ok(NoContent)

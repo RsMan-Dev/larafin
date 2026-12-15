@@ -159,6 +159,9 @@ async fn mix(user: &User, server_id: &str, head: Option<Item>, genres: Vec<Uuid>
 /// `GET /audio/{id}/lyrics`: the uploaded text, else the `.lrc` or `.txt` beside the track, else an extension's, or 404.
 pub async fn lyrics(Authenticated(user): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Json<Lyrics>> {
     let item = super::extras::visible(&user, &id).await?;
+    if item.kind != "Audio" {
+        return Err(laravel::abort(404));
+    }
     let text = match text_of(&item).await? {
         Some(text) => text,
         None => crate::extensions::calls::find_lyrics(&item).await.or_abort(404)?,
@@ -169,7 +172,10 @@ pub async fn lyrics(Authenticated(user): Authenticated<User>, Params(id): Params
 /// `POST /audio/{id}/lyrics?fileName=x.lrc`: the body is the text, kept on the local disk.
 pub async fn store(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(query): Query<LyricQuery>, UseApi(body, _): UseApi<Bytes, media::Text>) -> laravel::Result<Json<Lyrics>> {
     let item = editable(&user, &id).await?;
-    let ext = if query.file_name.is_some_and(|n| n.to_ascii_lowercase().ends_with(".txt")) { "txt" } else { "lrc" };
+    // As Jellyfin's UploadLyrics: a file name with an extension, and a body.
+    let name = query.file_name.filter(|n| Path::new(n).extension().is_some()).or_abort(400)?;
+    (!body.is_empty()).then_some(()).or_abort(400)?;
+    let ext = if name.to_ascii_lowercase().ends_with(".txt") { "txt" } else { "lrc" };
     clear(&item).await?;
     save_lyrics(item, ext, &body).await?;
     Ok(Json(parse_lrc(&String::from_utf8_lossy(&body))))
@@ -206,7 +212,7 @@ pub async fn remote_lyrics(Authenticated(user): Authenticated<User>) -> laravel:
 
 async fn editable(user: &User, id: &str) -> laravel::Result<Item> {
     user.authorize(AdminPolicy::manage_lyrics, ()).await?;
-    Item::find(parse_id(id).or_abort(404)?).await?.or_abort(404)
+    Item::find(parse_id(id).or_abort(404)?).await?.filter(|i| i.kind == "Audio").or_abort(404)
 }
 
 /// With `SaveLyricsWithMedia` in the track's library, the text goes beside the track on `media`; false when it did not.

@@ -545,6 +545,83 @@ fn track_events(srt: &str) -> Vec<TrackEvent> {
     events
 }
 
+/// As Jellyfin's FilterEvents: cues that ended before the start are dropped, the others move back by it
+/// unless `copy` keeps the timestamps, and cues starting after a positive `end` are dropped.
+fn cut_events(events: Vec<TrackEvent>, start: i64, end: i64, copy: bool) -> Vec<TrackEvent> {
+    events.into_iter().filter_map(|e| {
+        let (start_position_ticks, end_position_ticks) = cut_span((e.start_position_ticks, e.end_position_ticks), start, end, copy)?;
+        Some(TrackEvent { start_position_ticks, end_position_ticks, ..e })
+    }).collect()
+}
+
+/// The times of one cue cut as `cut_events` does; `None` when it is dropped.
+fn cut_span((from, to): (i64, i64), start: i64, end: i64, copy: bool) -> Option<(i64, i64)> {
+    if from < start && to < start || end > 0 && from > end {
+        return None;
+    }
+    Some(if copy { (from, to) } else { ((from - start).max(0), (to - start).max(0)) })
+}
+
+/// The cues of an SRT, WebVTT or ASS track cut as `cut_events` does, written back in the same format.
+fn cut_text(text: &[u8], format: &str, start: i64, end: i64, copy: bool) -> Vec<u8> {
+    if matches!(format, "ass" | "ssa") {
+        return cut_ass(text, start, end, copy);
+    }
+    let stamp = |ticks: i64, sep: char| format!("{:02}:{:02}:{:02}{sep}{:03}", ticks / 36_000_000_000, ticks / 600_000_000 % 60, ticks / 10_000_000 % 60, ticks / 10_000 % 1000);
+    let sep = if format == "vtt" { '.' } else { ',' };
+    let mut out = String::from(if format == "vtt" { "WEBVTT\n\n" } else { "" });
+    for (n, e) in cut_events(track_events(&String::from_utf8_lossy(text)), start, end, copy).iter().enumerate() {
+        if format == "srt" {
+            out += &format!("{}\n", n + 1);
+        }
+        out += &format!("{} --> {}\n{}\n\n", stamp(e.start_position_ticks, sep), stamp(e.end_position_ticks, sep), e.text);
+    }
+    out.into_bytes()
+}
+
+/// The `Dialogue:` lines of an ASS track cut as `cut_events` does; the header and the styles stay.
+/// shortcut: a Dialogue line with a bad time is kept as it is, until the subtitle reader parses ASS.
+fn cut_ass(text: &[u8], start: i64, end: i64, copy: bool) -> Vec<u8> {
+    let mut out = String::new();
+    for line in String::from_utf8_lossy(text).lines() {
+        let Some(dialogue) = line.strip_prefix("Dialogue:") else {
+            out += line;
+            out.push('\n');
+            continue;
+        };
+        let mut parts: Vec<String> = dialogue.splitn(10, ',').map(str::to_owned).collect();
+        let times = parts.get(1).zip(parts.get(2)).and_then(|(s, e)| Some((ass_ticks(s)?, ass_ticks(e)?)));
+        let Some(times) = times else {
+            out += line;
+            out.push('\n');
+            continue;
+        };
+        let Some((s, e)) = cut_span(times, start, end, copy) else { continue };
+        parts[1] = ass_stamp(s);
+        parts[2] = ass_stamp(e);
+        out += &format!("Dialogue:{}\n", parts.join(","));
+    }
+    out.into_bytes()
+}
+
+/// An ASS time `h:mm:ss.cc` in ticks.
+fn ass_ticks(time: &str) -> Option<i64> {
+    let (hms, cs) = time.trim().split_once('.')?;
+    let &[h, m, s] = hms.split(':').map(str::parse::<i64>).collect::<Result<Vec<_>, _>>().ok()?.as_slice() else { return None };
+    Some(((h * 3600 + m * 60 + s) * 100 + cs.parse::<i64>().ok()?) * 100_000)
+}
+
+fn ass_stamp(ticks: i64) -> String {
+    let c = ticks / 100_000;
+    format!("{}:{:02}:{:02}.{:02}", c / 360_000, c / 6_000 % 60, c / 100 % 60, c % 100)
+}
+
+/// As Jellyfin's `GetVttTimestampMap`: the MPEG-TS clock of the segment, announced in the WebVTT header.
+fn vtt_time_map(vtt: Vec<u8>, mpegts: i64) -> Vec<u8> {
+    let header = format!("WEBVTT\nX-TIMESTAMP-MAP=MPEGTS:{mpegts},LOCAL:00:00:00.000");
+    String::from_utf8_lossy(&vtt).replacen("WEBVTT", &header, 1).into_bytes()
+}
+
 /// `00:00:02,000` as ticks of 100 ns: 20000000.
 fn ticks(time: &str) -> Option<i64> {
     let (hms, ms) = time.trim().split_once([',', '.'])?;
@@ -552,8 +629,30 @@ fn ticks(time: &str) -> Option<i64> {
     Some(((h * 3600 + m * 60 + s) * 1000 + ms.parse::<i64>().ok()?) * 10_000)
 }
 
-/// `GET /videos/{id}/{source}/subtitles/{index}[/{start}]/stream.{format}`: a text track converted by ffmpeg.
-pub async fn subtitles(Authenticated(user): Authenticated<User>, Params((id, _, index, file)): Params<(String, String, u32, String)>, transcoding: Section<Transcoding>) -> laravel::Result<UseApi<Response, media::Text>> {
+/// The query of a subtitle stream, as Jellyfin's `GetSubtitle` reads it.
+#[laravel::query]
+#[derive(schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SubtitleCut {
+    end_position_ticks: Option<i64>,
+    #[serde(default)]
+    copy_timestamps: bool,
+    #[serde(default)]
+    add_vtt_time_map: bool,
+    vtt_timestamp_map_mpegts: Option<i64>,
+}
+
+/// `GET /videos/{id}/{source}/subtitles/{index}/stream.{format}`: a text track converted by ffmpeg.
+pub async fn subtitles(Authenticated(user): Authenticated<User>, Params((id, _, index, file)): Params<(String, String, u32, String)>, Query(cut): Query<SubtitleCut>, transcoding: Section<Transcoding>) -> laravel::Result<UseApi<Response, media::Text>> {
+    track(user, id, index, file, 0, cut, transcoding).await
+}
+
+/// The same route with the start position in ticks: the cues are cut to it as Jellyfin's `FilterEvents` does.
+pub async fn subtitles_from(Authenticated(user): Authenticated<User>, Params((id, _, index, start, file)): Params<(String, String, u32, i64, String)>, Query(cut): Query<SubtitleCut>, transcoding: Section<Transcoding>) -> laravel::Result<UseApi<Response, media::Text>> {
+    track(user, id, index, file, start, cut, transcoding).await
+}
+
+async fn track(user: User, id: String, index: u32, file: String, start: i64, cut: SubtitleCut, transcoding: Section<Transcoding>) -> laravel::Result<UseApi<Response, media::Text>> {
     let item = crate::jellyfin::access::playable(&user, resources::parse_id(&id).or_abort(404)?).await?;
     let format = file.rsplit('.').next().unwrap_or_default().to_ascii_lowercase();
     let mime = match format.as_str() {
@@ -583,17 +682,20 @@ pub async fn subtitles(Authenticated(user): Authenticated<User>, Params((id, _, 
         let key = hls::subtitle_track(&transcoding.ffmpeg, &path, item.id, index, &texts, format).await?;
         return Ok(laravel::storage::disk("local")?.response(&key)?.content_type(mime).into_response().into());
     }
-    let bytes = hls::subtitles(&transcoding.ffmpeg, &path, item.id, index, &texts, format).await?;
+    let mut bytes = hls::subtitles(&transcoding.ffmpeg, &path, item.id, index, &texts, format).await?;
+    let end = cut.end_position_ticks.unwrap_or(0);
+    // shortcut: the other formats (PGS, ...) keep the whole track, until they are parsed as text.
+    if !js && matches!(format, "srt" | "vtt" | "ass" | "ssa") && (start > 0 || end > 0) {
+        bytes = cut_text(&bytes, format, start, end, cut.copy_timestamps);
+    }
+    if format == "vtt" && cut.add_vtt_time_map {
+        bytes = vtt_time_map(bytes, cut.vtt_timestamp_map_mpegts.unwrap_or(900_000));
+    }
     if js {
-        let events = track_events(&String::from_utf8_lossy(&bytes));
+        let events = cut_events(track_events(&String::from_utf8_lossy(&bytes)), start, end, cut.copy_timestamps);
         return Ok(Json(TrackEvents { track_events: events }).into_response().with_header("content-type", mime).into());
     }
     Ok(bytes.with_header("content-type", mime).into())
-}
-
-/// The same route with the start position, which we ignore: players seek within the whole track.
-pub async fn subtitles_from(user: Authenticated<User>, Params((id, source, index, _, file)): Params<(String, String, u32, i64, String)>, transcoding: Section<Transcoding>) -> laravel::Result<UseApi<Response, media::Text>> {
-    subtitles(user, Params((id, source, index, file)), transcoding).await
 }
 
 #[cfg(test)]
@@ -608,5 +710,44 @@ mod tests {
         assert_eq!((events[0].start_position_ticks, events[0].end_position_ticks), (20_000_000, 60_000_000));
         assert_eq!(events[0].text, "Bonjour\nLa suite");
         assert_eq!((events[1].id.as_str(), events[1].start_position_ticks), ("2", 605_000_000));
+    }
+
+    #[test]
+    fn cues_before_the_start_are_dropped_and_the_others_move_back() {
+        let srt = "1\n00:00:02,000 --> 00:00:06,000\nBonjour\n\n2\n00:01:00,500 --> 00:01:01,000\nSalut\n";
+        let events = super::cut_events(track_events(srt), 30_000_000, 0, false);
+        assert_eq!(events.len(), 2);
+        assert_eq!((events[0].start_position_ticks, events[0].end_position_ticks), (0, 30_000_000));
+        assert_eq!(events[1].start_position_ticks, 575_000_000);
+        assert!(super::cut_events(track_events(srt), 615_000_000, 0, false).is_empty());
+    }
+
+    #[test]
+    fn an_end_drops_later_cues_and_copied_timestamps_stay() {
+        let srt = "1\n00:00:02,000 --> 00:00:06,000\nBonjour\n\n2\n00:01:00,500 --> 00:01:01,000\nSalut\n";
+        let events = super::cut_events(track_events(srt), 0, 300_000_000, false);
+        assert_eq!(events.len(), 1);
+        let events = super::cut_events(track_events(srt), 300_000_000, 0, true);
+        assert_eq!((events.len(), events[0].start_position_ticks), (1, 605_000_000));
+    }
+
+    #[test]
+    fn a_cut_srt_or_vtt_track_is_written_back_in_its_format() {
+        let srt = b"1\n00:00:02,000 --> 00:00:06,000\nBonjour\n\n2\n00:01:00,500 --> 00:01:01,000\nSalut\n";
+        assert_eq!(String::from_utf8(super::cut_text(srt, "srt", 300_000_000, 0, false)).unwrap(), "1\n00:00:30,500 --> 00:00:31,000\nSalut\n\n");
+        assert_eq!(String::from_utf8(super::cut_text(srt, "vtt", 300_000_000, 0, false)).unwrap(), "WEBVTT\n\n00:00:30.500 --> 00:00:31.000\nSalut\n\n");
+    }
+
+    #[test]
+    fn a_cut_ass_track_keeps_its_header_and_moves_its_dialogues() {
+        let ass = b"[Script Info]\nTitle: x\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:02.00,0:00:06.00,Default,,0,0,0,,Bonjour, toi\nDialogue: 0,0:01:00.50,0:01:01.00,Default,,0,0,0,,Salut\n";
+        let cut = String::from_utf8(super::cut_text(ass, "ass", 300_000_000, 0, false)).unwrap();
+        assert_eq!(cut, "[Script Info]\nTitle: x\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:30.50,0:00:31.00,Default,,0,0,0,,Salut\n");
+    }
+
+    #[test]
+    fn the_time_map_goes_under_the_webvtt_header() {
+        let map = super::vtt_time_map(b"WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nHi\n".to_vec(), 900_000);
+        assert!(String::from_utf8(map).unwrap().starts_with("WEBVTT\nX-TIMESTAMP-MAP=MPEGTS:900000,LOCAL:00:00:00.000\n\n"));
     }
 }

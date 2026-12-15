@@ -16,6 +16,11 @@ pub struct ScanLibrary {
     pub library_id: Uuid,
 }
 
+/// Whether a scan of the library runs now: its lock is held while `handle` works.
+pub async fn scanning(library_id: Uuid) -> laravel::Result<bool> {
+    cache::lock(&format!("scan-library:{library_id}"), 12.hours())?.is_locked().await
+}
+
 /// One scan of a library at a time: two would create the same items, whose ids come from their paths. The second
 /// waits for the first, so the changes made meanwhile are still read.
 #[middleware]

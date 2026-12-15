@@ -109,6 +109,7 @@ pub async fn run(config_dir: &Path, settings_dir: &Path) -> laravel::Result<Coun
     let playlist_user_rows = lists::user_rows(&playlist_data, &user_ids);
     let preference_rows = settings::display_preferences(&user_ids).await?;
     let sections = settings::sections(settings_dir).await?;
+    people::named_images(config_dir, genre_ids.keys().cloned().collect()).await?;
 
     let mut counts = Counts {
         libraries: library_rows.len() as u64,
