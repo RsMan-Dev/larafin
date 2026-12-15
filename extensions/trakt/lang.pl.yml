@@ -1,0 +1,20 @@
+manifest:
+  name: "Trakt"
+  description: "Na bieżąco wysyła odtwarzanie każdego użytkownika do Trakt i co sześć godzin oznacza jako obejrzane filmy i odcinki obejrzane na Trakt."
+  settings:
+    client_id:
+      label: "Identyfikator klienta"
+      help: "Aplikacji API Trakt"
+    client_secret:
+      label: "Sekret klienta"
+  tasks:
+    sync: "Importuj obejrzane tytuły z Trakt"
+title: "Trakt"
+linked: "Powiązano: odtwarzanie jest wysyłane do Trakt, a obejrzane tytuły są importowane co sześć godzin."
+unlinked: "Nie powiązano."
+link: "Powiąż Trakt"
+unlink: "Odłącz"
+enter: "Otwórz link i wpisz ten kod:"
+waiting: "Oczekiwanie na zatwierdzenie..."
+failed: "Trakt nie odpowiedział."
+loading: "Ładowanie..."

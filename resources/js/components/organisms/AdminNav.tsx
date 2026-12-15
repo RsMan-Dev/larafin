@@ -2,6 +2,7 @@ import { createResource, For, Show } from 'solid-js';
 import { t } from '../../lib/i18n';
 import { configurable, extensionsVersion, listExtensions, manifestText } from '../../lib/extensionsAdmin';
 import NavEntry from '../molecules/NavEntry';
+import Slot from '../../extensions/Slot';
 
 const ADMIN_GROUPS: [string, [string, string, string][]][] = [
     ['app.shell.adminGroups.server', [
@@ -32,22 +33,26 @@ const ADMIN_GROUPS: [string, [string, string, string][]][] = [
     ]],
 ];
 
-/** The admin side bar: every admin page, by group, then one entry per configurable extension. */
+/** The admin side bar: every admin page, by group, then one entry per configurable extension, then the `admin.links` slot
+ * where an extension adds its own admin pages (a `menu-item` link to `/web/extensions/<id>/...`). */
 export default function AdminNav() {
     const [exts] = createResource(extensionsVersion, () => listExtensions().catch(() => []));
     return (
-        <For each={ADMIN_GROUPS}>
-            {([title, links]) => (
-                <section>
-                    <h2 class="label px-4 pt-4 pb-1">{t(title)}</h2>
-                    <For each={links}>{([href, label, icon]) => <NavEntry href={href} icon={icon} label={t(label)} exact={href === '/web/admin' || href === '/web/admin/extensions'} />}</For>
-                    <Show when={title === 'app.shell.adminGroups.plugins'}>
-                        <For each={exts()?.filter(configurable)}>
-                            {(e) => <NavEntry href={`/web/admin/extensions/${e.id}`} icon="tune" label={manifestText(e, 'manifest.name', e.name || e.id)} />}
-                        </For>
-                    </Show>
-                </section>
-            )}
-        </For>
+        <>
+            <For each={ADMIN_GROUPS}>
+                {([title, links]) => (
+                    <section>
+                        <h2 class="label px-4 pt-4 pb-1">{t(title)}</h2>
+                        <For each={links}>{([href, label, icon]) => <NavEntry href={href} icon={icon} label={t(label)} exact={href === '/web/admin' || href === '/web/admin/extensions'} />}</For>
+                        <Show when={title === 'app.shell.adminGroups.plugins'}>
+                            <For each={exts()?.filter(configurable)}>
+                                {(e) => <NavEntry href={`/web/admin/extensions/${e.id}`} icon="tune" label={manifestText(e, 'manifest.name', e.name || e.id)} />}
+                            </For>
+                        </Show>
+                    </section>
+                )}
+            </For>
+            <Slot name="admin.links" />
+        </>
     );
 }

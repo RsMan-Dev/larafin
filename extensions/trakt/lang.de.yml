@@ -1,0 +1,20 @@
+manifest:
+  name: "Trakt"
+  description: "Meldet die Wiedergabe jedes Nutzers live an Trakt und markiert alle sechs Stunden die Filme und Episoden, die er auf Trakt gesehen hat, als gesehen."
+  settings:
+    client_id:
+      label: "Client-ID"
+      help: "Einer Trakt-API-Anwendung"
+    client_secret:
+      label: "Client-Secret"
+  tasks:
+    sync: "Gesehene Titel von Trakt importieren"
+title: "Trakt"
+linked: "Verknüpft: Die Wiedergabe wird an Trakt gesendet, gesehene Titel werden alle sechs Stunden importiert."
+unlinked: "Nicht verknüpft."
+link: "Trakt verknüpfen"
+unlink: "Verknüpfung lösen"
+enter: "Öffne den Link und gib diesen Code ein:"
+waiting: "Warte auf die Bestätigung..."
+failed: "Trakt hat nicht geantwortet."
+loading: "Lädt..."

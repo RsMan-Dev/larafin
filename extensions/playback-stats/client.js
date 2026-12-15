@@ -1,0 +1,103 @@
+// The playback statistics for administrators, at /web/extensions/playback-stats/: totals, time per user, top items, days,
+// hours, weekdays, kinds and clients as bars, then the latest plays. Plain DOM, bars as inline widths.
+
+const DAYS = [7, 30, 90, 365];
+const WEEK = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+
+const tag = (name, className, text) => Object.assign(document.createElement(name), className ? { className } : {}, text == null ? {} : { textContent: text });
+
+const hours = (h) => `${h.toFixed(1)} h`;
+
+function bars(rows) {
+    const max = Math.max(0, ...rows.map((r) => r.hours));
+    const list = tag('div');
+    for (const r of rows) {
+        const line = tag('div');
+        const fill = tag('div');
+        fill.style.cssText = `height:.6rem;border-radius:.3rem;opacity:.6;background:currentColor;width:${max ? (r.hours / max) * 100 : 0}%`;
+        line.append(tag('span', '', r.label), fill, tag('span', '', `${hours(r.hours)} · ${r.plays}`));
+        list.append(line);
+    }
+    return list;
+}
+
+function table(head, rows) {
+    const t = tag('table');
+    const row = (cells, name) => {
+        const tr = tag('tr');
+        cells.forEach((c) => tr.append(tag(name, '', String(c))));
+        return tr;
+    };
+    t.append(row(head, 'th'), ...rows.map((r) => row(r, 'td')));
+    return t;
+}
+
+function select(options, value, onchange) {
+    const sel = tag('select');
+    for (const [v, label] of options) {
+        const o = tag('option', '', label);
+        o.value = String(v);
+        o.selected = String(v) === String(value);
+        sel.append(o);
+    }
+    sel.onchange = () => onchange(sel.value);
+    return sel;
+}
+
+function section(host, title, node) {
+    return [tag('h2', 'section-title', host.t(title)), node];
+}
+
+function page(host, s, h, state, reload) {
+    const t = (key) => host.t(key);
+    const minutes = (sec) => `${Math.round(sec / 60)} ${t('minutes')}`;
+    const when = (ms) => host.date(ms, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    const name = (p) => (p.series ? `${p.series} · ${p.name}` : p.name);
+    const root = tag('div');
+    root.append(
+        tag('h1', 'section-title', t('title')),
+        select(DAYS.map((d) => [d, d]), state.days, (v) => reload(Number(v), state.user)),
+        select([['', t('allUsers')], ...s.users.map((u) => [u.id, u.name])], state.user, (v) => reload(state.days, v)),
+        tag('p', '', `${t('total')}: ${hours(s.total.hours)} · ${s.total.plays}`),
+        ...section(host, 'byUser', bars(s.users.map((u) => ({ label: u.name, hours: u.hours, plays: u.plays })))),
+        ...section(host, 'topItems', table(['', 'hours', 'plays'], s.items.map((i) => [i.series ? `${i.series} · ${i.name}` : i.name, hours(i.hours), i.plays]))),
+        ...section(host, 'byDay', bars(s.days.map((d) => ({ label: d.date, hours: d.hours, plays: d.plays })))),
+        ...section(host, 'byHour', bars(s.hours.map((d) => ({ label: `${d.hour}h`, hours: d.hours, plays: d.plays })))),
+        ...section(host, 'byWeekday', bars(s.weekdays.map((d) => ({ label: t(WEEK[d.weekday]), hours: d.hours, plays: d.plays })))),
+        ...section(host, 'byKind', bars(s.kinds.map((k) => ({ label: k.kind, hours: k.hours, plays: k.plays })))),
+        ...section(host, 'byClient', bars(s.clients.map((c) => ({ label: c.client || '-', hours: c.hours, plays: c.plays })))),
+        ...section(
+            host,
+            'history',
+            table(
+                [t('when'), t('user'), t('item'), t('client'), t('device'), t('duration')],
+                h.map((p) => [when(p.started_at * 1000), p.user_name, name(p), p.client, p.device, minutes(p.seconds)]),
+            ),
+        ),
+    );
+    return root;
+}
+
+export default function (host) {
+    host.slot('admin.links', (el) => {
+        const link = Object.assign(document.createElement('a'), { className: 'menu-item', href: '/web/extensions/playback-stats/', textContent: host.t('title') });
+        link.dataset.nav = '';
+        el.append(link);
+    });
+    host.page((el) => {
+        const box = tag('div', 'mx-auto max-w-5xl px-4 py-6');
+        el.replaceChildren(box);
+        const show = (node) => box.replaceChildren(node);
+        const reload = (days, user) => {
+            const query = `days=${days}${user ? `&user=${encodeURIComponent(user)}` : ''}`;
+            const get = (path) => host.fetch(path).catch(() => ({ ok: false, status: 0 }));
+            Promise.all([get(`/summary?days=${days}`), get(`/history?${query}`)]).then(async ([sr, hr]) => {
+                if (sr.status === 403) return show(tag('p', 'empty', host.t('forbidden')));
+                if (!sr.ok || !hr.ok) return show(tag('p', 'empty', host.t('failed')));
+                const [s, h] = await Promise.all([sr.json(), hr.json()]);
+                show(page(host, s, h, { days, user }, reload));
+            }).catch(() => show(tag('p', 'empty', host.t('failed'))));
+        };
+        reload(30, '');
+    });
+}

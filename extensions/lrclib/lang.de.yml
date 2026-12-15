@@ -1,0 +1,7 @@
+manifest:
+  name: "LRCLIB"
+  description: "Findet die synchronisierten Liedtexte eines Titels bei LRCLIB (lrclib.net), sonst den einfachen Text."
+  settings:
+    prefer_synced:
+      label: "Synchronisierte Liedtexte bevorzugen"
+      help: "Aus: zuerst einfacher Text, synchronisierte nur wenn keiner da ist"

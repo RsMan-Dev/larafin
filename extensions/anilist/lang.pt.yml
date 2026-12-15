@@ -1,0 +1,7 @@
+manifest:
+  name: "AniList"
+  description: "Adiciona metadados de anime do AniList a séries e filmes: sinopse, nota, géneros, etiquetas, estúdios e imagens."
+  settings:
+    genres:
+      label: "Géneros"
+      help: "Séries e filmes com um destes géneros, ou com um id AniList, recebem os metadados do AniList"

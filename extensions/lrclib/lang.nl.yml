@@ -1,0 +1,7 @@
+manifest:
+  name: "LRCLIB"
+  description: "Zoekt de gesynchroniseerde songtekst van een nummer op LRCLIB (lrclib.net), of de gewone tekst."
+  settings:
+    prefer_synced:
+      label: "Gesynchroniseerde tekst voorkeur"
+      help: "Uit: eerst de gewone tekst, gesynchroniseerd alleen als die ontbreekt"

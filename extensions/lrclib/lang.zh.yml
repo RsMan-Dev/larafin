@@ -1,0 +1,7 @@
+manifest:
+  name: "LRCLIB"
+  description: "在 LRCLIB（lrclib.net）上查找歌曲的同步歌词，没有则使用普通歌词。"
+  settings:
+    prefer_synced:
+      label: "优先同步歌词"
+      help: "关闭时先用普通歌词，仅在没有时使用同步歌词"

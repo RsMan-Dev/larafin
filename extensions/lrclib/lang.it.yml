@@ -1,0 +1,7 @@
+manifest:
+  name: "LRCLIB"
+  description: "Trova i testi sincronizzati di un brano su LRCLIB (lrclib.net), o i testi semplici."
+  settings:
+    prefer_synced:
+      label: "Preferisci i testi sincronizzati"
+      help: "Disattivato: prima i testi semplici, sincronizzati solo se mancano"

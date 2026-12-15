@@ -1,0 +1,7 @@
+manifest:
+  name: "AniList"
+  description: "为剧集和电影添加 AniList 的动画元数据：简介、评分、类型、标签、制作公司和图片。"
+  settings:
+    genres:
+      label: "类型"
+      help: "带有这些类型之一或 AniList ID 的剧集和电影将获得 AniList 的元数据"

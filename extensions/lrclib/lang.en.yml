@@ -1,0 +1,7 @@
+manifest:
+  name: "LRCLIB"
+  description: "Finds the synced lyrics of a track on LRCLIB (lrclib.net), or its plain lyrics."
+  settings:
+    prefer_synced:
+      label: "Prefer synced lyrics"
+      help: "Off: plain lyrics first, synced ones only when there are none"

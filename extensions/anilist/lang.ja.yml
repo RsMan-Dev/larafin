@@ -1,0 +1,7 @@
+manifest:
+  name: "AniList"
+  description: "AniList のアニメ情報（あらすじ、評価、ジャンル、タグ、制作会社、画像）をシリーズと映画に追加します。"
+  settings:
+    genres:
+      label: "ジャンル"
+      help: "これらのジャンルのいずれかを持つシリーズや映画、または AniList ID を持つものが AniList の情報を受け取ります"

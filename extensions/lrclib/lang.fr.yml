@@ -1,0 +1,7 @@
+manifest:
+  name: "LRCLIB"
+  description: "Trouve les paroles synchronisées d'un titre sur LRCLIB (lrclib.net), sinon ses paroles simples."
+  settings:
+    prefer_synced:
+      label: "Préférer les paroles synchronisées"
+      help: "Désactivé : paroles simples d'abord, synchronisées seulement si elles manquent"

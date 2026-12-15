@@ -1,0 +1,12 @@
+{
+    "id": "anilist",
+    "name": "AniList",
+    "version": "1.0.0",
+    "api": 1,
+    "description": "Adds anime metadata from AniList to series and movies: overview, score, genres, tags, studios and artwork.",
+    "permissions": ["http"],
+    "hooks": ["metadata"],
+    "settings": [
+        { "key": "genres", "label": "Genres", "kind": "text", "default": "Anime,Animation", "help": "Series and movies with one of these genres, or with an AniList id, get AniList's metadata" }
+    ]
+}

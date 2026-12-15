@@ -38,6 +38,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "anilist"
+version = "0.1.0"
+dependencies = [
+ "larafin-sdk",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "anyhow"
 version = "1.0.105"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -510,6 +519,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
+name = "lrclib"
+version = "0.1.0"
+dependencies = [
+ "larafin-sdk",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "macro-string"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -673,6 +691,15 @@ dependencies = [
  "der",
  "pkcs5",
  "spki",
+]
+
+[[package]]
+name = "playback-stats"
+version = "0.1.0"
+dependencies = [
+ "larafin-sdk",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -1088,6 +1115,15 @@ dependencies = [
  "proc-macro2",
  "quote",
  "unicode-ident",
+]
+
+[[package]]
+name = "trakt"
+version = "0.1.0"
+dependencies = [
+ "larafin-sdk",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

@@ -1,0 +1,52 @@
+// Trakt in the preferences: the user links the account with the code shown here, or unlinks it.
+const tag = (name, text, className) => Object.assign(document.createElement(name), className ? { className } : {}, text ? { textContent: text } : {});
+const button = (text, onClick) => {
+    const b = Object.assign(tag('button', text, 'focusable'), { type: 'button', onclick: onClick });
+    b.dataset.nav = '';
+    return b;
+};
+
+export default async function (host) {
+    host.slot('settings.sections', (el) => {
+        const box = tag('section', '', 'contents');
+        el.append(box);
+        let open = true;
+        let timer;
+        const show = (...nodes) => {
+            box.textContent = '';
+            box.append(...nodes);
+        };
+        const failed = () => show(tag('div', host.t('failed'), 'alert'));
+        const call = (method, path) => host.fetch(path, { method }).then((r) => (r.ok ? r.json() : Promise.reject(r.status)));
+        const heading = () => tag('h2', host.t('title'));
+        function linked() {
+            show(heading(), tag('p', host.t('linked')), button(host.t('unlink'), unlink));
+        }
+        function unlinked() {
+            show(heading(), tag('p', host.t('unlinked')), button(host.t('link'), link));
+        }
+        function unlink() {
+            call('POST', '/unlink').then(unlinked, failed);
+        }
+        function link() {
+            call('POST', '/link').then((d) => {
+                const address = Object.assign(tag('a', d.verification_url), { href: d.verification_url, target: '_blank', rel: 'noopener' });
+                show(heading(), tag('p', host.t('enter')), address, tag('strong', d.user_code), tag('p', host.t('waiting')));
+                poll(Math.max(d.interval || 5, 1) * 1000);
+            }, failed);
+        }
+        function poll(delay) {
+            timer = setTimeout(() => call('POST', '/link/poll').then((d) => {
+                if (!open) return;
+                if (d.pending) poll(delay);
+                else linked();
+            }, failed), delay);
+        }
+        show(tag('p', host.t('loading')));
+        call('GET', '/status').then((s) => open && (s.linked ? linked() : unlinked()), failed);
+        return () => {
+            open = false;
+            clearTimeout(timer);
+        };
+    });
+}

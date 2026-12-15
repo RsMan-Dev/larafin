@@ -1,0 +1,20 @@
+manifest:
+  name: "Trakt"
+  description: "Her kullanıcının oynatmasını Trakt'a anlık gönderir ve Trakt'ta izlediği filmleri ve bölümleri altı saatte bir izlendi olarak işaretler."
+  settings:
+    client_id:
+      label: "İstemci kimliği"
+      help: "Bir Trakt API uygulamasının"
+    client_secret:
+      label: "İstemci sırrı"
+  tasks:
+    sync: "Trakt'taki izlenen başlıkları içe aktar"
+title: "Trakt"
+linked: "Bağlandı: oynatma Trakt'a gönderilir, izlenen başlıklar altı saatte bir içe aktarılır."
+unlinked: "Bağlı değil."
+link: "Trakt'ı bağla"
+unlink: "Bağlantıyı kaldır"
+enter: "Bağlantıyı açın ve bu kodu girin:"
+waiting: "Onay bekleniyor..."
+failed: "Trakt yanıt vermedi."
+loading: "Yükleniyor..."

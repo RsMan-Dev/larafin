@@ -1,0 +1,7 @@
+manifest:
+  name: "LRCLIB"
+  description: "Znajduje zsynchronizowane teksty utworu w LRCLIB (lrclib.net) lub zwykłe teksty."
+  settings:
+    prefer_synced:
+      label: "Preferuj teksty zsynchronizowane"
+      help: "Wyłączone: najpierw zwykły tekst, zsynchronizowany tylko gdy go brak"

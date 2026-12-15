@@ -1,0 +1,7 @@
+manifest:
+  name: "AniList"
+  description: "Dizi ve filmlere AniList'ten anime bilgileri ekler: özet, puan, türler, etiketler, stüdyolar ve görseller."
+  settings:
+    genres:
+      label: "Türler"
+      help: "Bu türlerden birine sahip ya da AniList kimliği olan dizi ve filmler AniList bilgilerini alır"

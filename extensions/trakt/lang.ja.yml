@@ -1,0 +1,20 @@
+manifest:
+  name: "Trakt"
+  description: "各ユーザーの再生を Trakt へリアルタイムに送信し、Trakt で視聴した映画とエピソードを6時間ごとに視聴済みにします。"
+  settings:
+    client_id:
+      label: "クライアント ID"
+      help: "Trakt API アプリケーションの ID"
+    client_secret:
+      label: "クライアントシークレット"
+  tasks:
+    sync: "Trakt から視聴済みの作品を取り込む"
+title: "Trakt"
+linked: "連携済み: 再生は Trakt に送信され、視聴済みの作品は6時間ごとに取り込まれます。"
+unlinked: "未連携"
+link: "Trakt を連携"
+unlink: "連携解除"
+enter: "リンクを開いて次のコードを入力してください:"
+waiting: "承認を待っています..."
+failed: "Trakt から応答がありませんでした。"
+loading: "読み込み中..."

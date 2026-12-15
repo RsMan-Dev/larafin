@@ -1,0 +1,7 @@
+manifest:
+  name: "AniList"
+  description: "Dodaje metadane anime z AniList do seriali i filmów: opis, ocenę, gatunki, tagi, studia i grafiki."
+  settings:
+    genres:
+      label: "Gatunki"
+      help: "Seriale i filmy z jednym z tych gatunków lub z identyfikatorem AniList otrzymują metadane z AniList"

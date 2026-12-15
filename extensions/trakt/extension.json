@@ -1,0 +1,15 @@
+{
+    "id": "trakt",
+    "name": "Trakt",
+    "version": "1.0.0",
+    "api": 1,
+    "description": "Scrobbles each user's playback to Trakt live, and marks as played the movies and episodes they watched on Trakt, every six hours.",
+    "permissions": ["http", "api", "admin"],
+    "hooks": ["routes", "events", "tasks"],
+    "tasks": [{ "name": "sync", "title": "Import the watched titles from Trakt", "hours": 6 }],
+    "disabled_by_default": true,
+    "settings": [
+        { "key": "client_id", "label": "Client ID", "kind": "text", "default": "", "help": "Of a Trakt API application" },
+        { "key": "client_secret", "label": "Client secret", "kind": "secret", "default": "" }
+    ]
+}

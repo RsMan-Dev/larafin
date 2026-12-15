@@ -1,0 +1,7 @@
+manifest:
+  name: "LRCLIB"
+  description: "LRCLIB(lrclib.net)에서 곡의 동기화 가사를 찾고, 없으면 일반 가사를 씁니다."
+  settings:
+    prefer_synced:
+      label: "동기화 가사 우선"
+      help: "끄면 일반 가사를 먼저 쓰고, 동기화 가사는 일반 가사가 없을 때만 씁니다"

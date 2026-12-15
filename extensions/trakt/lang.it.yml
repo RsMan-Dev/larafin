@@ -1,0 +1,20 @@
+manifest:
+  name: "Trakt"
+  description: "Invia in tempo reale la riproduzione di ogni utente a Trakt e segna come visti, ogni sei ore, i film e gli episodi visti su Trakt."
+  settings:
+    client_id:
+      label: "ID client"
+      help: "Di un'applicazione API di Trakt"
+    client_secret:
+      label: "Client secret"
+  tasks:
+    sync: "Importa i titoli visti da Trakt"
+title: "Trakt"
+linked: "Collegato: la riproduzione viene inviata a Trakt e i titoli visti vengono importati ogni sei ore."
+unlinked: "Non collegato."
+link: "Collega Trakt"
+unlink: "Scollega"
+enter: "Apri il link e inserisci questo codice:"
+waiting: "In attesa dell'approvazione..."
+failed: "Trakt non ha risposto."
+loading: "Caricamento..."

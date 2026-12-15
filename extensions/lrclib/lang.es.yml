@@ -1,0 +1,7 @@
+manifest:
+  name: "LRCLIB"
+  description: "Encuentra la letra sincronizada de una pista en LRCLIB (lrclib.net), o su letra simple."
+  settings:
+    prefer_synced:
+      label: "Preferir letras sincronizadas"
+      help: "Desactivado: primero la letra simple, sincronizada solo si falta"

@@ -1,0 +1,20 @@
+manifest:
+  name: "Trakt"
+  description: "将每位用户的播放实时同步到 Trakt，并每六小时把其在 Trakt 上看过的电影和剧集标记为已观看。"
+  settings:
+    client_id:
+      label: "客户端 ID"
+      help: "Trakt API 应用的 ID"
+    client_secret:
+      label: "客户端密钥"
+  tasks:
+    sync: "从 Trakt 导入已观看的内容"
+title: "Trakt"
+linked: "已绑定：播放记录会同步到 Trakt，已观看的内容每六小时导入一次。"
+unlinked: "未绑定"
+link: "绑定 Trakt"
+unlink: "解绑"
+enter: "打开链接并输入此代码："
+waiting: "等待授权..."
+failed: "Trakt 没有响应。"
+loading: "加载中..."

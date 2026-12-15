@@ -1,0 +1,12 @@
+{
+    "id": "lrclib",
+    "name": "LRCLIB",
+    "version": "1.0.0",
+    "api": 1,
+    "description": "Finds the synced lyrics of a track on LRCLIB (lrclib.net), or its plain lyrics.",
+    "permissions": ["http"],
+    "hooks": ["lyrics"],
+    "settings": [
+        { "key": "prefer_synced", "label": "Prefer synced lyrics", "kind": "bool", "default": true, "help": "Off: plain lyrics first, synced ones only when there are none" }
+    ]
+}

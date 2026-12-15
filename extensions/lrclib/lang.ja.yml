@@ -1,0 +1,7 @@
+manifest:
+  name: "LRCLIB"
+  description: "LRCLIB（lrclib.net）から曲の同期歌詞を探します。なければ通常の歌詞を使います。"
+  settings:
+    prefer_synced:
+      label: "同期歌詞を優先"
+      help: "オフ：通常の歌詞を先に使い、同期歌詞は無い場合だけ使う"

@@ -1,0 +1,20 @@
+manifest:
+  name: "Trakt"
+  description: "Stuurt de weergave van elke gebruiker live naar Trakt en markeert elke zes uur de films en afleveringen die hij op Trakt heeft gezien als gezien."
+  settings:
+    client_id:
+      label: "Client-ID"
+      help: "Van een Trakt-API-toepassing"
+    client_secret:
+      label: "Clientgeheim"
+  tasks:
+    sync: "Geziene titels van Trakt importeren"
+title: "Trakt"
+linked: "Gekoppeld: weergave wordt naar Trakt gestuurd en geziene titels worden elke zes uur geïmporteerd."
+unlinked: "Niet gekoppeld."
+link: "Trakt koppelen"
+unlink: "Ontkoppelen"
+enter: "Open de link en voer deze code in:"
+waiting: "Wachten op goedkeuring..."
+failed: "Trakt heeft niet geantwoord."
+loading: "Laden..."

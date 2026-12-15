@@ -1,0 +1,289 @@
+//! Adds AniList's metadata to anime series and movies: overview, score, genres, tags, studios and artwork.
+
+use std::collections::HashMap;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use larafin_sdk::{Extension, RemoteImage, Request, host};
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+const API: &str = "https://graphql.anilist.co";
+const TTL: u64 = 600;
+const AGENT: &str = "larafin (https://github.com/RsMan-Dev/larafin)";
+const FIELDS: &str = "id title { native } description coverImage { extraLarge } bannerImage averageScore genres tags { name rank isMediaSpoiler } studios { nodes { name isAnimationStudio } }";
+
+#[derive(Deserialize)]
+#[serde(default)]
+struct Settings {
+    genres: String,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings { genres: "Anime,Animation".into() }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct Item {
+    id: Option<String>,
+    name: String,
+    #[serde(rename = "Type")]
+    kind: String,
+    production_year: Option<u32>,
+    #[serde(default)]
+    genres: Vec<String>,
+    #[serde(default)]
+    provider_ids: HashMap<String, String>,
+}
+
+#[derive(Deserialize)]
+struct Answer {
+    data: Option<Data>,
+}
+
+#[derive(Deserialize)]
+struct Data {
+    #[serde(rename = "Media")]
+    media: Option<Media>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Media {
+    id: u64,
+    title: Title,
+    description: Option<String>,
+    cover_image: Option<Cover>,
+    banner_image: Option<String>,
+    average_score: Option<u32>,
+    genres: Option<Vec<String>>,
+    tags: Option<Vec<Tag>>,
+    studios: Option<Studios>,
+}
+
+#[derive(Deserialize)]
+struct Title {
+    native: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Cover {
+    extra_large: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Tag {
+    name: String,
+    rank: Option<u32>,
+    is_media_spoiler: bool,
+}
+
+#[derive(Deserialize)]
+struct Studios {
+    nodes: Option<Vec<Studio>>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Studio {
+    name: String,
+    is_animation_studio: bool,
+}
+
+/// AniList's media of a series or movie that is anime (by genre, or known by its AniList id); none otherwise.
+/// Kept in larafin's store for ten minutes per item, so the metadata and image hooks ask AniList once.
+fn media_of(text: &str) -> Result<Option<Media>, String> {
+    let item: Item = serde_json::from_str(text).map_err(|e| e.to_string())?;
+    if !matches!(item.kind.as_str(), "Series" | "Movie") {
+        return Ok(None);
+    }
+    let settings = larafin_sdk::settings::<Settings>()?;
+    let wanted: Vec<&str> = settings.genres.split(',').map(str::trim).filter(|genre| !genre.is_empty()).collect();
+    let by_genre = item.genres.iter().any(|genre| wanted.iter().any(|w| w.eq_ignore_ascii_case(genre)));
+    if !by_genre && !item.provider_ids.contains_key("AniList") {
+        return Ok(None);
+    }
+    let key = item.id.as_ref().map(|id| format!("media:{id}"));
+    let body = match key.as_deref().and_then(fresh) {
+        Some(body) => body,
+        None => {
+            let body = query(&item)?;
+            if let Some(key) = &key {
+                let mut stored = now().to_le_bytes().to_vec();
+                stored.extend_from_slice(&body);
+                host::set(key, &stored);
+            }
+            body
+        }
+    };
+    let answer: Answer = serde_json::from_slice(&body).map_err(|e| e.to_string())?;
+    Ok(answer.data.and_then(|data| data.media))
+}
+
+/// The body of AniList's answer to the item's media query.
+fn query(item: &Item) -> Result<Vec<u8>, String> {
+    let known = item.provider_ids.get("AniList").and_then(|id| id.parse::<u64>().ok());
+    let (query, variables) = match known {
+        Some(id) => (format!("query ($id: Int) {{ Media(id: $id) {{ {FIELDS} }} }}"), json!({ "id": id })),
+        None => (
+            format!("query ($search: String, $year: Int) {{ Media(search: $search, type: ANIME, seasonYear: $year) {{ {FIELDS} }} }}"),
+            json!({ "search": item.name, "year": item.production_year }),
+        ),
+    };
+    let body = json!({ "query": query, "variables": variables });
+    let response = host::fetch(&Request::post_json(API, &body).with_header("User-Agent", AGENT))?;
+    match response.status {
+        429 => Err("AniList rate limit".into()),
+        200..=299 => Ok(response.body),
+        status => Err(format!("HTTP {status}")),
+    }
+}
+
+/// The answer stored under `key` when it is less than ten minutes old.
+fn fresh(key: &str) -> Option<Vec<u8>> {
+    let stored = host::get(key)?;
+    let (at, body) = stored.split_at_checked(8)?;
+    let at = u64::from_le_bytes(at.try_into().ok()?);
+    (now().saturating_sub(at) < TTL).then(|| body.to_vec())
+}
+
+fn now() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |time| time.as_secs())
+}
+
+/// The text of an HTML description: line breaks kept, tags dropped, entities decoded.
+fn plain_text(html: &str) -> String {
+    let mut text = String::new();
+    let mut rest = html;
+    while let Some(start) = rest.find('<') {
+        let Some(end) = rest[start..].find('>') else { break };
+        text.push_str(&rest[..start]);
+        if rest[start..].starts_with("<br") {
+            text.push('\n');
+        }
+        rest = &rest[start + end + 1..];
+    }
+    text.push_str(rest);
+    unescape(&text).trim().to_owned()
+}
+
+fn unescape(text: &str) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(start) = rest.find('&') {
+        let decoded = rest[start + 1..].find(';').and_then(|end| entity(&rest[start + 1..start + 1 + end]).map(|c| (c, end)));
+        out.push_str(&rest[..start]);
+        match decoded {
+            Some((c, end)) => {
+                out.push(c);
+                rest = &rest[start + end + 2..];
+            }
+            None => {
+                out.push('&');
+                rest = &rest[start + 1..];
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+fn entity(name: &str) -> Option<char> {
+    match name {
+        "amp" => Some('&'),
+        "lt" => Some('<'),
+        "gt" => Some('>'),
+        "quot" => Some('"'),
+        "apos" => Some('\''),
+        "nbsp" => Some('\u{a0}'),
+        _ => name.strip_prefix('#')?.parse::<u32>().ok().and_then(char::from_u32),
+    }
+}
+
+/// AniList's 0 to 100 score as a 0 to 10 rating.
+fn rating(score: u32) -> f64 {
+    score as f64 / 10.0
+}
+
+/// The item fields AniList provides; the ones it lacks are left out, so a refresh keeps them.
+fn partial(media: &Media) -> Value {
+    let tags: Vec<&str> = media.tags.iter().flatten().filter(|tag| !tag.is_media_spoiler && tag.rank.is_some_and(|rank| rank >= 60)).map(|tag| tag.name.as_str()).collect();
+    let studios: Vec<Value> = media.studios.iter().filter_map(|studios| studios.nodes.as_ref()).flatten().filter(|studio| studio.is_animation_studio).map(|studio| json!({ "Name": studio.name })).collect();
+    let mut fields = json!({
+        "Overview": media.description.as_deref().map(plain_text),
+        "OriginalTitle": media.title.native,
+        "CommunityRating": media.average_score.map(rating),
+        "Genres": media.genres,
+        "Tags": tags,
+        "Studios": studios,
+        "ProviderIds": { "AniList": media.id.to_string() },
+    });
+    if let Some(map) = fields.as_object_mut() {
+        map.retain(|_, value| !value.is_null());
+    }
+    fields
+}
+
+fn image(kind: &str, url: String) -> RemoteImage {
+    RemoteImage { kind: kind.into(), url, language: None, width: None, height: None }
+}
+
+pub struct Anilist;
+
+impl Extension for Anilist {
+    fn item_metadata(item: String) -> Result<Option<String>, String> {
+        Ok(media_of(&item)?.map(|media| partial(&media).to_string()))
+    }
+
+    fn item_images(item: String) -> Result<Vec<RemoteImage>, String> {
+        let Some(media) = media_of(&item)? else { return Ok(Vec::new()) };
+        let cover = media.cover_image.and_then(|cover| cover.extra_large).map(|url| image("Primary", url));
+        Ok(cover.into_iter().chain(media.banner_image.map(|url| image("Banner", url))).collect())
+    }
+}
+
+larafin_sdk::export!(Anilist);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn html_becomes_text_with_line_breaks() {
+        assert_eq!(plain_text("A<br><br>B <i>x</i>"), "A\n\nB x");
+        assert_eq!(plain_text("a < b"), "a < b");
+    }
+
+    #[test]
+    fn entities_are_decoded_once() {
+        assert_eq!(plain_text("A&amp;B &lt;i&gt; &quot;&#39;&apos;&#65;&nbsp;&amp;lt; &x; &"), "A&B <i> \"''A\u{a0}&lt; &x; &");
+    }
+
+    #[test]
+    fn score_is_out_of_ten() {
+        assert_eq!(rating(85), 8.5);
+    }
+
+    #[test]
+    fn partial_item_keeps_only_what_anilist_knows() {
+        let media: Media = serde_json::from_str(
+            r#"{"id":5,"title":{"native":"進撃"},"description":"A<br>B","averageScore":85,"genres":["Action"],
+            "tags":[{"name":"Shounen","rank":70,"isMediaSpoiler":false},{"name":"Spoiler","rank":90,"isMediaSpoiler":true},
+            {"name":"Low","rank":10,"isMediaSpoiler":false}],
+            "studios":{"nodes":[{"name":"MAPPA","isAnimationStudio":true},{"name":"Other","isAnimationStudio":false}]},
+            "coverImage":{"extraLarge":"x"},"bannerImage":null}"#,
+        )
+        .unwrap();
+        let value = partial(&media);
+        assert_eq!(value["Overview"], "A\nB");
+        assert_eq!(value["OriginalTitle"], "進撃");
+        assert_eq!(value["CommunityRating"], 8.5);
+        assert_eq!(value["Tags"], json!(["Shounen"]));
+        assert_eq!(value["Studios"], json!([{ "Name": "MAPPA" }]));
+        assert_eq!(value["ProviderIds"]["AniList"], "5");
+    }
+}

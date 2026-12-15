@@ -1,0 +1,20 @@
+manifest:
+  name: "Trakt"
+  description: "Scrobbles each user's playback to Trakt live, and marks as played the movies and episodes they watched on Trakt, every six hours."
+  settings:
+    client_id:
+      label: "Client ID"
+      help: "Of a Trakt API application"
+    client_secret:
+      label: "Client secret"
+  tasks:
+    sync: "Import the watched titles from Trakt"
+title: "Trakt"
+linked: "Linked: playback is sent to Trakt, and watched titles are imported every six hours."
+unlinked: "Not linked."
+link: "Link Trakt"
+unlink: "Unlink"
+enter: "Open the link and enter this code:"
+waiting: "Waiting for the approval..."
+failed: "Trakt did not answer."
+loading: "Loading..."

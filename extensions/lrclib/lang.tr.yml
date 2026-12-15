@@ -1,0 +1,7 @@
+manifest:
+  name: "LRCLIB"
+  description: "Bir parçanın senkronize şarkı sözlerini LRCLIB (lrclib.net) üzerinde bulur, yoksa düz sözleri."
+  settings:
+    prefer_synced:
+      label: "Senkronize sözleri tercih et"
+      help: "Kapalıysa önce düz söz kullanılır, senkronize söz yalnızca yoksa"

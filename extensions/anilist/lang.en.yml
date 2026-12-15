@@ -1,0 +1,7 @@
+manifest:
+  name: "AniList"
+  description: "Adds anime metadata from AniList to series and movies: overview, score, genres, tags, studios and artwork."
+  settings:
+    genres:
+      label: "Genres"
+      help: "Series and movies with one of these genres, or with an AniList id, get AniList's metadata"
