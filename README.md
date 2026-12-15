@@ -518,10 +518,12 @@ New hooks:
 | `ldap` (LDAP) | Signs users in against an LDAP directory, creates their account at the first sign-in, and grants administrator rights by filter. Disabled by default |
 | `newsletter` (Newsletter) | E-mails a digest of the movies, episodes and albums added since the last one, daily or weekly. Disabled by default |
 | `lrclib` (LRCLIB) | Synced or plain lyrics of a track from LRCLIB |
+| `omdb` (OMDb) | IMDb rating, and Rotten Tomatoes or Metacritic critic rating, of movies and series from OMDb, on refresh. Disabled by default |
 | `oidc` (OpenID Connect) | Signs users in with an OpenID Connect provider; its groups decide who may sign in and who is an administrator. Disabled by default |
 | `opensubtitles` (OpenSubtitles) | Subtitle search and download from OpenSubtitles.com. Disabled by default |
 | `playback-stats` (Playback statistics) | Keeps each playback and shows administrators the statistics: time per user, top items, days, hours, kinds and clients |
 | `prometheus` (Prometheus) | Users, items, sessions, streams, libraries and version as Prometheus metrics, for administrators |
+| `reports` (Reports) | A sortable table of the library for administrators, with filters for items missing an overview, a poster, ids or subtitles, and CSV export of the items and of the activity log |
 | `recommendations` (Recommendations) | Home page shelves picked for each user, mixed with the library's own shelves, with popularity data from TMDB |
 | `scrub-frames` (Frames of the video) | Pictures of the video around the position you seek to |
 | `seerr` (Seerr) | Seerr's rows, search results, request status and recommendations in the web client. Disabled by default |
