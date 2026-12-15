@@ -388,6 +388,7 @@ PostgreSQL trades memory for speed on the heavier routes (searches, sorted listi
 | Setting | Default in `compose.yaml` | Effect, measured on the bench |
 |---|---|---|
 | `cinema-mode` (Cinema mode) | Trailers of unwatched movies and a pre-roll before a movie, for users who turn cinema mode on |
+| `continue-watching` (Remove from Continue Watching) | A menu command that takes a started title out of Continue Watching without marking it played |
 | `pause-screen` (Pause screen) | After a few seconds of pause, the title's logo, end time, rating and overview over the dimmed picture |
 | `pipeline_lanes` in `DATABASE_URL` | 32 | PostgreSQL uses about 275 MiB under load (PSS). With `&pipeline_lanes=8`: about 115 MiB, the same speed on single-item routes, 10 to 30 % less throughput on listings, searches and Similar. |
 | `shared_buffers`, `wal_level=minimal`, `max_wal_senders=0` (`db` command) | 32MB, minimal, 0 | 7 to 20 MiB less than PostgreSQL's defaults at the same throughput. `minimal` rules out replication and point-in-time recovery: back up with `pg_dump`. |
