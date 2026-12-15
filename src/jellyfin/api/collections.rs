@@ -1,3 +1,4 @@
+use crate::jellyfin::api::users::UserChoice;
 use laravel::db::{self, col};
 use laravel::model::create;
 use laravel::http::NoContent;
@@ -93,7 +94,8 @@ pub struct Holding {
 }
 
 /// `GET /items/{id}/collections?startIndex=&limit=`: the BoxSets that list the item; 404 when the user cannot see it.
-pub async fn of_item(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(query): Query<Holding>, Query(shape): Query<Shape>) -> laravel::Result<Scoped<ItemView, Page<Item>>> {
+pub async fn of_item(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Params(id): Params<String>, Query(query): Query<Holding>, Query(shape): Query<Shape>) -> laravel::Result<Scoped<ItemView, Page<Item>>> {
+    let user = choice.user(me).await?;
     let id = parse_id(&id).or_abort(404)?;
     if !Item::query().filter(items::visible(&user).await? & Item::id.eq(id)).exists().await? {
         return Err(laravel::abort(404));

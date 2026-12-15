@@ -1,3 +1,4 @@
+use crate::jellyfin::api::users::UserChoice;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use laravel::db::{self, col};
@@ -330,7 +331,8 @@ pub(crate) async fn name_detail<T>(resource: T, name: &str) -> laravel::Result<N
 }
 
 /// `GET /genres`: genres with at least one item matching the filters, by name.
-pub async fn genres(auth: Authenticated<User>, query: Query<ItemQuery>, page: Query<Paging>, shape: Query<Shape>) -> laravel::Result<Json<Page<Named>>> {
+pub async fn genres(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, query: Query<ItemQuery>, page: Query<Paging>, shape: Query<Shape>) -> laravel::Result<Json<Page<Named>>> {
+    let auth = Authenticated(choice.user(me).await?);
     let counted = counts_asked(&query, &shape);
     genres_of(auth, query, page, shape, counted).await
 }
@@ -366,7 +368,8 @@ async fn genres_of(Authenticated(user): Authenticated<User>, Query(query): Query
 }
 
 /// `GET /genres/{name}`: one genre with its counts; an unknown name is a genre without items, as Jellyfin makes one.
-pub async fn genre(auth: Authenticated<User>, name: Params<String>, query: Query<ItemQuery>) -> laravel::Result<Json<NameDetail<Named>>> {
+pub async fn genre(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, name: Params<String>, query: Query<ItemQuery>) -> laravel::Result<Json<NameDetail<Named>>> {
+    let auth = Authenticated(choice.user(me).await?);
     genre_of("Genre", auth, name, query).await
 }
 
@@ -381,7 +384,8 @@ async fn genre_of(kind: &'static str, Authenticated(user): Authenticated<User>, 
 }
 
 /// `GET /music_genres`: the genres of at least one track or album, as `MusicGenre`.
-pub async fn music_genres(auth: Authenticated<User>, Query(mut query): Query<ItemQuery>, page: Query<Paging>, shape: Query<Shape>) -> laravel::Result<Json<Page<Named>>> {
+pub async fn music_genres(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Query(mut query): Query<ItemQuery>, page: Query<Paging>, shape: Query<Shape>) -> laravel::Result<Json<Page<Named>>> {
+    let auth = Authenticated(choice.user(me).await?);
     // Jellyfin counts a music genre's items only when asked: the kinds forced here are not a request for counts.
     let counted = shape.has("ItemCounts");
     query.include_item_types = Some("Audio,MusicAlbum".to_owned());
@@ -391,17 +395,20 @@ pub async fn music_genres(auth: Authenticated<User>, Query(mut query): Query<Ite
 }
 
 /// `GET /music_genres/{name}`: one genre as `MusicGenre`.
-pub async fn music_genre(auth: Authenticated<User>, name: Params<String>, query: Query<ItemQuery>) -> laravel::Result<Json<NameDetail<Named>>> {
+pub async fn music_genre(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, name: Params<String>, query: Query<ItemQuery>) -> laravel::Result<Json<NameDetail<Named>>> {
+    let auth = Authenticated(choice.user(me).await?);
     genre_of("MusicGenre", auth, name, query).await
 }
 
 /// `GET /artists`: the music artists by name.
-pub async fn artists(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>, Query(page): Query<Paging>, Query(shape): Query<Shape>) -> laravel::Result<Scoped<ItemView, Page<Item>>> {
+pub async fn artists(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Query(query): Query<ItemQuery>, Query(page): Query<Paging>, Query(shape): Query<Shape>) -> laravel::Result<Scoped<ItemView, Page<Item>>> {
+    let user = choice.user(me).await?;
     artist_page(&user, query, page, shape, server_id(), false).await
 }
 
 /// `GET /artists/album_artists`: the music artists that have an album.
-pub async fn album_artists(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>, Query(page): Query<Paging>, Query(shape): Query<Shape>) -> laravel::Result<Scoped<ItemView, Page<Item>>> {
+pub async fn album_artists(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Query(query): Query<ItemQuery>, Query(page): Query<Paging>, Query(shape): Query<Shape>) -> laravel::Result<Scoped<ItemView, Page<Item>>> {
+    let user = choice.user(me).await?;
     artist_page(&user, query, page, shape, server_id(), true).await
 }
 
@@ -447,7 +454,8 @@ async fn artist_page(user: &User, query: ItemQuery, page: Paging, shape: Shape, 
 }
 
 /// `GET /artists/{name}`: one music artist; an unknown name is an artist without items, as Jellyfin makes one.
-pub async fn artist(Authenticated(user): Authenticated<User>, Params(name): Params<String>) -> laravel::Result<UseApi<Response, Json<Item>>> {
+pub async fn artist(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Params(name): Params<String>) -> laravel::Result<UseApi<Response, Json<Item>>> {
+    let user = choice.user(me).await?;
     let Some(mut item) = listing::eager(Item::query().filter(Item::kind.eq("MusicArtist") & Item::name.eq(&name)), &Shape::full(), &user).first().await? else {
         let id = crate::jellyfin::name_id::name_id("MusicArtist", &name);
         let resource = Named { counts: NameCounts::of(Some(&Tally::new()), ""), ..Named::new("MusicArtist", id.simple().to_string(), &name, server_id(), Some(name_user_data("Artist", &name, &id.simple().to_string(), false))) };
@@ -466,7 +474,8 @@ pub async fn artist(Authenticated(user): Authenticated<User>, Params(name): Para
 }
 
 /// `GET /persons`: every person, by name, with a primary image tag when one is stored.
-pub async fn persons(Authenticated(user): Authenticated<User>, Query(page): Query<Paging>, Query(filter): Query<PersonFilter>, Query(shape): Query<Shape>) -> laravel::Result<Scoped<PersonView, Page<Person>>> {
+pub async fn persons(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Query(page): Query<Paging>, Query(filter): Query<PersonFilter>, Query(shape): Query<Shape>) -> laravel::Result<Scoped<PersonView, Page<Person>>> {
+    let user = choice.user(me).await?;
     let favorites = favorite_names(&user).await?;
     let mut base = Person::query();
     let credited = |c: db::Condition| Person::id.is_in(db::table("item_person").select(["person_id"]).filter(c));
@@ -522,7 +531,8 @@ pub async fn persons(Authenticated(user): Authenticated<User>, Query(page): Quer
 }
 
 /// `GET /persons/{name}`: one person, or 404.
-pub async fn person(Authenticated(user): Authenticated<User>, Params(name): Params<String>) -> laravel::Result<Scoped<PersonView, Person>> {
+pub async fn person(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Params(name): Params<String>) -> laravel::Result<Scoped<PersonView, Person>> {
+    let user = choice.user(me).await?;
     let person = Person::query().filter(Person::name.eq(name)).first_or_fail().await?;
     let view = PersonView { server_id: server_id().to_owned(), favorites: favorite_names(&user).await?, user_data: true, tally: None };
     Ok(Scoped(view, person))
@@ -531,7 +541,8 @@ pub async fn person(Authenticated(user): Authenticated<User>, Params(name): Para
 /// `GET /items/{id}/similar`: as Jellyfin 12.4's local providers. A movie or trailer ranks items by shared genres,
 /// tags, studios, directors and actors; a series, album, artist or track takes random items of its kind that share
 /// a genre or a tag; anything else has none.
-pub async fn similar(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(page): Query<Paging>, Query(shape): Query<Shape>) -> laravel::Result<Scoped<ItemView, Page<Item>>> {
+pub async fn similar(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Params(id): Params<String>, Query(page): Query<Paging>, Query(shape): Query<Shape>) -> laravel::Result<Scoped<ItemView, Page<Item>>> {
+    let user = choice.user(me).await?;
     let id = parse_id(&id).or_abort(404)?;
     let item = find_visible(id, &user).await?.or_abort(404)?;
     // Bounded: the ranking keeps `3 × limit` candidates.
@@ -562,7 +573,8 @@ pub async fn similar(Authenticated(user): Authenticated<User>, Params(id): Param
 }
 
 /// IntroProviders: the videos the `intros` extensions play before an item, those the user may see, in their order.
-pub async fn intros(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(shape): Query<Shape>) -> laravel::Result<Scoped<ItemView, Page<Item>>> {
+pub async fn intros(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Params(id): Params<String>, Query(shape): Query<Shape>) -> laravel::Result<Scoped<ItemView, Page<Item>>> {
+    let user = choice.user(me).await?;
     let id = parse_id(&id).or_abort(404)?;
     find_visible(id, &user).await?.or_abort(404)?;
     let ids = crate::extensions::calls::intros(id, user.id).await;
@@ -578,7 +590,7 @@ pub async fn intros(Authenticated(user): Authenticated<User>, Params(id): Params
 }
 
 pub async fn intros_for_user(user: Authenticated<User>, Params((_, id)): Params<(String, String)>, shape: Query<Shape>) -> laravel::Result<Scoped<ItemView, Page<Item>>> {
-    intros(user, Params(id), shape).await
+    intros(user, Query(UserChoice::default()), Params(id), shape).await
 }
 
 /// MovieSimilarItemsProvider: weights per shared value, the best `3 × limit` kept before the kind and access filters.
@@ -705,7 +717,8 @@ pub struct SearchHints {
 }
 
 /// `GET /search/hints`: the items, people, genres and studios matching the term, best match first; like Jellyfin, a missing term is a 400.
-pub async fn hints(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>, Query(page): Query<Paging>) -> laravel::Result<Json<SearchHints>> {
+pub async fn hints(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Query(query): Query<ItemQuery>, Query(page): Query<Paging>) -> laravel::Result<Json<SearchHints>> {
+    let user = choice.user(me).await?;
     let term = searched(&query).or_abort(400)?;
     let limit = page.limit.unwrap_or(20);
     let mut found = crate::jellyfin::api::search::candidates(&user, &query, term, limit).await?;
@@ -734,7 +747,8 @@ pub struct Filters {
 }
 
 /// `GET /items/filters`: the genres, official ratings and years of the items under a parent.
-pub async fn filters(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>) -> laravel::Result<Json<Filters>> {
+pub async fn filters(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Query(query): Query<ItemQuery>) -> laravel::Result<Json<Filters>> {
+    let user = choice.user(me).await?;
     if let Some(mut facets) = engine_facets(&user, &query, &["genres", "official_rating", "tags", "year"]).await? {
         let mut values = |field: &str| facets.remove(field).unwrap_or_default();
         // The genres come in the database's order, as SQL sorts them; the ratings and years by value.
@@ -789,7 +803,8 @@ pub(crate) async fn all_genres() -> laravel::Result<Vec<(Uuid, String)>> {
 }
 
 /// `GET /studios`: studios of the items matching the filters, by name.
-pub async fn studios(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>, Query(page): Query<Paging>, Query(shape): Query<Shape>) -> laravel::Result<Json<Page<Named>>> {
+pub async fn studios(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Query(query): Query<ItemQuery>, Query(page): Query<Paging>, Query(shape): Query<Shape>) -> laravel::Result<Json<Page<Named>>> {
+    let user = choice.user(me).await?;
     let (favorite, query) = query.take_favorite();
     let studios = match engine_facets(&user, &query, &["studios"]).await? {
         Some(mut facets) => facets.remove("studios").unwrap_or_default().into_iter().collect(),
@@ -810,7 +825,8 @@ pub async fn studios(Authenticated(user): Authenticated<User>, Query(query): Que
 }
 
 /// `GET /studios/{name}`: one studio with its counts; an unknown name is a studio without items, as Jellyfin makes one.
-pub async fn studio(Authenticated(user): Authenticated<User>, Params(name): Params<String>, Query(query): Query<ItemQuery>) -> laravel::Result<Json<NameDetail<Named>>> {
+pub async fn studio(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Params(name): Params<String>, Query(query): Query<ItemQuery>) -> laravel::Result<Json<NameDetail<Named>>> {
+    let user = choice.user(me).await?;
     let id = resources::studio_id(&name);
     let favorite = favorite_names(&user).await?.contains(&id);
     let tally = studio_counts(&user, &query, std::slice::from_ref(&name)).await?;
@@ -837,7 +853,8 @@ pub struct Counts {
 }
 
 /// `GET /items/counts`: the items the user sees (with `isFavorite`, only their favorites or the others), by type.
-pub async fn counts(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>) -> laravel::Result<Json<Counts>> {
+pub async fn counts(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Query(query): Query<ItemQuery>) -> laravel::Result<Json<Counts>> {
+    let user = choice.user(me).await?;
     // The grouped count: the model query has no group_by or aggregate select.
     let rows = conditions(&user, &query).await?.into_iter().fold(db::table("items"), |q, c| q.filter(c))
         .select(("kind", col("*").count().alias("total")))
@@ -869,8 +886,9 @@ struct KindCount {
 }
 
 /// Media segments, intros and channels: an empty page.
-pub async fn empty_page() -> Json<Page> {
-    Json(Page { items: Vec::new(), total_record_count: 0, start_index: 0, owner_id: None })
+pub async fn empty_page(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>) -> laravel::Result<Json<Page>> {
+    choice.user(me).await?;
+    Ok(Json(Page { items: Vec::new(), total_record_count: 0, start_index: 0, owner_id: None }))
 }
 
 /// Special features and local trailers: an empty array.

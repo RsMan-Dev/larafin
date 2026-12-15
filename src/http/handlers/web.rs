@@ -166,7 +166,7 @@ pub async fn home(me: Authenticated<User>, request: Request) -> laravel::Result<
         let (user, display, views) = tokio::join!(
             users::show(me.clone(), Params(me.0.id.simple().to_string())),
             display(&me),
-            items::user_views(me.clone()),
+            items::user_views(me.clone(), Query(users::UserChoice::default())),
         );
         sent([("user", answer(user).await), ("display", answer(display).await), ("views", answer(views).await)])
     };
@@ -177,7 +177,7 @@ pub async fn home(me: Authenticated<User>, request: Request) -> laravel::Result<
 pub async fn library(me: Authenticated<User>, Params(id): Params<Uuid>, request: Request) -> laravel::Result<Page> {
     let id = id.simple().to_string();
     let sent = if visit(&request) { Sent::new() } else {
-        let (view, display) = tokio::join!(items::show(me.clone(), Params(id.clone()), request), display(&me));
+        let (view, display) = tokio::join!(items::show(me.clone(), Query(users::UserChoice::default()), Params(id.clone()), request), display(&me));
         sent([("view", answer(view).await), ("display", answer(display).await)])
     };
     Ok(inertia::render("Library", props! { id => id, sent => sent }))
@@ -188,8 +188,8 @@ pub async fn item(me: Authenticated<User>, Params(id): Params<Uuid>, request: Re
     let id = id.simple().to_string();
     let sent = if visit(&request) { Sent::new() } else {
         let (item, similar) = tokio::join!(
-            items::show(me.clone(), Params(id.clone()), request),
-            browse::similar(me.clone(), Params(id.clone()), Query(browse::Paging::first(12)), Query(Shape::default())),
+            items::show(me.clone(), Query(users::UserChoice::default()), Params(id.clone()), request),
+            browse::similar(me.clone(), Query(users::UserChoice::default()), Params(id.clone()), Query(browse::Paging::first(12)), Query(Shape::default())),
         );
         sent([("item", answer(item).await), ("similar", answer(similar).await)])
     };

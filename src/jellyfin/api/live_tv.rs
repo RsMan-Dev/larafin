@@ -17,6 +17,7 @@ use sha2::{Digest, Sha256};
 use crate::config::server::{Server, server_id};
 use crate::config::transcoding::Transcoding;
 use crate::jellyfin::api::browse::Paging;
+use crate::jellyfin::api::users::UserChoice;
 use crate::jellyfin::api::listing::Page;
 use crate::jellyfin::defaults;
 use crate::jellyfin::api::{dashboard, items, playback};
@@ -498,8 +499,9 @@ pub async fn guide_info(Authenticated(me): Authenticated<User>) -> laravel::Resu
 }
 
 /// `GET /live_tv/channels`: the channels by name, a page at a time.
-pub async fn channels(Authenticated(me): Authenticated<User>, Query(page): Query<Paging>, Query(q): Query<ChannelQuery>) -> laravel::Result<Scoped<(ProgramView, ChannelView), Page<Channel>>> {
-    channel_page(&me, page.start_index, page.limit, q.is_favorite, server_id()).await
+pub async fn channels(Authenticated(me): Authenticated<User>, Query(who): Query<UserChoice>, Query(page): Query<Paging>, Query(q): Query<ChannelQuery>) -> laravel::Result<Scoped<(ProgramView, ChannelView), Page<Channel>>> {
+    let user = who.user(me).await?;
+    channel_page(&user, page.start_index, page.limit, q.is_favorite, server_id()).await
 }
 
 /// The channels as `/live_tv/channels` and `/items?IncludeItemTypes=TvChannel` list them, after the live TV access check.
@@ -539,17 +541,19 @@ pub struct ChannelQuery {
 }
 
 /// `GET /channels/{id}/features` and `/items`: no channel plugin is installed, so no id names a channel; Jellyfin's null channel is an ArgumentException, a 400.
-pub async fn not_a_channel(Authenticated(_): Authenticated<User>) -> laravel::Result<NoContent> {
+pub async fn not_a_channel(Authenticated(me): Authenticated<User>, Query(who): Query<UserChoice>) -> laravel::Result<NoContent> {
+    who.user(me).await?;
     Err(laravel::abort(400))
 }
 
 /// `GET /live_tv/channels/{id}`: a channel, else the library item of that id as Jellyfin's `GetItemById` finds it.
-pub async fn channel(Authenticated(me): Authenticated<User>, Params(id): Params<String>, request: Request) -> laravel::Result<UseApi<Response, Json<Channel>>> {
+pub async fn channel(Authenticated(me): Authenticated<User>, Query(who): Query<UserChoice>, Params(id): Params<String>, request: Request) -> laravel::Result<UseApi<Response, Json<Channel>>> {
+    let user = who.user(me.clone()).await?;
     me.authorize(AdminPolicy::live_tv_access, ()).await?;
     let Some(channel) = Channel::find(uuid(Some(&id))?).await? else {
-        return Ok(Response::new(items::show(Authenticated(me), Params(id), request).await?.into_inner()).into());
+        return Ok(Response::new(items::show(Authenticated(user), Query(UserChoice::default()), Params(id), request).await?.into_inner()).into());
     };
-    Ok(one(&channel, &me, server_id()).await?.into_response().into())
+    Ok(one(&channel, &user, server_id()).await?.into_response().into())
 }
 
 /// One channel with its programme on air, as `/live_tv/channels/{id}` and `/items/{id}` answer it.
@@ -561,7 +565,8 @@ pub async fn one<'a>(channel: &'a Channel, me: &User, server_id: &str) -> larave
 }
 
 /// `GET /live_tv/programs`: the programmes matching the filters, by start.
-pub async fn programs(Authenticated(me): Authenticated<User>, Query(q): Query<ProgramQuery>) -> laravel::Result<Scoped<ProgramView, Page<Program>>> {
+pub async fn programs(Authenticated(me): Authenticated<User>, Query(who): Query<UserChoice>, Query(q): Query<ProgramQuery>) -> laravel::Result<Scoped<ProgramView, Page<Program>>> {
+    who.user(me.clone()).await?;
     me.authorize(AdminPolicy::live_tv_access, ()).await?;
     list(q, server_id()).await
 }
@@ -653,18 +658,20 @@ async fn list(q: ProgramQuery, server_id: &str) -> laravel::Result<Scoped<Progra
 }
 
 /// `GET /live_tv/programs/recommended`: the programmes on now or coming up, by start.
-pub async fn recommended(Authenticated(me): Authenticated<User>, Query(q): Query<ProgramQuery>) -> laravel::Result<Scoped<ProgramView, Page<Program>>> {
+pub async fn recommended(Authenticated(me): Authenticated<User>, Query(who): Query<UserChoice>, Query(q): Query<ProgramQuery>) -> laravel::Result<Scoped<ProgramView, Page<Program>>> {
+    who.user(me.clone()).await?;
     me.authorize(AdminPolicy::live_tv_access, ()).await?;
     list(q, server_id()).await
 }
 
 /// `GET /live_tv/programs/{id}`: a programme, else the library item of that id as Jellyfin's `GetItemById` finds it.
-pub async fn program(Authenticated(me): Authenticated<User>, Params(id): Params<String>, request: Request) -> laravel::Result<UseApi<Response, Json<Program>>> {
+pub async fn program(Authenticated(me): Authenticated<User>, Query(who): Query<UserChoice>, Params(id): Params<String>, request: Request) -> laravel::Result<UseApi<Response, Json<Program>>> {
+    let user = who.user(me.clone()).await?;
     me.authorize(AdminPolicy::live_tv_access, ()).await?;
     let Some(program) = Program::find(uuid(Some(&id))?).await? else {
-        return Ok(Response::new(items::show(Authenticated(me), Params(id), request).await?.into_inner()).into());
+        return Ok(Response::new(items::show(Authenticated(user), Query(UserChoice::default()), Params(id), request).await?.into_inner()).into());
     };
-    Ok(one_program(&program, &me, server_id()).await?.into_response().into())
+    Ok(one_program(&program, &user, server_id()).await?.into_response().into())
 }
 
 /// One programme with its channel's name, as `/live_tv/programs/{id}` and `/items/{id}` answer it.
@@ -690,7 +697,8 @@ pub(crate) async fn program_page(ids: &[Uuid], me: &User, server_id: &str) -> la
 }
 
 /// `POST /live_streams/open`: the channel named by `ItemId` as a media source that plays through its stream file.
-pub async fn open_stream(Authenticated(me): Authenticated<User>, input: ValidRequest<OpenStream>) -> laravel::Result<Json<LiveStreamResponse>> {
+pub async fn open_stream(Authenticated(me): Authenticated<User>, Query(who): Query<UserChoice>, input: ValidRequest<OpenStream>) -> laravel::Result<Json<LiveStreamResponse>> {
+    who.user(me.clone()).await?;
     me.authorize(AdminPolicy::live_tv_access, ()).await?;
     let channel = Channel::find(uuid(input.item_id.as_deref())?).await?.or_abort(404)?;
     let token = auth::token(input.request(), crate::jellyfin::api::dashboard::legacy_authorization().await?).unwrap_or_default();
@@ -755,7 +763,8 @@ pub async fn stream_file(Authenticated(me): Authenticated<User>, Params((id, _fi
 }
 
 /// `GET|POST /items/{id}/playback_info`: a channel answers with its stream; anything else goes to `playback::info`.
-pub async fn playback_info(user: Authenticated<User>, Params(id): Params<String>, Query(choice): Query<playback::StreamChoice>, input: ValidRequest<playback::PlaybackInfoBody>) -> laravel::Result<UseApi<Response, Json<playback::PlaybackInfo>>> {
+pub async fn playback_info(Authenticated(me): Authenticated<User>, Query(who): Query<UserChoice>, Params(id): Params<String>, Query(choice): Query<playback::StreamChoice>, input: ValidRequest<playback::PlaybackInfoBody>) -> laravel::Result<UseApi<Response, Json<playback::PlaybackInfo>>> {
+    let user = Authenticated(who.user(me).await?);
     // An item answers without asking the channels: an id is only one of them.
     let item = match resources::parse_id(&id) { Some(id) => crate::jellyfin::api::items::find_visible(id, &user).await?, None => None };
     let channel = if item.is_some() { None } else { find_channel(&id).await? };

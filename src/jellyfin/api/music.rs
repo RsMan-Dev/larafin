@@ -1,5 +1,6 @@
 //! InstantMix from a track, album, artist, playlist or genre, and the lyrics of a track.
 
+use crate::jellyfin::api::users::UserChoice;
 use crate::jellyfin::media;
 use crate::openapi::UseApi;
 use std::path::Path;
@@ -79,13 +80,15 @@ pub struct LyricLine {
 }
 
 /// `GET /items/{id}/instant_mix`, `/songs/{id}/…`, `/albums/{id}/…`, `/artists/{id}/…`, `/playlists/{id}/…`.
-pub async fn by_id(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(query): Query<MixQuery>, Query(shape): Query<Shape>) -> laravel::Result<Scoped<ItemView, Page>> {
+pub async fn by_id(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Params(id): Params<String>, Query(query): Query<MixQuery>, Query(shape): Query<Shape>) -> laravel::Result<Scoped<ItemView, Page>> {
+    let user = choice.user(me).await?;
     let item = super::access::find_visible(parse_id(&id).or_abort(404)?, &user).await?.or_abort(404)?;
     of_item(&user, server_id(), item, query.limit, shape).await
 }
 
 /// `GET /playlists/{id}/instant_mix`: Jellyfin looks the id up as a `Playlist`, so any other item is a 404.
-pub async fn by_playlist(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(query): Query<MixQuery>, Query(shape): Query<Shape>) -> laravel::Result<Scoped<ItemView, Page>> {
+pub async fn by_playlist(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Params(id): Params<String>, Query(query): Query<MixQuery>, Query(shape): Query<Shape>) -> laravel::Result<Scoped<ItemView, Page>> {
+    let user = choice.user(me).await?;
     let item = super::access::find_visible(parse_id(&id).or_abort(404)?, &user).await?.or_abort(404)?;
     if item.kind != "Playlist" {
         return Err(laravel::abort(404));
@@ -100,14 +103,16 @@ pub async fn by_query(Authenticated(user): Authenticated<User>, Query(query): Qu
 }
 
 /// `GET /music_genres/{name}/instant_mix`.
-pub async fn genre(Authenticated(user): Authenticated<User>, Params(name): Params<String>, Query(query): Query<MixQuery>, Query(shape): Query<Shape>) -> laravel::Result<Scoped<ItemView, Page>> {
+pub async fn genre(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Params(name): Params<String>, Query(query): Query<MixQuery>, Query(shape): Query<Shape>) -> laravel::Result<Scoped<ItemView, Page>> {
+    let user = choice.user(me).await?;
     // An unknown name mixes nothing, as Jellyfin's empty genre.
     let genres = Genre::query().filter(Genre::name.eq(name)).pluck(Genre::id).await?;
     mix(&user, server_id(), None, genres, query.limit, shape).await
 }
 
 /// `GET /music_genres/instant_mix?id=`.
-pub async fn genre_by_query(Authenticated(user): Authenticated<User>, Query(query): Query<MixQuery>, Query(shape): Query<Shape>) -> laravel::Result<Scoped<ItemView, Page>> {
+pub async fn genre_by_query(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Query(query): Query<MixQuery>, Query(shape): Query<Shape>) -> laravel::Result<Scoped<ItemView, Page>> {
+    let user = choice.user(me).await?;
     let genre = Genre::query().find_or_fail(parse_id(&query.id.or_abort(400)?).or_abort(400)?).await?;
     mix(&user, server_id(), None, vec![genre.id], query.limit, shape).await
 }

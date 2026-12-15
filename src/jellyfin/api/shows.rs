@@ -1,3 +1,4 @@
+use crate::jellyfin::api::users::UserChoice;
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 
@@ -79,7 +80,8 @@ async fn grouped_series(series: &Item, user: &User) -> laravel::Result<Vec<Uuid>
 }
 
 /// `GET /Shows/{id}/Seasons`: the series' seasons, specials included, by index.
-pub async fn seasons(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(shape): Query<Shape>) -> laravel::Result<Scoped<ItemView, Page<Item>>> {
+pub async fn seasons(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Params(id): Params<String>, Query(shape): Query<Shape>) -> laravel::Result<Scoped<ItemView, Page<Item>>> {
+    let user = choice.user(me).await?;
     let series = series_or_404(&id, &user).await?;
     let ids = grouped_series(&series, &user).await?;
     let mut seasons = listing::eager_series(Item::query().filter(Item::parent_id.is_in(&ids) & Item::kind.eq("Season")), &shape, &user).get().await?;
@@ -91,7 +93,8 @@ pub async fn seasons(Authenticated(user): Authenticated<User>, Params(id): Param
 }
 
 /// `GET /Shows/{id}/Episodes`: optionally one season by id or by number, paged.
-pub async fn episodes(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(filters): Query<EpisodeFilters>, Query(shape): Query<Shape>) -> laravel::Result<Scoped<ItemView, Page<Item>>> {
+pub async fn episodes(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Params(id): Params<String>, Query(filters): Query<EpisodeFilters>, Query(shape): Query<Shape>) -> laravel::Result<Scoped<ItemView, Page<Item>>> {
+    let user = choice.user(me).await?;
     let series = series_or_404(&id, &user).await?;
     let ids = grouped_series(&series, &user).await?;
     // Like the controller: `seasonId` wins, `season` is the first season with that number, an unknown one has no episodes.
@@ -198,7 +201,8 @@ fn normal_before_special(x: &Item, y: &Item) -> Ordering {
 }
 
 /// `GET /Shows/NextUp`: per show whose last episode was finished, the next unplayed one, most recent first.
-pub async fn next_up(Authenticated(user): Authenticated<User>, Query(filters): Query<NextUpFilters>, Query(shape): Query<Shape>) -> laravel::Result<Scoped<ItemView, Page<Item>>> {
+pub async fn next_up(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Query(filters): Query<NextUpFilters>, Query(shape): Query<Shape>) -> laravel::Result<Scoped<ItemView, Page<Item>>> {
+    let user = choice.user(me).await?;
     // Kotlin sends a zoneless `LocalDateTime`, read as UTC like Jellyfin's server clock.
     let cutoff: Option<Timestamp> = filters.next_up_date_cutoff.as_deref().map(|t| t.parse().or_else(|_| format!("{t}Z").parse())).transpose().map_err(|_| laravel::abort(400))?;
     let mut cursors = SeriesProgress::query().filter(SeriesProgress::user_id.eq(user.id) & SeriesProgress::up_next.eq(true));
@@ -258,7 +262,8 @@ pub async fn next_up(Authenticated(user): Authenticated<User>, Query(filters): Q
 }
 
 /// `GET /Shows/Upcoming`: episodes airing after today, soonest first.
-pub async fn upcoming(Authenticated(user): Authenticated<User>, Query(filters): Query<NextUpFilters>, Query(shape): Query<Shape>) -> laravel::Result<Scoped<ItemView, Page<Item>>> {
+pub async fn upcoming(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Query(filters): Query<NextUpFilters>, Query(shape): Query<Shape>) -> laravel::Result<Scoped<ItemView, Page<Item>>> {
+    let user = choice.user(me).await?;
     let limit = filters.limit.unwrap_or(48);
     let conds = vec![Item::kind.eq("Episode") & Item::premiere_date.gt(laravel::time::today())];
     let query = Item::query().filter(Item::kind.eq("Episode") & Item::premiere_date.gt(laravel::time::today()) & items::visible(&user).await?);

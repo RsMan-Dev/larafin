@@ -1,3 +1,4 @@
+use crate::jellyfin::api::users::UserChoice;
 use std::collections::{HashMap, HashSet};
 
 use laravel::db::{self, Condition, col};
@@ -18,7 +19,8 @@ use crate::models::{Item, Library, SeriesProgress, User};
 /// `GET /items/latest`, as Jellyfin 12.4: the newest videos under the parent, else under the user's first library not
 /// excluded from Latest, which picks the rule: a TV library gives one entry per series (`latest_shows`), a movie library
 /// the newest versions, no library both. Episodes of one series then show as the series, counted in ChildCount.
-pub async fn latest(Authenticated(user): Authenticated<User>, Query(mut query): Query<ItemQuery>, Query(shape): Query<Shape>) -> laravel::Result<Scoped<ItemView, Vec<Item>>> {
+pub async fn latest(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Query(mut query): Query<ItemQuery>, Query(shape): Query<Shape>) -> laravel::Result<Scoped<ItemView, Vec<Item>>> {
+    let user = choice.user(me).await?;
     let config = user.configuration.as_ref().map(|c| c.value().clone()).unwrap_or_default();
     if config.hide_played_in_latest {
         query.is_played = query.is_played.or(Some(false));
@@ -213,7 +215,8 @@ async fn latest_shows(user: &User, conds: &[Condition], limit: usize) -> laravel
 }
 
 /// `GET /user_items/resume`: the shows in progress, at their cursor, and the other videos with a saved position, most recent first; like Jellyfin, played ones count too.
-pub async fn resume(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>, Query(shape): Query<Shape>) -> laravel::Result<Scoped<ItemView, Page<Item>>> {
+pub async fn resume(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Query(query): Query<ItemQuery>, Query(shape): Query<Shape>) -> laravel::Result<Scoped<ItemView, Page<Item>>> {
+    let user = choice.user(me).await?;
     // Every playable item here is a video: an audio or book row is empty.
     let videos = query.media_types.as_deref().is_none_or(|types| types.is_empty() || resources::csv(types).iter().any(|t| t.eq_ignore_ascii_case("Video")));
     if !videos {

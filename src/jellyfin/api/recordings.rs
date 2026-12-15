@@ -1,5 +1,6 @@
 //! Live TV timers, series timers and recordings: what the admin books, and what the recorder wrote.
 
+use crate::jellyfin::api::users::UserChoice;
 use laravel::validation::Valid;
 use std::collections::HashMap;
 
@@ -750,7 +751,8 @@ async fn shown(recording: &Recording) -> laravel::Result<Live> {
 }
 
 /// `GET /live_tv/recordings`: as Jellyfin's `GetEmbyRecordingsAsync`, the videos of the recordings libraries, newest first.
-pub async fn recordings(Authenticated(user): Authenticated<User>, Query(q): Query<RecordingQuery>, Query(shape): Query<Shape>) -> laravel::Result<Scoped<ItemView, Page<Item>>> {
+pub async fn recordings(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Query(q): Query<RecordingQuery>, Query(shape): Query<Shape>) -> laravel::Result<Scoped<ItemView, Page<Item>>> {
+    let user = choice.user(me).await?;
     user.authorize(AdminPolicy::live_tv_access, ()).await?;
     let libraries = recorded_libraries(&user).await?;
     let mut base = Item::query().filter(Item::library_id.is_in(libraries.clone()) & Item::kind.is_in(RECORDED_KINDS));
@@ -797,9 +799,10 @@ pub async fn recordings(Authenticated(user): Authenticated<User>, Query(q): Quer
 }
 
 /// `GET /live_tv/recordings/{id}`: a recording is an item; one still being written shows its recording, as every item does.
-pub async fn recording(Authenticated(user): Authenticated<User>, Params(id): Params<String>, request: Request) -> laravel::Result<UseApi<Response, Json<items::Detail>>> {
+pub async fn recording(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Params(id): Params<String>, request: Request) -> laravel::Result<UseApi<Response, Json<items::Detail>>> {
+    let user = choice.user(me).await?;
     user.authorize(AdminPolicy::live_tv_access, ()).await?;
-    items::show(Authenticated(user), Params(id), request).await
+    items::show(Authenticated(user), Query(UserChoice::default()), Params(id), request).await
 }
 
 /// `DELETE /live_tv/recordings/{id}`: the item and its file; a recording still running is stopped first.
@@ -813,7 +816,8 @@ pub async fn destroy_recording(Authenticated(me): Authenticated<User>, Params(id
 }
 
 /// `GET /live_tv/recordings/folders`: the recordings libraries the user may open.
-pub async fn folders(Authenticated(user): Authenticated<User>) -> laravel::Result<Json<Page<items::View>>> {
+pub async fn folders(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>) -> laravel::Result<Json<Page<items::View>>> {
+    let user = choice.user(me).await?;
     user.authorize(AdminPolicy::live_tv_access, ()).await?;
     let mut out = Vec::new();
     for library in Options::load().await?.ensure_libraries().await?.iter().filter(|l| items::library_allowed(&user, Some(l.id))) {

@@ -1,3 +1,4 @@
+use crate::jellyfin::api::users::UserChoice;
 use laravel::validation::Valid;
 use laravel::db::{self, col};
 use laravel::model::{create, update};
@@ -145,7 +146,8 @@ pub struct RatingQuery {
 }
 
 /// `POST /user_items/{id}/rating?likes=`
-pub async fn rate(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(rating): Query<RatingQuery>) -> laravel::Result<Json<UserDataResource>> {
+pub async fn rate(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Params(id): Params<String>, Query(rating): Query<RatingQuery>) -> laravel::Result<Json<UserDataResource>> {
+    let user = choice.user(me).await?;
     user.authorize(AdminPolicy::edit_preferences, ()).await?;
     let item = find_item(&id, &user).await?;
     let mut row = user_item(&user, item.id).await?;
@@ -154,7 +156,8 @@ pub async fn rate(Authenticated(user): Authenticated<User>, Params(id): Params<S
 }
 
 /// `DELETE /user_items/{id}/rating`
-pub async fn unrate(Authenticated(user): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Json<UserDataResource>> {
+pub async fn unrate(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Params(id): Params<String>) -> laravel::Result<Json<UserDataResource>> {
+    let user = choice.user(me).await?;
     user.authorize(AdminPolicy::edit_preferences, ()).await?;
     let item = find_item(&id, &user).await?;
     let mut row = user_item(&user, item.id).await?;
@@ -163,39 +166,43 @@ pub async fn unrate(Authenticated(user): Authenticated<User>, Params(id): Params
 }
 
 /// `POST /user_favorite_items/{id}`
-pub async fn favorite(Authenticated(user): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Json<UserDataResource>> {
+pub async fn favorite(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Params(id): Params<String>) -> laravel::Result<Json<UserDataResource>> {
+    let user = choice.user(me).await?;
     set_favorite(&user, &id, true).await
 }
 
 /// `DELETE /user_favorite_items/{id}`
-pub async fn unfavorite(Authenticated(user): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Json<UserDataResource>> {
+pub async fn unfavorite(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Params(id): Params<String>) -> laravel::Result<Json<UserDataResource>> {
+    let user = choice.user(me).await?;
     set_favorite(&user, &id, false).await
 }
 
 pub async fn favorite_for_user(Authenticated(me): Authenticated<User>, Params((user_id, id)): Params<(String, String)>) -> laravel::Result<Json<UserDataResource>> {
-    favorite(Authenticated(super::users::target(&me, Some(&user_id)).await?), Params(id)).await
+    favorite(Authenticated(super::users::target(&me, Some(&user_id)).await?), Query(super::users::UserChoice::default()), Params(id)).await
 }
 
 pub async fn unfavorite_for_user(Authenticated(me): Authenticated<User>, Params((user_id, id)): Params<(String, String)>) -> laravel::Result<Json<UserDataResource>> {
-    unfavorite(Authenticated(super::users::target(&me, Some(&user_id)).await?), Params(id)).await
+    unfavorite(Authenticated(super::users::target(&me, Some(&user_id)).await?), Query(super::users::UserChoice::default()), Params(id)).await
 }
 
 /// `POST /user_played_items/{id}`: one more play, back to the start.
-pub async fn played(Authenticated(user): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Json<UserDataResource>> {
+pub async fn played(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Params(id): Params<String>) -> laravel::Result<Json<UserDataResource>> {
+    let user = choice.user(me).await?;
     set_played(&user, &id, true).await
 }
 
 /// `DELETE /user_played_items/{id}`
-pub async fn unplayed(Authenticated(user): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Json<UserDataResource>> {
+pub async fn unplayed(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Params(id): Params<String>) -> laravel::Result<Json<UserDataResource>> {
+    let user = choice.user(me).await?;
     set_played(&user, &id, false).await
 }
 
 pub async fn played_for_user(Authenticated(me): Authenticated<User>, Params((user_id, id)): Params<(String, String)>) -> laravel::Result<Json<UserDataResource>> {
-    played(Authenticated(super::users::target(&me, Some(&user_id)).await?), Params(id)).await
+    played(Authenticated(super::users::target(&me, Some(&user_id)).await?), Query(super::users::UserChoice::default()), Params(id)).await
 }
 
 pub async fn unplayed_for_user(Authenticated(me): Authenticated<User>, Params((user_id, id)): Params<(String, String)>) -> laravel::Result<Json<UserDataResource>> {
-    unplayed(Authenticated(super::users::target(&me, Some(&user_id)).await?), Params(id)).await
+    unplayed(Authenticated(super::users::target(&me, Some(&user_id)).await?), Query(super::users::UserChoice::default()), Params(id)).await
 }
 
 /// The user data of a person, genre or studio: its favorite, from `name_favorites`.
@@ -207,7 +214,8 @@ async fn name_data(user: &User, id: &str) -> laravel::Result<Json<UserDataResour
 }
 
 /// `GET /user_items/{id}/user_data`
-pub async fn show_data(Authenticated(user): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Json<UserDataResource>> {
+pub async fn show_data(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Params(id): Params<String>) -> laravel::Result<Json<UserDataResource>> {
+    let user = choice.user(me).await?;
     let Some(item) = visible_item(&id, &user).await? else { return name_data(&user, &id).await };
     // As Jellyfin, reading data of an item never played answers the defaults without storing a row.
     let row = UserItem::first_where(UserItem::user_id.eq(user.id) & UserItem::item_id.eq(item.id)).await?;
@@ -217,11 +225,12 @@ pub async fn show_data(Authenticated(user): Authenticated<User>, Params(id): Par
 }
 
 pub async fn show_data_for_user(Authenticated(me): Authenticated<User>, Params((user_id, id)): Params<(String, String)>) -> laravel::Result<Json<UserDataResource>> {
-    show_data(Authenticated(super::users::target(&me, Some(&user_id)).await?), Params(id)).await
+    show_data(Authenticated(super::users::target(&me, Some(&user_id)).await?), Query(super::users::UserChoice::default()), Params(id)).await
 }
 
 /// `POST /user_items/{id}/user_data`: applies the fields sent; ticks are stored as whole seconds.
-pub async fn update_data(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Valid(input): Valid<UserDataInput>) -> laravel::Result<Json<UserDataResource>> {
+pub async fn update_data(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Params(id): Params<String>, Valid(input): Valid<UserDataInput>) -> laravel::Result<Json<UserDataResource>> {
+    let user = choice.user(me).await?;
     user.authorize(AdminPolicy::edit_preferences, ()).await?;
     let item = find_item(&id, &user).await?;
     let mut row = user_item(&user, item.id).await?;
@@ -241,5 +250,5 @@ pub async fn update_data(Authenticated(user): Authenticated<User>, Params(id): P
 }
 
 pub async fn update_data_for_user(Authenticated(me): Authenticated<User>, Params((user_id, id)): Params<(String, String)>, Valid(input): Valid<UserDataInput>) -> laravel::Result<Json<UserDataResource>> {
-    update_data(Authenticated(super::users::target(&me, Some(&user_id)).await?), Params(id), Valid(input)).await
+    update_data(Authenticated(super::users::target(&me, Some(&user_id)).await?), Query(super::users::UserChoice::default()), Params(id), Valid(input)).await
 }

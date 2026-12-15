@@ -1,5 +1,6 @@
 //! `GET /movies/recommendations`: Jellyfin 12.4's rows of the movies' Suggestions tab, built as `SimilarItemsManager`.
 
+use crate::jellyfin::api::users::UserChoice;
 use laravel::db::{self, col};
 use laravel::prelude::*;
 use laravel::str::Uuid;
@@ -42,7 +43,8 @@ const KINDS: [&str; 4] = ["SimilarToRecentlyPlayed", "SimilarToLikedItem", "HasD
 
 type Row = (usize, String, Uuid, Vec<Item>);
 
-pub async fn index(Authenticated(user): Authenticated<User>, Query(q): Query<RecommendationQuery>, Query(shape): Query<Shape>) -> laravel::Result<Scoped<ItemView, Vec<Recommendation>>> {
+pub async fn index(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Query(q): Query<RecommendationQuery>, Query(shape): Query<Shape>) -> laravel::Result<Scoped<ItemView, Vec<Recommendation>>> {
+    let user = choice.user(me).await?;
     let (categories, per_row) = (q.category_limit, q.item_limit.min(1000));
     let mut movies = Item::query().filter(Item::kind.eq("Movie") & Item::primary_version_id.is_null());
     if let Some(parent) = q.parent_id.as_deref().and_then(parse_id) {

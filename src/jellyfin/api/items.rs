@@ -1,3 +1,4 @@
+use crate::jellyfin::api::users::UserChoice;
 use std::collections::{BTreeMap, HashMap};
 use std::hash::BuildHasherDefault;
 
@@ -318,7 +319,8 @@ pub async fn views() -> laravel::Result<Json<Page<View>>> {
 }
 
 /// `GET /UserViews`: one entry per library the user may open, the grouped libraries merged by kind.
-pub async fn user_views(Authenticated(user): Authenticated<User>) -> laravel::Result<Json<Page<View>>> {
+pub async fn user_views(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>) -> laravel::Result<Json<Page<View>>> {
+    let user = choice.user(me).await?;
     // Independent reads, pipelined on the connection: one round trip for all of them.
     let (mut items, groups, kinds, live) = tokio::try_join!(
         library_views(server_id(), Some(user.clone())),
@@ -850,10 +852,11 @@ fn with_album_artist(names: &[String]) -> Condition {
 /// TrailersController: the items listing restricted to trailers.
 pub async fn trailers(user: Authenticated<User>, Query(mut query): Query<ItemQuery>, shape: Query<Shape>) -> laravel::Result<UseApi<Response, Json<Listing>>> {
     query.include_item_types = Some("Trailer".into());
-    index(user, Query(query), shape).await
+    index(user, Query(UserChoice::default()), Query(query), shape).await
 }
 
-pub async fn index(Authenticated(user): Authenticated<User>, Query(query): Query<ItemQuery>, Query(shape): Query<Shape>) -> laravel::Result<UseApi<Response, Json<Listing>>> {
+pub async fn index(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Query(query): Query<ItemQuery>, Query(shape): Query<Shape>) -> laravel::Result<UseApi<Response, Json<Listing>>> {
+    let user = choice.user(me).await?;
     if query.include_item_types.as_deref() == Some("TvChannel") {
         return Ok(super::live_tv::channel_page(&user, query.start_index, query.limit, None, server_id()).await?.into_response().into());
     }
@@ -1078,7 +1081,8 @@ fn sort_keys(field: &str, user: &User) -> Vec<db::Expr> {
 }
 
 /// `GET /items/{id}`: one item with its genres.
-pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<String>, request: Request) -> laravel::Result<UseApi<Response, Json<Detail>>> {
+pub async fn show(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Params(id): Params<String>, request: Request) -> laravel::Result<UseApi<Response, Json<Detail>>> {
+    let user = choice.user(me).await?;
     let id = parse_id(&id).or_abort(404)?;
     // Ids are UUIDs, unique across tables: the item is looked up first, the library and person only on a miss.
     let mut item = match listing::eager(Item::query(), &Shape::full(), &user).find(id).await? {
@@ -1140,7 +1144,7 @@ pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<S
 
 /// `GET /users/{user_id}/items/{id}`: the user comes from the token, not the path.
 pub async fn show_for_user(user: Authenticated<User>, Params((_, id)): Params<(String, String)>, request: Request) -> laravel::Result<UseApi<Response, Json<Detail>>> {
-    show(user, Params(id), request).await
+    show(user, Query(UserChoice::default()), Params(id), request).await
 }
 
 /// What the embedded engine answers for a search: the keys of the page and the matches in all.

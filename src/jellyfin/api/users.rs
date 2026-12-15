@@ -312,10 +312,20 @@ pub struct PasswordChange {
 }
 
 #[laravel::query]
-#[derive(schemars::JsonSchema)]
+#[derive(schemars::JsonSchema, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct UserChoice {
     user_id: Option<String>,
+}
+
+impl UserChoice {
+    /// The user `?userId=` names, as Jellyfin's `GetUserId`: the caller when absent, anyone for an admin, else 403.
+    pub(crate) async fn user(&self, me: User) -> laravel::Result<User> {
+        if self.user_id.is_none() {
+            return Ok(me);
+        }
+        target(&me, self.user_id.as_deref()).await
+    }
 }
 
 /// `POST /Users/Password?userId=`: a user changes their own password with the current one; an admin sets anyone's.

@@ -375,6 +375,22 @@ async fn latest_and_resume_list_the_user_items(app: Application) -> laravel::Res
 }
 
 #[laravel::test]
+async fn resume_follows_user_id_for_an_admin_only(app: Application) -> laravel::Result<()> {
+    let (user, _, movie, ..) = seed().await?;
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    create!(UserItem { user_id: admin.id, item_id: movie.id, position_ms: 120_000 }).await?;
+    let other = User::factory().create().await?;
+    let (token, admin_token) = (token(&app, &user).await, token(&app, &admin).await);
+    let for_other = format!("/user_items/resume?userId={}", other.id.simple());
+    app.get("/user_items/resume").header("authorization", format!("MediaBrowser Token=\"{}\"", admin_token)).await.assert_ok()
+        .assert_json_path("TotalRecordCount", 1);
+    app.get(&for_other).header("authorization", format!("MediaBrowser Token=\"{}\"", admin_token)).await.assert_ok()
+        .assert_json_path("TotalRecordCount", 0);
+    app.get(&for_other).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_status(403);
+    Ok(())
+}
+
+#[laravel::test]
 async fn a_list_carries_only_the_fields_asked_for(app: Application) -> laravel::Result<()> {
     let (user, library, ..) = seed().await?;
     let alien = create!(Item { library_id: library.id, kind: "Movie", name: "Alien", sort_name: "Alien", overview: "A crew wakes up." }).await?;
