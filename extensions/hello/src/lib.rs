@@ -26,6 +26,29 @@ impl Extension for Hello {
                 host::cache_put("seen", "yes", 60);
                 Response::text(200, &last)
             }
+            "/tools" => {
+                let owner = host::lock("l", 10);
+                let text = format!(
+                    "{}|{}|{}|{}|{}|{}|{}|{}|{}",
+                    host::authenticated_user().is_some_and(|u| u.is_admin),
+                    host::increment("n", 2),
+                    host::cache_add("a", "1", 60),
+                    host::cache_add("a", "2", 60),
+                    owner.is_some(),
+                    host::lock("l", 10).is_some(),
+                    host::throttle("t", 1, 60).is_none(),
+                    host::throttle("t", 1, 60).is_some(),
+                    host::values("n").len(),
+                );
+                if let Some(owner) = owner {
+                    host::unlock("l", &owner);
+                }
+                Response::text(200, &text)
+            }
+            "/user" => match host::authenticated_user() {
+                Some(me) => Response::text(200, &format!("{}|{}", me.name, host::user(&me.id).map(|u| u.name).unwrap_or_default())),
+                None => Response::text(404, "no user"),
+            },
             "/me" => match host::api(&Request::get("/Users/Me")) {
                 Ok(answer) => Response::new(answer.status, "application/json", answer.body),
                 Err(e) => Response::text(502, &e),

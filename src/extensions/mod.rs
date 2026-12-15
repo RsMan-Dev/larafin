@@ -6,7 +6,7 @@ mod host;
 pub mod calls;
 pub mod youtube;
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex, RwLock};
 use std::time::{Duration, UNIX_EPOCH};
@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::models::ExtensionValue;
 
-pub use host::{Caller, EventKind, PlaybackDecision, Request as HostRequest, Response as HostResponse, Server};
+pub use host::{Caller, EventKind, PlaybackDecision, Request as HostRequest, Response as HostResponse, Server, route_in_process};
 
 /// The contract version this host speaks; a manifest naming another is not loaded.
 pub const API: u32 = 1;
@@ -104,6 +104,8 @@ static LOADED: LazyLock<RwLock<BTreeMap<String, Arc<Extension>>>> = LazyLock::ne
 static WATCHING: tokio::sync::Mutex<bool> = tokio::sync::Mutex::const_new(false);
 const ENABLED: &str = ":enabled";
 pub const SETTINGS: &str = ":settings";
+/// The merged settings per extension: emptied when they are saved or the manifests load again.
+static SETTINGS_CACHE: LazyLock<Mutex<HashMap<String, BTreeMap<String, serde_json::Value>>>> = LazyLock::new(Default::default);
 
 /// The `extensions` disk, `storage/extensions` unless `EXTENSIONS_ROOT` says otherwise.
 pub fn dir() -> PathBuf {
@@ -229,6 +231,8 @@ pub async fn reload(folder: &str) -> laravel::Result<()> {
 }
 
 async fn load(folder: &str, dir: PathBuf) -> Extension {
+    // The defaults come from the manifests: a load may change them, so every merged set is dropped.
+    SETTINGS_CACHE.lock().unwrap().clear();
     let manifest = tokio::fs::read(dir.join("extension.json")).await.map_err(|e| e.to_string()).and_then(|b| serde_json::from_slice::<Manifest>(&b).map_err(|e| e.to_string()));
     let (mut manifest, mut error) = match manifest {
         Ok(manifest) => (manifest, None),
@@ -284,11 +288,18 @@ pub async fn put(extension: &str, key: &str, value: Vec<u8>) -> laravel::Result<
         laravel::model::create!(ExtensionValue { value, .. }),
     )
     .await?;
+    if key == SETTINGS {
+        SETTINGS_CACHE.lock().unwrap().remove(extension);
+    }
     Ok(())
 }
 
 pub async fn keys(extension: &str, prefix: &str) -> laravel::Result<Vec<String>> {
     ExtensionValue::query().filter(ExtensionValue::extension.eq(extension) & ExtensionValue::key.starts_with(prefix)).pluck(ExtensionValue::key).await
+}
+
+pub async fn values(extension: &str, prefix: &str) -> laravel::Result<Vec<(String, Vec<u8>)>> {
+    Ok(ExtensionValue::query().filter(ExtensionValue::extension.eq(extension) & ExtensionValue::key.starts_with(prefix)).get().await?.into_iter().map(|v| (v.key, v.value)).collect())
 }
 
 pub async fn forget(extension: &str, key: &str) -> laravel::Result<()> {
@@ -298,11 +309,15 @@ pub async fn forget(extension: &str, key: &str) -> laravel::Result<()> {
 
 /// The settings an extension sees: the manifest's defaults, overridden by what the admin saved.
 pub async fn settings(id: &str) -> laravel::Result<BTreeMap<String, serde_json::Value>> {
+    if let Some(merged) = SETTINGS_CACHE.lock().unwrap().get(id) {
+        return Ok(merged.clone());
+    }
     let mut merged: BTreeMap<String, serde_json::Value> = get(id).map(|e| e.manifest.settings.iter().map(|s| (s.key.clone(), s.default.clone())).collect()).unwrap_or_default();
     if let Some(stored) = value(id, SETTINGS).await? {
         // A value saved empty (null) keeps the default, so the extension still reads its type.
         merged.extend(serde_json::from_slice::<BTreeMap<String, serde_json::Value>>(&stored).unwrap_or_default().into_iter().filter(|(_, v)| !v.is_null()));
     }
+    SETTINGS_CACHE.lock().unwrap().insert(id.to_owned(), merged.clone());
     Ok(merged)
 }
 

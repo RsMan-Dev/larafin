@@ -3,8 +3,9 @@
 
 use std::collections::HashMap;
 use std::ffi::OsString;
+use std::net::SocketAddr;
 use std::path::PathBuf;
-use std::sync::{Arc, LazyLock, Mutex};
+use std::sync::{Arc, LazyLock, Mutex, RwLock};
 use std::time::{Duration, Instant};
 
 use laravel::db;
@@ -13,7 +14,7 @@ use laravel::http::client;
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use wasmtime::component::{Component, HasSelf, Linker, ResourceTable};
-use wasmtime::{Config, Engine, Store, StoreLimits, StoreLimitsBuilder};
+use wasmtime::{Config, Engine, InstanceAllocationStrategy, PoolingAllocationConfig, Store, StoreLimits, StoreLimitsBuilder};
 use wasmtime_wasi::{WasiCtx, WasiCtxView, WasiView};
 
 use crate::config::transcoding::Transcoding;
@@ -32,8 +33,11 @@ pub use larafin::extension::types::{Event, EventKind, Frame, LogLevel, Mail, Pla
 const TICK: Duration = Duration::from_millis(10);
 
 static ENGINE: LazyLock<Engine> = LazyLock::new(|| {
+    let mut pool = PoolingAllocationConfig::default();
+    pool.max_memory_size(512 << 20).total_component_instances(1000).total_core_instances(4000).total_memories(2000).total_tables(2000);
     let mut config = Config::new();
     config.epoch_interruption(true);
+    config.allocation_strategy(InstanceAllocationStrategy::Pooling(pool));
     let engine = Engine::new(&config).expect("the wasmtime engine starts");
     let ticking = engine.clone();
     std::thread::spawn(move || {
@@ -54,6 +58,12 @@ static LINKER: LazyLock<Linker<State>> = LazyLock::new(|| {
 
 /// Sessions (device row, token) of the administrator account an extension with `admin` uses outside a user's request.
 static ADMIN_TOKENS: LazyLock<Mutex<HashMap<String, (i64, String)>>> = LazyLock::new(Default::default);
+/// The application's router: `api` calls it in process instead of over HTTP.
+static ROUTER: RwLock<Option<axum::Router>> = RwLock::new(None);
+
+pub fn route_in_process(router: axum::Router) {
+    *ROUTER.write().unwrap() = Some(router);
+}
 /// Frames one `frames` call returns at most: 72 bytes each.
 const MAX_FRAMES: f64 = 100_000.0;
 
@@ -68,6 +78,8 @@ pub struct Server {
 pub struct Caller {
     pub user: Option<Uuid>,
     pub token: Option<String>,
+    /// The signed-in user's id, name and administrator flag (`user`).
+    pub me: Option<(Uuid, String, bool)>,
     /// The scheduled task a `run-task` call reports its progress to.
     pub task: Option<String>,
     /// On a `login` request: the account `sign-in` chose, signed in once the answer is sent.
@@ -225,6 +237,71 @@ impl larafin::extension::host::Host for State {
         drop(laravel::cache::forget(&self.cache_key(&key)).await);
     }
 
+    async fn cache_add(&mut self, key: String, value: String, seconds: u32) -> bool {
+        laravel::cache::add(&self.cache_key(&key), value, i64::from(seconds).seconds()).await.unwrap_or(false)
+    }
+
+    async fn cache_increment(&mut self, key: String, by: i64, seconds: u32) -> i64 {
+        laravel::cache::increment_or_add(&self.cache_key(&key), by, i64::from(seconds).seconds()).await.unwrap_or(0)
+    }
+
+    async fn lock(&mut self, name: String, seconds: u32) -> Option<String> {
+        let lock = laravel::cache::lock(&self.cache_key(&name), i64::from(seconds).seconds()).ok()?;
+        match lock.acquire().await {
+            Ok(true) => Some(lock.owner().to_owned()),
+            _ => None,
+        }
+    }
+
+    async fn unlock(&mut self, name: String, owner: String) {
+        if let Ok(lock) = laravel::cache::restore_lock(&self.cache_key(&name), &owner) {
+            drop(lock.release().await);
+        }
+    }
+
+    async fn throttle(&mut self, key: String, max: u32, seconds: u32) -> Option<u32> {
+        let limit = laravel::rate_limit::Limit::per(max.max(1), i64::from(seconds.max(1)).seconds());
+        match laravel::rate_limit::attempt(&self.cache_key(&key), limit).await {
+            Ok(Err(refused)) => Some(refused.retry_after().as_secs_f64().ceil().max(1.0) as u32),
+            _ => None,
+        }
+    }
+
+    async fn authenticated_user(&mut self) -> Option<larafin::extension::types::Account> {
+        let (id, name, is_admin) = self.caller.me.clone()?;
+        Some(larafin::extension::types::Account { id: id.simple().to_string(), name, is_admin })
+    }
+
+    async fn user(&mut self, id: String) -> Option<larafin::extension::types::Account> {
+        // other users' names and roles: the same permission as `/Users` through `api`
+        self.allow("api").ok()?;
+        let uuid = Uuid::parse_str(&id).ok()?;
+        let user = User::find(uuid).await.ok().flatten()?;
+        Some(larafin::extension::types::Account { id: uuid.simple().to_string(), name: user.name, is_admin: user.is_admin })
+    }
+
+    async fn values(&mut self, prefix: String) -> Vec<(String, Vec<u8>)> {
+        let values = super::values(&self.id, &prefix).await.unwrap_or_default();
+        values.into_iter().filter(|(k, _)| k.starts_with(&prefix) && !k.starts_with(':')).collect()
+    }
+
+    async fn increment(&mut self, key: String, by: i64) -> i64 {
+        if key.starts_with(':') {
+            return 0;
+        }
+        let Ok(lock) = laravel::cache::lock(&self.cache_key(&format!("kv:{key}")), 10.seconds()) else { return 0 };
+        let id = self.id.clone();
+        lock.block(10.seconds())
+            .get(|| async move {
+                let current = super::value(&id, &key).await?.and_then(|v| std::str::from_utf8(&v).ok()?.parse::<i64>().ok()).unwrap_or(0);
+                let next = current.saturating_add(by);
+                super::put(&id, &key, next.to_string().into_bytes()).await?;
+                Ok(next)
+            })
+            .await
+            .unwrap_or(0)
+    }
+
     async fn fetch(&mut self, request: Request) -> Result<Response, String> {
         self.allow("http")?;
         let url = if request.query.is_empty() { request.path.clone() } else { format!("{}?{}", request.path, request.query) };
@@ -234,14 +311,18 @@ impl larafin::extension::host::Host for State {
     async fn api(&mut self, request: Request) -> Result<Response, String> {
         self.allow("api")?;
         let token = self.api_token().await?;
+        let mut request = request;
+        request.headers.retain(|(name, _)| !name.eq_ignore_ascii_case("authorization"));
+        request.headers.push(("Authorization".into(), format!("MediaBrowser Token=\"{token}\"")));
+        let router = ROUTER.read().unwrap().clone();
+        if let Some(router) = router {
+            return in_process(router, request, self.timeout()).await;
+        }
         let config = laravel::config();
         let server = config.section::<laravel::config::server::Server>();
         let host = if server.host == "0.0.0.0" || server.host == "::" { "127.0.0.1" } else { server.host.as_str() };
         let path = request.path.trim_start_matches('/');
         let url = format!("http://{host}:{}/{path}{}{}", server.port, if request.query.is_empty() { "" } else { "?" }, request.query);
-        let mut request = request;
-        request.headers.retain(|(name, _)| !name.eq_ignore_ascii_case("authorization"));
-        request.headers.push(("Authorization".into(), format!("MediaBrowser Token=\"{token}\"")));
         send(url, request, self.timeout()).await
     }
 
@@ -383,6 +464,22 @@ fn valid_address(address: &str) -> bool {
 struct Message<'a> {
     extension: &'a str,
     data: String,
+}
+
+async fn in_process(router: axum::Router, request: Request, timeout: Duration) -> Result<Response, String> {
+    let method = http::Method::from_bytes(request.method.as_bytes()).map_err(|e| e.to_string())?;
+    let uri = format!("/{}{}{}", request.path.trim_start_matches('/'), if request.query.is_empty() { "" } else { "?" }, request.query);
+    let mut builder = http::Request::builder().method(method).uri(uri);
+    for (name, value) in &request.headers {
+        builder = builder.header(name, value);
+    }
+    let mut sent = builder.body(axum::body::Body::from(request.body)).map_err(|e| e.to_string())?;
+    sent.extensions_mut().insert(axum::extract::ConnectInfo(SocketAddr::from(([127, 0, 0, 1], 0))));
+    let answer = tokio::time::timeout(timeout, tower::ServiceExt::oneshot(router, sent)).await.map_err(|_| "the request timed out".to_owned())?.map_err(|e| e.to_string())?;
+    let status = answer.status().as_u16();
+    let headers = answer.headers().iter().filter_map(|(n, v)| Some((n.as_str().to_owned(), v.to_str().ok()?.to_owned()))).collect();
+    let body = axum::body::to_bytes(answer.into_body(), 64 << 20).await.map_err(|e| e.to_string())?.to_vec();
+    Ok(Response { status, headers, body })
 }
 
 async fn send(url: String, request: Request, timeout: Duration) -> Result<Response, String> {

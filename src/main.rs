@@ -6,7 +6,16 @@ static GLOBAL: tikv_jemallocator::Jemalloc = tikv_jemallocator::Jemalloc;
 
 fn main() -> ExitCode {
     app::config::server::server_id();
-    let code = app::configure().run();
+    let code = match app::configure().try_create() {
+        Ok(application) => {
+            app::extensions::route_in_process(application.clone().into_router());
+            application.run()
+        }
+        Err(error) => {
+            eprintln!("{error}");
+            ExitCode::FAILURE
+        }
+    };
     if app::jellyfin::api::maintenance::restarting() {
         if let Err(error) = app::jellyfin::api::backup::restore_pending() {
             tracing::error!("restore failed: {error}");

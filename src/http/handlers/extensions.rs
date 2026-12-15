@@ -111,7 +111,7 @@ pub async fn call(Authenticated(me): Authenticated<User>, Params((id, path)): Pa
     let body = to_bytes(request.into_http().into_body(), BODY_LIMIT).await.map_err(|_| laravel::abort(413))?.to_vec();
     let user = Some(me.id.simple().to_string());
     let sent = HostRequest { method, path: format!("/{path}"), query, headers, body, user };
-    let answer = calls::handle(extension, Caller { user: Some(me.id), token, ..Caller::default() }, sent).await;
+    let answer = calls::handle(extension, Caller { user: Some(me.id), token, me: Some((me.id, me.name.clone(), me.is_admin)), ..Caller::default() }, sent).await;
     Ok(answered(answer))
 }
 

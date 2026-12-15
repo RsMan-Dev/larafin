@@ -8,7 +8,7 @@ use serde_json::json;
 
 const MANIFEST: &str = r#"{
     "id": "hello", "name": "Hello", "version": "1.0.0", "api": 1,
-    "permissions": ["segments", "auth", "mail"], "hooks": ["routes", "segments", "subtitles", "playback", "auth", "login", "lyrics", "metadata"],
+    "permissions": ["segments", "auth", "mail", "api"], "hooks": ["routes", "segments", "subtitles", "playback", "auth", "login", "lyrics", "metadata"],
     "settings": [{ "key": "greeting", "label": "Greeting", "kind": "text", "default": "hi" }]
 }"#;
 
@@ -22,7 +22,9 @@ fn extensions_app() -> Application {
     // Needs a service of its own: off until the admin turns it on.
     std::fs::create_dir_all(root.join("standby")).unwrap();
     std::fs::write(root.join("standby/extension.json"), r#"{ "id": "standby", "name": "Standby", "version": "1.0.0", "api": 1, "disabled_by_default": true }"#).unwrap();
-    app::testing::configure().with_envs([("EXTENSIONS_ROOT", root.to_str().unwrap())]).create()
+    let app = app::testing::configure().with_envs([("EXTENSIONS_ROOT", root.to_str().unwrap())]).create();
+    extensions::route_in_process(app.clone().into_router());
+    app
 }
 
 async fn lyrics_and_tags(app: &Application, root: &str, guest: &str, library: laravel::str::Uuid) -> laravel::Result<()> {
@@ -74,6 +76,16 @@ async fn an_extension_answers_its_routes_keeps_its_data_and_detects_segments(app
     let cached = |app: &Application, guest: &str| app.get("/extensions/hello/api/cached").header("authorization", guest);
     assert_eq!(cached(&app, &guest).await.text(), "none");
     assert_eq!(cached(&app, &guest).await.text(), "yes");
+
+    // Its host tools: the admin flag, the counter, the cache, the locks and the throttle.
+    let tools = |app: &Application, token: &str| app.get("/extensions/hello/api/tools").header("authorization", token);
+    assert_eq!(tools(&app, &guest).await.text(), "false|2|true|false|true|false|true|true|1");
+    assert!(tools(&app, &guest).await.text().starts_with("false|4|false|false|"));
+    assert!(tools(&app, &root).await.text().starts_with("true|"));
+    assert_eq!(app.get("/extensions/hello/api/user").header("authorization", &guest).await.text(), "guest|guest");
+    let me = app.get("/extensions/hello/api/me").header("authorization", &guest).await;
+    me.assert_ok();
+    assert!(me.text().contains("guest"));
     assert_eq!(laravel::cache::get::<String>("extension:hello:seen").await?.as_deref(), Some("yes"));
     assert_eq!(laravel::cache::get::<String>("seen").await?, None);
 

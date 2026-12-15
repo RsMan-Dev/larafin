@@ -104,16 +104,27 @@ interface types {
         html: string,
         text: string,
     }
+
+    /// A user of larafin: `id` as 32 digits, like `request.user`.
+    record account {
+        id: string,
+        name: string,
+        is-admin: bool,
+    }
 }
 
 /// What larafin offers an extension. Calls outside the manifest's permissions fail with `denied`.
 interface host {
-    use types.{request, response, segment, frame, log-level, mail};
+    use types.{request, response, segment, frame, log-level, mail, account};
 
     log: func(level: log-level, message: string);
 
     /// The extension's settings as the admin saved them, a JSON object (`{}` when unset).
     settings: func() -> string;
+    /// The user the call serves (a route's signed-in user), without a database read.
+    authenticated-user: func() -> option<account>;
+    /// A user by id, with one database read. Permission `api`; none without it.
+    user: func(id: string) -> option<account>;
 
     /// The extension's own key-value store, kept in larafin's database.
     get: func(key: string) -> option<list<u8>>;
@@ -121,11 +132,25 @@ interface host {
     delete: func(key: string);
     /// The stored keys that start with `prefix`.
     keys: func(prefix: string) -> list<string>;
+    /// The stored entries whose keys start with `prefix`, with their values, in one query.
+    values: func(prefix: string) -> list<tuple<string, list<u8>>>;
+    /// Adds `by` to a counter of the store, atomically, and returns its new value; a key starting with `:` gives 0.
+    increment: func(key: string, by: s64) -> s64;
 
     /// larafin's cache, its keys apart from other extensions': an entry is gone after `seconds`, or sooner.
     cache-get: func(key: string) -> option<string>;
     cache-put: func(key: string, value: string, seconds: u32);
     cache-forget: func(key: string);
+    /// Sets the entry only when it is absent; true when it was set.
+    cache-add: func(key: string, value: string, seconds: u32) -> bool;
+    /// Adds `by` to the cache counter, made with `by` when absent, for `seconds`; returns its new value.
+    cache-increment: func(key: string, by: s64, seconds: u32) -> s64;
+    /// Takes the named lock for `seconds`: its owner when taken, none when held elsewhere.
+    lock: func(name: string, seconds: u32) -> option<string>;
+    /// Releases the named lock that `owner` holds.
+    unlock: func(name: string, owner: string);
+    /// Counts an attempt under `key`: none when allowed, else the seconds before the next one (`max` per `seconds`).
+    throttle: func(key: string, max: u32, seconds: u32) -> option<u32>;
 
     /// An outgoing HTTP request to `request.path` (a full URL). Permission `http`.
     fetch: func(request: request) -> result<response, string>;
