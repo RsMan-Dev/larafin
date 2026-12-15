@@ -28,7 +28,7 @@ mod vtt;
 
 pub use audio::{audio_segment, encode_audio};
 pub use master::master_playlist;
-pub use segment::segment;
+pub use segment::{progressive, segment};
 pub(crate) use subtitles::Gone;
 pub use subtitles::{subtitles, track as subtitle_track};
 

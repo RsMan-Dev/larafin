@@ -63,7 +63,7 @@ async fn merged_files_play_as_versions_of_one_movie(app: Application) -> laravel
     let info = app.post(format!("/Items/{l}/PlaybackInfo")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(json!({ "MediaSourceId": s })).await.assert_ok().json();
     assert_eq!(info["MediaSources"].as_array().unwrap().len(), 1);
     assert_eq!(app.get(format!("/Videos/{l}/stream?Static=true&MediaSourceId={s}&ApiKey={t}")).await.assert_ok().text(), "small");
-    app.request(http::Method::HEAD, format!("/Videos/{s}/stream?ApiKey={t}")).await.assert_ok();
+    app.request(http::Method::HEAD, format!("/Videos/{s}/stream?Static=true&ApiKey={t}")).await.assert_ok();
     let file = app.get(format!("/Items/{s}/Download?ApiKey={v}")).await.assert_ok()
         .assert_header("content-disposition", "attachment; filename=\"alien - 720p.mkv\"; filename*=UTF-8''alien%20-%20720p.mkv").text();
     assert_eq!(file, "small");

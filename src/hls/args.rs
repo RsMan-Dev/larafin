@@ -193,6 +193,26 @@ pub(super) fn continuous(
     Ok(args)
 }
 
+/// The progressive transcode of `file` from `start` seconds, to stdout as `container` (`mp4`, `ts`, else Matroska).
+pub(super) fn progressive(ffmpeg: &str, file: &Path, plan: &Plan, start: f64, container: &str) -> laravel::Result<Vec<OsString>> {
+    let mut args: Vec<OsString> = [ffmpeg, "-nostdin", "-v", "error"].map(OsString::from).into();
+    args.extend(plan.video.input().into_iter().map(OsString::from));
+    if start > 0.0 {
+        args.extend(["-ss".into(), format!("{start:.6}").into()]);
+    }
+    args.extend(["-i".into(), file.into()]);
+    video_out(&mut args, file, plan)?;
+    audio(&mut args, plan, start, None);
+    let muxer: &[&str] = match container {
+        "mp4" => &["-f", "mp4", "-movflags", "frag_keyframe+empty_moov"],
+        "ts" => &["-f", "mpegts"],
+        _ => &["-f", "matroska"],
+    };
+    args.extend(muxer.iter().copied().map(OsString::from));
+    args.push("pipe:1".into());
+    Ok(args)
+}
+
 /// The transcoded video as `[v]`: the filter chain, then the encoder's settings.
 fn video_out(args: &mut Vec<OsString>, file: &Path, plan: &Plan) -> laravel::Result<()> {
     args.extend([

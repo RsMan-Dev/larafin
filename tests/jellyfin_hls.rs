@@ -915,3 +915,30 @@ async fn the_main_playlist_counts_runtime_ticks_as_jellyfin_does(app: Applicatio
     assert_eq!(value(lines[1], "runtimeTicks="), value(lines[0], "actualSegmentLengthTicks="));
     Ok(())
 }
+
+#[laravel::test(app = fake_app)]
+async fn a_video_stream_without_static_is_a_progressive_transcode(app: Application) -> laravel::Result<()> {
+    let _local = laravel::storage::fake("local")?;
+    let user = User::factory().create().await?;
+    let video = json!({ "index": 0, "type": "Video", "codec": "h264", "width": 1920, "height": 1080 });
+    laravel::storage::disk("media")?.put("progressive.mkv", b"file".to_vec()).await?;
+    let film = film_with_video("progressive.mkv", video).await?;
+    let (id, token) = (film.id.simple().to_string(), token(&app, &user).await);
+    app.get(format!("/Videos/{id}/stream.mkv?VideoCodec=hevc&AudioCodec=aac&ApiKey={token}")).await.assert_ok();
+    assert!(calls(&["progressive.mkv", "pipe:1"]).last().is_some_and(|c| c.contains("-c:v libx265") && c.contains("-f matroska") && !c.contains("-f hls")));
+    Ok(())
+}
+
+#[laravel::test(app = fake_app)]
+async fn a_video_stream_with_static_is_the_file_and_no_ffmpeg(app: Application) -> laravel::Result<()> {
+    let _local = laravel::storage::fake("local")?;
+    let user = User::factory().create().await?;
+    let video = json!({ "index": 0, "type": "Video", "codec": "h264", "width": 1920, "height": 1080 });
+    laravel::storage::disk("media")?.put("static.mkv", b"file".to_vec()).await?;
+    let film = film_with_video("static.mkv", video).await?;
+    let (id, token) = (film.id.simple().to_string(), token(&app, &user).await);
+    let before = calls(&["static.mkv", "pipe:1"]).len();
+    app.get(format!("/Videos/{id}/stream.mkv?Static=true&ApiKey={token}")).await.assert_ok();
+    assert_eq!(calls(&["static.mkv", "pipe:1"]).len(), before);
+    Ok(())
+}

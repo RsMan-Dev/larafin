@@ -97,6 +97,8 @@ pub struct StreamChoice {
     enable_direct_stream: Option<bool>,
     enable_transcoding: Option<bool>,
     max_streaming_bitrate: Option<i64>,
+    #[serde(rename = "static")]
+    is_static: Option<bool>,
 }
 
 /// The `PlaybackInfoDto` a client sends: only the keys the helpers below read, all optional.
@@ -492,15 +494,33 @@ fn segment_number(segment: &str) -> laravel::Result<i64> {
     segment.split_once('.').and_then(|(n, _)| n.parse().ok()).or_abort(404)
 }
 
-/// `GET /videos/{id}/stream[.{container}]`: the file as stored, with byte ranges for seeking.
-pub async fn stream(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(choice): Query<StreamChoice>) -> laravel::Result<UseApi<Response, media::Video>> {
-    let item = crate::jellyfin::access::playable(&user, resources::parse_id(&id).or_abort(404)?).await?;
-    super::versions::pick(item, choice.media_source_id.as_deref()).await?.stream().map(Into::into)
+/// `GET /videos/{id}/stream[.{container}]`: the file as stored when `Static` asks for it, else a progressive transcode.
+pub async fn stream(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(choice): Query<StreamChoice>, Query(output): Query<hls::Output>, transcoding: Section<Transcoding>) -> laravel::Result<UseApi<Response, media::Video>> {
+    video_stream(&user, &id, &choice, output, &transcoding, None).await.map(Into::into)
 }
 
-/// `GET /videos/{id}/stream.{container}`: the container in the path is only a hint for players.
-pub async fn stream_as(user: Authenticated<User>, Params((id, _)): Params<(String, String)>, choice: Query<StreamChoice>) -> laravel::Result<UseApi<Response, media::Video>> {
-    stream(user, Params(id), choice).await
+/// `GET /videos/{id}/stream.{container}`: the container in the path is the transcode's container.
+pub async fn stream_as(Authenticated(user): Authenticated<User>, Params((id, container)): Params<(String, String)>, Query(choice): Query<StreamChoice>, Query(output): Query<hls::Output>, transcoding: Section<Transcoding>) -> laravel::Result<UseApi<Response, media::Video>> {
+    video_stream(&user, &id, &choice, output, &transcoding, Some(&container)).await.map(Into::into)
+}
+
+/// The version's file for `Static`, else its progressive transcode, as Jellyfin's `GetVideoStream` answers.
+async fn video_stream(user: &User, id: &str, choice: &StreamChoice, output: hls::Output, transcoding: &Transcoding, container: Option<&str>) -> laravel::Result<Response> {
+    let item = crate::jellyfin::access::playable(user, resources::parse_id(id).or_abort(404)?).await?;
+    let version = super::versions::pick(item, choice.media_source_id.as_deref()).await?;
+    if choice.is_static.unwrap_or_default() {
+        return version.stream();
+    }
+    let mime = match container {
+        Some("mp4" | "m4v") => "video/mp4",
+        Some("ts") => "video/mp2t",
+        _ => "video/x-matroska",
+    };
+    if !laravel::storage::disk("media")?.exists(version.path.as_deref().or_abort(404)?).await? {
+        return Err(laravel::abort(404));
+    }
+    let streamed = hls::progressive(transcoding, &version, &output, container.unwrap_or("mkv")).await?;
+    Ok(streamed.content_type(mime).into_response())
 }
 
 /// `POST /sessions/playing`: the item started.
