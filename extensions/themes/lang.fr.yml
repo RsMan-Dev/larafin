@@ -1,0 +1,20 @@
+manifest:
+  name: "Thèmes"
+  description: "Couleurs de l'interface : un thème par défaut pour tous, que chaque utilisateur peut changer, et une feuille CSS personnalisée."
+  settings:
+    default_theme:
+      label: "Thème par défaut"
+      help: "Appliqué à ceux qui n'en ont pas choisi un"
+    custom_css:
+      label: "CSS personnalisé"
+      help: "Appliqué à tous, après le thème"
+title: "Thème"
+follow: "Par défaut ({name})"
+failed: "Le thème n'a pas pu être enregistré."
+theme:
+  original: "Original"
+  midnight: "Minuit"
+  oled: "OLED"
+  light: "Clair"
+  sepia: "Sépia"
+  high-contrast: "Contraste élevé"

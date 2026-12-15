@@ -1,0 +1,20 @@
+manifest:
+  name: "Temi"
+  description: "Colori dell'interfaccia: un tema predefinito per tutti, che ogni utente può cambiare, e un foglio di stile personalizzato."
+  settings:
+    default_theme:
+      label: "Tema predefinito"
+      help: "Applicato a chi non ne ha scelto uno"
+    custom_css:
+      label: "CSS personalizzato"
+      help: "Applicato a tutti, dopo il tema"
+title: "Tema"
+follow: "Predefinito ({name})"
+failed: "Impossibile salvare il tema."
+theme:
+  original: "Original"
+  midnight: "Mezzanotte"
+  oled: "OLED"
+  light: "Chiaro"
+  sepia: "Seppia"
+  high-contrast: "Alto contrasto"

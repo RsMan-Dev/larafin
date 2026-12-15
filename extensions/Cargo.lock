@@ -298,6 +298,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "enhanced"
+version = "0.1.0"
+dependencies = [
+ "larafin-sdk",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "equivalent"
 version = "1.0.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1081,6 +1090,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3244542535d5de959d90ec55d1b5ff0fd2bb7b1310223907d5f11932847f7b59"
 
 [[package]]
+name = "smart-playlists"
+version = "0.1.0"
+dependencies = [
+ "larafin-sdk",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "spin"
 version = "0.9.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1140,6 +1158,14 @@ dependencies = [
  "proc-macro2",
  "quote",
  "unicode-ident",
+]
+
+[[package]]
+name = "themes"
+version = "0.1.0"
+dependencies = [
+ "larafin-sdk",
+ "serde",
 ]
 
 [[package]]

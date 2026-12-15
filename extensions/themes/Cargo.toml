@@ -1,0 +1,13 @@
+[package]
+name = "themes"
+description = "Themes in larafin: a palette per user, the admin's default and custom stylesheet."
+edition.workspace = true
+version.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+larafin-sdk.workspace = true
+serde.workspace = true

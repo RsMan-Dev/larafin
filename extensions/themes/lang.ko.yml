@@ -1,0 +1,20 @@
+manifest:
+  name: "테마"
+  description: "화면 색상: 모두에게 적용되는 기본 테마, 사용자별 선택, 선택적인 사용자 지정 CSS."
+  settings:
+    default_theme:
+      label: "기본 테마"
+      help: "테마를 고르지 않은 사용자에게 적용됩니다"
+    custom_css:
+      label: "사용자 지정 CSS"
+      help: "테마 다음에 모두에게 적용됩니다"
+title: "테마"
+follow: "기본 ({name})"
+failed: "테마를 저장하지 못했습니다."
+theme:
+  original: "오리지널"
+  midnight: "미드나이트"
+  oled: "OLED"
+  light: "밝게"
+  sepia: "세피아"
+  high-contrast: "고대비"

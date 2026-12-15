@@ -1,0 +1,12 @@
+{
+    "id": "themes",
+    "name": "Themes",
+    "version": "1.0.0",
+    "api": 1,
+    "description": "Colour themes of the web client: a default for everyone, a choice per user in the preferences, and an optional custom stylesheet.",
+    "hooks": ["routes"],
+    "settings": [
+        { "key": "default_theme", "label": "Default theme", "kind": "select", "default": "original", "help": "Applied to the users who have not chosen one", "options": ["original", "midnight", "oled", "light", "sepia", "high-contrast"] },
+        { "key": "custom_css", "label": "Custom CSS", "kind": "area", "default": "", "help": "Applied to everyone, after the theme" }
+    ]
+}

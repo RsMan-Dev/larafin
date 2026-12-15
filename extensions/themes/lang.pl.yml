@@ -1,0 +1,20 @@
+manifest:
+  name: "Motywy"
+  description: "Kolory interfejsu: domyślny motyw dla wszystkich, wybór dla każdego użytkownika i opcjonalny własny arkusz CSS."
+  settings:
+    default_theme:
+      label: "Domyślny motyw"
+      help: "Stosowany u tych, którzy nie wybrali motywu"
+    custom_css:
+      label: "Własny CSS"
+      help: "Stosowany u wszystkich, po motywie"
+title: "Motyw"
+follow: "Domyślny ({name})"
+failed: "Nie udało się zapisać motywu."
+theme:
+  original: "Oryginalny"
+  midnight: "Północ"
+  oled: "OLED"
+  light: "Jasny"
+  sepia: "Sepia"
+  high-contrast: "Wysoki kontrast"

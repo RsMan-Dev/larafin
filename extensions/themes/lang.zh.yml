@@ -1,0 +1,20 @@
+manifest:
+  name: "主题"
+  description: "界面配色：为所有人设置默认主题，每位用户可自行选择，并可添加自定义 CSS。"
+  settings:
+    default_theme:
+      label: "默认主题"
+      help: "应用于未选择主题的用户"
+    custom_css:
+      label: "自定义 CSS"
+      help: "在主题之后应用于所有人"
+title: "主题"
+follow: "默认 ({name})"
+failed: "无法保存主题。"
+theme:
+  original: "原版"
+  midnight: "午夜"
+  oled: "OLED"
+  light: "浅色"
+  sepia: "复古"
+  high-contrast: "高对比度"

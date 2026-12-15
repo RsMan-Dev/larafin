@@ -1,0 +1,9 @@
+{
+    "id": "enhanced",
+    "name": "Enhancements",
+    "version": "1.0.0",
+    "api": 1,
+    "description": "Small improvements of the web client, each one switched on by the user in the preferences: keyboard shortcuts, a random title button.",
+    "permissions": ["api"],
+    "hooks": ["routes"]
+}

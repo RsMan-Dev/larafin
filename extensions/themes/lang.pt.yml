@@ -1,0 +1,20 @@
+manifest:
+  name: "Temas"
+  description: "Cores da interface: um tema padrão para todos, que cada utilizador pode mudar, e uma folha de estilo personalizada."
+  settings:
+    default_theme:
+      label: "Tema padrão"
+      help: "Aplicado a quem não escolheu um"
+    custom_css:
+      label: "CSS personalizado"
+      help: "Aplicado a todos, depois do tema"
+title: "Tema"
+follow: "Padrão ({name})"
+failed: "Não foi possível guardar o tema."
+theme:
+  original: "Original"
+  midnight: "Meia-noite"
+  oled: "OLED"
+  light: "Claro"
+  sepia: "Sépia"
+  high-contrast: "Alto contraste"

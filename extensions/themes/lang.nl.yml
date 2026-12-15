@@ -1,0 +1,20 @@
+manifest:
+  name: "Thema's"
+  description: "Kleuren van de interface: een standaardthema voor iedereen, een keuze per gebruiker en een optionele eigen stylesheet."
+  settings:
+    default_theme:
+      label: "Standaardthema"
+      help: "Geldt voor wie er geen heeft gekozen"
+    custom_css:
+      label: "Eigen CSS"
+      help: "Geldt voor iedereen, na het thema"
+title: "Thema"
+follow: "Standaard ({name})"
+failed: "Het thema kon niet worden opgeslagen."
+theme:
+  original: "Origineel"
+  midnight: "Middernacht"
+  oled: "OLED"
+  light: "Licht"
+  sepia: "Sepia"
+  high-contrast: "Hoog contrast"

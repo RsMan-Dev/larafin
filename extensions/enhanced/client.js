@@ -1,0 +1,128 @@
+// Keyboard shortcuts and a random title button, each switched on by the user under Improvements in the preferences.
+const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 3.5, 4]; // the speeds of the player's menu
+const FRAME = 1 / 30; // seconds a paused frame step moves
+const EDITABLE = 'input, textarea, select, [contenteditable]';
+const SHORTCUTS = [['/', 'keySearch'], ['h', 'keyHome'], ['r', 'keyRandom'], ['?', 'keyHelp'], [', .', 'keyFrame'], ['[ ]', 'keySpeed']];
+
+let app = null; // the host, given to the default export
+let t = () => '';
+let prefs = { shortcuts: false, random: false };
+let video = null; // the player's video, while the player draws its controls
+const drawn = new Set(); // refreshers of the random buttons
+
+const tag = (name, text, className) => Object.assign(document.createElement(name), className ? { className } : {}, text ? { textContent: text } : {});
+const typing = (e) => e.target instanceof Element && !!e.target.closest(EDITABLE);
+const onPlayer = () => location.pathname.endsWith('/play');
+
+function apply(next) {
+    prefs = next;
+    drawn.forEach((refresh) => refresh());
+}
+
+function save(key, on, input) {
+    const body = JSON.stringify(Object.assign({}, prefs, { [key]: on }));
+    app.fetch('/prefs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body })
+        .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
+        .then(apply, () => (input.checked = prefs[key]));
+}
+
+function randomTitle() {
+    app.fetch('/random?type=Any').then((r) => (r.ok ? r.json() : Promise.reject(r.status))).then((d) => app.visit(`/web/items/${d.Id}`), () => alert(t('none')));
+}
+
+function list() {
+    const dl = tag('dl', '', 'enhanced-keys');
+    for (const [key, name] of SHORTCUTS) {
+        const dt = tag('dt');
+        dt.append(tag('kbd', key));
+        dl.append(dt, tag('dd', t(name)));
+    }
+    return dl;
+}
+
+function help() {
+    const el = tag('div');
+    document.body.append(el);
+    const close = () => {
+        undo();
+        el.remove();
+    };
+    const undo = app.mount(el, app.ui.Dialog, { title: t('shortcuts'), onClose: close, children: list() });
+}
+
+// The page's own keys stay on the player, where `h` moves the subtitles.
+function onKey(e) {
+    if (e.defaultPrevented || !prefs.shortcuts || e.ctrlKey || e.altKey || e.metaKey || typing(e) || onPlayer() || document.querySelector('dialog[open]')) return;
+    const action = { '/': () => app.visit('/web/search'), h: () => app.visit('/web'), r: randomTitle, '?': help }[e.key];
+    if (!action) return;
+    e.preventDefault();
+    action();
+}
+
+function frame(dir) {
+    if (video.paused) video.currentTime = Math.min(Math.max(0, video.currentTime + dir * FRAME), video.duration || Infinity);
+}
+
+function speed(dir) {
+    const rate = video.playbackRate;
+    const ahead = SPEEDS.filter((s) => (dir > 0 ? s > rate : s < rate));
+    video.playbackRate = dir > 0 ? ahead[0] || SPEEDS[SPEEDS.length - 1] : ahead[ahead.length - 1] || SPEEDS[0];
+}
+
+function onPlayerKey(e) {
+    if (e.defaultPrevented || !prefs.shortcuts || !video || e.ctrlKey || e.altKey || e.metaKey || typing(e)) return;
+    const action = { ',': () => frame(-1), '.': () => frame(1), '[': () => speed(-1), ']': () => speed(1) }[e.key];
+    if (!action) return;
+    e.preventDefault();
+    action();
+}
+
+function navLink(el) {
+    const button = tag('button', '', 'menu-item enhanced-random');
+    button.type = 'button';
+    button.dataset.nav = '';
+    const icon = tag('span', 'shuffle', 'material-icons');
+    icon.setAttribute('aria-hidden', 'true');
+    button.append(icon, t('random'));
+    button.addEventListener('click', randomTitle);
+    const refresh = () => (button.hidden = !prefs.random);
+    refresh();
+    drawn.add(refresh);
+    el.append(button);
+    return () => {
+        drawn.delete(refresh);
+        button.remove();
+    };
+}
+
+function settings(el) {
+    const box = tag('section', '', 'contents enhanced-prefs');
+    const switches = [['shortcuts', 'shortcuts'], ['random', 'randomSwitch']].map(([key, name]) => {
+        const input = Object.assign(tag('input'), { type: 'checkbox', checked: prefs[key] });
+        input.dataset.nav = '';
+        input.addEventListener('change', () => save(key, input.checked, input));
+        const label = tag('label', '', 'focusable');
+        label.append(input, t(name));
+        return label;
+    });
+    box.append(tag('h2', t('title')), ...switches);
+    el.append(box);
+    return () => box.remove();
+}
+
+export default function (host) {
+    app = host;
+    t = host.t;
+    host.fetch('/prefs').then((r) => (r.ok ? r.json() : prefs)).then(apply, () => undefined);
+    window.addEventListener('keydown', onKey);
+    host.slot('nav.links', navLink);
+    host.slot('settings.sections', settings);
+    host.slot('player.controls', (el, ctx) => {
+        video = ctx && ctx.video ? ctx.video() : null;
+        window.addEventListener('keydown', onPlayerKey);
+        return () => {
+            window.removeEventListener('keydown', onPlayerKey);
+            video = null;
+        };
+    });
+}

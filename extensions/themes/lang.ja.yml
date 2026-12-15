@@ -1,0 +1,20 @@
+manifest:
+  name: "テーマ"
+  description: "画面の色。全員に共通の既定テーマ、利用者ごとの選択、任意のカスタム CSS。"
+  settings:
+    default_theme:
+      label: "既定のテーマ"
+      help: "まだ選んでいない利用者に適用されます"
+    custom_css:
+      label: "カスタム CSS"
+      help: "テーマの後に全員へ適用されます"
+title: "テーマ"
+follow: "既定 ({name})"
+failed: "テーマを保存できませんでした。"
+theme:
+  original: "オリジナル"
+  midnight: "ミッドナイト"
+  oled: "OLED"
+  light: "ライト"
+  sepia: "セピア"
+  high-contrast: "ハイコントラスト"

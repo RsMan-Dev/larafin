@@ -1,0 +1,31 @@
+.enhanced-random[hidden] {
+    display: none;
+}
+.enhanced-random .material-icons {
+    margin-right: 1rem;
+}
+.enhanced-prefs label {
+    display: flex;
+    align-items: center;
+    min-height: 2.5rem;
+}
+.enhanced-prefs input {
+    margin-right: 0.75rem;
+}
+.enhanced-keys {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: center;
+}
+.enhanced-keys dt {
+    padding: 0.35rem 1rem 0.35rem 0;
+}
+.enhanced-keys dd {
+    margin: 0;
+}
+.enhanced-keys kbd {
+    padding: 0.1rem 0.45rem;
+    border-radius: 0.3rem;
+    background: rgba(128, 128, 128, 0.3);
+    font-family: monospace;
+}
