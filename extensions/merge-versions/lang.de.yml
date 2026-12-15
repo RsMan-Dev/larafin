@@ -1,0 +1,26 @@
+title: "Versionen zusammenführen"
+preview: "Vorschau"
+merge: "Zusammenführen"
+splitAll: "Alle trennen"
+confirmSplit: "Jedes Element mit mehreren Versionen in den gewählten Bibliotheken trennen?"
+none: "Nichts zusammenzuführen."
+merging: "Zusammenführung gestartet: sie läuft im Hintergrund."
+split: "Getrennte Elemente"
+forbidden: "Nur Administratoren können Versionen zusammenführen."
+failed: "Das ist im Moment nicht möglich."
+manifest:
+  name: "Versionen zusammenführen"
+  description: "Führt die Dateien desselben Films oder derselben Episode (gleiche TMDb-, sonst IMDb-ID; Episoden nach Serie, Staffel und Nummer) zu einem Element mit mehreren Versionen zusammen und trennt sie wieder."
+  settings:
+    libraries:
+      label: "Bibliotheken (IDs durch Kommas getrennt, leer für alle)"
+      help: "Die Bibliotheken, in denen zusammengeführt und getrennt wird"
+    episodes:
+      label: "Episoden zusammenführen"
+      help: "Episoden derselben Serie, Staffel und Nummer werden ein Element"
+    auto:
+      label: "Nach jedem Scan und jeden Tag zusammenführen"
+      help: "Aus: nur der Knopf auf der Seite führt zusammen"
+  tasks:
+    merge:
+      title: "Versionen gleicher Filme und Episoden zusammenführen"

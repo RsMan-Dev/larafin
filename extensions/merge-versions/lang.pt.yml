@@ -1,0 +1,26 @@
+title: "Mesclar versões"
+preview: "Pré-visualizar"
+merge: "Mesclar"
+splitAll: "Separar tudo"
+confirmSplit: "Separar cada item com várias versões nas bibliotecas escolhidas?"
+none: "Nada para mesclar."
+merging: "Mesclagem iniciada: roda em segundo plano."
+split: "Itens separados"
+forbidden: "Só os administradores podem mesclar versões."
+failed: "Não é possível agora."
+manifest:
+  name: "Mesclar versões"
+  description: "Junta os arquivos de um mesmo filme ou episódio (mesmo TMDb, senão IMDb; episódios por série, temporada e número) num único item com várias versões, e os separa."
+  settings:
+    libraries:
+      label: "Bibliotecas (ids separados por vírgulas, vazio para todas)"
+      help: "As bibliotecas em que se mescla e separa"
+    episodes:
+      label: "Mesclar episódios"
+      help: "Episódios da mesma série, temporada e número viram um item"
+    auto:
+      label: "Mesclar após cada varredura e todo dia"
+      help: "Desligado: só o botão da página mescla"
+  tasks:
+    merge:
+      title: "Mesclar as versões dos mesmos filmes e episódios"

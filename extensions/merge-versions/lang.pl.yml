@@ -1,0 +1,26 @@
+title: "Scalanie wersji"
+preview: "Podgląd"
+merge: "Scal"
+splitAll: "Rozdziel wszystko"
+confirmSplit: "Rozdzielić każdy element z wieloma wersjami w wybranych bibliotekach?"
+none: "Nic do scalenia."
+merging: "Scalanie uruchomione: działa w tle."
+split: "Rozdzielone elementy"
+forbidden: "Tylko administratorzy mogą scalać wersje."
+failed: "Na razie się nie udało."
+manifest:
+  name: "Scalanie wersji"
+  description: "Łączy pliki tego samego filmu lub odcinka (ten sam TMDb, a w razie braku IMDb; odcinki wg serialu, sezonu i numeru) w jeden element z wieloma wersjami i potrafi je rozdzielić."
+  settings:
+    libraries:
+      label: "Biblioteki (identyfikatory po przecinku, puste = wszystkie)"
+      help: "Biblioteki, w których scalamy i rozdzielamy"
+    episodes:
+      label: "Scalaj odcinki"
+      help: "Odcinki tego samego serialu, sezonu i numeru stają się jednym elementem"
+    auto:
+      label: "Scalaj po każdym skanowaniu i codziennie"
+      help: "Wyłączone: scala tylko przycisk na stronie"
+  tasks:
+    merge:
+      title: "Scalaj wersje tych samych filmów i odcinków"

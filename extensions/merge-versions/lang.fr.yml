@@ -1,0 +1,26 @@
+title: "Fusion des versions"
+preview: "Aperçu"
+merge: "Fusionner"
+splitAll: "Tout séparer"
+confirmSplit: "Séparer chaque élément qui a plusieurs versions dans les bibliothèques choisies ?"
+none: "Rien à fusionner."
+merging: "Fusion lancée : elle tourne en tâche de fond."
+split: "Éléments séparés"
+forbidden: "Seuls les administrateurs peuvent fusionner les versions."
+failed: "Ce n'est pas possible pour le moment."
+manifest:
+  name: "Fusion des versions"
+  description: "Fusionne les fichiers d'un même film ou épisode (même TMDb, sinon IMDb ; épisodes par série, saison et numéro) en un élément à plusieurs versions, et les sépare."
+  settings:
+    libraries:
+      label: "Bibliothèques (ids séparés par des virgules, vide pour toutes)"
+      help: "Les bibliothèques où fusionner et séparer"
+    episodes:
+      label: "Fusionner les épisodes"
+      help: "Les épisodes d'une même série, saison et numéro deviennent un élément"
+    auto:
+      label: "Fusionner après chaque scan et chaque jour"
+      help: "Désactivé : seul le bouton de la page fusionne"
+  tasks:
+    merge:
+      title: "Fusionner les versions des mêmes films et épisodes"

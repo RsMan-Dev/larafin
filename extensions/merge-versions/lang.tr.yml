@@ -1,0 +1,26 @@
+title: "Sürümleri birleştir"
+preview: "Önizleme"
+merge: "Birleştir"
+splitAll: "Hepsini ayır"
+confirmSplit: "Seçilen kitaplıklardaki birden çok sürümü olan her öğe ayrılsın mı?"
+none: "Birleştirilecek bir şey yok."
+merging: "Birleştirme başladı: arka planda çalışıyor."
+split: "Ayrılan öğeler"
+forbidden: "Sürümleri yalnızca yöneticiler birleştirebilir."
+failed: "Şu an yapılamıyor."
+manifest:
+  name: "Sürümleri birleştir"
+  description: "Aynı film veya bölümün dosyalarını (aynı TMDb, yoksa IMDb; bölümler dizi, sezon ve numaraya göre) birden çok sürümü olan tek bir öğede birleştirir ve geri ayırır."
+  settings:
+    libraries:
+      label: "Kitaplıklar (kimlikler virgülle, boş bırakılırsa hepsi)"
+      help: "Birleştirme ve ayırmanın yapılacağı kitaplıklar"
+    episodes:
+      label: "Bölümleri birleştir"
+      help: "Aynı dizi, sezon ve numaradaki bölümler tek öğe olur"
+    auto:
+      label: "Her taramadan sonra ve her gün birleştir"
+      help: "Kapalı: yalnızca sayfadaki düğme birleştirir"
+  tasks:
+    merge:
+      title: "Aynı film ve bölümlerin sürümlerini birleştir"

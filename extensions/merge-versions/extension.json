@@ -1,0 +1,15 @@
+{
+    "id": "merge-versions",
+    "name": "Merge Versions",
+    "version": "1.0.0",
+    "api": 1,
+    "description": "Merges the files of one movie or episode (same TMDb id, else IMDb; episodes by series, season and number) into one item with several versions, and splits them back.",
+    "permissions": ["api", "admin"],
+    "hooks": ["tasks", "routes", "events"],
+    "tasks": [{ "name": "merge", "title": "Merge the versions of the same movies and episodes", "hours": 24 }],
+    "settings": [
+        { "key": "libraries", "label": "Libraries (ids separated by commas, empty for all)", "kind": "text", "default": "", "help": "The libraries to merge and split in" },
+        { "key": "episodes", "label": "Merge episodes", "kind": "bool", "default": true, "help": "Episodes of one series, season and number become one item" },
+        { "key": "auto", "label": "Merge after each scan and every day", "kind": "bool", "default": false, "help": "Off: only the button on the page merges" }
+    ]
+}

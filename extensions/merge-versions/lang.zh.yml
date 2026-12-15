@@ -1,0 +1,26 @@
+title: "合并版本"
+preview: "预览"
+merge: "合并"
+splitAll: "全部拆分"
+confirmSplit: "要拆分所选媒体库中所有多版本的项目吗？"
+none: "没有可合并的项目。"
+merging: "已开始合并，将在后台运行。"
+split: "已拆分的项目"
+forbidden: "只有管理员可以合并版本。"
+failed: "目前无法完成。"
+manifest:
+  name: "合并版本"
+  description: "将同一部电影或剧集的文件（相同的 TMDb 编号，否则 IMDb 编号；剧集按剧集、季和集数）合并为一个多版本项目，也可以拆开。"
+  settings:
+    libraries:
+      label: "媒体库（编号用逗号分隔，留空为全部）"
+      help: "进行合并和拆分的媒体库"
+    episodes:
+      label: "合并剧集"
+      help: "同一剧集、季和集数的剧集合并为一个项目"
+    auto:
+      label: "每次扫描后及每天合并"
+      help: "关闭：只有页面上的按钮会合并"
+  tasks:
+    merge:
+      title: "合并相同电影和剧集的版本"

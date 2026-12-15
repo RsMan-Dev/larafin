@@ -1,0 +1,26 @@
+title: "Merge versions"
+preview: "Preview"
+merge: "Merge"
+splitAll: "Split all"
+confirmSplit: "Split every item with several versions in the chosen libraries?"
+none: "Nothing to merge."
+merging: "Merge started: it runs in the background."
+split: "Items split"
+forbidden: "Only administrators can merge versions."
+failed: "Could not do it right now."
+manifest:
+  name: "Merge Versions"
+  description: "Merges the files of one movie or episode (same TMDb id, else IMDb; episodes by series, season and number) into one item with several versions, and splits them back."
+  settings:
+    libraries:
+      label: "Libraries (ids separated by commas, empty for all)"
+      help: "The libraries to merge and split in"
+    episodes:
+      label: "Merge episodes"
+      help: "Episodes of one series, season and number become one item"
+    auto:
+      label: "Merge after each scan and every day"
+      help: "Off: only the button on the page merges"
+  tasks:
+    merge:
+      title: "Merge the versions of the same movies and episodes"

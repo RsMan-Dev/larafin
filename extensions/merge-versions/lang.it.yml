@@ -1,0 +1,26 @@
+title: "Unisci versioni"
+preview: "Anteprima"
+merge: "Unisci"
+splitAll: "Separa tutto"
+confirmSplit: "Separare ogni elemento con più versioni nelle biblioteche scelte?"
+none: "Niente da unire."
+merging: "Unione avviata: gira in background."
+split: "Elementi separati"
+forbidden: "Solo gli amministratori possono unire le versioni."
+failed: "Non è possibile al momento."
+manifest:
+  name: "Unisci versioni"
+  description: "Unisce i file di uno stesso film o episodio (stesso TMDb, altrimenti IMDb; episodi per serie, stagione e numero) in un elemento con più versioni, e li separa."
+  settings:
+    libraries:
+      label: "Biblioteche (id separati da virgole, vuoto per tutte)"
+      help: "Le biblioteche in cui unire e separare"
+    episodes:
+      label: "Unisci gli episodi"
+      help: "Gli episodi della stessa serie, stagione e numero diventano un elemento"
+    auto:
+      label: "Unisci dopo ogni scansione e ogni giorno"
+      help: "Disattivato: unisce solo il pulsante della pagina"
+  tasks:
+    merge:
+      title: "Unisci le versioni degli stessi film ed episodi"
