@@ -370,7 +370,7 @@ pub async fn playlist(Authenticated(user): Authenticated<User>, Params(id): Para
         let body = hls::master_playlist(&item, &output, &query, &token, &resources::culture(&request).await?, !crate::jellyfin::access::local(request.ip()).await?).await?;
         return Ok(body.with_header("content-type", "application/vnd.apple.mpegurl").into());
     }
-    Ok(hls::playlist(&transcoding.ffprobe, &item, &output, |n, ext| format!("hls1/main/{n}.{ext}?{query}")).await?.with_header("content-type", "application/vnd.apple.mpegurl").into())
+    Ok(hls::playlist(&transcoding.ffprobe, &item, &output, |n, ext, ticks| format!("hls1/main/{n}.{ext}?{query}{ticks}")).await?.with_header("content-type", "application/vnd.apple.mpegurl").into())
 }
 
 #[laravel::query]
@@ -385,7 +385,7 @@ pub async fn legacy_playlist(Authenticated(user): Authenticated<User>, Params((i
     let item = crate::jellyfin::access::playable(&user, resources::parse_id(&id).or_abort(404)?).await?;
     let output = shaped(&request, &user, output).await?;
     let query = client_query(&request);
-    Ok(hls::playlist(&transcoding.ffprobe, &item, &output, |n, ext| format!("{n}.{ext}?{query}")).await?.with_header("content-type", "application/vnd.apple.mpegurl").into())
+    Ok(hls::playlist(&transcoding.ffprobe, &item, &output, |n, ext, _| format!("{n}.{ext}?{query}")).await?.with_header("content-type", "application/vnd.apple.mpegurl").into())
 }
 
 fn client_query(request: &Request) -> String {
@@ -428,7 +428,7 @@ pub async fn live(Authenticated(user): Authenticated<User>, Params(id): Params<S
     let output = shaped(&request, &user, output).await?;
     let legacy = legacy_id(&item_id.simple().to_string(), &user.id.simple().to_string(), output.play_session_id.as_deref().unwrap_or_default())?;
     let query = format!("{}&UserId={}", client_query(&request), user.id.simple());
-    Ok(hls::playlist(&transcoding.ffprobe, &item, &output, |n, ext| format!("hls/{legacy}/{n}.{ext}?{query}")).await?.with_header("content-type", "application/vnd.apple.mpegurl").into())
+    Ok(hls::playlist(&transcoding.ffprobe, &item, &output, |n, ext, _| format!("hls/{legacy}/{n}.{ext}?{query}")).await?.with_header("content-type", "application/vnd.apple.mpegurl").into())
 }
 
 /// The name of a film's legacy playlist: an HMAC of the item, the user it was issued to and the play session under the

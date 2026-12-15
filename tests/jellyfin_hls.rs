@@ -900,3 +900,18 @@ async fn a_legacy_segment_keeps_the_limits_of_the_user_its_id_names(app: Applica
     app.get(format!("/Videos/{id}/hls/{legacy}/2.ts?VideoCodec=h264&AllowVideoStreamCopy=false&AudioCodec=aac&UserId={}", open.id.simple())).await.assert_status(404);
     Ok(())
 }
+
+#[laravel::test(app = fake_app)]
+async fn the_main_playlist_counts_runtime_ticks_as_jellyfin_does(app: Application) -> laravel::Result<()> {
+    let _local = laravel::storage::fake("local")?;
+    let user = User::factory().create().await?;
+    let film = film("ticks.mkv", json!({ "index": 0, "type": "Video", "codec": "h264", "width": 1920, "height": 1080 }), json!([])).await?;
+    let (id, token) = (film.id.simple().to_string(), token(&app, &user).await);
+    let body = app.get(format!("/Videos/{id}/main.m3u8?VideoCodec=h264&AudioCodec=aac&ApiKey={token}")).await.assert_ok().text();
+    let lines: Vec<&str> = body.lines().filter(|l| l.starts_with("hls1/main/")).collect();
+    let value = |line: &str, key: &str| line.split(key).nth(1).unwrap().split('&').next().unwrap().parse::<i64>().unwrap();
+    assert!(lines.len() > 1, "{body}");
+    assert_eq!(value(lines[0], "runtimeTicks="), 0);
+    assert_eq!(value(lines[1], "runtimeTicks="), value(lines[0], "actualSegmentLengthTicks="));
+    Ok(())
+}

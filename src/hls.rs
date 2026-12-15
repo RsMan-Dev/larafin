@@ -796,12 +796,13 @@ async fn stamp(file: &Path) -> String {
     )
 }
 
-/// The VOD playlist of `item` for `output`, as Jellyfin writes it; `url(n, extension)` names segment `n`, -1 the fMP4 header.
+/// The VOD playlist of `item` for `output`, as Jellyfin writes it; `url(n, extension, ticks)` names segment `n`, -1 the
+/// fMP4 header, with `ticks` the `runtimeTicks` and `actualSegmentLengthTicks` query Jellyfin's main playlist adds.
 pub async fn playlist(
     ffprobe: &str,
     item: &Item,
     output: &Output,
-    url: impl Fn(i64, &str) -> String,
+    url: impl Fn(i64, &str, &str) -> String,
 ) -> laravel::Result<String> {
     let plan = plan(item, output, &hardware::options().await?);
     let cuts = cuts(ffprobe, item, &plan).await?;
@@ -811,10 +812,14 @@ pub async fn playlist(
         "#EXTM3U\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-VERSION:{version}\n#EXT-X-TARGETDURATION:{target}\n#EXT-X-MEDIA-SEQUENCE:0\n"
     );
     if plan.fmp4 {
-        out += &format!("#EXT-X-MAP:URI=\"{}\"\n", url(-1, ext));
+        out += &format!("#EXT-X-MAP:URI=\"{}\"\n", url(-1, ext, "&runtimeTicks=0&actualSegmentLengthTicks=0"));
     }
+    let mut runtime = 0i64;
     for (n, cut) in cuts.iter().enumerate() {
-        out += &format!("#EXTINF:{:.6}, nodesc\n{}\n", cut.end - cut.start, url(n as i64, ext));
+        let ticks = ((cut.end - cut.start) * 1e7) as i64;
+        let query = format!("&runtimeTicks={runtime}&actualSegmentLengthTicks={ticks}");
+        out += &format!("#EXTINF:{:.6}, nodesc\n{}\n", cut.end - cut.start, url(n as i64, ext, &query));
+        runtime += ticks;
     }
     Ok(out + "#EXT-X-ENDLIST\n")
 }

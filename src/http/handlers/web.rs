@@ -368,7 +368,7 @@ fn web_output(choice: hls::Output) -> hls::Output {
 pub async fn playlist(Authenticated(user): Authenticated<User>, Params(id): Params<Uuid>, Query(choice): Query<hls::Output>, transcoding: Section<Transcoding>, request: Request) -> laravel::Result<Response> {
     let item = playable(&user, id).await?;
     let query = request.uri().query().unwrap_or_default().to_owned();
-    Ok(hls::playlist(&transcoding.ffprobe, &item, &web_output(choice), |n, _| format!("/web/items/{id}/hls/{n}?{query}")).await?.with_header("content-type", "application/vnd.apple.mpegurl"))
+    Ok(hls::playlist(&transcoding.ffprobe, &item, &web_output(choice), |n, _, _| format!("/web/items/{id}/hls/{n}?{query}")).await?.with_header("content-type", "application/vnd.apple.mpegurl"))
 }
 
 pub async fn segment(Authenticated(user): Authenticated<User>, Params((id, n)): Params<(Uuid, i64)>, Query(choice): Query<hls::Output>, transcoding: Section<Transcoding>) -> laravel::Result<Response> {
