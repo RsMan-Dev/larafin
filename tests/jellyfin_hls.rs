@@ -836,3 +836,45 @@ async fn copy_timestamps_and_min_segments_leave_the_hls_output_unchanged(app: Ap
     assert!(calls(&["copyts.mkv", "mpegts"]).concat().contains("-copyts"));
     Ok(())
 }
+
+#[laravel::test(app = fake_app)]
+async fn require_avc_encodes_a_source_that_is_not_avc(app: Application) -> laravel::Result<()> {
+    let _local = laravel::storage::fake("local")?;
+    let user = User::factory().create().await?;
+    let video = json!({ "index": 0, "type": "Video", "codec": "h264", "width": 1920, "height": 1080, "is_avc": false });
+    let film = film_with_video("avc.mkv", video).await?;
+    let (id, token) = (film.id.simple().to_string(), token(&app, &user).await);
+    app.get(format!("/Videos/{id}/hls1/main/0.ts?VideoCodec=h264&AudioCodec=aac&AllowVideoStreamCopy=true&RequireAvc=true&ApiKey={token}")).await.assert_ok();
+    assert!(calls(&["avc.mkv", "mpegts"]).last().is_some_and(|c| c.contains("-c:v libx264")));
+    app.get(format!("/Videos/{id}/hls1/main/1.ts?VideoCodec=h264&AudioCodec=aac&AllowVideoStreamCopy=true&ApiKey={token}")).await.assert_ok();
+    assert!(calls(&["avc.mkv", "mpegts"]).last().is_some_and(|c| c.contains("-c:v copy")));
+    Ok(())
+}
+
+#[laravel::test(app = fake_app)]
+async fn require_non_anamorphic_encodes_an_anamorphic_source(app: Application) -> laravel::Result<()> {
+    let _local = laravel::storage::fake("local")?;
+    let user = User::factory().create().await?;
+    let video = json!({ "index": 0, "type": "Video", "codec": "h264", "width": 720, "height": 576, "is_anamorphic": true });
+    let film = film_with_video("ana.mkv", video).await?;
+    let (id, token) = (film.id.simple().to_string(), token(&app, &user).await);
+    app.get(format!("/Videos/{id}/hls1/main/0.ts?VideoCodec=h264&AudioCodec=aac&AllowVideoStreamCopy=true&RequireNonAnamorphic=true&ApiKey={token}")).await.assert_ok();
+    assert!(calls(&["ana.mkv", "mpegts"]).last().is_some_and(|c| c.contains("-c:v libx264")));
+    app.get(format!("/Videos/{id}/hls1/main/1.ts?VideoCodec=h264&AudioCodec=aac&AllowVideoStreamCopy=true&ApiKey={token}")).await.assert_ok();
+    assert!(calls(&["ana.mkv", "mpegts"]).last().is_some_and(|c| c.contains("-c:v copy")));
+    Ok(())
+}
+
+#[laravel::test(app = fake_app)]
+async fn max_ref_frames_encodes_a_source_with_more_reference_frames(app: Application) -> laravel::Result<()> {
+    let _local = laravel::storage::fake("local")?;
+    let user = User::factory().create().await?;
+    let video = json!({ "index": 0, "type": "Video", "codec": "h264", "width": 1920, "height": 1080, "ref_frames": 8 });
+    let film = film_with_video("refs.mkv", video).await?;
+    let (id, token) = (film.id.simple().to_string(), token(&app, &user).await);
+    app.get(format!("/Videos/{id}/hls1/main/0.ts?VideoCodec=h264&AudioCodec=aac&AllowVideoStreamCopy=true&MaxRefFrames=4&ApiKey={token}")).await.assert_ok();
+    assert!(calls(&["refs.mkv", "mpegts"]).last().is_some_and(|c| c.contains("-c:v libx264")));
+    app.get(format!("/Videos/{id}/hls1/main/1.ts?VideoCodec=h264&AudioCodec=aac&AllowVideoStreamCopy=true&MaxRefFrames=8&ApiKey={token}")).await.assert_ok();
+    assert!(calls(&["refs.mkv", "mpegts"]).last().is_some_and(|c| c.contains("-c:v copy")));
+    Ok(())
+}

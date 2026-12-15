@@ -202,7 +202,7 @@ impl MediaStreamJson {
             path: s.path.clone(),
             // ffprobe reports is_avc for H.264 only; Jellyfin omits the null for every other codec.
             // shortcut: an Annex B H.264 stream (MPEG-TS) is reported true here, false by ffprobe; store is_avc if a profile needs it.
-            is_avc: (video && s.codec.as_deref() == Some("h264")).then_some(true),
+            is_avc: (video && s.codec.as_deref() == Some("h264")).then(|| s.is_avc.unwrap_or(true)),
             display_title: String::new(),
             is_text_subtitle_stream: text,
             // Jellyfin's StreamSupportsExternalStream: external files, text, PGS and VobSub tracks.
@@ -214,7 +214,7 @@ impl MediaStreamJson {
                 (true, Some(p)) if p.contains("dts:x") => "DTSX",
                 _ => "None",
             },
-            is_anamorphic: video.then_some(false),
+            is_anamorphic: video.then(|| s.is_anamorphic.unwrap_or(false)),
             reference_frame_rate: s.average_frame_rate.filter(|r| *r < 1000.0).or(s.real_frame_rate).filter(|_| video),
             localized_default: labels.map(|l| l[0]),
             localized_external: labels.map(|l| l[1]),

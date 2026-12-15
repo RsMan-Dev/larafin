@@ -112,6 +112,10 @@ pub struct Output {
     pub video_stream_index: Option<i64>,
     /// Jellyfin refuses a dynamic segment that starts past zero; the playlist ignores it.
     pub start_time_ticks: Option<i64>,
+    /// Jellyfin's RequireAvc, RequireNonAnamorphic and MaxRefFrames: a source failing one is encoded, not copied.
+    pub require_avc: Option<bool>,
+    pub require_non_anamorphic: Option<bool>,
+    pub max_ref_frames: Option<i64>,
     /// The play session the URL names: its transcoded runs are kept and stopped by it.
     pub play_session_id: Option<String>,
     /// The device of the request's session, the other owner a run is stopped by.
@@ -230,6 +234,9 @@ fn plan(item: &Item, o: &Output, options: &hardware::Options) -> Plan {
                     && within(o.max_height, v.height)
                     && within(o.video_bit_rate, v.bit_rate)
                     && o.max_video_bit_depth.is_none_or(|m| v.bit_depth.is_none_or(|d| d <= m))
+                    && (o.require_avc != Some(true) || v.is_avc == Some(true))
+                    && (o.require_non_anamorphic != Some(true) || v.is_anamorphic != Some(true))
+                    && o.max_ref_frames.is_none_or(|m| v.ref_frames.is_none_or(|r| r <= m))
             }));
     let hevc = if copy_video {
         video.and_then(|v| v.codec.as_deref()) == Some("hevc")

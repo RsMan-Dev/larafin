@@ -101,6 +101,10 @@ pub struct MediaStream {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ref_frames: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub is_avc: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub is_anamorphic: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub time_base: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub is_interlaced: Option<bool>,
