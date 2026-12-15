@@ -76,11 +76,16 @@ pub enum Outcome {
     Refused(u16),
 }
 
-/// Posts a `/sync/history` body. A network failure or a 5xx may be sent again; any other refusal is final.
+/// Whether a status refusal may be sent again: a rate limit (429) or a 5xx.
+fn retried(status: u16) -> bool {
+    status == 429 || status >= 500
+}
+
+/// Posts a `/sync/history` body. A network failure, a 429 or a 5xx may be sent again; any other refusal is final.
 pub fn send_history(settings: &Settings, token: &str, body: &Value) -> Outcome {
     match call(settings, "POST", "/sync/history", Some(token), Some(body)) {
         Ok(a) if (200..300).contains(&a.status) => Outcome::Sent,
-        Ok(a) if a.status >= 500 => Outcome::Retry(format!("Simkl HTTP {}", a.status)),
+        Ok(a) if retried(a.status) => Outcome::Retry(format!("Simkl HTTP {}", a.status)),
         Ok(a) => Outcome::Refused(a.status),
         Err(e) => Outcome::Retry(e),
     }
@@ -119,5 +124,13 @@ mod tests {
         assert_eq!(Ids::of(&provider), Ids { imdb: Some("tt0137523".into()), tmdb: None, tvdb: None });
         assert_eq!(Ids::of(&provider).json(), Some(json!({ "imdb": "tt0137523" })));
         assert_eq!(Ids::default().json(), None);
+    }
+
+    #[test]
+    fn a_rate_limit_is_retried_like_a_server_error() {
+        assert!(retried(429));
+        assert!(retried(503));
+        assert!(!retried(401));
+        assert!(!retried(422));
     }
 }

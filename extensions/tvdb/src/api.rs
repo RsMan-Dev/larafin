@@ -35,45 +35,53 @@ pub fn episode_id(settings: &Settings, series: u64, order: &str, season: i64, nu
         "dvd" | "absolute" | "official" => order,
         _ => "default",
     };
-    let path = format!("/series/{series}/episodes/{order}?page=0&season={season}&episodeNumber={number}");
-    let Some(body) = get(settings, &path)? else { return Ok(None) };
-    Ok(parse::<Envelope<EpisodesData>>(&body)?.data.episodes.first().map(|episode| episode.id))
+    id_cached(&format!("episode_id:{series}:{order}:{season}:{number}"), || {
+        let path = format!("/series/{series}/episodes/{order}?page=0&season={season}&episodeNumber={number}");
+        let Some(body) = get(settings, &path)? else { return Ok(None) };
+        Ok(parse::<Envelope<EpisodesData>>(&body)?.data.episodes.first().map(|episode| episode.id))
+    })
 }
 
 /// The series of an IMDb id, kept for 30 days; an absence for a day.
 pub fn remote(settings: &Settings, imdb: &str) -> Result<Option<u64>, String> {
-    let key = format!("remote:{imdb}");
-    let stored = match fresh(&key, |body| if body.is_empty() { DAY } else { 30 * DAY }) {
-        Some(stored) => stored,
-        None => {
-            let id = match get(settings, &format!("/search/remoteid/{}", encode(imdb)))? {
-                Some(body) => parse::<Envelope<Vec<RemoteHit>>>(&body)?.data.iter().find_map(|hit| hit.series.as_ref().map(|series| series.id.to_string())).unwrap_or_default(),
-                None => String::new(),
-            };
-            store(&key, id.as_bytes());
-            id.into_bytes()
-        }
-    };
-    Ok(std::str::from_utf8(&stored).ok().and_then(|id| id.parse().ok()))
+    id_cached(&format!("remote:{imdb}"), || {
+        let Some(body) = get(settings, &format!("/search/remoteid/{}", encode(imdb)))? else { return Ok(None) };
+        Ok(parse::<Envelope<Vec<RemoteHit>>>(&body)?.data.iter().find_map(|hit| hit.series.as_ref().map(|series| series.id)))
+    })
 }
 
 /// The series of a name and year, when exactly one result has the same name once normalized.
 pub fn search(settings: &Settings, name: &str, year: Option<i64>) -> Result<Option<u64>, String> {
-    let mut path = format!("/search?query={}&type=series", encode(name));
-    if let Some(year) = year {
-        path = format!("{path}&year={year}");
-    }
-    let Some(body) = get(settings, &path)? else { return Ok(None) };
     let wanted = normalize(name);
     if wanted.is_empty() {
         return Ok(None);
     }
-    let hits = parse::<Envelope<Vec<Hit>>>(&body)?.data;
-    let mut ids = hits.iter().filter(|hit| normalize(&hit.name) == wanted).filter_map(|hit| id_of(&hit.tvdb_id));
-    Ok(match (ids.next(), ids.next()) {
-        (Some(id), None) => Some(id),
-        _ => None,
+    id_cached(&format!("search:{name}:{}", year.map(|year| year.to_string()).unwrap_or_default()), || {
+        let mut path = format!("/search?query={}&type=series", encode(name));
+        if let Some(year) = year {
+            path = format!("{path}&year={year}");
+        }
+        let Some(body) = get(settings, &path)? else { return Ok(None) };
+        let hits = parse::<Envelope<Vec<Hit>>>(&body)?.data;
+        let mut ids = hits.iter().filter(|hit| normalize(&hit.name) == wanted).filter_map(|hit| id_of(&hit.tvdb_id));
+        Ok(match (ids.next(), ids.next()) {
+            (Some(id), None) => Some(id),
+            _ => None,
+        })
     })
+}
+
+/// The id `find` gives, kept under `key` for 30 days, an absence for a day; a failed `find` is not kept.
+fn id_cached(key: &str, find: impl FnOnce() -> Result<Option<u64>, String>) -> Result<Option<u64>, String> {
+    let stored = match fresh(key, |body| if body.is_empty() { DAY } else { 30 * DAY }) {
+        Some(stored) => stored,
+        None => {
+            let id = find()?.map(|id| id.to_string()).unwrap_or_default();
+            store(key, id.as_bytes());
+            id.into_bytes()
+        }
+    };
+    Ok(std::str::from_utf8(&stored).ok().and_then(|id| id.parse().ok()))
 }
 
 /// The `data` of a GET answer, kept under `key` for `ttl` seconds.

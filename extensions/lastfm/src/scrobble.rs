@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::api::{self, Failure, Settings};
 use crate::jellyfin::{self, Item};
-use crate::link::Link;
+use crate::link::{self, Link};
 use crate::queue;
 
 /// The track playing for a user, and when it started (Unix seconds).
@@ -74,7 +74,7 @@ pub fn started(settings: &Settings, link: &Link, user: &str, item_id: &str) -> R
     if let Some(album) = &item.album {
         pairs.push(("album".into(), album.clone()));
     }
-    api::call(settings, "track.updateNowPlaying", pairs, Some(&link.key))?;
+    api::call(settings, "track.updateNowPlaying", pairs, Some(&link.key)).map_err(|e| link::failed(user, "now playing", e))?;
     Ok(())
 }
 
@@ -98,7 +98,7 @@ pub fn stopped(settings: &Settings, link: &Link, user: &str, item_id: &str, posi
             queue::push(user, scrobble);
             Err(e)
         }
-        Err(e) => Err(e.into()),
+        Err(e) => Err(link::failed(user, "scrobble", e)),
     }
 }
 

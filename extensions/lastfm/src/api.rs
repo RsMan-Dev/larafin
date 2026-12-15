@@ -25,17 +25,18 @@ impl Settings {
     }
 }
 
-/// Why a call failed: `Unreachable` when it may be sent again, `Refused` when Last.fm answered no.
+/// Why a call failed: `Unreachable` when it may be sent again, `Revoked` when the session is no longer valid, `Refused` when Last.fm answered no.
 #[derive(Debug)]
 pub enum Failure {
     Unreachable(String),
+    Revoked(String),
     Refused(String),
 }
 
 impl fmt::Display for Failure {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Failure::Unreachable(m) | Failure::Refused(m) => f.write_str(m),
+            Failure::Unreachable(m) | Failure::Revoked(m) | Failure::Refused(m) => f.write_str(m),
         }
     }
 }
@@ -68,15 +69,22 @@ pub fn call(settings: &Settings, method: &str, params: Vec<(String, String)>, se
     request.method = "POST".into();
     request.body = form.join("&").into_bytes();
     let answer = host::fetch(&request).map_err(Failure::Unreachable)?;
-    let body: Value = serde_json::from_slice(&answer.body).unwrap_or(Value::Null);
-    if let Some(code) = body.get("error").and_then(Value::as_u64) {
-        let message = body["message"].as_str().unwrap_or_default();
-        return Err(Failure::Refused(format!("Last.fm error {code}: {message}")));
-    }
-    match answer.status {
-        200..=299 => Ok(body),
-        500..=599 => Err(Failure::Unreachable(format!("Last.fm HTTP {}", answer.status))),
-        status => Err(Failure::Refused(format!("Last.fm HTTP {status}"))),
+    reply(answer.status, &answer.body)
+}
+
+/// Last.fm's answer by its `error` code, else its HTTP status: 9 unlinks, 11, 16, 29 and 5xx may be sent again.
+fn reply(status: u16, bytes: &[u8]) -> Result<Value, Failure> {
+    let body: Value = serde_json::from_slice(bytes).unwrap_or(Value::Null);
+    let code = body.get("error").and_then(Value::as_u64);
+    let message = match code {
+        Some(code) => format!("Last.fm error {code}: {}", body["message"].as_str().unwrap_or_default()),
+        None => format!("Last.fm HTTP {status}"),
+    };
+    match (code, status) {
+        (None, 200..=299) => Ok(body),
+        (Some(9), _) => Err(Failure::Revoked(message)),
+        (Some(11 | 16 | 29), _) | (_, 500..=599) => Err(Failure::Unreachable(message)),
+        _ => Err(Failure::Refused(message)),
     }
 }
 
@@ -94,6 +102,19 @@ mod tests {
         let params: BTreeMap<String, String> = [("api_key", "test_key"), ("method", "auth.getSession"), ("token", "tok")].into_iter().map(|(k, v)| (k.to_owned(), v.to_owned())).collect();
         // "api_keytest_keymethodauth.getSessiontokentok" + "secret", checked with md5sum
         assert_eq!(sign(&params, "secret"), "5cba657107ad5bb8f5322e23a884eb56");
+    }
+
+    #[test]
+    fn last_fm_error_codes_are_classified() {
+        let code = |status: u16, error: u64| reply(status, format!(r#"{{"error":{error},"message":"m"}}"#).as_bytes());
+        assert!(matches!(code(200, 9), Err(Failure::Revoked(_))));
+        assert!(matches!(code(200, 11), Err(Failure::Unreachable(_))));
+        assert!(matches!(code(503, 16), Err(Failure::Unreachable(_))));
+        assert!(matches!(code(200, 29), Err(Failure::Unreachable(_))));
+        assert!(matches!(code(200, 6), Err(Failure::Refused(_))));
+        assert!(matches!(reply(502, b""), Err(Failure::Unreachable(_))));
+        assert!(matches!(reply(404, b""), Err(Failure::Refused(_))));
+        assert!(reply(200, br#"{"ok":1}"#).is_ok());
     }
 
     #[test]

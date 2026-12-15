@@ -9,8 +9,9 @@ use serde_json::{Value, json};
 
 const API: &str = "https://graphql.anilist.co";
 const TTL: u64 = 600;
+const HOUR: u64 = 3600;
 const AGENT: &str = "larafin (https://github.com/RsMan-Dev/larafin)";
-const FIELDS: &str = "id title { native } description coverImage { extraLarge } bannerImage averageScore genres tags { name rank isMediaSpoiler } studios { nodes { name isAnimationStudio } }";
+const FIELDS: &str = "id title { romaji english native } synonyms description coverImage { extraLarge } bannerImage averageScore genres tags { name rank isMediaSpoiler } studios { nodes { name isAnimationStudio } }";
 
 #[derive(Deserialize)]
 #[serde(default)]
@@ -61,10 +62,13 @@ struct Media {
     genres: Option<Vec<String>>,
     tags: Option<Vec<Tag>>,
     studios: Option<Studios>,
+    synonyms: Option<Vec<String>>,
 }
 
 #[derive(Deserialize)]
 struct Title {
+    romaji: Option<String>,
+    english: Option<String>,
     native: Option<String>,
 }
 
@@ -108,25 +112,44 @@ fn media_of(text: &str) -> Result<Option<Media>, String> {
         return Ok(None);
     }
     let key = item.id.as_ref().map(|id| format!("media:{id}"));
-    let body = match key.as_deref().and_then(fresh) {
+    let body = match key.as_deref().and_then(|key| fresh(key, TTL)) {
         Some(body) => body,
         None => {
-            let body = query(&item)?;
+            let Some(body) = query(&item)? else { return Ok(None) };
             if let Some(key) = &key {
-                let mut stored = now().to_le_bytes().to_vec();
-                stored.extend_from_slice(&body);
-                host::set(key, &stored);
+                store(key, &body);
             }
             body
         }
     };
     let answer: Answer = serde_json::from_slice(&body).map_err(|e| e.to_string())?;
-    Ok(answer.data.and_then(|data| data.media))
+    Ok(answer.data.and_then(|data| data.media).filter(|media| known_id(&item).is_some() || same_title(media, &item.name)))
 }
 
-/// The body of AniList's answer to the item's media query.
-fn query(item: &Item) -> Result<Vec<u8>, String> {
-    let known = item.provider_ids.get("AniList").and_then(|id| id.parse::<u64>().ok());
+/// The id the item already has on AniList, which needs no title check.
+fn known_id(item: &Item) -> Option<u64> {
+    item.provider_ids.get("AniList").and_then(|id| id.parse::<u64>().ok())
+}
+
+/// Whether one of the media's titles or synonyms is the item's name, once normalized.
+fn same_title(media: &Media, name: &str) -> bool {
+    let wanted = normal(name);
+    let titles = [&media.title.romaji, &media.title.english, &media.title.native];
+    titles.into_iter().flatten().chain(media.synonyms.iter().flatten()).any(|title| normal(title) == wanted)
+}
+
+/// Lowercase, without punctuation, with single spaces.
+fn normal(text: &str) -> String {
+    let kept: String = text.chars().filter(|c| c.is_alphanumeric() || c.is_whitespace()).flat_map(char::to_lowercase).collect();
+    kept.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// The body of AniList's answer to the item's media query; none when AniList has no such media (404) or is paused after a 429.
+fn query(item: &Item) -> Result<Option<Vec<u8>>, String> {
+    if fresh("backoff", HOUR).is_some() {
+        return Ok(None);
+    }
+    let known = known_id(item);
     let (query, variables) = match known {
         Some(id) => (format!("query ($id: Int) {{ Media(id: $id) {{ {FIELDS} }} }}"), json!({ "id": id })),
         None => (
@@ -137,18 +160,29 @@ fn query(item: &Item) -> Result<Vec<u8>, String> {
     let body = json!({ "query": query, "variables": variables });
     let response = host::fetch(&Request::post_json(API, &body).with_header("User-Agent", AGENT))?;
     match response.status {
-        429 => Err("AniList rate limit".into()),
-        200..=299 => Ok(response.body),
+        404 => Ok(None),
+        429 => {
+            store("backoff", &[]);
+            Err("AniList rate limit".into())
+        }
+        200..=299 => Ok(Some(response.body)),
         status => Err(format!("HTTP {status}")),
     }
 }
 
-/// The answer stored under `key` when it is less than ten minutes old.
-fn fresh(key: &str) -> Option<Vec<u8>> {
+/// The body stored under `key` when it is younger than `ttl` seconds.
+fn fresh(key: &str, ttl: u64) -> Option<Vec<u8>> {
     let stored = host::get(key)?;
     let (at, body) = stored.split_at_checked(8)?;
     let at = u64::from_le_bytes(at.try_into().ok()?);
-    (now().saturating_sub(at) < TTL).then(|| body.to_vec())
+    (now().saturating_sub(at) < ttl).then(|| body.to_vec())
+}
+
+/// The body with the time it was stored in front, for `fresh`.
+fn store(key: &str, body: &[u8]) {
+    let mut stored = now().to_le_bytes().to_vec();
+    stored.extend_from_slice(body);
+    host::set(key, &stored);
 }
 
 fn now() -> u64 {
@@ -261,6 +295,16 @@ mod tests {
     #[test]
     fn entities_are_decoded_once() {
         assert_eq!(plain_text("A&amp;B &lt;i&gt; &quot;&#39;&apos;&#65;&nbsp;&amp;lt; &x; &"), "A&B <i> \"''A\u{a0}&lt; &x; &");
+    }
+
+    #[test]
+    fn a_search_result_needs_one_of_its_titles_to_be_the_items_name() {
+        let media: Media = serde_json::from_str(r#"{"id":5,"title":{"romaji":"Shingeki no Kyojin","english":"Attack on Titan","native":"進撃"},"synonyms":["AoT"]}"#).unwrap();
+        assert!(same_title(&media, "attack on TITAN!"));
+        assert!(same_title(&media, "aot"));
+        assert!(same_title(&media, "Shingeki   no Kyojin"));
+        assert!(!same_title(&media, "Attack on Titan 2"));
+        assert_eq!(normal(" A-b,  C "), "ab c");
     }
 
     #[test]

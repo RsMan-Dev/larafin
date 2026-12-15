@@ -98,11 +98,24 @@ fn session(settings: &Settings, token: &str) -> Result<(String, String), Failure
 
 /// Forgets the account here; the queue and the playing track go with it, since they belong to that account.
 pub fn unlink(user: &str) -> Response {
+    forget(user);
+    Response::json(&json!({ "linked": false }))
+}
+
+fn forget(user: &str) {
     host::delete(&key(user));
     host::delete(&pending(user));
     crate::queue::forget(user);
     crate::scrobble::forget_playing(user);
-    Response::json(&json!({ "linked": false }))
+}
+
+/// A session Last.fm no longer takes (code 9) unlinks the account, as ListenBrainz's does; the failure is logged, never with the key.
+pub fn failed(user: &str, what: &str, failure: Failure) -> String {
+    if let Failure::Revoked(_) = failure {
+        forget(user);
+        host::log(LogLevel::Warn, &format!("{what}: session revoked, account of {user} unlinked"));
+    }
+    failure.to_string()
 }
 
 pub fn status(user: &str) -> Response {

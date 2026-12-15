@@ -1,10 +1,13 @@
 //! Finds a track's lyrics on LRCLIB: the synced ones (LRC) when there are some, else the plain ones.
 
+use std::time::{SystemTime, UNIX_EPOCH};
+
 use larafin_sdk::{Extension, Request, Response, host};
 use serde::Deserialize;
 
 const API: &str = "https://lrclib.net/api";
 const AGENT: &str = "larafin (https://github.com/RsMan-Dev/larafin)";
+const DAY: u64 = 24 * 3600;
 
 #[derive(Deserialize)]
 #[serde(default)]
@@ -41,24 +44,46 @@ struct Record {
     plain_lyrics: Option<String>,
 }
 
-fn get(path: &str, query: &[(&str, String)]) -> Result<Response, String> {
+/// A GET's answer; none when LRCLIB has nothing (404), an error for any other status that is not 2xx.
+fn get(path: &str, query: &[(&str, String)]) -> Result<Option<Response>, String> {
     let query: Vec<String> = query.iter().map(|(key, value)| format!("{key}={}", larafin_sdk::encode(value))).collect();
-    host::fetch(&Request::get(&format!("{API}/{path}?{}", query.join("&"))).with_header("User-Agent", AGENT))
+    let response = host::fetch(&Request::get(&format!("{API}/{path}?{}", query.join("&"))).with_header("User-Agent", AGENT))?;
+    match response.status {
+        404 => Ok(None),
+        200..=299 => Ok(Some(response)),
+        status => Err(format!("LRCLIB HTTP {status}")),
+    }
 }
 
 /// The record of the track: LRCLIB's exact match, else the first search result of the same length.
-fn lookup(item: &Item) -> Result<Option<Record>, String> {
-    let seconds = item.run_time_ticks.map(|ticks| ticks / 10_000_000);
-    let Some(artist) = item.artists.first().or(item.album_artist.as_ref()).cloned() else { return Ok(None) };
-    let mut query = vec![("artist_name", artist.clone()), ("track_name", item.name.clone())];
+fn lookup(item: &Item, artist: &str, seconds: Option<u64>) -> Result<Option<Record>, String> {
+    let mut query = vec![("artist_name", artist.to_owned()), ("track_name", item.name.clone())];
     query.extend(item.album.clone().map(|album| ("album_name", album)));
     query.extend(seconds.map(|s| ("duration", s.to_string())));
-    let response = get("get", &query)?;
-    if response.status != 404 {
+    if let Some(response) = get("get", &query)? {
         return response.parse().map(Some);
     }
-    let records: Vec<Record> = get("search", &[("track_name", item.name.clone()), ("artist_name", artist)])?.parse()?;
-    Ok(closest(records, seconds.map(|s| s as f64)))
+    let Some(response) = get("search", &[("track_name", item.name.clone()), ("artist_name", artist.to_owned())])? else { return Ok(None) };
+    Ok(closest(response.parse()?, seconds.map(|s| s as f64)))
+}
+
+/// The answer under `key` when it is young enough: a week and a month for lyrics found, three days for none.
+fn fresh(key: &str) -> Option<Vec<u8>> {
+    let stored = host::get(key)?;
+    let (at, body) = stored.split_at_checked(8)?;
+    let at = u64::from_le_bytes(at.try_into().ok()?);
+    let ttl = if body.is_empty() { 3 * DAY } else { 30 * DAY };
+    (now().saturating_sub(at) < ttl).then(|| body.to_vec())
+}
+
+fn store(key: &str, body: &[u8]) {
+    let mut stored = now().to_le_bytes().to_vec();
+    stored.extend_from_slice(body);
+    host::set(key, &stored);
+}
+
+fn now() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |time| time.as_secs())
 }
 
 fn closest(records: Vec<Record>, seconds: Option<f64>) -> Option<Record> {
@@ -82,8 +107,25 @@ impl Extension for Lrclib {
         if item.kind != "Audio" {
             return Ok(None);
         }
-        let settings = larafin_sdk::settings::<Settings>()?;
-        Ok(lookup(&item)?.and_then(|record| lyrics_of(record, settings.prefer_synced)))
+        let Some(artist) = item.artists.first().or(item.album_artist.as_ref()) else { return Ok(None) };
+        let seconds = item.run_time_ticks.map(|ticks| ticks / 10_000_000);
+        let key = format!(
+            "lyrics:{}|{}|{}|{}",
+            artist.to_lowercase(),
+            item.name.to_lowercase(),
+            item.album.as_deref().unwrap_or_default().to_lowercase(),
+            seconds.map(|s| s.to_string()).unwrap_or_default()
+        );
+        let text = match fresh(&key) {
+            Some(text) => text,
+            None => {
+                let settings = larafin_sdk::settings::<Settings>()?;
+                let found = lookup(&item, artist, seconds)?.and_then(|record| lyrics_of(record, settings.prefer_synced)).unwrap_or_default();
+                store(&key, found.as_bytes());
+                found.into_bytes()
+            }
+        };
+        Ok(String::from_utf8(text).ok().filter(|text| !text.is_empty()))
     }
 }
 
