@@ -30,11 +30,12 @@ pub struct Owner {
 }
 
 impl Owner {
-    /// Jellyfin's match: the play session when one is named, else the device.
+    /// Jellyfin's match, ignoring case: the play session when one is named, else the device.
     fn holds(&self, job: &Owner) -> bool {
+        let same = |a: &Option<String>, b: &Option<String>| matches!((a, b), (Some(a), Some(b)) if a.eq_ignore_ascii_case(b));
         match &self.session {
-            Some(session) => job.session.as_ref() == Some(session),
-            None => self.device.is_some() && job.device == self.device,
+            Some(_) => same(&job.session, &self.session),
+            None => same(&job.device, &self.device),
         }
     }
 }

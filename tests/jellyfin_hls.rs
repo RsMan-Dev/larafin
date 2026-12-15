@@ -446,9 +446,11 @@ async fn the_header_of_a_copied_video_comes_from_the_running_run_not_one_at_segm
 async fn active_encodings_are_stopped_by_play_session(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
     let token = token(&app, &user).await;
-    app.delete(format!("/Videos/ActiveEncodings?PlaySessionId=x&ApiKey={token}"))
+    app.delete(format!("/Videos/ActiveEncodings?DeviceId=d&PlaySessionId=x&ApiKey={token}"))
         .await
         .assert_status(204);
+    app.delete(format!("/Videos/ActiveEncodings?PlaySessionId=x&ApiKey={token}")).await.assert_bad_request();
+    app.delete(format!("/Videos/ActiveEncodings?DeviceId=&PlaySessionId=x&ApiKey={token}")).await.assert_bad_request();
     Ok(())
 }
 

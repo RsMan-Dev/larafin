@@ -399,10 +399,21 @@ pub struct PlayQuery {
     pub play_session_id: Option<String>,
 }
 
-/// `DELETE /videos/active_encodings`: stops the transcoded runs of the play session, else of the device.
-pub async fn stop_encoding(Query(query): Query<PlayQuery>) -> NoContent {
-    job::stop(&job::Owner { device: query.device_id, session: query.play_session_id }).await;
-    NoContent
+/// `DELETE /videos/active_encodings`: stops the transcoded runs of the play session, else of the device. Jellyfin
+/// requires both queries to be non-empty.
+pub async fn stop_encoding(Query(query): Query<StopQuery>) -> laravel::Result<NoContent> {
+    let device = query.device_id.filter(|d| !d.is_empty()).or_abort(400)?;
+    let session = query.play_session_id.filter(|s| !s.is_empty()).or_abort(400)?;
+    job::stop(&job::Owner { device: Some(device), session: Some(session) }).await;
+    Ok(NoContent)
+}
+
+#[laravel::query]
+#[derive(schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct StopQuery {
+    device_id: Option<String>,
+    play_session_id: Option<String>,
 }
 
 /// `GET /videos/{id}/hls1/{playlist}/{n}.ts|.mp4`; -1.mp4 is the fMP4 header.
