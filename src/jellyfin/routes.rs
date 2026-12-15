@@ -53,6 +53,7 @@ pub fn routes(route: &mut Router) {
     route.get("/Branding/Splashscreen", api(images::splash_show));
     route.get("/GetUtcTime", api(extras::utc_time));
     route.get("/extensions/{id}/{stamp}/{file}", extensions::file);
+    route.get("/Videos/{itemId}/hls/{playlistId}/{segment}", api(playback::legacy_segment));
     route.middleware(Authenticate::via::<DeviceTokens>()).group(|route| {
         route.get("/LiveTv/LiveStreamFiles/{streamId}/{file}", api(live_tv::stream_file));
         route.get("/LiveTv/LiveRecordings/{recordingId}/stream", api(recordings::stream));
@@ -61,7 +62,6 @@ pub fn routes(route: &mut Router) {
         route.get("/Audio/{itemId}/stream", api(audio::stream));
         route.get("/Audio/{itemId}/stream.{container}", api(audio::stream_as));
         route.get("/Audio/{itemId}/hls/{segment}/stream.{container}", api(audio::legacy_segment));
-        route.get("/Videos/{itemId}/hls/{playlistId}/{segment}", api(live_tv::segment));
         route.get("/Videos/{videoId}/{mediaSourceId}/Attachments/{index}", api(attachments::show));
         route.get("/Videos/{itemId}/{mediaSourceId}/Subtitles/{index}/{file}", api(playback::subtitles)).middleware(Timeout::after(10.minutes()));
         route.get("/Videos/{itemId}/{mediaSourceId}/Subtitles/{index}/{startPositionTicks}/{file}", api(playback::subtitles_from)).middleware(Timeout::after(10.minutes()));
@@ -304,7 +304,7 @@ pub fn routes(route: &mut Router) {
         route.get("/Videos/{itemId}/master.m3u8", api(live_tv::playlist));
         route.get("/Videos/{itemId}/main.m3u8", api(live_tv::playlist));
         route.get("/Videos/{itemId}/hls1/{playlistId}/{segment}", api(live_tv::segment));
-        route.get("/Videos/{itemId}/live.m3u8", api(live_tv::playlist));
+        route.get("/Videos/{itemId}/live.m3u8", api(playback::live));
         route.get("/Videos/{itemId}/hls/{playlistId}/stream.m3u8", api(playback::legacy_playlist));
         route.delete("/Videos/ActiveEncodings", api(playback::stop_encoding));
         route.post("/Videos/MergeVersions", api(versions::merge));

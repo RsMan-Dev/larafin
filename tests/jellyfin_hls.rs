@@ -775,3 +775,18 @@ async fn mpegts_m2ts_mode_is_set_when_the_client_asks(app: Application) -> larav
     assert!(calls(&["m2ts.mkv", "mpegts"]).last().is_some_and(|c| !c.contains("-mpegts_m2ts_mode")));
     Ok(())
 }
+
+#[laravel::test(app = fake_app)]
+async fn legacy_segments_are_named_by_the_playlist_live_m3u8_issues(app: Application) -> laravel::Result<()> {
+    let _local = laravel::storage::fake("local")?;
+    let user = User::factory().create().await?;
+    let film = film("legacy.mkv", json!({ "index": 1, "type": "Audio", "codec": "aac", "channels": 2 }), json!([])).await?;
+    let (id, token) = (film.id.simple().to_string(), token(&app, &user).await);
+    let query = "VideoCodec=h264&AudioCodec=aac&AllowVideoStreamCopy=false&PlaySessionId=s1";
+    let live = app.get(format!("/Videos/{id}/live.m3u8?{query}&ApiKey={token}")).await.assert_ok().text();
+    let issued = live.split("hls/").nth(1).and_then(|rest| rest.split('/').next()).unwrap_or_default().to_owned();
+    assert_eq!(issued.len(), 64, "{live}");
+    app.get(format!("/Videos/{id}/hls/{issued}/0.ts?{query}")).await.assert_ok();
+    app.get(format!("/Videos/{id}/hls/{}/0.ts?{query}", "0".repeat(64))).await.assert_status(404);
+    Ok(())
+}

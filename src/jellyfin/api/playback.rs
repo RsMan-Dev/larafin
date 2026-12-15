@@ -10,6 +10,7 @@ use crate::openapi::UseApi;
 use crate::prelude::*;
 use laravel::validation::ValidRequest;
 use serde::Serialize;
+use sha2::{Digest, Sha256};
 
 use crate::config::transcoding::Transcoding;
 use crate::hls;
@@ -22,7 +23,7 @@ use crate::jellyfin::media;
 use crate::jellyfin::stream_decision::{self, Choice, Method};
 use crate::jellyfin::{resources, strings};
 use crate::models::UserConfiguration;
-use crate::models::{Activity, Event, Item, Playback, Resume, User, UserItem};
+use crate::models::{Activity, Channel, Event, Item, Playback, Resume, User, UserItem};
 use crate::config::server::Server;
 
 #[laravel::input]
@@ -416,13 +417,65 @@ pub struct StopQuery {
     play_session_id: Option<String>,
 }
 
+/// `GET /videos/{id}/live.m3u8`: a film's event playlist, whose segments are the legacy `hls/{id}/` URLs; a channel goes to `live_tv::playlist`.
+pub async fn live(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(output): Query<hls::Output>, Query(source): Query<MasterSource>, transcoding: Section<Transcoding>, request: Request) -> laravel::Result<UseApi<Response, media::Playlist>> {
+    let item_id = resources::parse_id(&id).or_abort(404)?;
+    if Channel::find(item_id).await?.is_some() {
+        return crate::jellyfin::api::live_tv::playlist(Authenticated(user), Params(id), Query(output), Query(source), transcoding, request).await;
+    }
+    let item = crate::jellyfin::access::playable(&user, item_id).await?;
+    let output = shaped(&request, &user, output).await?;
+    let legacy = legacy_id(&item_id.simple().to_string(), output.play_session_id.as_deref().unwrap_or_default())?;
+    let query = client_query(&request);
+    Ok(hls::playlist(&transcoding.ffprobe, &item, &output, |n, ext| format!("hls/{legacy}/{n}.{ext}?{query}")).await?.with_header("content-type", "application/vnd.apple.mpegurl").into())
+}
+
+/// The name of a film's legacy playlist: an HMAC of the item and the play session under the application key, so only
+/// a playlist this server gave out names one. Segments check it instead of authenticating.
+fn legacy_id(item: &str, play_session: &str) -> laravel::Result<String> {
+    // shortcut: HMAC-SHA256 (RFC 2104) written here, as the framework's crypt::hmac isn't re-exported; the item id is fixed-length, so the parts can't shift.
+    let key = laravel::config().app.key.clone().or_abort(500)?;
+    let mut block = [0u8; 64];
+    if key.len() > block.len() {
+        block[..32].copy_from_slice(&Sha256::digest(&key));
+    } else {
+        block[..key.len()].copy_from_slice(key.as_bytes());
+    }
+    let ipad: Vec<u8> = block.iter().map(|b| b ^ 0x36).collect();
+    let opad: Vec<u8> = block.iter().map(|b| b ^ 0x5c).collect();
+    let inner = Sha256::new().chain_update(&ipad).chain_update(format!("{item}{play_session}")).finalize();
+    Ok(hex::encode(Sha256::new().chain_update(&opad).chain_update(inner).finalize()))
+}
+
+/// `GET /videos/{id}/hls/{playlist}/{n}.ts|.mp4`: a film's legacy segment, unauthenticated as Jellyfin's, but only
+/// under the playlist id `live.m3u8` issued. A channel's `live` segment keeps its authentication.
+pub async fn legacy_segment(Params((id, playlist, segment)): Params<(String, String, String)>, Query(output): Query<hls::Output>, transcoding: Section<Transcoding>, request: Request) -> laravel::Result<UseApi<Response, media::Video>> {
+    if playlist == "live" {
+        let user = request.user::<User>().await?.ok_or_else(|| laravel::abort(401))?;
+        return crate::jellyfin::api::live_tv::segment(Authenticated(user), Params((id, playlist, segment)), Query(output), transcoding, request).await;
+    }
+    let item_id = resources::parse_id(&id).or_abort(404)?;
+    let issued = legacy_id(&item_id.simple().to_string(), output.play_session_id.as_deref().unwrap_or_default())?;
+    if playlist != issued {
+        return Err(laravel::abort(404));
+    }
+    let mut item = Item::find(item_id).await?.or_abort(404)?;
+    item.load(Item::media).await?;
+    let (bytes, mime) = hls::segment(&transcoding, &item, segment_number(&segment)?, &output).await?;
+    Ok(bytes.with_header("content-type", mime).into())
+}
+
 /// `GET /videos/{id}/hls1/{playlist}/{n}.ts|.mp4`; -1.mp4 is the fMP4 header.
 pub async fn segment(Authenticated(user): Authenticated<User>, Params((id, _, segment)): Params<(String, String, String)>, Query(output): Query<hls::Output>, transcoding: Section<Transcoding>, request: Request) -> laravel::Result<UseApi<Response, media::Video>> {
-    let n: i64 = segment.split_once('.').and_then(|(n, _)| n.parse().ok()).or_abort(404)?;
+    let n = segment_number(&segment)?;
     let item = crate::jellyfin::access::playable(&user, resources::parse_id(&id).or_abort(404)?).await?;
     let output = shaped(&request, &user, output).await?;
     let (bytes, mime) = hls::segment(&transcoding, &item, n, &output).await?;
     Ok(bytes.with_header("content-type", mime).into())
+}
+
+fn segment_number(segment: &str) -> laravel::Result<i64> {
+    segment.split_once('.').and_then(|(n, _)| n.parse().ok()).or_abort(404)
 }
 
 /// `GET /videos/{id}/stream[.{container}]`: the file as stored, with byte ranges for seeking.
