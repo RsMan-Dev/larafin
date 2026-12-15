@@ -7,11 +7,11 @@ use std::fmt::Display;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use flow::{authorize_url, base_url, form, identity, page, pkce_challenge, random, same_issuer, secure_url};
-use larafin_sdk::{Extension, LogLevel, Request, Response, host};
+use larafin_sdk::{Extension, LogLevel, Request, Response, cached_json, host};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-const DISCOVERY_SECS: u64 = 3600;
+const DISCOVERY_SECS: u32 = 3600;
 const STATE_SECS: u64 = 600;
 const STATE_KEYS: usize = 100;
 const STATE_COOKIE: &str = "oidc_state";
@@ -54,12 +54,6 @@ struct Endpoints {
     authorization_endpoint: String,
     token_endpoint: String,
     userinfo_endpoint: String,
-}
-
-#[derive(Deserialize, Serialize)]
-struct Cached {
-    at: u64,
-    endpoints: Endpoints,
 }
 
 #[derive(Deserialize)]
@@ -257,22 +251,18 @@ fn discovery(issuer: &str) -> Result<Endpoints, String> {
     if !secure_url(issuer) {
         return Err("the issuer is not https".into());
     }
-    let key = format!("discovery:{issuer}");
-    let cached = host::get(&key).and_then(|bytes| serde_json::from_slice::<Cached>(&bytes).ok());
-    if let Some(cached) = cached.filter(|c| now().saturating_sub(c.at) < DISCOVERY_SECS) {
-        return Ok(cached.endpoints);
-    }
-    let url = format!("{}/.well-known/openid-configuration", issuer.trim_end_matches('/'));
-    let document: Document = answer(host::fetch(&Request::get(&url)))?;
-    let e = &document.endpoints;
-    if !same_issuer(issuer, &document.issuer) {
-        return Err(format!("the document declares the issuer {}", document.issuer));
-    }
-    if ![&e.authorization_endpoint, &e.token_endpoint, &e.userinfo_endpoint].into_iter().all(|url| secure_url(url)) {
-        return Err("an endpoint is not https".into());
-    }
-    host::set(&key, json!({"at": now(), "endpoints": document.endpoints}).to_string().as_bytes());
-    Ok(document.endpoints)
+    cached_json(&format!("discovery:{issuer}"), DISCOVERY_SECS, || {
+        let url = format!("{}/.well-known/openid-configuration", issuer.trim_end_matches('/'));
+        let document: Document = answer(host::fetch(&Request::get(&url)))?;
+        let e = &document.endpoints;
+        if !same_issuer(issuer, &document.issuer) {
+            return Err(format!("the document declares the issuer {}", document.issuer));
+        }
+        if ![&e.authorization_endpoint, &e.token_endpoint, &e.userinfo_endpoint].into_iter().all(|url| secure_url(url)) {
+            return Err("an endpoint is not https".into());
+        }
+        Ok(document.endpoints)
+    })
 }
 
 /// The id of the account named `name` (without regard to case), if there is one.

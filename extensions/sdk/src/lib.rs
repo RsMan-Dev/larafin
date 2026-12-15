@@ -192,6 +192,22 @@ pub fn settings<T: serde::de::DeserializeOwned>() -> Result<T, String> {
     serde_json::from_str(&host::settings()).map_err(|e| e.to_string())
 }
 
+/// The value kept in larafin's cache under `key` as JSON, else `fetch`'s, kept for `seconds`; an error is not kept.
+pub fn cached_json<T: serde::Serialize + serde::de::DeserializeOwned>(
+    key: &str,
+    seconds: u32,
+    fetch: impl FnOnce() -> Result<T, String>,
+) -> Result<T, String> {
+    if let Some(value) = host::cache_get(key).and_then(|text| serde_json::from_str(&text).ok()) {
+        return Ok(value);
+    }
+    let value = fetch()?;
+    if let Ok(text) = serde_json::to_string(&value) {
+        host::cache_put(key, &text, seconds);
+    }
+    Ok(value)
+}
+
 pub fn encode(text: &str) -> String {
     text.bytes()
         .map(|b| match b {

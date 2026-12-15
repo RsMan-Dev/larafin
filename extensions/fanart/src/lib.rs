@@ -2,14 +2,13 @@
 
 use std::cmp::Reverse;
 use std::collections::HashMap;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use larafin_sdk::{Extension, RemoteImage, Request, encode, host};
 use serde::Deserialize;
 use serde_json::{Map, Value};
 
 const API: &str = "https://webservice.fanart.tv/v3";
-const TTL: u64 = 7 * 24 * 3600;
+const TTL: u32 = 7 * 24 * 3600;
 const AGENT: &str = "larafin (https://github.com/RsMan-Dev/larafin)";
 const PER_TYPE: usize = 3;
 
@@ -98,23 +97,16 @@ fn target(item: &Item) -> Result<Option<Target>, String> {
     Ok(id.map(|id| Target { key: format!("fanart:{kind}:{id}"), path: format!("/{path}/{}", encode(&id)), table, season }))
 }
 
-/// The answer under the target's key when it is less than a week old, else a new one, which is kept.
+/// The answer under the target's key when it is cached, else a new one, which is kept a week when it is text.
 fn cached(target: &Target, settings: &Settings) -> Result<Vec<u8>, String> {
-    if let Some(body) = fresh(&target.key) {
-        return Ok(body);
+    if let Some(body) = host::cache_get(&target.key) {
+        return Ok(body.into_bytes());
     }
     let body = fetch(settings, &target.path)?;
-    let mut stored = now().to_le_bytes().to_vec();
-    stored.extend_from_slice(&body);
-    host::set(&target.key, &stored);
+    if let Ok(text) = std::str::from_utf8(&body) {
+        host::cache_put(&target.key, text, TTL);
+    }
     Ok(body)
-}
-
-fn fresh(key: &str) -> Option<Vec<u8>> {
-    let stored = host::get(key)?;
-    let (at, body) = stored.split_at_checked(8)?;
-    let at = u64::from_le_bytes(at.try_into().ok()?);
-    (now().saturating_sub(at) < TTL).then(|| body.to_vec())
 }
 
 /// fanart.tv's answer; an empty body when it knows nothing about the item (404).
@@ -130,10 +122,6 @@ fn fetch(settings: &Settings, path: &str) -> Result<Vec<u8>, String> {
         200..=299 => Ok(response.body),
         status => Err(format!("HTTP {status}")),
     }
-}
-
-fn now() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |time| time.as_secs())
 }
 
 /// The images of the lists in `table` that fanart.tv has, the preferred language first, then those

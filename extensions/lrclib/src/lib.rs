@@ -1,13 +1,11 @@
 //! Finds a track's lyrics on LRCLIB: the synced ones (LRC) when there are some, else the plain ones.
 
-use std::time::{SystemTime, UNIX_EPOCH};
-
 use larafin_sdk::{Extension, Request, Response, host};
 use serde::Deserialize;
 
 const API: &str = "https://lrclib.net/api";
 const AGENT: &str = "larafin (https://github.com/RsMan-Dev/larafin)";
-const DAY: u64 = 24 * 3600;
+const DAY: u32 = 24 * 3600;
 
 #[derive(Deserialize)]
 #[serde(default)]
@@ -67,25 +65,6 @@ fn lookup(item: &Item, artist: &str, seconds: Option<u64>) -> Result<Option<Reco
     Ok(closest(response.parse()?, seconds.map(|s| s as f64)))
 }
 
-/// The answer under `key` when it is young enough: a week and a month for lyrics found, three days for none.
-fn fresh(key: &str) -> Option<Vec<u8>> {
-    let stored = host::get(key)?;
-    let (at, body) = stored.split_at_checked(8)?;
-    let at = u64::from_le_bytes(at.try_into().ok()?);
-    let ttl = if body.is_empty() { 3 * DAY } else { 30 * DAY };
-    (now().saturating_sub(at) < ttl).then(|| body.to_vec())
-}
-
-fn store(key: &str, body: &[u8]) {
-    let mut stored = now().to_le_bytes().to_vec();
-    stored.extend_from_slice(body);
-    host::set(key, &stored);
-}
-
-fn now() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |time| time.as_secs())
-}
-
 fn closest(records: Vec<Record>, seconds: Option<f64>) -> Option<Record> {
     records.into_iter().find(|record| seconds.is_none_or(|s| record.duration.is_some_and(|d| (d - s).abs() <= 2.0)))
 }
@@ -116,16 +95,16 @@ impl Extension for Lrclib {
             item.album.as_deref().unwrap_or_default().to_lowercase(),
             seconds.map(|s| s.to_string()).unwrap_or_default()
         );
-        let text = match fresh(&key) {
+        let text = match host::cache_get(&key) {
             Some(text) => text,
             None => {
                 let settings = larafin_sdk::settings::<Settings>()?;
                 let found = lookup(&item, artist, seconds)?.and_then(|record| lyrics_of(record, settings.prefer_synced)).unwrap_or_default();
-                store(&key, found.as_bytes());
-                found.into_bytes()
+                host::cache_put(&key, &found, if found.is_empty() { 3 * DAY } else { 30 * DAY });
+                found
             }
         };
-        Ok(String::from_utf8(text).ok().filter(|text| !text.is_empty()))
+        Ok(Some(text).filter(|text| !text.is_empty()))
     }
 }
 

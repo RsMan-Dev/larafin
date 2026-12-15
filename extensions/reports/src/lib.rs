@@ -7,8 +7,8 @@ mod rows;
 use std::collections::HashMap;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use larafin_sdk::serde_json::{self, Value};
-use larafin_sdk::{Extension, Request, Response, host};
+use larafin_sdk::serde_json::Value;
+use larafin_sdk::{Extension, Request, Response, cached_json, host};
 use rows::Row;
 use serde::Serialize;
 
@@ -20,8 +20,8 @@ const FIELDS: &str = "Path,MediaSources,ProviderIds,Overview,DateCreated";
 const PAGE: usize = 500;
 /// Rows of the CSV download at most: a whole library is too big for one response.
 const CSV_ROWS: usize = 50_000;
-/// Seconds the library index of each item stays in the store before it is read again.
-const INDEX_TTL: u64 = 600;
+/// Seconds the library index of each item stays in the cache before it is read again.
+const INDEX_TTL: u32 = 600;
 
 fn now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
@@ -78,32 +78,27 @@ fn filter(request: &Request) -> Result<Filter, String> {
     Ok(Filter { kinds, parent, missing, sort, descending })
 }
 
-/// The library of each item, by bare id, when no library is asked: the ids of every library, kept for `INDEX_TTL`.
+/// The library of each item, by bare id, when no library is asked: the ids of every library, cached for `INDEX_TTL`.
 fn library_names(filter: &Filter) -> Result<HashMap<String, String>, String> {
     if filter.parent.is_some() {
         return Ok(HashMap::new());
     }
-    let key = format!("libraries:{}", filter.kinds);
-    if let Some((at, names)) = host::get(&key).and_then(|b| serde_json::from_slice::<(u64, HashMap<String, String>)>(&b).ok()) {
-        if now().saturating_sub(at) < INDEX_TTL {
-            return Ok(names);
-        }
-    }
-    let mut names = HashMap::new();
-    for (id, name) in libraries()? {
-        let mut start = 0;
-        loop {
-            let page = api(&format!("/Items?Recursive=true&IncludeItemTypes={}&ParentId={id}&StartIndex={start}&Limit={PAGE}", filter.kinds))?;
-            let items = page["Items"].as_array().map(Vec::as_slice).unwrap_or_default();
-            names.extend(items.iter().map(|i| (bare(&text(i, "Id")), name.clone())));
-            start += items.len();
-            if items.is_empty() || start as u64 >= page["TotalRecordCount"].as_u64().unwrap_or(0) {
-                break;
+    cached_json(&format!("libraries:{}", filter.kinds), INDEX_TTL, || {
+        let mut names = HashMap::new();
+        for (id, name) in libraries()? {
+            let mut start = 0;
+            loop {
+                let page = api(&format!("/Items?Recursive=true&IncludeItemTypes={}&ParentId={id}&StartIndex={start}&Limit={PAGE}", filter.kinds))?;
+                let items = page["Items"].as_array().map(Vec::as_slice).unwrap_or_default();
+                names.extend(items.iter().map(|i| (bare(&text(i, "Id")), name.clone())));
+                start += items.len();
+                if items.is_empty() || start as u64 >= page["TotalRecordCount"].as_u64().unwrap_or(0) {
+                    break;
+                }
             }
         }
-    }
-    host::set(&key, &serde_json::to_vec(&(now(), &names)).unwrap_or_default());
-    Ok(names)
+        Ok(names)
+    })
 }
 
 /// The rows `start..start + limit` of the sorted query, with the total. A `missing` filter is applied here to every item,

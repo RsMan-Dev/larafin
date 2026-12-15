@@ -1,8 +1,6 @@
 //! MDBList's list items, a page at a time, in the two shapes its answer takes.
 
-use std::time::{SystemTime, UNIX_EPOCH};
-
-use larafin_sdk::{Request, encode, host};
+use larafin_sdk::{Request, cached_json, encode, host};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -11,8 +9,8 @@ use crate::source::Source;
 const API: &str = "https://api.mdblist.com";
 /// Items per page: the most MDBList answers at once.
 pub const LIMIT: usize = 1000;
-/// Seconds a list's items are kept in the store before MDBList is asked again.
-const TTL: u64 = 3 * 3600;
+/// Seconds a list's items are kept in the cache before MDBList is asked again.
+const TTL: u32 = 3 * 3600;
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Kind {
@@ -107,24 +105,14 @@ pub fn collect(mut page: impl FnMut(usize) -> Result<Page, String>) -> Result<Ve
     }
 }
 
-fn now() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
-}
-
-/// The list's items, as stored when they are less than `TTL` old, else read from MDBList and stored.
+/// The list's items, as cached when they are less than `TTL` old, else read from MDBList and cached.
 pub fn fetch_all(key: &str, source: &Source) -> Result<Vec<Entry>, String> {
-    let cache = format!("mdblist:{}", source.path());
-    if let Some((at, entries)) = host::get(&cache).and_then(|b| serde_json::from_slice::<(u64, Vec<Entry>)>(&b).ok()) {
-        if now().saturating_sub(at) < TTL {
-            return Ok(entries);
-        }
-    }
-    let entries = collect(|offset| {
-        let url = format!("{API}/{}/items?apikey={}&limit={LIMIT}&offset={offset}", source.path(), encode(key));
-        parse(&host::fetch(&Request::get(&url))?.parse::<Value>()?)
-    })?;
-    host::set(&cache, &serde_json::to_vec(&(now(), &entries)).unwrap_or_default());
-    Ok(entries)
+    cached_json(&format!("mdblist:{}", source.path()), TTL, || {
+        collect(|offset| {
+            let url = format!("{API}/{}/items?apikey={}&limit={LIMIT}&offset={offset}", source.path(), encode(key));
+            parse(&host::fetch(&Request::get(&url))?.parse::<Value>()?)
+        })
+    })
 }
 
 #[cfg(test)]

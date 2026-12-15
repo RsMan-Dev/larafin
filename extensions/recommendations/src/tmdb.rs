@@ -20,7 +20,7 @@ const SERVICES: [(&str, u32, &str); 8] = [
 ];
 
 /// Once a call fails (outage, rate limit, bad key), TMDB is left alone for this long, in seconds.
-const PAUSE: u64 = 900;
+const PAUSE: u32 = 900;
 
 /// Where the pause is kept: per key, so a corrected key is tried at once.
 fn down(key: &str) -> String {
@@ -94,7 +94,7 @@ impl Source {
 
 impl Tmdb {
     pub fn new(key: &str, region: &str, language: &str, day: i64) -> Tmdb {
-        let until = host::get(&down(key)).and_then(|b| String::from_utf8(b).ok()?.parse::<u64>().ok()).filter(|u| *u > now());
+        let until = host::cache_get(&down(key)).and_then(|until| until.parse::<u64>().ok()).filter(|u| *u > now());
         Tmdb { key: key.trim().into(), region: region.into(), language: language.into(), day, down: Cell::new(until.unwrap_or(0)) }
     }
 
@@ -112,8 +112,8 @@ impl Tmdb {
         match host::fetch(&request).and_then(|r| r.parse::<Page>()) {
             Ok(page) => page.results,
             Err(e) => {
-                self.down.set(now() + PAUSE);
-                host::set(&down(&self.key), self.down.get().to_string().as_bytes());
+                self.down.set(now() + u64::from(PAUSE));
+                host::cache_put(&down(&self.key), &self.down.get().to_string(), PAUSE);
                 host::log(larafin_sdk::LogLevel::Warn, &format!("TMDB {path}: {e}"));
                 Vec::new()
             }

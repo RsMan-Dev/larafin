@@ -1,15 +1,14 @@
 //! Adds AniList's metadata to anime series and movies: overview, score, genres, tags, studios and artwork.
 
 use std::collections::HashMap;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use larafin_sdk::{Extension, RemoteImage, Request, host};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 const API: &str = "https://graphql.anilist.co";
-const TTL: u64 = 600;
-const HOUR: u64 = 3600;
+const TTL: u32 = 600;
+const HOUR: u32 = 3600;
 const AGENT: &str = "larafin (https://github.com/RsMan-Dev/larafin)";
 const FIELDS: &str = "id title { romaji english native } synonyms description coverImage { extraLarge } bannerImage averageScore genres tags { name rank isMediaSpoiler } studios { nodes { name isAnimationStudio } }";
 
@@ -112,12 +111,12 @@ fn media_of(text: &str) -> Result<Option<Media>, String> {
         return Ok(None);
     }
     let key = item.id.as_ref().map(|id| format!("media:{id}"));
-    let body = match key.as_deref().and_then(|key| fresh(key, TTL)) {
-        Some(body) => body,
+    let body = match key.as_deref().and_then(host::cache_get) {
+        Some(body) => body.into_bytes(),
         None => {
             let Some(body) = query(&item)? else { return Ok(None) };
             if let Some(key) = &key {
-                store(key, &body);
+                store(key, &body, TTL);
             }
             body
         }
@@ -146,7 +145,7 @@ fn normal(text: &str) -> String {
 
 /// The body of AniList's answer to the item's media query; none when AniList has no such media (404) or is paused after a 429.
 fn query(item: &Item) -> Result<Option<Vec<u8>>, String> {
-    if fresh("backoff", HOUR).is_some() {
+    if host::cache_get("backoff").is_some() {
         return Ok(None);
     }
     let known = known_id(item);
@@ -162,7 +161,7 @@ fn query(item: &Item) -> Result<Option<Vec<u8>>, String> {
     match response.status {
         404 => Ok(None),
         429 => {
-            store("backoff", &[]);
+            host::cache_put("backoff", "", HOUR);
             Err("AniList rate limit".into())
         }
         200..=299 => Ok(Some(response.body)),
@@ -170,23 +169,11 @@ fn query(item: &Item) -> Result<Option<Vec<u8>>, String> {
     }
 }
 
-/// The body stored under `key` when it is younger than `ttl` seconds.
-fn fresh(key: &str, ttl: u64) -> Option<Vec<u8>> {
-    let stored = host::get(key)?;
-    let (at, body) = stored.split_at_checked(8)?;
-    let at = u64::from_le_bytes(at.try_into().ok()?);
-    (now().saturating_sub(at) < ttl).then(|| body.to_vec())
-}
-
-/// The body with the time it was stored in front, for `fresh`.
-fn store(key: &str, body: &[u8]) {
-    let mut stored = now().to_le_bytes().to_vec();
-    stored.extend_from_slice(body);
-    host::set(key, &stored);
-}
-
-fn now() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |time| time.as_secs())
+/// Keeps `body` under `key` when it is text; another body is asked again next time.
+fn store(key: &str, body: &[u8], seconds: u32) {
+    if let Ok(text) = std::str::from_utf8(body) {
+        host::cache_put(key, text, seconds);
+    }
 }
 
 /// The text of an HTML description: line breaks kept, tags dropped, entities decoded.

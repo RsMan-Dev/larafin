@@ -1,6 +1,4 @@
-//! TheTVDB's v4 API. The token and the answers live in the extension's store; the key and the token are never logged.
-
-use std::time::{SystemTime, UNIX_EPOCH};
+//! TheTVDB's v4 API. The token and the answers live in the extension's cache; the key and the token are never logged.
 
 use larafin_sdk::{Request, encode, host};
 use serde::de::DeserializeOwned;
@@ -11,7 +9,7 @@ use crate::model::{ArtworkType, Envelope, Episode, EpisodesData, Hit, Login, Rem
 
 const API: &str = "https://api4.thetvdb.com/v4";
 const AGENT: &str = "larafin (https://github.com/RsMan-Dev/larafin)";
-const DAY: u64 = 24 * 3600;
+const DAY: u32 = 24 * 3600;
 
 pub fn series(settings: &Settings, id: u64) -> Result<Option<Series>, String> {
     cached(settings, &format!("series:{id}"), &format!("/series/{id}/extended?meta=translations"), 7 * DAY)
@@ -71,26 +69,24 @@ pub fn search(settings: &Settings, name: &str, year: Option<i64>) -> Result<Opti
     })
 }
 
-/// The id `find` gives, kept under `key` for 30 days, an absence for a day; a failed `find` is not kept.
+/// The id `find` gives, cached under `key` for 30 days, an absence for a day; a failed `find` is not cached.
 fn id_cached(key: &str, find: impl FnOnce() -> Result<Option<u64>, String>) -> Result<Option<u64>, String> {
-    let stored = match fresh(key, |body| if body.is_empty() { DAY } else { 30 * DAY }) {
-        Some(stored) => stored,
-        None => {
-            let id = find()?.map(|id| id.to_string()).unwrap_or_default();
-            store(key, id.as_bytes());
-            id.into_bytes()
-        }
-    };
-    Ok(std::str::from_utf8(&stored).ok().and_then(|id| id.parse().ok()))
+    if let Some(id) = host::cache_get(key) {
+        return Ok(id.parse().ok());
+    }
+    let id = find()?;
+    let text = id.map(|id| id.to_string()).unwrap_or_default();
+    host::cache_put(key, &text, if text.is_empty() { DAY } else { 30 * DAY });
+    Ok(id)
 }
 
-/// The `data` of a GET answer, kept under `key` for `ttl` seconds.
-fn cached<T: DeserializeOwned>(settings: &Settings, key: &str, path: &str, ttl: u64) -> Result<Option<T>, String> {
-    let body = match fresh(key, |_| ttl) {
-        Some(body) => body,
+/// The `data` of a GET answer, cached under `key` for `ttl` seconds.
+fn cached<T: DeserializeOwned>(settings: &Settings, key: &str, path: &str, ttl: u32) -> Result<Option<T>, String> {
+    let body = match host::cache_get(key) {
+        Some(body) => body.into_bytes(),
         None => {
             let Some(body) = get(settings, path)? else { return Ok(None) };
-            store(key, &body);
+            store(key, &body, ttl);
             body
         }
     };
@@ -104,7 +100,7 @@ fn get(settings: &Settings, path: &str) -> Result<Option<Vec<u8>>, String> {
         let request = Request::get(&format!("{API}{path}")).with_header("Authorization", &bearer).with_header("User-Agent", AGENT);
         let response = host::fetch(&request)?;
         match response.status {
-            401 => host::delete("token"),
+            401 => host::cache_forget("token"),
             404 => return Ok(None),
             429 => return Err("TheTVDB rate limit".into()),
             200..=299 => return Ok(Some(response.body)),
@@ -114,10 +110,10 @@ fn get(settings: &Settings, path: &str) -> Result<Option<Vec<u8>>, String> {
     Err("TheTVDB refused the token".into())
 }
 
-/// The stored token when it is less than 25 days old, else a new one from `/login`, which is kept.
+/// The cached token when it is less than 25 days old, else a new one from `/login`, which is cached.
 fn token(settings: &Settings) -> Result<String, String> {
-    if let Some(token) = fresh("token", |_| 25 * DAY) {
-        return String::from_utf8(token).map_err(|e| e.to_string());
+    if let Some(token) = host::cache_get("token") {
+        return Ok(token);
     }
     let mut body = json!({ "apikey": settings.api_key });
     if !settings.pin.is_empty() {
@@ -128,7 +124,7 @@ fn token(settings: &Settings) -> Result<String, String> {
         return Err(format!("TheTVDB login: HTTP {}", response.status));
     }
     let token = parse::<Envelope<Login>>(&response.body)?.data.token;
-    store("token", token.as_bytes());
+    host::cache_put("token", &token, 25 * DAY);
     Ok(token)
 }
 
@@ -136,20 +132,9 @@ fn parse<T: DeserializeOwned>(body: &[u8]) -> Result<T, String> {
     serde_json::from_slice(body).map_err(|e| e.to_string())
 }
 
-/// The body stored under `key` when `ttl` of its body has not passed since it was stored.
-fn fresh(key: &str, ttl: impl Fn(&[u8]) -> u64) -> Option<Vec<u8>> {
-    let stored = host::get(key)?;
-    let (at, body) = stored.split_at_checked(8)?;
-    let at = u64::from_le_bytes(at.try_into().ok()?);
-    (now().saturating_sub(at) < ttl(body)).then(|| body.to_vec())
-}
-
-fn store(key: &str, body: &[u8]) {
-    let mut stored = now().to_le_bytes().to_vec();
-    stored.extend_from_slice(body);
-    host::set(key, &stored);
-}
-
-fn now() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |time| time.as_secs())
+/// Keeps `body` under `key` when it is text; another body is asked again next time.
+fn store(key: &str, body: &[u8], seconds: u32) {
+    if let Ok(text) = std::str::from_utf8(body) {
+        host::cache_put(key, text, seconds);
+    }
 }
