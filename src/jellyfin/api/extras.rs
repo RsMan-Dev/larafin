@@ -327,8 +327,9 @@ pub struct UtcTime {
 
 /// `GET /get_utc_time`
 pub async fn utc_time() -> Json<UtcTime> {
-    let now = laravel::now().to_string();
-    Json(UtcTime { request_reception_time: now.clone(), response_transmission_time: now })
+    let received = laravel::now().timestamp().to_string();
+    let sent = laravel::now().timestamp().to_string();
+    Json(UtcTime { request_reception_time: received, response_transmission_time: sent })
 }
 
 #[derive(Serialize, schemars::JsonSchema)]

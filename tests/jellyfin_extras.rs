@@ -35,7 +35,9 @@ async fn years_ancestors_rating_and_legacy_playing(app: Application) -> laravel:
     let ancestors = get(format!("/Items/{}/Ancestors", episode.id.simple())).await.assert_ok().json();
     let kinds: Vec<&str> = ancestors.as_array().unwrap().iter().map(|a| a["Type"].as_str().unwrap()).collect();
     assert_eq!(kinds, ["Season", "Series", "CollectionFolder", "UserRootFolder"]);
-    get("/GetUtcTime".into()).await.assert_ok();
+    let clock = get("/GetUtcTime".into()).await.assert_ok().json();
+    assert!(clock["RequestReceptionTime"].as_str().unwrap().ends_with('Z'), "{clock}");
+    assert!(clock["ResponseTransmissionTime"].as_str().unwrap().ends_with('Z'), "{clock}");
     get(format!("/Movies/{}/Similar", series.id.simple())).await.assert_ok();
 
     app.post(format!("/UserItems/{}/Rating?likes=true", episode.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok().assert_json_path("Likes", true);
