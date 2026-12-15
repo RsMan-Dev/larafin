@@ -327,3 +327,34 @@ async fn a_content_type_is_kept_by_folder_and_offered_by_the_editor(app: Applica
     assert_eq!(editor["ContentTypeOptions"], json!([]));
     Ok(())
 }
+
+#[laravel::test(app = tmdb_app)]
+async fn a_person_detail_is_refreshed_from_tmdb_once(app: Application) -> laravel::Result<()> {
+    let http = client::fake()
+        .with("tmdb.test/3/search/person*", json!({ "results": [{ "id": 31, "name": "Sigourney Weaver", "profile_path": "/s.jpg" }] }))
+        .with("tmdb.test/3/person/31*", json!({ "id": 31, "biography": "An actress.", "profile_path": "/s.jpg" }))
+        .with("image.tmdb.org/t/p/original/s.jpg*", client::response().body(png()))
+        .prevent_stray_requests();
+    let user = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let t = token(&app, &user).await;
+    let person = create!(Person { name: "Sigourney Weaver" }).await?;
+    let id = person.id.simple().to_string();
+    let detail = app.get(format!("/Items/{id}")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
+    assert_eq!(detail["Overview"], "An actress.");
+    http.assert_sent(|r| r.url().contains("person/31"));
+    let again = app.get(format!("/Items/{id}")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
+    assert_eq!(again["Overview"], "An actress.");
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_person_detail_without_a_tmdb_key_asks_nothing(app: Application) -> laravel::Result<()> {
+    let http = client::fake().prevent_stray_requests();
+    let user = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let t = token(&app, &user).await;
+    let person = create!(Person { name: "Sigourney Weaver" }).await?;
+    let detail = app.get(format!("/Items/{}", person.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
+    assert!(detail.get("Overview").is_none());
+    http.assert_not_sent(|_| true);
+    Ok(())
+}

@@ -4,6 +4,7 @@ use laravel::db;
 use laravel::model::{Changes, Draft, Hooks, Model, model};
 use laravel::search::__Declared;
 use laravel::str::Uuid;
+use laravel::time::Timestamp;
 
 use crate::models::Image;
 use crate::models::search_document::PersonDocument;
@@ -26,6 +27,11 @@ pub struct Person {
     pub images: Option<db::Json<Vec<Image>>>,
     #[serde(skip_serializing)]
     pub provider_ids: Option<db::Json<BTreeMap<String, String>>>,
+    /// The TMDB biography, shown on the person's detail (Jellyfin's Overview).
+    #[serde(rename = "Overview", skip_serializing_if = "Option::is_none")]
+    pub overview: Option<String>,
+    #[serde(skip)]
+    pub date_last_refreshed: Option<Timestamp>,
 }
 
 impl laravel::search::Searchable for Person {

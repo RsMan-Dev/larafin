@@ -10,6 +10,7 @@ use laravel::str::Uuid;
 use serde::{Deserialize, Serialize};
 
 use crate::config::server::server_id;
+use crate::config::services::Tmdb;
 use crate::jellyfin::api::browse::{PersonView, favorite_names};
 use crate::jellyfin::api::search::engine_driver;
 use crate::jellyfin::defaults;
@@ -1160,7 +1161,11 @@ pub async fn show(Authenticated(me): Authenticated<User>, Query(choice): Query<U
             if let Some(program) = Program::find(id).await? {
                 return Ok(super::live_tv::one_program(&program, &user, server_id()).await?.into_response().into());
             }
-            if let Some(person) = Person::find(id).await? {
+            if let Some(mut person) = Person::find(id).await? {
+                // Jellyfin refreshes a person's detail on demand; a failed TMDB call must not fail the detail.
+                if let Err(e) = super::metadata::refresh_person(&mut person, laravel::config().section::<Tmdb>()).await {
+                    tracing::warn!(person = person.name, error = ?e, "TMDB person refresh failed");
+                }
                 // The client shows a section per kind with a non-zero count.
                 let visible = super::access::visible(&user).await?;
                 let of_kind = |kind: &str| Item::query().filter(Item::kind.eq(kind) & Item::people.exists_where(Person::id.eq(id)) & visible.clone());

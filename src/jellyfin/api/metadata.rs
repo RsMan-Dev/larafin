@@ -309,6 +309,30 @@ pub(crate) async fn person_photo(person: &mut Person, tmdb: &Tmdb) -> laravel::R
     Ok(true)
 }
 
+/// Jellyfin's on-demand refresh of a person's detail: TMDB's biography and photo while the person has neither,
+/// at most every 3 days; nothing without a TMDB key. The date is kept even when TMDB has no match.
+pub(crate) async fn refresh_person(person: &mut Person, tmdb: &Tmdb) -> laravel::Result<()> {
+    let now = laravel::now().timestamp();
+    let complete = person.overview.as_deref().is_some_and(|o| !o.trim().is_empty()) && person.images.is_some();
+    let stale = person.date_last_refreshed.is_none_or(|at| now.as_second() - at.as_second() > 3 * 86_400);
+    if tmdb.key.is_none() || complete || !stale {
+        return Ok(());
+    }
+    let id = match person.provider_ids.as_ref().and_then(|p| p.get("Tmdb")).filter(|i| !i.is_empty()) {
+        Some(id) => Some(id.clone()),
+        None => fetch(tmdb, "search/person", &[("query", person.name.clone())]).await?["results"][0]["id"].as_u64().map(|id| id.to_string()),
+    };
+    let biography = match id {
+        Some(id) => fetch(tmdb, &format!("person/{id}"), &[]).await?["biography"].as_str().filter(|b| !b.trim().is_empty()).map(str::to_owned),
+        None => None,
+    };
+    person.update().overview(biography).date_last_refreshed(Some(now)).await?;
+    if person.images.is_none() {
+        person_photo(person, tmdb).await?;
+    }
+    Ok(())
+}
+
 /// The Jellyfin kind of a TMDB crew job; the other jobs are not imported.
 fn crew_kind(job: &str) -> Option<&'static str> {
     Some(match job {
