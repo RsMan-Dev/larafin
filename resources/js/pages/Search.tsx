@@ -1,4 +1,4 @@
-import { For, Show, createResource, createSignal } from 'solid-js';
+import { For, Show, createResource, createSignal, onMount } from 'solid-js';
 import { debounce } from '@solid-primitives/scheduled';
 import { Link, router } from '../lib/inertia';
 import { FIELDS, IMAGE_QUERY, userId } from '../lib/api';
@@ -96,15 +96,19 @@ export default function Search(props: { q: string | null }) {
         search(value);
     };
 
+    let field!: HTMLInputElement;
+    // autofocus only fires on a full page load, not on a client-side visit
+    onMount(() => field.focus());
+
     return (
         <AppShell title={t('app.search.title')} back>
             <div class="relative mb-8">
                 <label for="search-input" class="sr-only">{t('common.search')}</label>
                 <Icon name="search" size={26} class="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-muted" />
                 <input
+                    ref={field}
                     id="search-input"
                     type="search"
-                    autofocus
                     autocomplete="off"
                     class="focusable w-full rounded-full bg-raised py-3.5 pr-4 pl-14 text-lg outline-none placeholder:text-muted"
                     placeholder={t('app.search.placeholder')}
