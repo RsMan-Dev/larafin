@@ -945,23 +945,11 @@ pub async fn index(Authenticated(me): Authenticated<User>, Query(choice): Query<
     }
     let base = conditions(&user, &query).await?.into_iter().fold(Item::query(), |q, c| q.filter(c));
     let counted = base.clone();
-    let fields = resources::csv(query.sort_by.as_deref().unwrap_or_default());
-    let orders = resources::csv(query.sort_order.as_deref().unwrap_or_default());
-    // Jellyfin's later sort fields take the first order when SortOrder has fewer.
-    let descending = |i: usize| orders.get(i).or(orders.first()).is_some_and(|o| o == "Descending");
+    let descending = resources::csv(query.sort_order.as_deref().unwrap_or_default()).first().is_some_and(|o| o == "Descending");
     let start_index = query.start_index;
-    let mut items = base;
-    for (i, field) in fields.iter().enumerate() {
-        if *field == "Random" {
-            items = items.order_by(db::random());
-        } else {
-            for key in sort_keys(field, &user) {
-                items = items.order_by(if descending(i) { key.desc() } else { key.asc() });
-            }
-        }
-    }
+    let items = order_by_sort(base, query.sort_by.as_deref(), query.sort_order.as_deref(), &user);
     // SortName settles ties, then the id, as the engine does, so that the pages never overlap.
-    let items = listing::eager(items.order_by(if descending(0) { col("sort_name").desc() } else { col("sort_name").asc() }).order_by(Item::id.asc()), &shape, &user);
+    let items = listing::eager(items.order_by(if descending { col("sort_name").desc() } else { col("sort_name").asc() }).order_by(Item::id.asc()), &shape, &user);
     let mut items = match query.limit {
         Some(limit) => items.offset(start_index).limit(limit),
         None => items.offset(start_index),
@@ -1096,6 +1084,22 @@ pub(crate) async fn in_key_order(query: db::Builder<Item>, keys: Vec<Uuid>) -> l
     let mut items = query.filter(Item::id.is_in(keys)).get().await?;
     items.sort_by_key(|item| rank.get(&item.id).copied().unwrap_or(usize::MAX));
     Ok(items)
+}
+
+/// Orders `items` by Jellyfin's `SortBy` and `SortOrder` lists; a later field takes the first order when SortOrder has fewer.
+pub(crate) fn order_by_sort(mut items: db::Builder<Item>, sort_by: Option<&str>, sort_order: Option<&str>, user: &User) -> db::Builder<Item> {
+    let orders = resources::csv(sort_order.unwrap_or_default());
+    let descending = |i: usize| orders.get(i).or(orders.first()).is_some_and(|o| o == "Descending");
+    for (i, field) in resources::csv(sort_by.unwrap_or_default()).iter().enumerate() {
+        if *field == "Random" {
+            items = items.order_by(db::random());
+        } else {
+            for key in sort_keys(field, user) {
+                items = items.order_by(if descending(i) { key.desc() } else { key.asc() });
+            }
+        }
+    }
+    items
 }
 
 /// What one of Jellyfin's `SortBy` fields orders by; an unknown field orders nothing.

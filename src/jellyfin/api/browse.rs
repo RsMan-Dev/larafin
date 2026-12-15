@@ -873,9 +873,8 @@ pub struct ThemeMedia {
 
 /// `GET /items/{id}/theme_media`: the theme videos and songs; soundtracks are not kept, as in Jellyfin.
 pub async fn theme_media(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(query): Query<super::extras::ThemeQuery>) -> laravel::Result<Scoped<ItemView, ThemeMedia>> {
-    let inherit = query.inherit_from_parent();
-    let mut theme_videos_result = super::extras::theme_page(&user, &id, "ThemeVideo", inherit, server_id()).await?;
-    let mut theme_songs_result = super::extras::theme_page(&user, &id, "ThemeSong", inherit, server_id()).await?;
+    let mut theme_videos_result = super::extras::theme_page(&user, &id, "ThemeVideo", &query, server_id()).await?;
+    let mut theme_songs_result = super::extras::theme_page(&user, &id, "ThemeSong", &query, server_id()).await?;
     let soundtrack_songs_result = Page { items: Vec::new(), total_record_count: 0, start_index: 0, owner_id: Some(Uuid::nil().simple().to_string()) };
     // One view for both lists: their items load together, then go back to their list.
     let videos = theme_videos_result.items.len();

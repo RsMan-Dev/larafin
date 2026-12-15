@@ -143,6 +143,9 @@ async fn theme_media_season_extras_and_renumbering(app: Application) -> laravel:
     let names: Vec<&str> = songs["Items"].as_array().unwrap().iter().map(|s| s["Name"].as_str().unwrap()).collect();
     assert_eq!(names, ["Opening", "Theme Song"]);
     assert_eq!((songs["Items"][1]["ExtraType"].as_str(), songs["Items"][1]["MediaType"].as_str()), (Some("ThemeSong"), Some("Audio")));
+    // As Jellyfin's sortBy and sortOrder: the names reversed.
+    let reversed = get(format!("/Items/{}/ThemeSongs?sortBy=Name&sortOrder=Descending", series.id.simple())).await.assert_ok().json();
+    assert_eq!(reversed["Items"].as_array().unwrap().iter().map(|s| s["Name"].as_str().unwrap()).collect::<Vec<_>>(), ["Theme Song", "Opening"]);
     get(format!("/Items/{}/ThemeSongs", episode.id.simple())).await.assert_ok()
         .assert_json_path("TotalRecordCount", 0).assert_json_path("OwnerId", episode.id.simple().to_string());
     get(format!("/Items/{}/ThemeSongs?inheritFromParent=true", episode.id.simple())).await.assert_ok()

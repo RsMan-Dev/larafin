@@ -215,6 +215,8 @@ pub(crate) async fn visible(user: &User, id: &str) -> laravel::Result<Item> {
 pub struct ThemeQuery {
     #[serde(default)]
     inherit_from_parent: bool,
+    sort_by: Option<String>,
+    sort_order: Option<String>,
 }
 
 impl ThemeQuery {
@@ -226,18 +228,18 @@ impl ThemeQuery {
 /// `GET /items/{id}/theme_songs`
 pub async fn theme_songs(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Params(id): Params<String>, Query(query): Query<ThemeQuery>) -> laravel::Result<Scoped<ItemView, Page>> {
     let user = choice.user(me).await?;
-    theme_response(&user, &id, "ThemeSong", query.inherit_from_parent(), server_id()).await
+    theme_response(&user, &id, "ThemeSong", &query, server_id()).await
 }
 
 /// `GET /items/{id}/theme_videos`
 pub async fn theme_videos(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Params(id): Params<String>, Query(query): Query<ThemeQuery>) -> laravel::Result<Scoped<ItemView, Page>> {
     let user = choice.user(me).await?;
-    theme_response(&user, &id, "ThemeVideo", query.inherit_from_parent(), server_id()).await
+    theme_response(&user, &id, "ThemeVideo", &query, server_id()).await
 }
 
 /// `theme_page` answered with its items loaded and shown in full.
-async fn theme_response(user: &User, id: &str, extra_type: &str, inherit: bool, server_id: &str) -> laravel::Result<Scoped<ItemView, Page>> {
-    let mut page = theme_page(user, id, extra_type, inherit, server_id).await?;
+async fn theme_response(user: &User, id: &str, extra_type: &str, query: &ThemeQuery, server_id: &str) -> laravel::Result<Scoped<ItemView, Page>> {
+    let mut page = theme_page(user, id, extra_type, query, server_id).await?;
     let view = listing::view(&mut page.items, user, server_id, Shape::full()).await?;
     Ok(Scoped(view, page))
 }
@@ -248,10 +250,12 @@ const AGGREGATE_ROOT_ID: &str = "f27caa37e5142225cceded48f6553502";
 /// The item's extras of one theme type, else with `inherit` those of its nearest parent having some, as
 /// `LibraryController.GetThemeSongs`; the owner is where the walk stopped.
 /// The items come unloaded: the caller loads their view (`listing::view`) before writing them.
-pub(crate) async fn theme_page(user: &User, id: &str, extra_type: &str, inherit: bool, _server_id: &str) -> laravel::Result<Page> {
+pub(crate) async fn theme_page(user: &User, id: &str, extra_type: &str, query: &ThemeQuery, _server_id: &str) -> laravel::Result<Page> {
     let mut owner = visible(user, id).await?;
+    let inherit = query.inherit_from_parent();
     loop {
-        let themes = Item::query().filter(Item::owner_id.eq(owner.id) & Item::extra_type.eq(extra_type) & items::visible(user).await?).order_by(Item::sort_name).get().await?;
+        let base = Item::query().filter(Item::owner_id.eq(owner.id) & Item::extra_type.eq(extra_type) & items::visible(user).await?);
+        let themes = items::order_by_sort(base, query.sort_by.as_deref(), query.sort_order.as_deref(), user).order_by(Item::sort_name).get().await?;
         // shortcut: the walk stops below the library, which never owns extras here.
         let parent = match owner.parent_id {
             Some(parent) if inherit && themes.is_empty() => Item::find(parent).await?,
