@@ -507,13 +507,16 @@ New hooks:
 | `segments` | Replacing the segments an extension gave an item |
 | `auth` | Signing a browser in from a `login` page |
 | `network` | TCP and UDP sockets and name lookups, for protocols other than HTTP, such as LDAP |
+| `mail` | Sending e-mails through the server's mailer (`send-mail`): 1 to 50 recipients, sent from the server's sender address |
 
 | Bundled extension | What it does |
 | --- | --- |
 | `anilist` (AniList) | Anime metadata from AniList: overview, score, genres, tags, studios and artwork |
 | `badges` (Poster badges) | Quality, language, genre, rating, age, people, studio, status and direct-play badges on posters, each in a corner you choose |
+| `enhanced` (Enhancements) | Small improvements of the web client, each one switched on by the user in the preferences: keyboard shortcuts, a random title button |
 | `fanart` (Fanart.tv) | Logos, backgrounds, banners, thumbnails, discs and posters from fanart.tv. Disabled by default |
 | `ldap` (LDAP) | Signs users in against an LDAP directory, creates their account at the first sign-in, and grants administrator rights by filter. Disabled by default |
+| `newsletter` (Newsletter) | E-mails a digest of the movies, episodes and albums added since the last one, daily or weekly. Disabled by default |
 | `lrclib` (LRCLIB) | Synced or plain lyrics of a track from LRCLIB |
 | `oidc` (OpenID Connect) | Signs users in with an OpenID Connect provider; its groups decide who may sign in and who is an administrator. Disabled by default |
 | `opensubtitles` (OpenSubtitles) | Subtitle search and download from OpenSubtitles.com. Disabled by default |
@@ -524,11 +527,14 @@ New hooks:
 | `seerr` (Seerr) | Seerr's rows, search results, request status and recommendations in the web client. Disabled by default |
 | `segments` (Segments) | Intros, recaps, credits and previews, from chapter names, TheIntroDB, SkipDB, and by comparing the episodes of a season |
 | `sleep-timer` (Sleep timer) | Fades out and pauses playback after a delay or at the end of the video |
+| `smart-playlists` (Smart playlists) | Each user's rules fill a playlist that follows the library, refreshed on every scan, each play and every six hours |
 | `spotlight` (Spotlight) | A carousel of featured movies and series at the top of the home page |
 | `stream-limit` (Stream limit) | Caps the streams played at once, per account and for the whole server |
+| `themes` (Themes) | Colour themes of the web client: a default for everyone, a choice per user in the preferences, and an optional custom stylesheet |
 | `tmdb-collections` (TMDb Collections) | Groups a movie's TMDB collection (a saga) into a larafin collection, once a day. Disabled by default |
 | `trailer` (Trailers on cards) | Plays the local or YouTube trailer inside a card |
 | `trakt` (Trakt) | Scrobbles each user's playback to Trakt live, and marks as played what they watched there, every six hours. Disabled by default |
+| `tvdb` (TheTVDB) | Overviews, ratings, networks, artwork and episode numbering of TheTVDB on series, seasons and episodes. Disabled by default |
 | `webhooks` (Webhooks) | New items, and optionally playback and user events, posted to Discord, Slack, ntfy, Gotify, Telegram or any URL. Disabled by default |
 
 Example Prometheus scrape target: `https://<host>/extensions/prometheus/api/metrics?ApiKey=<key>`.
