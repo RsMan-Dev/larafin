@@ -489,22 +489,49 @@ Devices and sessions are not recreated: each app signs in once more. Details are
 
 ## Extensions
 
-Extensions are WebAssembly components. They can add to the web interface (script and stylesheet) and to the server (routes, scheduled tasks, events, subtitle search, playback decisions), and they declare the permissions they need. They reload when their folder changes. The server installs the bundled ones on start. The extension interface is described in [`wit/extension.wit`](wit/extension.wit), and [`extensions/sdk`](extensions/sdk) is a Rust SDK for writing them.
+Extensions are WebAssembly components. They can add to the web interface (script, stylesheet, and slots such as `admin.links`, the administration menu) and to the server through the hooks their manifest declares: routes, scheduled tasks, events, subtitle search, playback decisions, segments, and the hooks below. They declare the permissions they need, and a call outside them fails. They reload when their folder changes. The server installs the bundled ones on start. The extension interface is described in [`wit/extension.wit`](wit/extension.wit), and [`extensions/sdk`](extensions/sdk) is a Rust SDK for writing them.
+
+New hooks:
+
+- `login`: anyone's requests to `/web/login/<id>/...` get the extension's sign-in pages; the answer can sign the browser in through the `sign-in` call (permission `auth`).
+- `auth`: decides whether a user name and password sign in: yes, no, or leave the decision to larafin.
+- `lyrics`: the lyrics of a track, as LRC or plain text.
+- `metadata`: fields and images merged into an item at refresh.
+
+| Permission | Allows |
+| --- | --- |
+| `http` | Outgoing HTTP requests to a full URL (`fetch`) |
+| `api` | larafin's own API, as the signed-in user of the request |
+| `admin` | The same API as an administrator, when the request has no user (such as creating an account on sign-in) |
+| `media` | Frames, frame strips and audio fingerprints of an item's video |
+| `segments` | Replacing the segments an extension gave an item |
+| `auth` | Signing a browser in from a `login` page |
+| `network` | TCP and UDP sockets and name lookups, for protocols other than HTTP, such as LDAP |
 
 | Bundled extension | What it does |
 | --- | --- |
-| `badges` | 4K, HDR, Dolby Vision and Atmos badges on cards |
-| `opensubtitles` | Subtitle search and download from OpenSubtitles.com |
-| `recommendations` | Home page shelves picked for each user, with popularity data from TMDB |
-| `seerr` | Seerr's rows, search results and request status in the web client |
-| `scrub-frames` | Pictures of the video around the position you seek to |
-| `segments-chapters` | Skip segments from chapter names, TheIntroDB and SkipDB |
-| `segments-video` | Intros and credits found by comparing the frames of a season's episodes |
-| `sleep-timer` | Fades out and pauses playback after a delay or at the end of the video |
-| `stream-limit` | Caps the streams played at once, per account and for the whole server |
-| `subtitle-presets` | Ready-made subtitle styles |
-| `trailer` | Plays the YouTube trailer inside a card |
-| `webhooks` | New items, playback and sign-ins posted to Discord, Slack, ntfy, Gotify, Telegram or any URL |
+| `anilist` (AniList) | Anime metadata from AniList: overview, score, genres, tags, studios and artwork |
+| `badges` (Poster badges) | Quality, language, genre, rating, age, people, studio, status and direct-play badges on posters, each in a corner you choose |
+| `fanart` (Fanart.tv) | Logos, backgrounds, banners, thumbnails, discs and posters from fanart.tv. Disabled by default |
+| `ldap` (LDAP) | Signs users in against an LDAP directory, creates their account at the first sign-in, and grants administrator rights by filter. Disabled by default |
+| `lrclib` (LRCLIB) | Synced or plain lyrics of a track from LRCLIB |
+| `oidc` (OpenID Connect) | Signs users in with an OpenID Connect provider; its groups decide who may sign in and who is an administrator. Disabled by default |
+| `opensubtitles` (OpenSubtitles) | Subtitle search and download from OpenSubtitles.com. Disabled by default |
+| `playback-stats` (Playback statistics) | Keeps each playback and shows administrators the statistics: time per user, top items, days, hours, kinds and clients |
+| `prometheus` (Prometheus) | Users, items, sessions, streams, libraries and version as Prometheus metrics, for administrators |
+| `recommendations` (Recommendations) | Home page shelves picked for each user, mixed with the library's own shelves, with popularity data from TMDB |
+| `scrub-frames` (Frames of the video) | Pictures of the video around the position you seek to |
+| `seerr` (Seerr) | Seerr's rows, search results, request status and recommendations in the web client. Disabled by default |
+| `segments` (Segments) | Intros, recaps, credits and previews, from chapter names, TheIntroDB, SkipDB, and by comparing the episodes of a season |
+| `sleep-timer` (Sleep timer) | Fades out and pauses playback after a delay or at the end of the video |
+| `spotlight` (Spotlight) | A carousel of featured movies and series at the top of the home page |
+| `stream-limit` (Stream limit) | Caps the streams played at once, per account and for the whole server |
+| `tmdb-collections` (TMDb Collections) | Groups a movie's TMDB collection (a saga) into a larafin collection, once a day. Disabled by default |
+| `trailer` (Trailers on cards) | Plays the local or YouTube trailer inside a card |
+| `trakt` (Trakt) | Scrobbles each user's playback to Trakt live, and marks as played what they watched there, every six hours. Disabled by default |
+| `webhooks` (Webhooks) | New items, and optionally playback and user events, posted to Discord, Slack, ntfy, Gotify, Telegram or any URL. Disabled by default |
+
+Example Prometheus scrape target: `https://<host>/extensions/prometheus/api/metrics?ApiKey=<key>`.
 
 ## Results
 
@@ -617,7 +644,7 @@ Done: the code is there and reachable through the API or the web interface. Part
 | Subtitles: external, uploaded | Done | `src/jellyfin/api/subtitles.rs`; remote search returns nothing, as Jellyfin has no built-in provider |
 | Lyrics | Done | `.lrc` or `.txt` beside the track, or uploaded; no remote lyric provider, as in Jellyfin |
 | Chapters | Partial | Chapter images from `src/jobs/chapter_images.rs`; the chapter list is not verified |
-| Media segments (intros, credits) | Done | Through the `segments-chapters` and `segments-video` extensions |
+| Media segments (intros, credits) | Done | Through the `segments` extension |
 | Music: artists, albums, songs | Done | `src/scan/music.rs`, `src/jellyfin/api/music.rs` |
 | Music metadata: TheAudioDB, MusicBrainz | Done | `src/jellyfin/api/music_providers.rs` |
 | Movie metadata: TMDB, OMDb | Done | `src/config/services.rs`, `src/jellyfin/api/metadata.rs` |
