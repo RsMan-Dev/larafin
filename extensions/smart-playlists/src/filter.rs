@@ -8,13 +8,13 @@ use serde::Deserialize;
 
 use crate::rules::{Def, Field, Kind, Matching, Op, Order, Rule};
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 pub struct Named {
     pub name: String,
 }
 
-#[derive(Deserialize, Default)]
+#[derive(Clone, Deserialize, Default)]
 #[serde(rename_all = "PascalCase", default)]
 pub struct UserData {
     pub played: bool,
@@ -23,7 +23,7 @@ pub struct UserData {
 }
 
 /// An item of the library as the rules read it, from Jellyfin's item JSON.
-#[derive(Deserialize, Default)]
+#[derive(Clone, Deserialize, Default)]
 #[serde(rename_all = "PascalCase", default)]
 pub struct Candidate {
     pub id: String,

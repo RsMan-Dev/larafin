@@ -3,8 +3,9 @@
 use larafin_sdk::{LogLevel, host};
 use serde::Serialize;
 
-use crate::rules::Def;
-use crate::{filter, jellyfin, plan, store};
+use crate::filter::{self, Candidate};
+use crate::rules::{Def, Media};
+use crate::{jellyfin, plan, store};
 
 /// Entries per request, so a long list does not overflow the URL.
 const CHUNK: usize = 100;
@@ -16,7 +17,12 @@ pub struct Outcome {
 }
 
 pub fn one(user: &str, def: &Def) -> Result<Outcome, String> {
-    let wanted = filter::select(jellyfin::items(user, def.media)?, def, filter::today());
+    one_of(user, def, jellyfin::items(user, def.media)?)
+}
+
+/// The refresh of one list against the library's items of its media type, read by the caller.
+fn one_of(user: &str, def: &Def, library: Vec<Candidate>) -> Result<Outcome, String> {
+    let wanted = filter::select(library, def, filter::today());
     let playlist = match store::playlist(user, &def.id) {
         Some(id) if jellyfin::exists(user, &id)? => id,
         _ => {
@@ -36,11 +42,23 @@ pub fn one(user: &str, def: &Def) -> Result<Outcome, String> {
 }
 
 /// Refreshes each list that `keep` selects, logging the failures: the scheduled task and the events.
+/// The library of a user's media type is read once for all of that user's lists of it.
 pub fn each(keep: impl Fn(&str, &Def) -> bool) {
-    for (user, def) in store::all() {
-        if keep(&user, &def) {
-            if let Err(e) = one(&user, &def) {
-                host::log(LogLevel::Warn, &format!("refresh {}: {e}", def.id));
+    let lists: Vec<(String, Def)> = store::all().into_iter().filter(|(user, def)| keep(user, def)).collect();
+    let mut done: Vec<(String, Media)> = Vec::new();
+    for (user, def) in &lists {
+        if done.iter().any(|(u, m)| u == user && *m == def.media) {
+            continue;
+        }
+        done.push((user.clone(), def.media));
+        let library = jellyfin::items(user, def.media);
+        for (_, other) in lists.iter().filter(|(u, d)| u == user && d.media == def.media) {
+            let result = match &library {
+                Ok(items) => one_of(user, other, items.clone()),
+                Err(e) => Err(e.clone()),
+            };
+            if let Err(e) = result {
+                host::log(LogLevel::Warn, &format!("refresh {}: {e}", other.id));
             }
         }
     }

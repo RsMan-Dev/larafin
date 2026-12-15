@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use larafin_sdk::{LogLevel, host, settings};
+use larafin_sdk::{LogLevel, encode, host, settings};
 use serde::Deserialize;
 
 use crate::api::{self, Entry};
@@ -64,7 +64,7 @@ pub fn all() -> Result<(), String> {
     }
     let library = library::library()?;
     for list in store::all() {
-        let result = one(&key, &list, &library).map_err(|e| e.replace(key.as_str(), "***"));
+        let result = one(&key, &list, &library).map_err(|e| e.replace(&encode(&key), "***").replace(key.as_str(), "***"));
         if let Err(e) = &result {
             host::log(LogLevel::Warn, &format!("mdblist {}: {e}", list.id));
         }

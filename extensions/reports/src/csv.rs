@@ -10,8 +10,17 @@ pub fn document(header: &[&str], rows: &[Vec<String>]) -> Vec<u8> {
     out.into_bytes()
 }
 
+/// A negative number such as `-12` or `-12.5`: a value, not a formula, so it is left as it is.
+fn negative_number(text: &str) -> bool {
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    let Some(rest) = text.strip_prefix('-') else { return false };
+    let (int, frac) = rest.split_once('.').unwrap_or((rest, "0"));
+    digits(int) && digits(frac)
+}
+
 fn cell(text: &str) -> String {
-    let guarded = if text.starts_with(['=', '+', '-', '@', '\t', '\r']) { format!("'{text}") } else { text.to_owned() };
+    let risky = text.starts_with(['=', '+', '-', '@', '\t', '\r']) && !negative_number(text);
+    let guarded = if risky { format!("'{text}") } else { text.to_owned() };
     if guarded.contains([',', '"', '\n', '\r']) { format!("\"{}\"", guarded.replace('"', "\"\"")) } else { guarded }
 }
 
@@ -31,8 +40,16 @@ mod tests {
     fn neutralises_formulas() {
         assert_eq!(cell("=1+1"), "'=1+1");
         assert_eq!(cell("+cmd"), "'+cmd");
-        assert_eq!(cell("-5"), "'-5");
         assert_eq!(cell("@SUM(A1)"), "'@SUM(A1)");
+        assert_eq!(cell("-cmd"), "'-cmd");
+        assert_eq!(cell("-1.2.3"), "'-1.2.3");
+    }
+
+    #[test]
+    fn negative_numbers_are_left_alone() {
+        assert_eq!(cell("-12.5"), "-12.5");
+        assert_eq!(cell("-5"), "-5");
+        assert_eq!(cell("-"), "'-");
     }
 
     #[test]

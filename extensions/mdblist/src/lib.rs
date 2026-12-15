@@ -89,7 +89,7 @@ impl Extension for MdbList {
 
     fn on_event(event: Event) {
         if let EventKind::LibraryScanned = event.kind {
-            if let Err(e) = sync::all() {
+            if let Err(e) = host::start_task("sync") {
                 host::log(LogLevel::Warn, &format!("mdblist: {e}"));
             }
         }

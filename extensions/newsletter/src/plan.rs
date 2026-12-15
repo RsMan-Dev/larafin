@@ -95,10 +95,10 @@ pub fn since(frequency: &str, last: Option<u64>, now: u64) -> u64 {
 pub fn due(frequency: &str, weekday: &str, last: Option<u64>, now: u64) -> bool {
     let fresh = last.is_none_or(|at| at / DAY != now / DAY);
     if frequency == "daily" {
-        fresh && last.is_none_or(|at| now - at >= DAY - 3600)
+        fresh && last.is_none_or(|at| now.saturating_sub(at) >= DAY - 3600)
     } else {
         let on_day = DAYS[((now / DAY + 3) % 7) as usize] == weekday;
-        (fresh && on_day) || last.is_some_and(|at| now - at >= 7 * DAY)
+        (fresh && on_day) || last.is_some_and(|at| now.saturating_sub(at) >= 7 * DAY)
     }
 }
 
@@ -189,6 +189,8 @@ mod tests {
     fn never_twice_on_the_same_day() {
         assert!(!due("weekly", "thursday", Some(7 * DAY), 7 * DAY + 3600));
         assert!(!due("daily", "monday", Some(DAY + 10), 2 * DAY - 10));
+        assert!(!due("daily", "monday", Some(2 * DAY), DAY));
+        assert!(!due("weekly", "tuesday", Some(2 * DAY), DAY));
     }
 
     #[test]

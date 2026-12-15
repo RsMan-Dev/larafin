@@ -6,7 +6,7 @@ mod tmdb;
 
 use std::collections::BTreeMap;
 
-use larafin_sdk::{Extension, Request, Response, encode, host, serde_json, settings};
+use larafin_sdk::{Extension, LogLevel, Request, Response, encode, host, serde_json, settings};
 use serde::Deserialize;
 
 use plan::Collection;
@@ -137,16 +137,25 @@ fn sync() -> Result<(), String> {
     let tmdb = Tmdb::new(&s.tmdb_key);
     let movies = movies()?;
     let mut found: Vec<(String, Collection)> = Vec::new();
+    let mut failed = 0;
     for (i, (item, movie)) in movies.iter().enumerate() {
         host::progress(i as f64 * 100.0 / movies.len() as f64);
-        if let Some(collection) = tmdb.collection(movie)? {
-            found.push((item.clone(), collection));
+        match tmdb.collection(movie) {
+            Ok(Some(collection)) => found.push((item.clone(), collection)),
+            Ok(None) => {}
+            Err(e) => {
+                host::log(LogLevel::Warn, &format!("tmdb-collections: {movie}: {e}"));
+                failed += 1;
+            }
         }
     }
     for (collection, members) in plan::group(&found, s.min_movies) {
         sync_collection(&collection, &members)?;
     }
     host::progress(100.0);
+    if failed > 0 {
+        return Err(format!("{failed} collections failed"));
+    }
     Ok(())
 }
 
