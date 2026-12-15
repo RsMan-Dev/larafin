@@ -14,7 +14,7 @@ fn fake_app() -> Application {
         std::fs::create_dir_all(&dir).unwrap();
         let calls = dir.join("calls").display().to_string();
         let ffmpeg = format!("#!/bin/sh\necho \"$*\" >> '{calls}'\n")
-            + r#"for a in "$@"; do case "$a" in *.vtt|*.srt) echo sub > "$a";; *.sup) head -c 9000000 /dev/zero > "$a";; esac; done
+            + r#"for a in "$@"; do case "$a" in *.vtt|*.srt) echo sub > "$a";; *.sup) head -c 9000000 /dev/zero > "$a";; pipe:1) printf 'progressive-bytes';; esac; done
 hls() {
     start=0; pat=; init=; prev=
     for a in "$@"; do case "$prev" in -start_number) start=$a;; -hls_segment_filename) pat=$a;; -hls_fmp4_init_filename) init=$a;; esac; prev=$a; done
@@ -926,6 +926,19 @@ async fn a_video_stream_without_static_is_a_progressive_transcode(app: Applicati
     let (id, token) = (film.id.simple().to_string(), token(&app, &user).await);
     app.get(format!("/Videos/{id}/stream.mkv?VideoCodec=hevc&AudioCodec=aac&ApiKey={token}")).await.assert_ok();
     assert!(calls(&["progressive.mkv", "pipe:1"]).last().is_some_and(|c| c.contains("-c:v libx265") && c.contains("-f matroska") && !c.contains("-f hls")));
+    Ok(())
+}
+
+#[laravel::test(app = fake_app)]
+async fn a_progressive_stream_carries_the_bytes_ffmpeg_writes(app: Application) -> laravel::Result<()> {
+    let _local = laravel::storage::fake("local")?;
+    let user = User::factory().create().await?;
+    laravel::storage::disk("media")?.put("bytes.mkv", b"file".to_vec()).await?;
+    let video = json!({ "index": 0, "type": "Video", "codec": "h264", "width": 1920, "height": 1080 });
+    let film = film_with_video("bytes.mkv", video).await?;
+    let (id, token) = (film.id.simple().to_string(), token(&app, &user).await);
+    let body = app.get(format!("/Videos/{id}/stream.mkv?VideoCodec=hevc&AudioCodec=aac&ApiKey={token}")).await.assert_ok().text();
+    assert!(body.contains("progressive-bytes"), "{body}");
     Ok(())
 }
 
