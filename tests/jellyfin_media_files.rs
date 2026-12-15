@@ -71,7 +71,7 @@ async fn trickplay_attachments_and_hls_routes(app: Application) -> laravel::Resu
     app.get(format!("/Videos/{id}/live.m3u8?ApiKey={token}")).await.assert_ok();
     let legacy = app.get(format!("/Videos/{id}/hls/x/stream.m3u8?ApiKey={token}")).await.assert_ok().text();
     assert!(legacy.contains(&format!("\n0.ts?ApiKey={token}")));
-    app.delete("/Videos/ActiveEncodings").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_no_content();
+    app.delete("/Videos/ActiveEncodings?DeviceId=d&PlaySessionId=s").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_no_content();
     app.get("/FallbackFont/Fonts").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok();
     Ok(())
 }

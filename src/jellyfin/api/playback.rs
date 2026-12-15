@@ -3,6 +3,7 @@
 use crate::extensions::{EventKind, PlaybackDecision, calls};
 use std::collections::HashMap;
 
+use laravel::auth::RequestGuard;
 use laravel::http::NoContent;
 use laravel::cache;
 use laravel::config::Section;
@@ -451,7 +452,7 @@ fn legacy_id(item: &str, play_session: &str) -> laravel::Result<String> {
 /// under the playlist id `live.m3u8` issued. A channel's `live` segment keeps its authentication.
 pub async fn legacy_segment(Params((id, playlist, segment)): Params<(String, String, String)>, Query(output): Query<hls::Output>, transcoding: Section<Transcoding>, request: Request) -> laravel::Result<UseApi<Response, media::Video>> {
     if playlist == "live" {
-        let user = request.user::<User>().await?.ok_or_else(|| laravel::abort(401))?;
+        let user = crate::jellyfin::auth::DeviceTokens.user(&request).await?.ok_or_else(|| laravel::abort(401))?;
         return crate::jellyfin::api::live_tv::segment(Authenticated(user), Params((id, playlist, segment)), Query(output), transcoding, request).await;
     }
     let item_id = resources::parse_id(&id).or_abort(404)?;
