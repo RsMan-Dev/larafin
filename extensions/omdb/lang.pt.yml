@@ -1,0 +1,10 @@
+manifest:
+  name: "OMDb"
+  description: "Adiciona a filmes e séries a nota do IMDb e a da crítica do Rotten Tomatoes ou Metacritic, além da classificação e do ano quando faltam."
+  settings:
+    api_key:
+      label: "Chave de API do OMDb"
+      help: "Chave de omdbapi.com; sem ela a extensão fica inativa"
+    fill_overview:
+      label: "Sinopse"
+      help: "Usa também o enredo do OMDb como sinopse; a do TMDb costuma ser melhor"

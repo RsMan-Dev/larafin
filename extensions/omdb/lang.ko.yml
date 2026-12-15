@@ -1,0 +1,10 @@
+manifest:
+  name: "OMDb"
+  description: "영화와 시리즈에 OMDb의 IMDb 평점과 평론가 평점(Rotten Tomatoes 또는 Metacritic)을 추가하고, 없으면 등급과 연도도 채웁니다."
+  settings:
+    api_key:
+      label: "OMDb API 키"
+      help: "omdbapi.com의 키; 없으면 이 확장은 비활성 상태로 남습니다"
+    fill_overview:
+      label: "줄거리"
+      help: "OMDb의 줄거리도 개요로 사용합니다; TMDb의 것이 보통 더 좋습니다"

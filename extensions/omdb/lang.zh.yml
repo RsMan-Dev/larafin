@@ -1,0 +1,10 @@
+manifest:
+  name: "OMDb"
+  description: "为电影和剧集添加来自 OMDb 的 IMDb 评分以及影评分（Rotten Tomatoes 或 Metacritic），缺失时还补充分级和年份。"
+  settings:
+    api_key:
+      label: "OMDb API 密钥"
+      help: "来自 omdbapi.com 的密钥；没有它则扩展保持闲置"
+    fill_overview:
+      label: "简介"
+      help: "同时把 OMDb 的剧情作为简介；TMDb 的通常更好"

@@ -111,6 +111,7 @@ async fn merge_metadata(item: &mut Item, fields: &Map<String, Value>) -> laravel
             "OriginalTitle" => item.update().original_title(value.as_str().map(str::to_owned)).await?,
             "OfficialRating" => item.update().official_rating(value.as_str().map(str::to_owned)).await?,
             "CommunityRating" => item.update().community_rating(value.as_f64()).await?,
+            "CriticRating" => item.update().critic_rating(value.as_f64()).await?,
             "ProductionYear" => item.update().year(value.as_i64().and_then(|y| i32::try_from(y).ok())).await?,
             "Genres" => sync_genres(item, &texts(value)).await?,
             "Tags" => item.update().tags(Some(LazyJson::from(texts(value)))).await?,

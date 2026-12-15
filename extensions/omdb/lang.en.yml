@@ -1,0 +1,10 @@
+manifest:
+  name: "OMDb"
+  description: "Adds IMDb and critic ratings from OMDb to movies and series: the IMDb score, Rotten Tomatoes or Metacritic, and the rating and year when missing."
+  settings:
+    api_key:
+      label: "OMDb API key"
+      help: "Key from omdbapi.com; the extension stays idle without it"
+    fill_overview:
+      label: "Overview"
+      help: "Also takes OMDb's plot as the overview; TMDb's is usually better"

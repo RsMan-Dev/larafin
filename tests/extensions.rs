@@ -33,6 +33,7 @@ async fn lyrics_and_tags(app: &Application, root: &str, guest: &str, library: la
     app.post(format!("/Items/{}/Refresh", track.id.simple())).header("authorization", root).await.assert_no_content();
     let shown = app.get(format!("/Items/{}", track.id.simple())).header("authorization", guest).await;
     assert_eq!(shown.json()["Tags"], json!(["from-hello"]));
+    assert_eq!(shown.json()["CriticRating"].as_f64(), Some(87.0));
     Ok(())
 }
 

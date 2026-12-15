@@ -71,7 +71,7 @@ impl Extension for Hello {
     }
 
     fn item_metadata(_item: String) -> Result<Option<String>, String> {
-        Ok(Some(r#"{"Tags":["from-hello"]}"#.into()))
+        Ok(Some(r#"{"Tags":["from-hello"],"CriticRating":87}"#.into()))
     }
 
     // Refuses playback while the greeting setting is `stop`.

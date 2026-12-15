@@ -1,0 +1,10 @@
+manifest:
+  name: "OMDb"
+  description: "Voegt aan films en series de IMDb-score en de kritiekscore van Rotten Tomatoes of Metacritic toe, en de leeftijdsclassificatie en het jaar als die ontbreken."
+  settings:
+    api_key:
+      label: "OMDb-API-sleutel"
+      help: "Sleutel van omdbapi.com; zonder sleutel blijft de extensie inactief"
+    fill_overview:
+      label: "Overzicht"
+      help: "Neemt ook de samenvatting van OMDb als overzicht; die van TMDb is meestal beter"

@@ -1,0 +1,14 @@
+{
+    "id": "omdb",
+    "name": "OMDb",
+    "version": "1.0.0",
+    "api": 1,
+    "description": "Adds IMDb and critic ratings from OMDb to movies and series: the IMDb score, Rotten Tomatoes or Metacritic, and the rating and year when missing.",
+    "permissions": ["http"],
+    "hooks": ["metadata"],
+    "disabled_by_default": true,
+    "settings": [
+        { "key": "api_key", "label": "OMDb API key", "kind": "secret", "default": "", "help": "Key from omdbapi.com; the extension stays idle without it" },
+        { "key": "fill_overview", "label": "Overview", "kind": "bool", "default": false, "help": "Also takes OMDb's plot as the overview; TMDb's is usually better" }
+    ]
+}

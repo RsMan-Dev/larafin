@@ -1,0 +1,10 @@
+manifest:
+  name: "OMDb"
+  description: "Filmlere ve dizilere OMDb'den IMDb puanını ve eleştirmen puanını (Rotten Tomatoes veya Metacritic) ekler; yoksa yaş sınıfını ve yılı da ekler."
+  settings:
+    api_key:
+      label: "OMDb API anahtarı"
+      help: "omdbapi.com anahtarı; anahtar olmadan eklenti pasif kalır"
+    fill_overview:
+      label: "Özet"
+      help: "OMDb'nin özetini de açıklama olarak kullanır; TMDb'ninki genellikle daha iyidir"

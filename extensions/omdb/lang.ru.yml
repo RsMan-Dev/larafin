@@ -1,0 +1,10 @@
+manifest:
+  name: "OMDb"
+  description: "Добавляет фильмам и сериалам оценку IMDb и оценку критиков с Rotten Tomatoes или Metacritic, а также возрастной рейтинг и год, если их нет."
+  settings:
+    api_key:
+      label: "Ключ API OMDb"
+      help: "Ключ с omdbapi.com; без него расширение остаётся неактивным"
+    fill_overview:
+      label: "Описание"
+      help: "Использовать также сюжет из OMDb как описание; описание из TMDb обычно лучше"

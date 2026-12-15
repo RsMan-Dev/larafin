@@ -1,0 +1,10 @@
+manifest:
+  name: "OMDb"
+  description: "映画とシリーズに、OMDbのIMDb評価と批評家評価（Rotten TomatoesまたはMetacritic）を追加します。レーティングと年がなければ補います。"
+  settings:
+    api_key:
+      label: "OMDb APIキー"
+      help: "omdbapi.comのキー。ないとこの拡張機能は動作しません"
+    fill_overview:
+      label: "あらすじ"
+      help: "OMDbのあらすじも概要に使います。TMDbの方が通常は良いです"
