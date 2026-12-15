@@ -388,6 +388,7 @@ PostgreSQL trades memory for speed on the heavier routes (searches, sorted listi
 | Setting | Default in `compose.yaml` | Effect, measured on the bench |
 |---|---|---|
 | `cinema-mode` (Cinema mode) | Trailers of unwatched movies and a pre-roll before a movie, for users who turn cinema mode on |
+| `pause-screen` (Pause screen) | After a few seconds of pause, the title's logo, end time, rating and overview over the dimmed picture |
 | `pipeline_lanes` in `DATABASE_URL` | 32 | PostgreSQL uses about 275 MiB under load (PSS). With `&pipeline_lanes=8`: about 115 MiB, the same speed on single-item routes, 10 to 30 % less throughput on listings, searches and Similar. |
 | `shared_buffers`, `wal_level=minimal`, `max_wal_senders=0` (`db` command) | 32MB, minimal, 0 | 7 to 20 MiB less than PostgreSQL's defaults at the same throughput. `minimal` rules out replication and point-in-time recovery: back up with `pg_dump`. |
 | JIT | on (PostgreSQL's default) | Only compiles queries above `jit_above_cost`; the usual reads stay below it. |
@@ -547,6 +548,7 @@ New hooks:
 | `trakt` (Trakt) | Scrobbles each user's playback to Trakt live, and marks as played what they watched there, every six hours. Disabled by default |
 | `tvdb` (TheTVDB) | Overviews, ratings, networks, artwork and episode numbering of TheTVDB on series, seasons and episodes. Disabled by default |
 | `tvmaze` (TVmaze) | Series, season and episode metadata from TVmaze, without an API key |
+| `user-ratings` (User ratings) | Half-star ratings per user on movies, series, episodes and albums, with the server's average and a page of one's own |
 | `watchlist` (Watchlist) | Movies and series to watch later, apart from the favorites, on a page of their own; a movie watched to the end leaves the list |
 | `webhooks` (Webhooks) | New items, and optionally playback and user events, posted to Discord, Slack, ntfy, Gotify, Telegram or any URL. Disabled by default |
 
