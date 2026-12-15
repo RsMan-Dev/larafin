@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 360" width="860" height="360" role="img" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif"><title>Web interface, first load (lower is better, log scale)</title><rect width="860" height="360" rx="6" fill="#ffffff"/>
+<text x="16" y="28" font-size="15" font-weight="bold" text-anchor="start" fill="#1f2328">Web interface, first load (lower is better, log scale)</text>
+<rect x="16" y="46" width="10" height="10" rx="2" fill="#aa5cc3"/>
+<text x="30" y="55" font-size="12" font-weight="normal" text-anchor="start" fill="#1f2328">jellyfin-web on Jellyfin 12.4</text>
+<rect x="243.2" y="46" width="10" height="10" rx="2" fill="#e8833a"/>
+<text x="257.2" y="55" font-size="12" font-weight="normal" text-anchor="start" fill="#1f2328">jellyfin-web on Ferrofin 1.5</text>
+<rect x="463.6" y="46" width="10" height="10" rx="2" fill="#2f81f7"/>
+<text x="477.6" y="55" font-size="12" font-weight="normal" text-anchor="start" fill="#1f2328">Larafin web</text>
+<line x1="206.0" y1="68" x2="206.0" y2="334" stroke="#d0d7de"/>
+<text x="206" y="348" font-size="12" font-weight="normal" text-anchor="middle" fill="#1f2328">1</text>
+<line x1="352.0" y1="68" x2="352.0" y2="334" stroke="#d0d7de"/>
+<text x="352" y="348" font-size="12" font-weight="normal" text-anchor="middle" fill="#1f2328">10</text>
+<line x1="498.0" y1="68" x2="498.0" y2="334" stroke="#d0d7de"/>
+<text x="498" y="348" font-size="12" font-weight="normal" text-anchor="middle" fill="#1f2328">100</text>
+<line x1="644.0" y1="68" x2="644.0" y2="334" stroke="#d0d7de"/>
+<text x="644" y="348" font-size="12" font-weight="normal" text-anchor="middle" fill="#1f2328">1k</text>
+<line x1="790.0" y1="68" x2="790.0" y2="334" stroke="#d0d7de"/>
+<text x="790" y="348" font-size="12" font-weight="normal" text-anchor="middle" fill="#1f2328">10k</text>
+<text x="196" y="98" font-size="12" font-weight="normal" text-anchor="end" fill="#1f2328">Transferred (KiB)</text>
+<rect x="206" y="74" width="485.1" height="12" fill="#aa5cc3"/>
+<text x="696.104" y="84" font-size="12" font-weight="normal" text-anchor="start" fill="#1f2328">2,102</text>
+<rect x="206" y="88" width="482.9" height="12" fill="#e8833a"/>
+<text x="693.894" y="98" font-size="12" font-weight="normal" text-anchor="start" fill="#1f2328">2,030</text>
+<rect x="206" y="102" width="370.7" height="12" fill="#2f81f7"/>
+<text x="581.705" y="112" font-size="12" font-weight="normal" text-anchor="start" fill="#1f2328">346</text>
+<text x="196" y="152" font-size="12" font-weight="normal" text-anchor="end" fill="#1f2328">JavaScript transferred (KiB)</text>
+<rect x="206" y="128" width="461.8" height="12" fill="#aa5cc3"/>
+<text x="672.778" y="138" font-size="12" font-weight="normal" text-anchor="start" fill="#1f2328">1,455</text>
+<rect x="206" y="142" width="453.5" height="12" fill="#e8833a"/>
+<text x="664.454" y="152" font-size="12" font-weight="normal" text-anchor="start" fill="#1f2328">1,276</text>
+<rect x="206" y="156" width="289.4" height="12" fill="#2f81f7"/>
+<text x="500.412" y="166" font-size="12" font-weight="normal" text-anchor="start" fill="#1f2328">96</text>
+<text x="196" y="206" font-size="12" font-weight="normal" text-anchor="end" fill="#1f2328">JavaScript decoded (KiB)</text>
+<rect x="206" y="182" width="528.4" height="12" fill="#aa5cc3"/>
+<text x="739.418" y="192" font-size="12" font-weight="normal" text-anchor="start" fill="#1f2328">4,162</text>
+<rect x="206" y="196" width="528.5" height="12" fill="#e8833a"/>
+<text x="739.464" y="206" font-size="12" font-weight="normal" text-anchor="start" fill="#1f2328">4,165</text>
+<rect x="206" y="210" width="339.0" height="12" fill="#2f81f7"/>
+<text x="550.044" y="220" font-size="12" font-weight="normal" text-anchor="start" fill="#1f2328">210</text>
+<text x="196" y="260" font-size="12" font-weight="normal" text-anchor="end" fill="#1f2328">Requests</text>
+<rect x="206" y="236" width="312.0" height="12" fill="#aa5cc3"/>
+<text x="522.961" y="246" font-size="12" font-weight="normal" text-anchor="start" fill="#1f2328">137</text>
+<rect x="206" y="250" width="319.4" height="12" fill="#e8833a"/>
+<text x="530.378" y="260" font-size="12" font-weight="normal" text-anchor="start" fill="#1f2328">154</text>
+<rect x="206" y="264" width="266.6" height="12" fill="#2f81f7"/>
+<text x="477.607" y="274" font-size="12" font-weight="normal" text-anchor="start" fill="#1f2328">67</text>
+<text x="196" y="314" font-size="12" font-weight="normal" text-anchor="end" fill="#1f2328">JavaScript heap (MiB)</text>
+<rect x="206" y="290" width="189.3" height="12" fill="#aa5cc3"/>
+<text x="400.313" y="300" font-size="12" font-weight="normal" text-anchor="start" fill="#1f2328">19.8</text>
+<rect x="206" y="304" width="191.5" height="12" fill="#e8833a"/>
+<text x="402.516" y="314" font-size="12" font-weight="normal" text-anchor="start" fill="#1f2328">20.5</text>
+<rect x="206" y="318" width="63.0" height="12" fill="#2f81f7"/>
+<text x="273.979" y="328" font-size="12" font-weight="normal" text-anchor="start" fill="#1f2328">2.7</text>
+</svg>

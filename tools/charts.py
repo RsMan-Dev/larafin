@@ -113,7 +113,7 @@ def main():
     for c in data["charts"]:
         for suffix, t in THEMES.items():
             path = RESULTS / f"{c['file']}{suffix}.svg"
-            path.write_text(chart(c, data["servers"], t), encoding="utf-8")
+            path.write_text(chart(c, c.get("servers", data["servers"]), t), encoding="utf-8")
             print(f"wrote {path.relative_to(ROOT)}")
 
 

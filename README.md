@@ -20,7 +20,7 @@ Larafin speaks the [Jellyfin](https://github.com/jellyfin/jellyfin) 12.4 API, so
 A slow route is a bug, a broken app is a bug, a shortcut around the framework is a bug.
 
 - **Jellyfin 12.4 compatible.** Same routes, JSON and auth; all Jellyfin-specific code sits in `src/jellyfin/`.
-- **Fast and light.** 7× to 185× Jellyfin's requests per second, about a third of its memory on SQLite ([Results](#results)).
+- **Fast and light.** 7× to 185× Jellyfin's requests per second, about a third of its memory on SQLite; a web interface that shows its first card 9× sooner than jellyfin-web ([Results](#results)).
 - **Small, safe code.** ORM only, no `unsafe`, no file over 1,000 lines; about 75,000 lines with web interface and tests.
 - **Extensions** in WebAssembly, sandboxed by permissions, reloaded live ([Extensions](#extensions)).
 - **SQLite or PostgreSQL**, same code and migrations.
@@ -546,6 +546,18 @@ WebAssembly components with declared permissions, reloaded live when their folde
 ## Results
 
 Measured against Jellyfin and [Ferrofin](https://github.com/mangoleaf/ferrofin), another Rust Jellyfin. Orders of magnitude, not a ranking.
+
+**Web interface: first card in 59 ms, 9× sooner than jellyfin-web, with 15× less JavaScript.** Headless Chrome, cold cache, median of 5 runs; "CPU ×4 slower" throttles Chrome through DevTools.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/results/web-speed-dark.svg">
+  <img alt="Web interface load and navigation times, Larafin web against jellyfin-web" src="docs/results/web-speed.svg">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/results/web-weight-dark.svg">
+  <img alt="Web interface bytes, JavaScript, requests and heap on first load" src="docs/results/web-weight.svg">
+</picture>
 
 **Screens in 3–8 ms** (Jellyfin 36–63 ms, Ferrofin 6–14 ms), replaying every request a web screen makes.
 

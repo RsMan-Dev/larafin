@@ -2,6 +2,35 @@
   "servers": ["Jellyfin 12.4", "Ferrofin 1.5", "Larafin SQLite", "Larafin SQLite + embedded", "Larafin PostgreSQL", "Larafin PostgreSQL + embedded"],
   "charts": [
     {
+      "file": "web-speed",
+      "title": "Web interface, cold cache, Chrome 1920×1080 (ms, lower is better)",
+      "unit": "ms",
+      "log": false,
+      "servers": ["jellyfin-web on Jellyfin 12.4", "jellyfin-web on Ferrofin 1.5", "Larafin web"],
+      "rows": {
+        "First load to first card": [555, 549, 59],
+        "First load, CPU ×4 slower": [1430, 1481, 231],
+        "Click Movies to full grid": [219, 202, 110],
+        "Click Movies, CPU ×4 slower": [772, 682, 191],
+        "Click a card to its page": [144, 143, 103],
+        "Click a card, CPU ×4 slower": [594, 552, 268]
+      }
+    },
+    {
+      "file": "web-weight",
+      "title": "Web interface, first load (lower is better, log scale)",
+      "unit": "",
+      "log": true,
+      "servers": ["jellyfin-web on Jellyfin 12.4", "jellyfin-web on Ferrofin 1.5", "Larafin web"],
+      "rows": {
+        "Transferred (KiB)": [2102, 2030, 346],
+        "JavaScript transferred (KiB)": [1455, 1276, 96],
+        "JavaScript decoded (KiB)": [4162, 4165, 210],
+        "Requests": [137, 154, 67],
+        "JavaScript heap (MiB)": [19.8, 20.5, 2.7]
+      }
+    },
+    {
       "file": "screens",
       "title": "Median time to display a screen, 5 screens/s (ms, lower is better)",
       "unit": "ms",
