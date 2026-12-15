@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use std::ffi::OsString;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering::Relaxed};
 use std::sync::{Arc, LazyLock, Mutex, RwLock};
 use std::time::{Duration, Instant};
 
@@ -154,8 +155,11 @@ pub fn route_in_process(router: axum::Router) {
 /// Frames one `frames` call returns at most: 72 bytes each.
 const MAX_FRAMES: f64 = 100_000.0;
 
-/// A compiled component, ready to instantiate.
-pub struct Server {
+/// A compiled component, ready to instantiate, and its instances waiting for a call.
+#[derive(Clone)]
+pub struct Server(Arc<Shared>);
+
+struct Shared {
     pre: ExtensionPre<State>,
     hooks: ComponentExportIndex,
     /// Shared by every call's state instead of copied into each.
@@ -164,13 +168,33 @@ pub struct Server {
     permissions: Arc<[String]>,
     /// Instances whose last call ended well, kept for the next calls instead of instantiating each time.
     idle: Mutex<Vec<Warm>>,
+    /// Calls running now, and the most at once since start: the instances it keeps ready at rest.
+    busy: AtomicUsize,
+    peak: AtomicUsize,
+    /// Calls per second over the last `SECONDS`, `second` the last one counted.
+    seconds: [AtomicU32; SECONDS],
+    second: AtomicU64,
+    /// What instantiating it took at load, in microseconds.
+    cost: u64,
+    /// Greedy-Dual: the clock at its last call plus its recent calls times its cost; the lowest gives its idle instances up.
+    priority: AtomicU64,
+    refilling: AtomicBool,
+    made: AtomicUsize,
 }
 
 /// An instance, its store and how many calls it has served.
 type Warm = (Store<State>, Instance, u32);
 
-/// Idle instances kept per extension.
-const MAX_IDLE: usize = 8;
+/// Idle instances kept by all extensions together.
+const MAX_TOTAL: usize = 64;
+static IDLE_TOTAL: AtomicUsize = AtomicUsize::new(0);
+/// The sliding window of recent calls, in seconds.
+const SECONDS: usize = 10;
+static START: LazyLock<Instant> = LazyLock::new(Instant::now);
+/// Greedy-Dual's clock: the priority of the last instance given up, so usage ages only when instances move.
+static CLOCK: AtomicU64 = AtomicU64::new(0);
+/// What instantiating may take: an extension's start-up code runs then.
+const PREPARE: Duration = Duration::from_secs(5);
 /// Calls an instance serves before it is replaced: a leak in the extension cannot grow for ever.
 const MAX_USES: u32 = 10_000;
 
@@ -188,8 +212,8 @@ impl Lease<'_> {
         P: ComponentNamedList + Lower + Send + Sync,
         R: ComponentNamedList + Lift + Send + Sync + 'static,
     {
-        let (store, instance, _) = self.warm.as_mut().expect("a lease holds its instance until dropped");
-        let index = instance.get_export_index(&mut *store, Some(&self.server.hooks), name).ok_or_else(|| wasmtime::format_err!("no hook `{name}`"))?;
+        let (store, instance, _) = self.warm.as_mut().expect("a lease holds its instance until called");
+        let index = instance.get_export_index(&mut *store, Some(&self.server.0.hooks), name).ok_or_else(|| wasmtime::format_err!("no hook `{name}`"))?;
         let answer = instance.get_typed_func::<P, R>(&mut *store, index)?.call_async(&mut *store, params).await;
         self.healthy = answer.is_ok();
         answer
@@ -198,18 +222,20 @@ impl Lease<'_> {
 
 impl Drop for Lease<'_> {
     fn drop(&mut self) {
-        let Some((mut store, instance, uses)) = self.warm.take() else { return };
+        let shared = &self.server.0;
+        shared.busy.fetch_sub(1, Relaxed);
         // A trap, an overrun (the call's future dropped mid-way) or a resource left open: the instance is not lent again.
-        if !self.healthy || uses >= MAX_USES || !store.data().table.is_empty() {
-            return;
+        if let Some((mut store, instance, uses)) = self.warm.take()
+            && self.healthy
+            && uses < MAX_USES
+            && store.data().table.is_empty()
+        {
+            let state = store.data_mut();
+            state.caller = Caller::default();
+            state.deadline = None;
+            shared.put((store, instance, uses));
         }
-        let state = store.data_mut();
-        state.caller = Caller::default();
-        state.deadline = None;
-        let mut idle = self.server.idle.lock().unwrap();
-        if idle.len() < MAX_IDLE {
-            idle.push((store, instance, uses));
-        }
+        shared.refill();
     }
 }
 
@@ -278,22 +304,35 @@ impl WasiView for State {
 impl Server {
     pub async fn compile(path: PathBuf, manifest: &super::Manifest) -> Result<Self, String> {
         let (id, name, permissions) = (manifest.id.as_str().into(), manifest.name.as_str().into(), manifest.permissions.as_slice().into());
-        let compiled = tokio::task::spawn_blocking(move || -> wasmtime::Result<Self> {
+        let compiled = tokio::task::spawn_blocking(move || -> wasmtime::Result<Shared> {
             let component = Component::from_file(&ENGINE, &path)?;
             // `ExtensionPre` still checks every hook's type once, at load.
             let hooks = component.get_export_index(None, "larafin:extension/hooks@1.0.0").ok_or_else(|| wasmtime::format_err!("no hooks"))?;
-            Ok(Server { pre: ExtensionPre::new(LINKER.instantiate_pre(&component)?)?, hooks, id, name, permissions, idle: Mutex::default() })
+            let pre = ExtensionPre::new(LINKER.instantiate_pre(&component)?)?;
+            let (busy, peak, seconds, second, priority) = Default::default();
+            Ok(Shared { pre, hooks, id, name, permissions, idle: Mutex::default(), busy, peak, seconds, second, cost: 1, priority, refilling: false.into(), made: 0.into() })
         });
-        compiled.await.map_err(|e| e.to_string())?.map_err(|e| format!("{e:#}"))
+        let mut shared = compiled.await.map_err(|e| e.to_string())?.map_err(|e| format!("{e:#}"))?;
+        // One instance ready from the start, past the shared cap: every extension keeps one.
+        let started = Instant::now();
+        let first = shared.prepare().await.map_err(|e| format!("{e:#}"))?;
+        shared.cost = started.elapsed().as_micros().max(1) as u64;
+        shared.idle.lock().unwrap().push(first);
+        IDLE_TOTAL.fetch_add(1, Relaxed);
+        Ok(Server(Arc::new(shared)))
     }
 
     /// An idle instance, or else a new one; `budget` bounds the call's wall time, `None` lets it run and yield (tasks).
     pub async fn instance(&self, caller: Caller, budget: Option<Duration>) -> wasmtime::Result<Lease<'_>> {
-        let idle = self.idle.lock().unwrap().pop();
-        let (mut store, instance, uses) = match idle {
-            Some((store, instance, uses)) => (store, Some(instance), uses),
-            None => (self.store(), None, 0),
+        let shared = &self.0;
+        shared.count();
+        // Counted busy from here: the lease gives it back even when instantiating fails.
+        let mut lease = Lease { server: self, warm: None, healthy: false };
+        let (mut store, instance, uses) = match shared.take() {
+            Some(warm) => warm,
+            None => shared.prepare().await?,
         };
+        shared.refill();
         let state = store.data_mut();
         state.caller = caller;
         state.deadline = budget.map(|b| Instant::now() + b);
@@ -304,13 +343,22 @@ impl Server {
             }
             None => store.epoch_deadline_async_yield_and_update(1),
         }
-        let instance = match instance {
-            Some(instance) => instance,
-            None => self.pre.instance_pre().instantiate_async(&mut store).await?,
-        };
-        Ok(Lease { server: self, warm: Some((store, instance, uses + 1)), healthy: false })
+        lease.warm = Some((store, instance, uses + 1));
+        Ok(lease)
     }
 
+    /// Instances waiting for a call.
+    pub fn idle(&self) -> usize {
+        self.0.idle.lock().unwrap().len()
+    }
+
+    /// Instances made since it loaded.
+    pub fn instantiated(&self) -> usize {
+        self.0.made.load(Relaxed)
+    }
+}
+
+impl Shared {
     fn store(&self) -> Store<State> {
         let state = State {
             wasi: wasi_context(&self.permissions),
@@ -327,9 +375,83 @@ impl Server {
         store
     }
 
-    /// Instances waiting for a call.
-    pub fn idle(&self) -> usize {
-        self.idle.lock().unwrap().len()
+    async fn prepare(&self) -> wasmtime::Result<Warm> {
+        let mut store = self.store();
+        store.set_epoch_deadline((PREPARE.as_millis() / TICK.as_millis()) as u64);
+        store.epoch_deadline_trap();
+        let instance = self.pre.instance_pre().instantiate_async(&mut store).await?;
+        self.made.fetch_add(1, Relaxed);
+        Ok((store, instance, 0))
+    }
+
+    /// Counts a call in its second, emptying the seconds skipped since the last one, and raises its priority.
+    fn count(&self) {
+        let now = START.elapsed().as_secs();
+        let last = self.second.fetch_max(now, Relaxed);
+        for skipped in (last + 1..=now).rev().take(SECONDS) {
+            self.seconds[skipped as usize % SECONDS].store(0, Relaxed);
+        }
+        self.seconds[now as usize % SECONDS].fetch_add(1, Relaxed);
+        let busy = self.busy.fetch_add(1, Relaxed) + 1;
+        self.peak.fetch_max(busy, Relaxed);
+        let recent: u64 = self.seconds.iter().map(|n| u64::from(n.load(Relaxed))).sum();
+        self.priority.store(CLOCK.load(Relaxed).saturating_add(recent.saturating_mul(self.cost)), Relaxed);
+    }
+
+    /// Instances it keeps, idle and busy together: its peak and one more ready.
+    fn target(&self) -> usize {
+        (self.peak.load(Relaxed) + 1).min(MAX_TOTAL)
+    }
+
+    fn take(&self) -> Option<Warm> {
+        let warm = self.idle.lock().unwrap().pop();
+        if warm.is_some() {
+            IDLE_TOTAL.fetch_sub(1, Relaxed);
+        }
+        warm
+    }
+
+    fn put(&self, warm: Warm) {
+        if self.idle.lock().unwrap().len() + self.busy.load(Relaxed) < self.target() && self.room() {
+            self.idle.lock().unwrap().push(warm);
+            IDLE_TOTAL.fetch_add(1, Relaxed);
+        }
+    }
+
+    /// A place under the shared cap; once full, taken from the lowest priority below its own that keeps one.
+    fn room(&self) -> bool {
+        if IDLE_TOTAL.load(Relaxed) < MAX_TOTAL {
+            return true;
+        }
+        let mine = self.priority.load(Relaxed);
+        let others = super::all().into_iter().filter_map(|e| e.server.as_ref().map(|s| s.0.clone()));
+        let lowest = others.filter(|s| s.idle.lock().unwrap().len() > 1).map(|s| (s.priority.load(Relaxed), s)).filter(|(low, _)| *low < mine).min_by_key(|(low, _)| *low);
+        let Some((low, victim)) = lowest else { return false };
+        CLOCK.fetch_max(low, Relaxed);
+        victim.take().is_some()
+    }
+
+    /// Prepares, off the call, the instances its usage asks for.
+    fn refill(self: &Arc<Self>) {
+        if self.idle.lock().unwrap().len() + self.busy.load(Relaxed) >= self.target() || self.refilling.swap(true, Relaxed) {
+            return;
+        }
+        let Ok(runtime) = tokio::runtime::Handle::try_current() else { return self.refilling.store(false, Relaxed) };
+        let shared = self.clone();
+        runtime.spawn(async move {
+            while shared.idle.lock().unwrap().len() + shared.busy.load(Relaxed) < shared.target() && shared.room() {
+                let Ok(warm) = shared.prepare().await else { break };
+                shared.idle.lock().unwrap().push(warm);
+                IDLE_TOTAL.fetch_add(1, Relaxed);
+            }
+            shared.refilling.store(false, Relaxed);
+        });
+    }
+}
+
+impl Drop for Shared {
+    fn drop(&mut self) {
+        IDLE_TOTAL.fetch_sub(self.idle.get_mut().unwrap().len(), Relaxed);
     }
 }
 

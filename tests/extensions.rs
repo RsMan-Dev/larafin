@@ -260,15 +260,30 @@ async fn an_instance_serves_the_next_calls_unless_its_call_failed(_app: Applicat
     // Out of the registry: no event reaches it while it is counted.
     let server = extensions::Server::compile(wasm.into(), &manifest).await.map_err(laravel::Error::msg)?;
     let get = |path: &str| HostRequest { method: "GET".into(), path: path.into(), query: String::new(), headers: Vec::new(), body: Vec::new(), user: None };
+    // Ready from load: the calls never instantiate, the pool keeps one more than they ran at once.
+    assert_eq!((server.idle(), server.instantiated()), (1, 1));
     for _ in 0..3 {
         let mut lease = server.instance(Caller::default(), Some(Duration::from_secs(5))).await.unwrap();
         assert_eq!(lease.call_handle(&get("/cached")).await.unwrap().status, 200);
     }
-    assert_eq!(server.idle(), 1);
+    settle(&server).await;
+    assert_eq!((server.idle(), server.instantiated()), (2, 2));
     let mut lease = server.instance(Caller::default(), Some(Duration::from_millis(200))).await.unwrap();
     let failed = tokio::time::timeout(Duration::from_secs(2), lease.call_handle(&get("/spin"))).await.map_or(true, |answer| answer.is_err());
     assert!(failed);
     drop(lease);
-    assert_eq!(server.idle(), 0);
+    // The instance it stopped is replaced, never lent again.
+    settle(&server).await;
+    assert_eq!((server.idle(), server.instantiated()), (2, 3));
     Ok(())
+}
+
+/// Waits for the instances prepared off the calls.
+async fn settle(server: &extensions::Server) {
+    for _ in 0..1000 {
+        if server.idle() == 2 {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
 }
