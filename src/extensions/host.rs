@@ -155,7 +155,6 @@ pub fn route_in_process(router: axum::Router) {
 const MAX_FRAMES: f64 = 100_000.0;
 
 /// A compiled component, ready to instantiate.
-#[derive(Clone)]
 pub struct Server {
     pre: ExtensionPre<State>,
     hooks: ComponentExportIndex,
@@ -163,36 +162,67 @@ pub struct Server {
     id: Arc<str>,
     name: Arc<str>,
     permissions: Arc<[String]>,
+    /// Instances whose last call ended well, kept for the next calls instead of instantiating each time.
+    idle: Mutex<Vec<Warm>>,
 }
 
-/// A fresh instance's hooks.
-pub struct Hooks {
-    instance: Instance,
-    hooks: ComponentExportIndex,
+/// An instance, its store and how many calls it has served.
+type Warm = (Store<State>, Instance, u32);
+
+/// Idle instances kept per extension.
+const MAX_IDLE: usize = 8;
+/// Calls an instance serves before it is replaced: a leak in the extension cannot grow for ever.
+const MAX_USES: u32 = 10_000;
+
+/// An instance lent to one call: back to its extension's idle instances only when the call ended well.
+pub struct Lease<'a> {
+    server: &'a Server,
+    warm: Option<Warm>,
+    healthy: bool,
 }
 
-impl Hooks {
+impl Lease<'_> {
     /// Looks up the one hook called: the generated bindings type-check all fourteen at each instantiation.
-    async fn call<P, R>(&self, store: &mut Store<State>, name: &str, params: P) -> wasmtime::Result<R>
+    async fn call<P, R>(&mut self, name: &str, params: P) -> wasmtime::Result<R>
     where
         P: ComponentNamedList + Lower + Send + Sync,
         R: ComponentNamedList + Lift + Send + Sync + 'static,
     {
-        let index = self.instance.get_export_index(&mut *store, Some(&self.hooks), name).ok_or_else(|| wasmtime::format_err!("no hook `{name}`"))?;
-        self.instance.get_typed_func::<P, R>(&mut *store, index)?.call_async(store, params).await
+        let (store, instance, _) = self.warm.as_mut().expect("a lease holds its instance until dropped");
+        let index = instance.get_export_index(&mut *store, Some(&self.server.hooks), name).ok_or_else(|| wasmtime::format_err!("no hook `{name}`"))?;
+        let answer = instance.get_typed_func::<P, R>(&mut *store, index)?.call_async(&mut *store, params).await;
+        self.healthy = answer.is_ok();
+        answer
+    }
+}
+
+impl Drop for Lease<'_> {
+    fn drop(&mut self) {
+        let Some((mut store, instance, uses)) = self.warm.take() else { return };
+        // A trap, an overrun (the call's future dropped mid-way) or a resource left open: the instance is not lent again.
+        if !self.healthy || uses >= MAX_USES || !store.data().table.is_empty() {
+            return;
+        }
+        let state = store.data_mut();
+        state.caller = Caller::default();
+        state.deadline = None;
+        let mut idle = self.server.idle.lock().unwrap();
+        if idle.len() < MAX_IDLE {
+            idle.push((store, instance, uses));
+        }
     }
 }
 
 /// One typed method per hook called, with the generated bindings' signatures.
 macro_rules! hooks {
     ($($method:ident $name:literal ($($arg:ident: $ty:ty),*) -> $ret:ty;)*) => {
-        impl Hooks {
-            $(pub async fn $method(&self, store: &mut Store<State>, $($arg: $ty),*) -> wasmtime::Result<$ret> {
-                self.call::<_, ($ret,)>(store, $name, ($($arg,)*)).await.map(|(r,)| r)
+        impl Lease<'_> {
+            $(pub async fn $method(&mut self, $($arg: $ty),*) -> wasmtime::Result<$ret> {
+                self.call::<_, ($ret,)>($name, ($($arg,)*)).await.map(|(r,)| r)
             })*
 
-            pub async fn call_on_event(&self, store: &mut Store<State>, event: &Event) -> wasmtime::Result<()> {
-                self.call::<_, ()>(store, "on-event", (event,)).await
+            pub async fn call_on_event(&mut self, event: &Event) -> wasmtime::Result<()> {
+                self.call::<_, ()>("on-event", (event,)).await
             }
         }
     };
@@ -252,25 +282,21 @@ impl Server {
             let component = Component::from_file(&ENGINE, &path)?;
             // `ExtensionPre` still checks every hook's type once, at load.
             let hooks = component.get_export_index(None, "larafin:extension/hooks@1.0.0").ok_or_else(|| wasmtime::format_err!("no hooks"))?;
-            Ok(Server { pre: ExtensionPre::new(LINKER.instantiate_pre(&component)?)?, hooks, id, name, permissions })
+            Ok(Server { pre: ExtensionPre::new(LINKER.instantiate_pre(&component)?)?, hooks, id, name, permissions, idle: Mutex::default() })
         });
         compiled.await.map_err(|e| e.to_string())?.map_err(|e| format!("{e:#}"))
     }
 
-    /// A fresh instance; `budget` bounds the call's wall time, `None` lets it run and yield (tasks).
-    pub async fn instance(&self, caller: Caller, budget: Option<Duration>) -> wasmtime::Result<(Store<State>, Hooks)> {
-        let state = State {
-            wasi: wasi_context(&self.permissions),
-            table: ResourceTable::new(),
-            limits: StoreLimitsBuilder::new().memory_size(512 << 20).instances(4).build(),
-            id: self.id.clone(),
-            name: self.name.clone(),
-            permissions: self.permissions.clone(),
-            caller,
-            deadline: budget.map(|b| Instant::now() + b),
+    /// An idle instance, or else a new one; `budget` bounds the call's wall time, `None` lets it run and yield (tasks).
+    pub async fn instance(&self, caller: Caller, budget: Option<Duration>) -> wasmtime::Result<Lease<'_>> {
+        let idle = self.idle.lock().unwrap().pop();
+        let (mut store, instance, uses) = match idle {
+            Some((store, instance, uses)) => (store, Some(instance), uses),
+            None => (self.store(), None, 0),
         };
-        let mut store = Store::new(&ENGINE, state);
-        store.limiter(|state| &mut state.limits);
+        let state = store.data_mut();
+        state.caller = caller;
+        state.deadline = budget.map(|b| Instant::now() + b);
         match budget {
             Some(budget) => {
                 store.set_epoch_deadline((budget.as_millis() / TICK.as_millis()).max(1) as u64);
@@ -278,8 +304,32 @@ impl Server {
             }
             None => store.epoch_deadline_async_yield_and_update(1),
         }
-        let instance = self.pre.instance_pre().instantiate_async(&mut store).await?;
-        Ok((store, Hooks { instance, hooks: self.hooks.clone() }))
+        let instance = match instance {
+            Some(instance) => instance,
+            None => self.pre.instance_pre().instantiate_async(&mut store).await?,
+        };
+        Ok(Lease { server: self, warm: Some((store, instance, uses + 1)), healthy: false })
+    }
+
+    fn store(&self) -> Store<State> {
+        let state = State {
+            wasi: wasi_context(&self.permissions),
+            table: ResourceTable::new(),
+            limits: StoreLimitsBuilder::new().memory_size(512 << 20).instances(4).build(),
+            id: self.id.clone(),
+            name: self.name.clone(),
+            permissions: self.permissions.clone(),
+            caller: Caller::default(),
+            deadline: None,
+        };
+        let mut store = Store::new(&ENGINE, state);
+        store.limiter(|state| &mut state.limits);
+        store
+    }
+
+    /// Instances waiting for a call.
+    pub fn idle(&self) -> usize {
+        self.idle.lock().unwrap().len()
     }
 }
 
