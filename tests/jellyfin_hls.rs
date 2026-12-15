@@ -955,3 +955,18 @@ async fn a_video_stream_with_static_is_the_file_and_no_ffmpeg(app: Application) 
     assert_eq!(calls(&["static.mkv", "pipe:1"]).len(), before);
     Ok(())
 }
+
+#[laravel::test(app = fake_app)]
+async fn min_segments_makes_the_first_segments_before_the_live_playlist_answers(app: Application) -> laravel::Result<()> {
+    let _local = laravel::storage::fake("local")?;
+    let user = User::factory().create().await?;
+    laravel::storage::disk("media")?.put("minimum.mkv", b"file".to_vec()).await?;
+    let video = json!({ "index": 0, "type": "Video", "codec": "h264", "width": 1920, "height": 1080 });
+    let film = film_with_video("minimum.mkv", video).await?;
+    let (id, token) = (film.id.simple().to_string(), token(&app, &user).await);
+    app.get(format!("/Videos/{id}/live.m3u8?VideoCodec=hevc&ApiKey={token}")).await.assert_ok();
+    assert!(calls(&["minimum.mkv", "mpegts"]).is_empty());
+    app.get(format!("/Videos/{id}/live.m3u8?VideoCodec=hevc&MinSegments=2&ApiKey={token}")).await.assert_ok();
+    assert!(!calls(&["minimum.mkv", "mpegts"]).is_empty());
+    Ok(())
+}

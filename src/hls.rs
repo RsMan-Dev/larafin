@@ -116,6 +116,8 @@ pub struct Output {
     pub require_avc: Option<bool>,
     pub require_non_anamorphic: Option<bool>,
     pub max_ref_frames: Option<i64>,
+    /// Segments a live playlist waits for before it is answered.
+    pub min_segments: Option<i64>,
     /// The play session the URL names: its transcoded runs are kept and stopped by it.
     pub play_session_id: Option<String>,
     /// The device of the request's session, the other owner a run is stopped by.

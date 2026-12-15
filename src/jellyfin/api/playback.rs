@@ -430,7 +430,12 @@ pub async fn live(Authenticated(user): Authenticated<User>, Params(id): Params<S
     let output = shaped(&request, &user, output).await?;
     let legacy = legacy_id(&item_id.simple().to_string(), &user.id.simple().to_string(), output.play_session_id.as_deref().unwrap_or_default())?;
     let query = format!("{}&UserId={}", client_query(&request), user.id.simple());
-    Ok(hls::playlist(&transcoding.ffprobe, &item, &output, |n, ext, _| format!("hls/{legacy}/{n}.{ext}?{query}")).await?.with_header("content-type", "application/vnd.apple.mpegurl").into())
+    let body = hls::playlist(&transcoding.ffprobe, &item, &output, |n, ext, _| format!("hls/{legacy}/{n}.{ext}?{query}")).await?;
+    // As Jellyfin's WaitForMinimumSegmentCount, the answer waits until the first segments are made; like it, no limit but the request's.
+    for n in 0..output.min_segments.unwrap_or_default().min(body.matches("#EXTINF:").count() as i64) {
+        hls::segment(&transcoding, &item, n, &output).await?;
+    }
+    Ok(body.with_header("content-type", "application/vnd.apple.mpegurl").into())
 }
 
 /// The name of a film's legacy playlist: an HMAC of the item, the user it was issued to and the play session under the
