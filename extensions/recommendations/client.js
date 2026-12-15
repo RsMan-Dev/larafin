@@ -47,8 +47,11 @@ export default function (host) {
         const asked = views;
         // A first plan slow to come (TMDB, a large library): the home shows in its own order, and stays so.
         if (!pages().length) setTimeout(() => state() === 'loading' && !pages().length && setState('failed'), 2500);
-        host.fetch(`/home?page=${pages().length}&views=${views}`)
-            .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
+        // 202: the plan is being made by a task; one retry after a pause, a second 202 fails.
+        const get = (again) =>
+            host.fetch(`/home?page=${pages().length}&views=${views}`).then((r) =>
+                r.status === 202 ? (again || pages().length ? Promise.reject(202) : new Promise((ok) => setTimeout(ok, 1500)).then(() => get(true))) : r.ok ? r.json() : Promise.reject(r.status));
+        get(false)
             .then(({ shelves, more }) => {
                 if (state() !== 'loading' || asked !== views) return;
                 setPages((p) => [...p, shelves]);

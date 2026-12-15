@@ -94,6 +94,12 @@ impl Plan {
     }
 }
 
+#[derive(Serialize, Deserialize, Default)]
+struct Want {
+    views: Vec<String>,
+    next: bool,
+}
+
 #[derive(Serialize)]
 struct Page<'a> {
     shelves: &'a [Shelf],
@@ -176,8 +182,17 @@ fn build(user: &str, views: &[String]) -> Result<Plan, String> {
     Ok(Plan { stamp, pages, until, views: views.to_vec() })
 }
 
-/// Serves the plan kept for the user, never computing on the way unless there is none: a newer one, made by
-/// `/seen` after the last visit, takes over at page 0, so the pages of one visit come from one plan.
+/// Asks the `plan` task for a plan: `next` ranges it under `next:` (the visit after), else under `plan:`.
+fn ask(user: &str, views: &[String], next: bool) {
+    store(&format!("want:{user}"), &Want { views: views.to_vec(), next });
+    if let Err(e) = host::start_task("plan") {
+        host::log(larafin_sdk::LogLevel::Warn, &format!("plan task not started: {e}"));
+    }
+}
+
+/// Serves the plan kept for the user, never computing on the way: when there is none, a task makes it and the
+/// answer is 202. A newer one, made by `/seen` after the last visit, takes over at page 0, so the pages of one
+/// visit come from one plan.
 fn home(user: &str, request: &Request) -> Result<Response, String> {
     let page: usize = request.param("page").and_then(|p| p.parse().ok()).unwrap_or(0);
     let views: Vec<String> = request.param("views").unwrap_or_default().split(',').filter(|v| is_id(v)).map(str::to_owned).collect();
@@ -192,9 +207,8 @@ fn home(user: &str, request: &Request) -> Result<Response, String> {
         None => match host::get(&key).and_then(|b| serde_json::from_slice::<Plan>(&b).ok()).filter(|p| p.views == views) {
             Some(plan) => plan,
             None => {
-                let plan = build(user, &views)?;
-                store(&key, &plan);
-                plan
+                ask(user, &views, false);
+                return Ok(Response::text(202, ""));
             }
         },
     };
@@ -219,14 +233,8 @@ fn seen(user: &str, request: &Request) -> Result<Response, String> {
     let next = format!("next:{user}");
     let kept: Option<Plan> = host::get(&next).or_else(|| host::get(&format!("plan:{user}"))).and_then(|b| serde_json::from_slice(&b).ok());
     if let Some(kept) = kept.filter(|p| !p.current(&stamp(&p.views))) {
-        // shortcut: two pages seen within one rebuild both rebuild; harmless, the last one is kept.
-        match build(user, &kept.views) {
-            Ok(plan) => {
-                store(&next, &plan);
-                host::delete(&format!("played:{user}"));
-            }
-            Err(e) => host::log(larafin_sdk::LogLevel::Warn, &format!("next plan not made: {e}")),
-        }
+        // shortcut: two pages seen within one rebuild both ask; harmless, the last one is kept.
+        ask(user, &kept.views, true);
     }
     Ok(Response::text(204, ""))
 }
@@ -284,6 +292,35 @@ impl Extension for Recommendations {
                 store(&key, &played);
             }
             outdate(&user);
+        }
+    }
+
+    fn run_task(name: String) -> Result<(), String> {
+        match name.as_str() {
+            "plan" => {
+                // Up to five rounds, so the asks made while one round computes are taken by the next.
+                for _ in 0..5 {
+                    let keys = host::keys("want:");
+                    if keys.is_empty() {
+                        break;
+                    }
+                    for key in keys {
+                        let Some(user) = key.strip_prefix("want:") else { continue };
+                        let want: Want = load(&key);
+                        host::delete(&key);
+                        match build(user, &want.views) {
+                            Ok(plan) if want.next => {
+                                store(&format!("next:{user}"), &plan);
+                                host::delete(&format!("played:{user}"));
+                            }
+                            Ok(plan) => store(&format!("plan:{user}"), &plan),
+                            Err(e) => host::log(larafin_sdk::LogLevel::Warn, &format!("plan not made for {user}: {e}")),
+                        }
+                    }
+                }
+                Ok(())
+            }
+            _ => Err(format!("no task `{name}`")),
         }
     }
 }
