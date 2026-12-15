@@ -567,7 +567,7 @@ mod tests {
             dv_bl_signal_compatibility_id: Some(0),
             ..Default::default()
         };
-        let chain = Video::choose(&options("none"), &caps, Some(&dovi), false, false, false).chain("1280", "ih");
+        let chain = Video::choose(&options("none"), &caps, Some(&dovi), false, false, false).chain("1280", "ih", false);
         assert!(
             chain.starts_with("setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,"),
             "{chain}"
@@ -581,7 +581,7 @@ mod tests {
             is_interlaced: Some(true),
             ..Default::default()
         };
-        let chain = Video::choose(&options("none"), &caps, Some(&interlaced), false, false, false).chain("1280", "ih");
+        let chain = Video::choose(&options("none"), &caps, Some(&interlaced), false, false, false).chain("1280", "ih", false);
         assert!(
             chain.starts_with("setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709,yadif=0:-1:0,"),
             "{chain}"
@@ -634,6 +634,6 @@ mod tests {
             "-c:v h264_vaapi -rc_mode VBR -b:v 4000000 -maxrate 4000000 -bufsize 8000000"
         );
         let failed = Video::choose(&options("vaapi"), &caps, Some(&hdr()), false, false, true);
-        assert!(failed.chain("iw", "ih").contains("zscale") && !failed.hardware());
+        assert!(failed.chain("iw", "ih", false).contains("zscale") && !failed.hardware());
     }
 }
