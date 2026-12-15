@@ -39,7 +39,7 @@ pub async fn handle_within(extension: Arc<Extension>, caller: Caller, request: R
     }
     let Some(server) = &extension.server else { return refused(404, "no server") };
     let answer = async {
-        let (mut store, hooks) = server.instance(&extension, caller, Some(budget)).await?;
+        let (mut store, hooks) = server.instance(caller, Some(budget)).await?;
         hooks.call_handle(&mut store, &request).await
     };
     match within(budget, answer).await {
@@ -64,7 +64,7 @@ pub fn dispatch(kind: EventKind, user: Option<Uuid>, item: Option<Uuid>, data: i
         laravel::task::spawn(async move {
             let Some(server) = &extension.server else { return };
             let sent = async {
-                let (mut store, hooks) = server.instance(&extension, Caller::default(), Some(EVENT_BUDGET)).await?;
+                let (mut store, hooks) = server.instance(Caller::default(), Some(EVENT_BUDGET)).await?;
                 hooks.call_on_event(&mut store, &event).await
             };
             if let Err(error) = within(EVENT_BUDGET, sent).await {
@@ -95,7 +95,7 @@ fn event_name(kind: EventKind) -> &'static str {
 pub async fn run_task(extension: &Extension, name: &str, task: &str) -> laravel::Result<()> {
     let server = extension.server.as_ref().filter(|_| extension.has("tasks")).ok_or_else(|| laravel::Error::msg("no tasks"))?;
     let caller = Caller { task: Some(task.to_owned()), ..Caller::default() };
-    let (mut store, hooks) = server.instance(extension, caller, None).await.map_err(|e| laravel::Error::msg(format!("{e:#}")))?;
+    let (mut store, hooks) = server.instance(caller, None).await.map_err(|e| laravel::Error::msg(format!("{e:#}")))?;
     let outcome = hooks.call_run_task(&mut store, name).await.map_err(|e| laravel::Error::msg(format!("{e:#}")))?;
     outcome.map_err(laravel::Error::msg)
 }
@@ -163,7 +163,7 @@ pub async fn detect_segments(item: &Item) -> laravel::Result<usize> {
     for extension in detectors {
         let Some(server) = &extension.server else { continue };
         let answer = async {
-            let (mut store, hooks) = server.instance(&extension, Caller::default(), Some(SEGMENT_BUDGET)).await?;
+            let (mut store, hooks) = server.instance(Caller::default(), Some(SEGMENT_BUDGET)).await?;
             hooks.call_detect_segments(&mut store, &sent).await
         };
         match within(SEGMENT_BUDGET, answer).await {
@@ -198,7 +198,7 @@ pub async fn search_subtitles(item: &Item, language: &str) -> laravel::Result<Ve
     for extension in providers {
         let Some(server) = &extension.server else { continue };
         let answer = async {
-            let (mut store, hooks) = server.instance(&extension, Caller::default(), Some(SUBTITLE_BUDGET)).await?;
+            let (mut store, hooks) = server.instance(Caller::default(), Some(SUBTITLE_BUDGET)).await?;
             hooks.call_search_subtitles(&mut store, &sent, language).await
         };
         match within(SUBTITLE_BUDGET, answer).await {
@@ -215,7 +215,7 @@ pub async fn fetch_subtitle(extension: &str, id: &str) -> Option<SubtitleFile> {
     let extension = super::get(extension).filter(|e| e.has("subtitles"))?;
     let server = extension.server.as_ref()?;
     let answer = async {
-        let (mut store, hooks) = server.instance(&extension, Caller::default(), Some(SUBTITLE_BUDGET)).await?;
+        let (mut store, hooks) = server.instance(Caller::default(), Some(SUBTITLE_BUDGET)).await?;
         hooks.call_fetch_subtitle(&mut store, id).await
     };
     match within(SUBTITLE_BUDGET, answer).await {
@@ -237,7 +237,7 @@ pub async fn playback_start(item: Uuid, user: Uuid) -> PlaybackDecision {
     for extension in super::with_hook("playback") {
         let Some(server) = &extension.server else { continue };
         let answer = async {
-            let (mut store, hooks) = server.instance(&extension, Caller::default(), Some(PLAYBACK_BUDGET)).await?;
+            let (mut store, hooks) = server.instance(Caller::default(), Some(PLAYBACK_BUDGET)).await?;
             hooks.call_playback_start(&mut store, &item, &user).await
         };
         match within(PLAYBACK_BUDGET, answer).await {
@@ -259,7 +259,7 @@ pub async fn intros(item: Uuid, user: Uuid) -> Vec<Uuid> {
     for extension in super::with_hook("intros") {
         let Some(server) = &extension.server else { continue };
         let answer = async {
-            let (mut store, hooks) = server.instance(&extension, Caller::default(), Some(INTROS_BUDGET)).await?;
+            let (mut store, hooks) = server.instance(Caller::default(), Some(INTROS_BUDGET)).await?;
             hooks.call_intros(&mut store, &item, &user).await
         };
         match within(INTROS_BUDGET, answer).await {
@@ -279,7 +279,7 @@ pub async fn check_password(name: &str, password: &str) -> Option<bool> {
     for extension in super::with_hook("auth") {
         let Some(server) = &extension.server else { continue };
         let answer = async {
-            let (mut store, hooks) = server.instance(&extension, Caller::default(), Some(AUTH_BUDGET)).await?;
+            let (mut store, hooks) = server.instance(Caller::default(), Some(AUTH_BUDGET)).await?;
             hooks.call_check_password(&mut store, name, password).await
         };
         match within(AUTH_BUDGET, answer).await {
@@ -311,7 +311,7 @@ pub async fn find_lyrics(item: &Item) -> Option<String> {
     for extension in providers {
         let Some(server) = &extension.server else { continue };
         let answer = async {
-            let (mut store, hooks) = server.instance(&extension, Caller::default(), Some(LYRICS_BUDGET)).await?;
+            let (mut store, hooks) = server.instance(Caller::default(), Some(LYRICS_BUDGET)).await?;
             hooks.call_find_lyrics(&mut store, &sent).await
         };
         match within(LYRICS_BUDGET, answer).await {
@@ -335,7 +335,7 @@ pub async fn item_metadata(item: &Item) -> Vec<Map<String, Value>> {
     for extension in providers {
         let Some(server) = &extension.server else { continue };
         let answer = async {
-            let (mut store, hooks) = server.instance(&extension, Caller::default(), Some(METADATA_BUDGET)).await?;
+            let (mut store, hooks) = server.instance(Caller::default(), Some(METADATA_BUDGET)).await?;
             hooks.call_item_metadata(&mut store, &sent).await
         };
         match within(METADATA_BUDGET, answer).await {
@@ -363,7 +363,7 @@ pub async fn item_images(item: &Item) -> Vec<RemoteImage> {
     for extension in providers {
         let Some(server) = &extension.server else { continue };
         let answer = async {
-            let (mut store, hooks) = server.instance(&extension, Caller::default(), Some(METADATA_BUDGET)).await?;
+            let (mut store, hooks) = server.instance(Caller::default(), Some(METADATA_BUDGET)).await?;
             hooks.call_item_images(&mut store, &sent).await
         };
         match within(METADATA_BUDGET, answer).await {

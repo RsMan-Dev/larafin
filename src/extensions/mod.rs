@@ -247,7 +247,7 @@ async fn load(folder: &str, dir: PathBuf) -> Extension {
     // Kept under its folder: a manifest naming another id must not take that extension's place.
     manifest.id = folder.to_owned();
     let wasm = dir.join("server.wasm");
-    let server = match (error.is_none() && wasm.exists()).then(|| host::Server::compile(wasm)) {
+    let server = match (error.is_none() && wasm.exists()).then(|| host::Server::compile(wasm, &manifest)) {
         Some(compiling) => match compiling.await {
             Ok(server) => Some(server),
             Err(e) => {

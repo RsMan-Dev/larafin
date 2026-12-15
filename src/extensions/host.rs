@@ -159,6 +159,10 @@ const MAX_FRAMES: f64 = 100_000.0;
 pub struct Server {
     pre: ExtensionPre<State>,
     hooks: ComponentExportIndex,
+    /// Shared by every call's state instead of copied into each.
+    id: Arc<str>,
+    name: Arc<str>,
+    permissions: Arc<[String]>,
 }
 
 /// A fresh instance's hooks.
@@ -227,9 +231,9 @@ pub struct State {
     wasi: WasiCtx,
     table: ResourceTable,
     limits: StoreLimits,
-    id: String,
-    name: String,
-    permissions: Vec<String>,
+    id: Arc<str>,
+    name: Arc<str>,
+    permissions: Arc<[String]>,
     caller: Caller,
     /// When a budgeted call is cut off: its requests give up a second before.
     deadline: Option<Instant>,
@@ -242,25 +246,26 @@ impl WasiView for State {
 }
 
 impl Server {
-    pub async fn compile(path: PathBuf) -> Result<Self, String> {
+    pub async fn compile(path: PathBuf, manifest: &super::Manifest) -> Result<Self, String> {
+        let (id, name, permissions) = (manifest.id.as_str().into(), manifest.name.as_str().into(), manifest.permissions.as_slice().into());
         let compiled = tokio::task::spawn_blocking(move || -> wasmtime::Result<Self> {
             let component = Component::from_file(&ENGINE, &path)?;
             // `ExtensionPre` still checks every hook's type once, at load.
             let hooks = component.get_export_index(None, "larafin:extension/hooks@1.0.0").ok_or_else(|| wasmtime::format_err!("no hooks"))?;
-            Ok(Server { pre: ExtensionPre::new(LINKER.instantiate_pre(&component)?)?, hooks })
+            Ok(Server { pre: ExtensionPre::new(LINKER.instantiate_pre(&component)?)?, hooks, id, name, permissions })
         });
         compiled.await.map_err(|e| e.to_string())?.map_err(|e| format!("{e:#}"))
     }
 
     /// A fresh instance; `budget` bounds the call's wall time, `None` lets it run and yield (tasks).
-    pub async fn instance(&self, extension: &super::Extension, caller: Caller, budget: Option<Duration>) -> wasmtime::Result<(Store<State>, Hooks)> {
+    pub async fn instance(&self, caller: Caller, budget: Option<Duration>) -> wasmtime::Result<(Store<State>, Hooks)> {
         let state = State {
-            wasi: wasi_context(&extension.manifest.permissions),
+            wasi: wasi_context(&self.permissions),
             table: ResourceTable::new(),
             limits: StoreLimitsBuilder::new().memory_size(512 << 20).instances(4).build(),
-            id: extension.manifest.id.clone(),
-            name: extension.manifest.name.clone(),
-            permissions: extension.manifest.permissions.clone(),
+            id: self.id.clone(),
+            name: self.name.clone(),
+            permissions: self.permissions.clone(),
             caller,
             deadline: budget.map(|b| Instant::now() + b),
         };
@@ -302,7 +307,7 @@ impl State {
             return Ok(token.clone());
         }
         self.allow("admin")?;
-        let known = ADMIN_TOKENS.lock().unwrap().get(&self.id).cloned();
+        let known = ADMIN_TOKENS.lock().unwrap().get(&*self.id).cloned();
         // A session the administrator revoked is gone: a new one is issued.
         if let Some((device, token)) = known
             && Device::query().filter(Device::id.eq(device)).exists().await.map_err(|e| e.to_string())?
@@ -312,7 +317,7 @@ impl State {
         let admin = User::first_where(User::is_admin.eq(true)).await.map_err(|e| e.to_string())?.ok_or("no administrator")?;
         let device = format!("larafin-extension-{}", self.id);
         let (device, token) = crate::jellyfin::api::users::issue_token(&admin, &device, &self.name, "larafin extension", env!("CARGO_PKG_VERSION"), "127.0.0.1").await.map_err(|e| e.to_string())?;
-        ADMIN_TOKENS.lock().unwrap().insert(self.id.clone(), (device.id, token.clone()));
+        ADMIN_TOKENS.lock().unwrap().insert(self.id.to_string(), (device.id, token.clone()));
         Ok(token)
     }
 }
@@ -328,7 +333,7 @@ impl State {
 
 impl larafin::extension::host::Host for State {
     async fn log(&mut self, level: LogLevel, message: String) {
-        let id = &self.id;
+        let id = &*self.id;
         match level {
             LogLevel::Debug => tracing::debug!(extension = id, "{message}"),
             LogLevel::Info => tracing::info!(extension = id, "{message}"),
@@ -547,7 +552,7 @@ impl larafin::extension::host::Host for State {
         }
         let Ok(item) = Uuid::parse_str(&item) else { return };
         if let Err(error) = replace_segments(&self.id, item, &segments).await {
-            tracing::error!(%error, extension = self.id, "segments not saved");
+            tracing::error!(%error, extension = &*self.id, "segments not saved");
         }
     }
 
