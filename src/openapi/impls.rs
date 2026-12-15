@@ -131,12 +131,20 @@ impl<T: ValidatesRequest + JsonSchema> Input for ValidRequest<T> {
 
 impl<T: JsonSchema> Output for Json<T> {
     fn operation_response(ctx: &mut GenContext, operation: &mut Operation) -> Option<Answer> {
-        <laravel::axum::Json<T> as aide::OperationOutput>::operation_response(ctx, operation)
+        <laravel::axum::Json<T> as aide::OperationOutput>::operation_response(ctx, operation).map(packed)
     }
 
     fn inferred_responses(ctx: &mut GenContext, operation: &mut Operation) -> Responses {
-        <laravel::axum::Json<T> as aide::OperationOutput>::inferred_responses(ctx, operation)
+        <laravel::axum::Json<T> as aide::OperationOutput>::inferred_responses(ctx, operation).into_iter().map(|(status, answer)| (status, packed(answer))).collect()
     }
+}
+
+/// `Json` answers MessagePack, with the same schema, to a request that accepts `application/msgpack`.
+fn packed(mut answer: Answer) -> Answer {
+    if let Some(media) = answer.content.get("application/json").cloned() {
+        answer.content.insert("application/msgpack".to_owned(), media);
+    }
+    answer
 }
 
 impl<T: JsonSchema> Output for Created<T> {
