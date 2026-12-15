@@ -55,7 +55,9 @@ async fn trickplay_attachments_and_hls_routes(app: Application) -> laravel::Resu
         .assert_json_path(&format!("Trickplay.{id}.320.TileWidth"), 10);
     let tiles = app.get(format!("/Videos/{id}/Trickplay/320/tiles.m3u8?ApiKey={token}")).await.assert_ok().text();
     assert!(tiles.contains("#EXT-X-TILES:RESOLUTION=320x180,LAYOUT=10x10,DURATION=10"), "{tiles}");
-    assert!(tiles.contains(&format!("0.jpg?ApiKey={token}")));
+    assert!(tiles.contains(&format!("0.jpg?MediaSourceId={id}&ApiKey={token}")));
+    let by_header = app.get(format!("/Videos/{id}/Trickplay/320/tiles.m3u8")).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok().text();
+    assert!(by_header.contains(&format!("0.jpg?MediaSourceId={id}&ApiKey={token}")), "{by_header}");
     app.get(format!("/Videos/{id}/Trickplay/640/tiles.m3u8?ApiKey={token}")).await.assert_not_found();
     // MediaSourceId names a version of the item, not any item: another film does not lend its trickplay.
     let plain = movie(json!({ "container": "mkv", "streams": [{ "index": 0, "type": "Video" }] })).await?;

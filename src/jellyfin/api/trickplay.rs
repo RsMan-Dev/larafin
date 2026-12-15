@@ -50,7 +50,9 @@ async fn generated(user: &User, id: &str, width: i64, source: Option<&str>) -> l
 /// `GET /videos/{id}/trickplay/{width}/tiles.m3u8`: an image-only HLS playlist, one tile per entry.
 pub async fn playlist(Authenticated(user): Authenticated<User>, Params((id, width)): Params<(String, i64)>, Query(q): Query<Source>, request: Request) -> laravel::Result<UseApi<Response, media::Playlist>> {
     let (item, t) = generated(&user, &id, width, q.media_source_id.as_deref()).await?;
-    let query = request.uri().query().map(|q| format!("?{q}")).unwrap_or_default();
+    let token = crate::jellyfin::auth::token(&request, crate::jellyfin::api::dashboard::legacy_authorization().await?).unwrap_or_default();
+    let source = q.media_source_id.clone().unwrap_or_else(|| item.id.simple().to_string());
+    let query = format!("?MediaSourceId={source}&ApiKey={token}");
     let (cols, rows, interval) = t.grid();
     let (per_tile, count) = (cols * rows, t.count);
     let runtime = f64::from(item.runtime_seconds.unwrap_or(0));
@@ -70,5 +72,5 @@ pub async fn tile(Authenticated(user): Authenticated<User>, Params((id, width, f
     let (item, _) = generated(&user, &id, width, q.media_source_id.as_deref()).await?;
     let index: u32 = file.trim_end_matches(".jpg").parse().ok().or_abort(404)?;
     let bytes = laravel::storage::disk("local")?.get(&format!("trickplay/{}/{width}/{index}.jpg", item.id.simple())).await.ok().or_abort(404)?;
-    Ok(bytes.with_header("content-type", "image/jpeg").into())
+    Ok(bytes.with_header("content-type", "image/jpeg").with_header("content-disposition", "attachment").into())
 }
