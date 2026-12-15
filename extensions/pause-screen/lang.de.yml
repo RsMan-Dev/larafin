@@ -1,0 +1,9 @@
+manifest:
+  name: "Pausenbildschirm"
+  description: "Bei pausiertem Video legt sich ein dunkler Schleier über das Bild, mit Titel, Jahr, Laufzeit, voraussichtlichem Ende, Bewertung, Genres und Inhalt. Er verschwindet beim Weiterspielen."
+title: "Pausenbildschirm"
+on: "Pausenbildschirm anzeigen"
+delay: "Verzögerung bis zur Anzeige in Sekunden (3 bis 60)"
+ends: "Voraussichtliches Ende um {time}"
+hm: "{h} h {m} min"
+min: "{m} min"

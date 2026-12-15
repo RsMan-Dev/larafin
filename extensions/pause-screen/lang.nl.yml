@@ -1,0 +1,9 @@
+manifest:
+  name: "Pauzescherm"
+  description: "Als de video gepauzeerd is, legt een donkere waas over het beeld de titel, het jaar, de speelduur, het verwachte eindtijdstip, de beoordeling, de genres en de samenvatting. Ze verdwijnt bij hervatten."
+title: "Pauzescherm"
+on: "Pauzescherm tonen"
+delay: "Vertraging voor het tonen, in seconden (3 tot 60)"
+ends: "Verwacht einde om {time}"
+hm: "{h} u {m} min"
+min: "{m} min"

@@ -1,0 +1,9 @@
+manifest:
+  name: "Pause screen"
+  description: "When the video is paused, a dark veil shows the title, year, runtime, expected end time, rating, genres and overview. It goes away on resume."
+title: "Pause screen"
+on: "Show the pause screen"
+delay: "Delay before it shows, in seconds (3 to 60)"
+ends: "Ends at {time}"
+hm: "{h} h {m} min"
+min: "{m} min"

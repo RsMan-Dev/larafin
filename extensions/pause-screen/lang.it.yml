@@ -1,0 +1,9 @@
+manifest:
+  name: "Schermata di pausa"
+  description: "Con il video in pausa, un velo scuro mostra titolo, anno, durata, ora di fine prevista, voto, generi e trama. Scompare alla ripresa."
+title: "Schermata di pausa"
+on: "Mostra la schermata di pausa"
+delay: "Ritardo prima della visualizzazione, in secondi (da 3 a 60)"
+ends: "Fine prevista alle {time}"
+hm: "{h} h {m} min"
+min: "{m} min"

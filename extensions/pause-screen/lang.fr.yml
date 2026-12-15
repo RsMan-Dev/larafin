@@ -1,0 +1,9 @@
+manifest:
+  name: "Écran de pause"
+  description: "Quand la vidéo est en pause, un voile sombre affiche le titre, l'année, la durée, l'heure de fin prévue, la note, les genres et le résumé. Il disparaît à la reprise."
+title: "Écran de pause"
+on: "Afficher l'écran de pause"
+delay: "Délai avant affichage, en secondes (3 à 60)"
+ends: "Fin prévue à {time}"
+hm: "{h} h {m} min"
+min: "{m} min"

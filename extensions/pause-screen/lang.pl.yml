@@ -1,0 +1,9 @@
+manifest:
+  name: "Ekran pauzy"
+  description: "Gdy wideo jest wstrzymane, ciemna zasłona pokazuje tytuł, rok, czas trwania, przewidywaną godzinę końca, ocenę, gatunki i opis. Znika po wznowieniu."
+title: "Ekran pauzy"
+on: "Pokazuj ekran pauzy"
+delay: "Opóźnienie przed pokazaniem, w sekundach (3 do 60)"
+ends: "Przewidywany koniec o {time}"
+hm: "{h} h {m} min"
+min: "{m} min"

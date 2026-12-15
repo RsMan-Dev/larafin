@@ -1,0 +1,67 @@
+.pause-screen {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 4vh 6vw;
+    background: rgba(0, 0, 0, 0.7);
+    color: #fff;
+    pointer-events: none;
+}
+.pause-screen[hidden] {
+    display: none;
+}
+.pause-screen:not([hidden]) {
+    animation: pause-screen-in 0.3s ease-out;
+}
+@keyframes pause-screen-in {
+    from {
+        opacity: 0;
+    }
+    to {
+        opacity: 1;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .pause-screen:not([hidden]) {
+        animation: none;
+    }
+}
+.pause-screen > * {
+    max-width: 40rem;
+    margin: 0.4rem 0;
+}
+.pause-screen h1 {
+    font-size: 2.2rem;
+    font-weight: 700;
+}
+.pause-screen h2 {
+    font-size: 1.2rem;
+    font-weight: 600;
+    opacity: 0.9;
+}
+.pause-screen-logo {
+    max-width: 40%;
+    max-height: 30vh;
+    object-fit: contain;
+    object-position: left;
+}
+.pause-screen-meta {
+    opacity: 0.85;
+}
+.pause-screen-overview {
+    line-height: 1.4;
+}
+.pause-screen-prefs label {
+    display: flex;
+    align-items: center;
+    min-height: 2.5rem;
+}
+.pause-screen-prefs input {
+    margin-right: 0.75rem;
+}

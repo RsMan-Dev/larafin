@@ -1,0 +1,9 @@
+manifest:
+  name: "Duraklatma ekranı"
+  description: "Video duraklatıldığında koyu bir perde; başlığı, yılı, süreyi, tahmini bitiş saatini, puanı, türleri ve özeti gösterir. Oynatma devam edince kaybolur."
+title: "Duraklatma ekranı"
+on: "Duraklatma ekranını göster"
+delay: "Gösterilmeden önce bekleme, saniye cinsinden (3 ila 60)"
+ends: "Tahmini bitiş {time}"
+hm: "{h} sa {m} dk"
+min: "{m} dk"

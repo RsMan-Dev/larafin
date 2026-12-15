@@ -1,0 +1,9 @@
+manifest:
+  name: "Tela de pausa"
+  description: "Com o vídeo em pausa, um véu escuro mostra o título, o ano, a duração, a hora de término prevista, a classificação, os gêneros e a sinopse. Some ao retomar."
+title: "Tela de pausa"
+on: "Mostrar a tela de pausa"
+delay: "Atraso antes de mostrar, em segundos (3 a 60)"
+ends: "Término previsto às {time}"
+hm: "{h} h {m} min"
+min: "{m} min"

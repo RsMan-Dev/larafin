@@ -1,0 +1,9 @@
+manifest:
+  name: "Pantalla de pausa"
+  description: "Con el vídeo en pausa, un velo oscuro muestra el título, el año, la duración, la hora de fin prevista, la nota, los géneros y el resumen. Desaparece al reanudar."
+title: "Pantalla de pausa"
+on: "Mostrar la pantalla de pausa"
+delay: "Retraso antes de mostrarla, en segundos (3 a 60)"
+ends: "Fin previsto a las {time}"
+hm: "{h} h {m} min"
+min: "{m} min"
