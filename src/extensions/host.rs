@@ -35,6 +35,8 @@ const TICK: Duration = Duration::from_millis(10);
 static ENGINE: LazyLock<Engine> = LazyLock::new(|| {
     let mut pool = PoolingAllocationConfig::default();
     pool.max_memory_size(512 << 20).total_component_instances(1000).total_core_instances(4000).total_memories(2000).total_tables(2000);
+    // A slot is still wiped between calls; these reset its dirty pages in place instead of unmapping them each time.
+    pool.linear_memory_keep_resident(1 << 20).table_keep_resident(64 << 10).decommit_batch_size(32).pagemap_scan(wasmtime::Enabled::Auto);
     let mut config = Config::new();
     config.epoch_interruption(true);
     config.allocation_strategy(InstanceAllocationStrategy::Pooling(pool));
