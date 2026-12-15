@@ -21,6 +21,7 @@ pub(super) struct ItemData {
     airs_before_season_number: Option<i64>,
     airs_after_season_number: Option<i64>,
     airs_before_episode_number: Option<i64>,
+    index_number_end: Option<i64>,
     pub(super) open_access: Option<bool>,
     pub(super) owner_user_id: Option<String>,
     pub(super) shares: Option<Vec<Share>>,
@@ -56,8 +57,8 @@ impl ItemData {
     }
 
     /// A special's `AirsBeforeSeasonNumber`, `AirsAfterSeasonNumber` and `AirsBeforeEpisodeNumber`.
-    pub(super) fn airs(&self) -> [Option<i32>; 3] {
-        [self.airs_before_season_number, self.airs_after_season_number, self.airs_before_episode_number].map(|n| n.map(|n| n as i32))
+    pub(super) fn airs(&self) -> [Option<i32>; 4] {
+        [self.airs_before_season_number, self.airs_after_season_number, self.airs_before_episode_number, self.index_number_end].map(|n| n.map(|n| n as i32))
     }
 
     /// The `RemoteTrailers`; an entry without `Url` is dropped.

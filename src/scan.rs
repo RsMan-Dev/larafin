@@ -234,7 +234,7 @@ async fn add_items(library: &Library, ffprobe: &str, listed: &HashSet<&str>, vid
         let known = members.iter().find_map(|m| owners.get(m.2).copied());
         if kind == 1 {
             match known {
-                Some(n) => reprobe_if_stale(ffprobe, &items[n], &files, counts).await?,
+                Some(n) => reprobe_if_stale(ffprobe, &mut items[n], &files, counts).await?,
                 None => {
                     let id = Box::pin(create_item(library, ffprobe, listed, items, root, &files, (None, None))).await?;
                     counts.added += 1;
@@ -245,7 +245,7 @@ async fn add_items(library: &Library, ffprobe: &str, listed: &HashSet<&str>, vid
         }
         for m in &members {
             if let Some(&n) = owners.get(m.2).filter(|&&n| stored_files(&items[n]) == [m.2]) {
-                Box::pin(reprobe_if_stale(ffprobe, &items[n], &[m.2], counts)).await?;
+                Box::pin(reprobe_if_stale(ffprobe, &mut items[n], &[m.2], counts)).await?;
             }
         }
         let mut primary = known.map(|n| items[n].primary_version_id.unwrap_or(items[n].id));
@@ -262,7 +262,14 @@ async fn add_items(library: &Library, ffprobe: &str, listed: &HashSet<&str>, vid
 
 /// Reads again an item whose parts changed, whose file was replaced (another size, or written since the item was),
 /// or that ffprobe could not read the last time.
-async fn reprobe_if_stale(ffprobe: &str, item: &Item, files: &[&str], counts: &mut Counts) -> laravel::Result<()> {
+async fn reprobe_if_stale(ffprobe: &str, item: &mut Item, files: &[&str], counts: &mut Counts) -> laravel::Result<()> {
+    if item.kind == "Episode" {
+        let ending = ending_of(files[0], item.index_number);
+        if ending != item.index_number_end {
+            update!(item { index_number_end: ending }).await?;
+            counts.updated_ids.push(item.id);
+        }
+    }
     let unprobed = item.media_data().is_none_or(|m| m.streams.is_empty());
     let disk = storage::disk("media")?;
     let (mut size, mut newest) = (0, None);
@@ -430,7 +437,7 @@ async fn create_item(library: &Library, ffprobe: &str, listed: &HashSet<&str>, i
         let index = numbers.map(|(_, e)| e);
         let nfo_path = format!("{}.nfo", file.rsplit_once('.').map_or(file, |(stem, _)| stem));
         let created = modified_at(file).await;
-        let mut episode = create!(Item { library_id: library.id, kind: "Episode", parent_id: season, series_id: series, parent_index_number: number, index_number: index, sort_name: Item::sort_key_of("Episode", &name, Some(number), index), name: name, path: file.to_owned(), size: size, runtime_seconds: runtime, primary_version_id: version, images: artwork::merge(artwork::file_images(listed, dir, stem), None).map(LazyJson::from), created_at: created }).await?;
+        let mut episode = create!(Item { library_id: library.id, kind: "Episode", parent_id: season, series_id: series, parent_index_number: number, index_number: index, index_number_end: ending_of(file, index), sort_name: Item::sort_key_of("Episode", &name, Some(number), index), name: name, path: file.to_owned(), size: size, runtime_seconds: runtime, primary_version_id: version, images: artwork::merge(artwork::file_images(listed, dir, stem), None).map(LazyJson::from), created_at: created }).await?;
         episode.save_media(media).await?;
         return Ok(apply_nfo(episode, read_nfo_in(listed, &[nfo_path])).await?.id);
     }
@@ -698,6 +705,12 @@ pub fn title_and_year(name: &str) -> (String, Option<i32>) {
 pub fn episode_of(file: &str) -> Option<(Option<i32>, i32)> {
     let found = naming::tv::resolve_episode(&format!("/{file}"), false, None, None, None, true)?;
     Some((found.season, found.episode?))
+}
+
+/// The last episode of a file naming a range (`S01E01-E02`), when it is past `index`.
+fn ending_of(file: &str, index: Option<i32>) -> Option<i32> {
+    let ending = naming::tv::resolve_episode(&format!("/{file}"), false, None, None, None, true)?.ending_episode?;
+    (ending > index?).then_some(ending)
 }
 
 /// Season, episode and the text after a plain "S01E02" or "2x05" marker: the rest names the episode and its versions.

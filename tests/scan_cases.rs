@@ -40,6 +40,11 @@ fn shows_app() -> Application {
     media_app("shows", &[("tv/Show (2020)/Season 1/Show S01E01 - 1080p.mkv", ""), ("tv/Show (2020)/Season 1/Show S01E01 - 720p.mkv", ""), ("tv/Stack (2020)/Season 1/Stack S01E01 cd1.mkv", ""), ("tv/Ver (2020)/Season 1/Ver S01E01 - 1080p.mkv", ""), ("tv/Pilot (2020)/Season 1/Pilot S01E02 - Pilot.mkv", ""), ("tv/Pilot (2020)/Season 1/Pilot S01E02 - Pilot - 720p.mkv", "")])
 }
 
+/// An episode file naming two episodes, and a plain one.
+fn ranges_app() -> Application {
+    media_app("ranges", &[("tv/Range (2020)/Season 1/Range S01E01-E02.mkv", ""), ("tv/Plain (2020)/Season 1/Plain S01E01.mkv", "")])
+}
+
 /// Two versions of one film, the plain file first.
 fn dune_app() -> Application {
     media_app("versions", &[("movies/Dune (2021)/Dune (2021).mkv", ""), ("movies/Dune (2021)/Dune (2021) - 720p.mkv", "")])
@@ -165,5 +170,20 @@ async fn removed_primary_hands_its_versions_over(app: Application) -> laravel::R
     assert!(shown.get("MediaSourceCount").is_none(), "Jellyfin omits a count of one");
 
     std::fs::remove_dir_all(root("versions"))?;
+    Ok(())
+}
+
+#[laravel::test(app = ranges_app)]
+async fn a_file_of_several_episodes_has_an_index_range(app: Application) -> laravel::Result<()> {
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let t = token(&app, &admin).await;
+    let shows = create!(Library { name: "Shows", kind: "tvshows", paths: laravel::db::Json(vec!["tv".into()]) }).await?;
+
+    assert_eq!(scan(&shows, "/nonexistent/ffprobe").await?.added, 2);
+    let range = episode(&app, &t, "Range").await?;
+    assert_eq!((&range["IndexNumber"], &range["IndexNumberEnd"]), (&json!(1), &json!(2)));
+    assert!(episode(&app, &t, "Plain").await?.get("IndexNumberEnd").is_none());
+
+    std::fs::remove_dir_all(root("ranges"))?;
     Ok(())
 }

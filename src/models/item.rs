@@ -62,7 +62,9 @@ pub struct Item {
     pub status: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub index_number: Option<i32>,
+    /// The last episode of a file holding several (`S01E01-E02`), above `index_number`.
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub index_number_end: Option<i32>,
     pub parent_index_number: Option<i32>,
     #[serde(skip)]
     pub runtime_seconds: Option<i32>,

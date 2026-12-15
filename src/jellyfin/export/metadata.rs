@@ -66,7 +66,7 @@ pub(super) async fn write(items: &HashMap<Uuid, String>) -> laravel::Result<u64>
             if item.kind == "MusicVideo" {
                 put(&mut fields, &columns, "Album", item.album.clone());
             }
-            let airs = [item.airs_before_season, item.airs_after_season, item.airs_before_episode];
+            let airs = [item.airs_before_season, item.airs_after_season, item.airs_before_episode, item.index_number_end];
             if columns.contains("Data")
                 && airs.iter().any(Option::is_some)
                 && let Some(data) = with_airs(table("BaseItems").filter(col("Id").eq(items[&item.id].as_str())).value("Data").await?, airs)
@@ -120,9 +120,9 @@ pub(super) async fn write(items: &HashMap<Uuid, String>) -> laravel::Result<u64>
 }
 
 /// Sets `name` when Jellyfin has that column.
-/// An episode's `Data` JSON with where it airs, other keys kept; Jellyfin reads these three from there alone.
+/// An episode's `Data` JSON with where it airs and its last episode, other keys kept; Jellyfin reads these from there alone.
 /// `None` when the stored JSON cannot be read: it is left as is rather than replaced.
-fn with_airs(data: Option<String>, airs: [Option<i32>; 3]) -> Option<String> {
+fn with_airs(data: Option<String>, airs: [Option<i32>; 4]) -> Option<String> {
     let mut json: serde_json::Map<String, serde_json::Value> = match data.filter(|d| !d.trim().is_empty()) {
         Some(data) => serde_json::from_str(&data).ok()?,
         None => Default::default(),

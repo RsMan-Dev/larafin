@@ -101,7 +101,7 @@ pub(super) struct Extra {
     /// Remote trailers of movies and series, from the same `Data` JSON; items without any are absent.
     pub(super) trailers: HashMap<Uuid, Vec<Trailer>>,
     /// A special's `AirsBeforeSeasonNumber`, `AirsAfterSeasonNumber` and `AirsBeforeEpisodeNumber`, also in `Data`.
-    pub(super) airs: HashMap<Uuid, [Option<i32>; 3]>,
+    pub(super) airs: HashMap<Uuid, [Option<i32>; 4]>,
     /// `OriginalLanguage`, a Jellyfin 12 column: empty when importing from 10.11.
     pub(super) languages: HashMap<Uuid, String>,
     /// `IsLocked` items, and each item's locked `MetadataField` names (Jellyfin 12 only).

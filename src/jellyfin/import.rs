@@ -45,8 +45,8 @@ const PARENTED: [&str; 7] = ["Season", "Episode", "MusicAlbum", "Audio", "Photo"
 const EXTRA_KINDS: [(&str, &str); 3] = [("Entities.Trailer", "Trailer"), ("Entities.Video", "Video"), ("Audio.Audio", "Audio")];
 /// Jellyfin's `BaseItemExtraType`, by value.
 const EXTRA_TYPES: [&str; 12] = ["Unknown", "Clip", "Trailer", "BehindTheScenes", "DeletedScene", "Interview", "Scene", "Sample", "ThemeSong", "ThemeVideo", "Featurette", "Short"];
-/// Where a special airs, as Jellyfin names it in an episode's `Data` JSON.
-pub(crate) const AIRS: [&str; 3] = ["AirsBeforeSeasonNumber", "AirsAfterSeasonNumber", "AirsBeforeEpisodeNumber"];
+/// Where a special airs, and the last episode of a multi-episode file, as Jellyfin names them in an episode's `Data` JSON.
+pub(crate) const AIRS: [&str; 4] = ["AirsBeforeSeasonNumber", "AirsAfterSeasonNumber", "AirsBeforeEpisodeNumber", "IndexNumberEnd"];
 const BASE_COLUMNS: [&str; 30] = [
     "Id", "Type", "Name", "SortName", "OriginalTitle", "Overview", "Tagline", "Path", "ProductionYear", "PremiereDate", "EndDate",
     "IndexNumber", "ParentIndexNumber", "RunTimeTicks", "CommunityRating", "CriticRating", "OfficialRating", "Size", "Studios", "Tags",
@@ -326,6 +326,7 @@ fn item(b: Base, libraries: &[Library], x: &Extra, parents: &HashSet<Uuid>) -> O
         premiere_date: b.PremiereDate.as_deref().and_then(date),
         end_date: b.EndDate.as_deref().and_then(date),
         index_number: b.IndexNumber,
+        index_number_end: x.airs.get(&b.Id).and_then(|a| a[3]),
         parent_index_number: b.ParentIndexNumber,
         runtime_seconds: b.RunTimeTicks.map(|t| secs(t).round() as i32),
         community_rating: b.CommunityRating,
