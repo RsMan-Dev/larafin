@@ -27,7 +27,7 @@ wasmtime::component::bindgen!({
     exports: { default: async },
 });
 
-pub use larafin::extension::types::{Event, EventKind, Frame, LogLevel, PlaybackDecision, RemoteImage, Request, Response, Segment, SegmentKind, SubtitleFile, SubtitleInfo};
+pub use larafin::extension::types::{Event, EventKind, Frame, LogLevel, Mail, PlaybackDecision, RemoteImage, Request, Response, Segment, SegmentKind, SubtitleFile, SubtitleInfo};
 
 const TICK: Duration = Duration::from_millis(10);
 
@@ -328,6 +328,34 @@ impl larafin::extension::host::Host for State {
             None => crate::jellyfin::socket::send_all("ExtensionMessage", message),
         }
     }
+
+    async fn send_mail(&mut self, mail: Mail) -> Result<(), String> {
+        if !self.permissions.iter().any(|p| p == "mail") {
+            return Err("permission mail required".into());
+        }
+        if mail.to.is_empty() || mail.to.len() > 50 {
+            return Err("an e-mail needs 1 to 50 recipients".into());
+        }
+        if let Some(bad) = mail.to.iter().find(|to| !valid_address(to)) {
+            return Err(format!("`{bad}` is not an e-mail address"));
+        }
+        if mail.subject.is_empty() || mail.subject.chars().count() > 200 || mail.subject.contains(['\r', '\n']) {
+            return Err("the subject is 1 to 200 characters on one line".into());
+        }
+        if mail.html.len() + mail.text.len() > 1 << 20 {
+            return Err("the e-mail body is over 1 MB".into());
+        }
+        let message = laravel::mail::Message::new().subject(mail.subject).html(mail.html).text(mail.text);
+        laravel::mail::to(mail.to).send(message).await.map_err(|e| e.to_string())?;
+        Ok(())
+    }
+}
+
+/// One `@`, a local part and dotted domain labels, without spaces or brackets.
+fn valid_address(address: &str) -> bool {
+    let Some((local, domain)) = address.split_once('@') else { return false };
+    let plain = |s: &str| !s.chars().any(|c| c.is_whitespace() || c.is_control() || "<>\"(),;:[]\\@".contains(c));
+    !local.is_empty() && plain(local) && domain.contains('.') && domain.split('.').all(|label| !label.is_empty() && plain(label))
 }
 
 /// What the web client of an extension receives through the socket.

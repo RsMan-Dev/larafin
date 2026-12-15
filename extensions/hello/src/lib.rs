@@ -1,6 +1,6 @@
-//! Answers `/extensions/hello/api/echo`, counts its calls in its store, reports a fixed intro, offers one subtitle, can refuse playback, checks passwords and signs a browser in.
+//! Answers `/extensions/hello/api/echo`, counts its calls in its store, reports a fixed intro, offers one subtitle, can refuse playback, checks passwords, signs a browser in and sends a mail.
 
-use larafin_sdk::{Extension, PlaybackDecision, Request, Response, Segment, SegmentKind, SubtitleFile, SubtitleInfo, host};
+use larafin_sdk::{Extension, Mail, PlaybackDecision, Request, Response, Segment, SegmentKind, SubtitleFile, SubtitleInfo, host};
 
 struct Hello;
 
@@ -24,6 +24,14 @@ impl Extension for Hello {
                 Ok(answer) => Response::new(answer.status, "application/json", answer.body),
                 Err(e) => Response::text(502, &e),
             },
+            // `mail`: sends to `?to=`, else a fixed test address
+            "/mail" => {
+                let to = request.param("to").unwrap_or_else(|| "test@example.com".into());
+                match host::send_mail(&Mail { to: vec![to], subject: "Hello".into(), html: "<p>Hi</p>".into(), text: "Hi".into() }) {
+                    Ok(()) => Response::text(200, "sent"),
+                    Err(e) => Response::text(400, &e),
+                }
+            }
             // `login`: signs the browser in as `?user=`
             "/start" => match host::sign_in(&request.param("user").unwrap_or_default()) {
                 Ok(()) => Response { status: 302, headers: vec![("location".into(), "/web".into())], body: Vec::new() },

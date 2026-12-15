@@ -8,7 +8,7 @@ use serde_json::json;
 
 const MANIFEST: &str = r#"{
     "id": "hello", "name": "Hello", "version": "1.0.0", "api": 1,
-    "permissions": ["segments", "auth"], "hooks": ["routes", "segments", "subtitles", "playback", "auth", "login", "lyrics", "metadata"],
+    "permissions": ["segments", "auth", "mail"], "hooks": ["routes", "segments", "subtitles", "playback", "auth", "login", "lyrics", "metadata"],
     "settings": [{ "key": "greeting", "label": "Greeting", "kind": "text", "default": "hi" }]
 }"#;
 
@@ -148,5 +148,24 @@ async fn an_extension_answers_its_routes_keeps_its_data_and_detects_segments(app
     app.post("/extensions/hello").header("authorization", &root).json(json!({ "enabled": false })).await.assert_status(204);
     app.get("/extensions/hello/api/echo").header("authorization", &guest).await.assert_status(404);
     drop(admin);
+    Ok(())
+}
+
+// Shares the process-wide registry with the test above.
+#[laravel::test(app = extensions_app)]
+async fn a_route_sends_mail_to_a_valid_address_only(app: Application) -> laravel::Result<()> {
+    create!(User { name: "guest", password: "password" }).await?;
+    let _turn = crate::EXTENSIONS.lock().await;
+    extensions::load_all().await?;
+    let guest = token(&app, "guest").await;
+    let mail = laravel::mail::fake();
+
+    app.get("/extensions/hello/api/mail").header("authorization", &guest).await.assert_ok();
+    mail.assert_sent_where::<laravel::mail::Message>(|sent| sent.subject() == "Hello" && sent.to()[0].email() == "test@example.com");
+
+    app.get("/extensions/hello/api/mail?to=nobody").header("authorization", &guest).await.assert_status(400);
+    mail.assert_sent_times::<laravel::mail::Message>(1);
+    // Hello also supplies lyrics: off again, as the registry is shared by the whole suite.
+    extensions::set_enabled("hello", false).await?;
     Ok(())
 }

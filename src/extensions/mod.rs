@@ -30,7 +30,7 @@ pub struct Manifest {
     pub version: String,
     pub api: u32,
     pub description: String,
-    /// `http`, `api`, `admin`, `media`, `segments`.
+    /// `http`, `api`, `admin`, `media`, `segments`, `mail`.
     pub permissions: Vec<String>,
     /// Server hooks the component implements: `routes`, `events`, `tasks`, `segments`, `metadata`...
     pub hooks: Vec<String>,

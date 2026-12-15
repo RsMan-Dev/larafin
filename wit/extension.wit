@@ -96,11 +96,19 @@ interface types {
     }
 
     enum log-level { debug, info, warn, error }
+
+    /// An e-mail to these addresses; its sender is the server's `MAIL_FROM`.
+    record mail {
+        to: list<string>,
+        subject: string,
+        html: string,
+        text: string,
+    }
 }
 
 /// What larafin offers an extension. Calls outside the manifest's permissions fail with `denied`.
 interface host {
-    use types.{request, response, segment, frame, log-level};
+    use types.{request, response, segment, frame, log-level, mail};
 
     log: func(level: log-level, message: string);
 
@@ -150,6 +158,9 @@ interface host {
     /// While answering a request to `/web/login/<id>/...` (hook `login`), signs the browser in as this user,
     /// a 32-digit id, once the extension's answer is sent. Permission `auth`.
     sign-in: func(user: string) -> result<_, string>;
+
+    /// Sends an e-mail through the server's mail settings (`MAIL_*`, a logged mailer included). Permission `mail`.
+    send-mail: func(mail: mail) -> result<_, string>;
 }
 
 /// Hooks an extension may implement; each is called only when the manifest lists it.
