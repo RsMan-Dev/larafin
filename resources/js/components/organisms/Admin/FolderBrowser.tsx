@@ -19,7 +19,7 @@ function Browser(props: Options & { done: (path: string | null) => void }) {
     // An empty path asks for the server's default folder, then lists it.
     const [start] = createResource(
         () => (path() ? undefined : true),
-        () => Libraries_defaultBrowser().then((d) => go(d.Path)),
+        () => Libraries_defaultBrowser().then((d) => go(d.Path ?? '')),
     );
     const [entries] = createResource(path, (p) =>
         Libraries_contents({ query: { path: p, includeFiles: props.includeFiles || undefined } }),

@@ -34,7 +34,7 @@ import type { Attachment } from '../player/subtitles';
 import { ASPECTS, applyAspect, qualityOptions, REPEATS } from '../player/settings';
 import { chaptersOf, nextChapterStart, previousChapterStart } from '../player/chapters';
 import { carryTracks, pickedTracks, playIntros, queuedAfter, queuedBefore, rankStream, takeCarry, takeIntros } from '../platform/playLink';
-import { Browse_emptyPageUsersByUserIdItemsByItemIdIntros } from '../api/apis/Browse';
+import { Browse_introsForUser } from '../api/apis/Browse';
 import { watchMouseIdle } from '../hooks/mouseIdle';
 import { sendProgress } from '../components/organisms/Reader/base';
 import type { Channel, Detail, Item } from '../api/types.gen';
@@ -415,7 +415,7 @@ export default function Player(props: PlayerProps) {
         // Asked with the prefs, not after the item: only a video that starts from its beginning and was not reached by go().
         const intros = cinema.then((p) =>
             (p as Record<string, string | null>).enableCinemaMode === 'true' && !props.live && !carry && !introsDone && startAt === 0
-                ? Browse_emptyPageUsersByUserIdItemsByItemIdIntros({ path: { userId: userId(), itemId: props.item.Id } }).then((r) => r.Items, (): Item[] => [])
+                ? Browse_introsForUser({ path: { userId: userId(), itemId: props.item.Id } }).then((r) => r.Items, (): Item[] => [])
                 : [],
         );
         void loaded.then(async (item) => {

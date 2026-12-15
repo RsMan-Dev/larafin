@@ -3,7 +3,7 @@
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from 'api-client';
 
 import { client } from '../api-client.gen';
-import type { UsersAuthenticateByNameData, UsersAuthenticateByNameResponses, UsersConfigurationData, UsersConfigurationOfData, UsersConfigurationOfResponses, UsersConfigurationResponses, UsersDestroyData, UsersDestroyResponses, UsersIndexData, UsersIndexResponses, UsersLogoutData, UsersLogoutResponses, UsersMeData, UsersMeResponses, UsersPasswordData, UsersPasswordResponses, UsersPolicyData, UsersPolicyResponses, UsersPublicData, UsersPublicResponses, UsersShowData, UsersShowResponses, UsersStoreData, UsersStoreResponses, UsersUpdateData, UsersUpdateResponses } from '../types.gen';
+import type { UsersAuthenticateByNameData, UsersAuthenticateByNameResponses, UsersConfigurationData, UsersConfigurationOfData, UsersConfigurationOfResponses, UsersConfigurationResponses, UsersDestroyData, UsersDestroyResponses, UsersIndexData, UsersIndexResponses, UsersLogoutData, UsersLogoutResponses, UsersMeData, UsersMeResponses, UsersPasswordData, UsersPasswordOfData, UsersPasswordOfResponses, UsersPasswordResponses, UsersPolicyData, UsersPolicyResponses, UsersPublicData, UsersPublicResponses, UsersShowData, UsersShowResponses, UsersStoreData, UsersStoreResponses, UsersUpdateData, UsersUpdateResponses } from '../types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -58,6 +58,14 @@ export const Users_store = <ThrowOnError extends boolean = false>(options: Optio
 });
 export const Users_policy = <ThrowOnError extends boolean = false>(options: Options<UsersPolicyData, ThrowOnError>): RequestResult<UsersPolicyResponses, unknown, ThrowOnError> => (options.client ?? client).post<UsersPolicyResponses, unknown, ThrowOnError>({
     url: '/Users/{userId}/Policy',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+export const Users_passwordOf = <ThrowOnError extends boolean = false>(options: Options<UsersPasswordOfData, ThrowOnError>): RequestResult<UsersPasswordOfResponses, unknown, ThrowOnError> => (options.client ?? client).post<UsersPasswordOfResponses, unknown, ThrowOnError>({
+    url: '/Users/{userId}/Password',
     ...options,
     headers: {
         'Content-Type': 'application/json',

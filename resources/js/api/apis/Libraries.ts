@@ -19,6 +19,18 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
     meta?: keyof ClientMeta extends never ? Record<string, unknown> : ClientMeta;
 };
 
+export const Libraries_contents = <ThrowOnError extends boolean = false>(options?: Options<LibrariesContentsData, ThrowOnError>): RequestResult<LibrariesContentsResponses, unknown, ThrowOnError> => (options?.client ?? client).get<LibrariesContentsResponses, unknown, ThrowOnError>({ url: '/Environment/DirectoryContents', ...options });
+export const Libraries_drives = <ThrowOnError extends boolean = false>(options?: Options<LibrariesDrivesData, ThrowOnError>): RequestResult<LibrariesDrivesResponses, unknown, ThrowOnError> => (options?.client ?? client).get<LibrariesDrivesResponses, unknown, ThrowOnError>({ url: '/Environment/Drives', ...options });
+export const Libraries_defaultBrowser = <ThrowOnError extends boolean = false>(options?: Options<LibrariesDefaultBrowserData, ThrowOnError>): RequestResult<LibrariesDefaultBrowserResponses, unknown, ThrowOnError> => (options?.client ?? client).get<LibrariesDefaultBrowserResponses, unknown, ThrowOnError>({ url: '/Environment/DefaultDirectoryBrowser', ...options });
+export const Libraries_parent = <ThrowOnError extends boolean = false>(options?: Options<LibrariesParentData, ThrowOnError>): RequestResult<LibrariesParentResponses, unknown, ThrowOnError> => (options?.client ?? client).get<LibrariesParentResponses, unknown, ThrowOnError>({ url: '/Environment/ParentPath', ...options });
+export const Libraries_validate = <ThrowOnError extends boolean = false>(options: Options<LibrariesValidateData, ThrowOnError>): RequestResult<LibrariesValidateResponses, unknown, ThrowOnError> => (options.client ?? client).post<LibrariesValidateResponses, unknown, ThrowOnError>({
+    url: '/Environment/ValidatePath',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
 export const Libraries_destroy = <ThrowOnError extends boolean = false>(options?: Options<LibrariesDestroyData, ThrowOnError>): RequestResult<LibrariesDestroyResponses, unknown, ThrowOnError> => (options?.client ?? client).delete<LibrariesDestroyResponses, unknown, ThrowOnError>({ url: '/Library/VirtualFolders', ...options });
 export const Libraries_index = <ThrowOnError extends boolean = false>(options?: Options<LibrariesIndexData, ThrowOnError>): RequestResult<LibrariesIndexResponses, unknown, ThrowOnError> => (options?.client ?? client).get<LibrariesIndexResponses, unknown, ThrowOnError>({ url: '/Library/VirtualFolders', ...options });
 export const Libraries_store = <ThrowOnError extends boolean = false>(options: Options<LibrariesStoreData, ThrowOnError>): RequestResult<LibrariesStoreResponses, unknown, ThrowOnError> => (options.client ?? client).post<LibrariesStoreResponses, unknown, ThrowOnError>({
@@ -49,18 +61,6 @@ export const Libraries_updatePath = <ThrowOnError extends boolean = false>(optio
 });
 export const Libraries_options = <ThrowOnError extends boolean = false>(options: Options<LibrariesOptionsData, ThrowOnError>): RequestResult<LibrariesOptionsResponses, unknown, ThrowOnError> => (options.client ?? client).post<LibrariesOptionsResponses, unknown, ThrowOnError>({
     url: '/Library/VirtualFolders/LibraryOptions',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-export const Libraries_contents = <ThrowOnError extends boolean = false>(options?: Options<LibrariesContentsData, ThrowOnError>): RequestResult<LibrariesContentsResponses, unknown, ThrowOnError> => (options?.client ?? client).get<LibrariesContentsResponses, unknown, ThrowOnError>({ url: '/Environment/DirectoryContents', ...options });
-export const Libraries_drives = <ThrowOnError extends boolean = false>(options?: Options<LibrariesDrivesData, ThrowOnError>): RequestResult<LibrariesDrivesResponses, unknown, ThrowOnError> => (options?.client ?? client).get<LibrariesDrivesResponses, unknown, ThrowOnError>({ url: '/Environment/Drives', ...options });
-export const Libraries_defaultBrowser = <ThrowOnError extends boolean = false>(options?: Options<LibrariesDefaultBrowserData, ThrowOnError>): RequestResult<LibrariesDefaultBrowserResponses, unknown, ThrowOnError> => (options?.client ?? client).get<LibrariesDefaultBrowserResponses, unknown, ThrowOnError>({ url: '/Environment/DefaultDirectoryBrowser', ...options });
-export const Libraries_parent = <ThrowOnError extends boolean = false>(options?: Options<LibrariesParentData, ThrowOnError>): RequestResult<LibrariesParentResponses, unknown, ThrowOnError> => (options?.client ?? client).get<LibrariesParentResponses, unknown, ThrowOnError>({ url: '/Environment/ParentPath', ...options });
-export const Libraries_validate = <ThrowOnError extends boolean = false>(options: Options<LibrariesValidateData, ThrowOnError>): RequestResult<LibrariesValidateResponses, unknown, ThrowOnError> => (options.client ?? client).post<LibrariesValidateResponses, unknown, ThrowOnError>({
-    url: '/Environment/ValidatePath',
     ...options,
     headers: {
         'Content-Type': 'application/json',

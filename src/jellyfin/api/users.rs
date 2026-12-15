@@ -402,13 +402,13 @@ async fn address(request: &Request) -> laravel::Result<String> {
 #[laravel::query]
 #[derive(schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
-pub struct Listing {
+pub struct UserFilter {
     is_hidden: Option<bool>,
     is_disabled: Option<bool>,
 }
 
 /// `GET /Users`: every user to any signed-in caller, filtered by `isHidden` and `isDisabled`, sorted by name.
-pub async fn index(Authenticated(_): Authenticated<User>, Query(f): Query<Listing>) -> laravel::Result<Scoped<UserView, Vec<User>>> {
+pub async fn index(Authenticated(_): Authenticated<User>, Query(f): Query<UserFilter>) -> laravel::Result<Scoped<UserView, Vec<User>>> {
     let users = User::query().order_by(User::name).get().await?.into_iter().filter(|u| {
         f.is_disabled.is_none_or(|d| d == u.is_disabled) && f.is_hidden.is_none_or(|h| h == resources::policy(u).is_hidden)
     }).collect();

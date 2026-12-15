@@ -37,6 +37,8 @@ jobs:
       - run: cargo clippy --all-targets --locked -- -D warnings
       # Tests and migrations run on SQLite files: no external service.
       - run: cargo test --locked
+      # The committed client must be the one the spec gives: run `npm run api` with every API change.
+      - run: npm run api && git status --porcelain resources/js/api && test -z "$(git status --porcelain resources/js/api)"
 
   front:
     runs-on: ubuntu-latest

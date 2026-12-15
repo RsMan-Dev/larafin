@@ -33,13 +33,41 @@ export type StartupUser = {
 };
 
 export type FirstUser = {
-    Name: string;
+    Name?: string | null;
     Password?: string;
 };
 
 export type RemoteAccessBody = {
     EnableRemoteAccess?: boolean | null;
     EnableAutomaticPortMapping?: boolean | null;
+};
+
+export type Browse = {
+    path?: string | null;
+    includeFiles?: boolean;
+    includeDirectories?: boolean;
+};
+
+/**
+ * A folder or file under `/media` as the folder browser lists it.
+ */
+export type Entry = {
+    Name: string;
+    Path: string;
+    Type: string;
+};
+
+export type Browser = {
+    Path?: string | null;
+};
+
+/**
+ * `POST /Environment/ValidatePath` with `{Path, IsFile, ValidateWritable}`: 404 when it is missing, 500 when it can't be written.
+ */
+export type ValidatePath = {
+    Path?: string | null;
+    IsFile?: boolean | null;
+    ValidateWritable?: boolean;
 };
 
 export type Culture = {
@@ -277,6 +305,34 @@ export type ImageQuery = {
      * The image's `image_tag`: the URL changes with the image, so the answer can be cached for good.
      */
     tag?: string | null;
+    /**
+     * `png`, `webp` or `jpg`; another value keeps the default (PNG when transparent, else JPEG).
+     */
+    format?: string | null;
+    /**
+     * The share of the item played, in percent: a bar along the bottom edge.
+     */
+    percentPlayed?: number | null;
+    /**
+     * Unplayed episodes: a count badge in the top right corner.
+     */
+    unplayedCount?: number | null;
+    /**
+     * A radius of blur, in pixels.
+     */
+    blur?: number | null;
+    /**
+     * A `#rrggbb` or `#aarrggbb` colour behind the picture.
+     */
+    backgroundColor?: string | null;
+    /**
+     * The opacity of the shade over the picture, 0.4 when not a number; absent, no shade.
+     */
+    foregroundLayer?: string | null;
+    /**
+     * The image's position of its type, when the path has none.
+     */
+    imageIndex?: number | null;
 };
 
 export type UserImageQuery = {
@@ -296,6 +352,11 @@ export type StreamChoice = {
     enableDirectStream?: boolean | null;
     enableTranscoding?: boolean | null;
     maxStreamingBitrate?: number | null;
+};
+
+export type Stream = {
+    container?: string | null;
+    static?: boolean | null;
 };
 
 /**
@@ -355,6 +416,16 @@ export type Output = {
      * The device of the request's session, the other owner a run is stopped by.
      */
     deviceId?: string | null;
+};
+
+/**
+ * The query of a subtitle stream, as Jellyfin's `GetSubtitle` reads it.
+ */
+export type SubtitleCut = {
+    endPositionTicks?: number | null;
+    copyTimestamps?: boolean;
+    addVttTimeMap?: boolean;
+    vttTimestampMapMpegts?: number | null;
 };
 
 export type Info = {
@@ -775,6 +846,11 @@ export type Item = BaseItem & {
     PremiereDate?: string | null;
     EndDate?: string;
     IndexNumber?: number | null;
+    /**
+     * The last episode of a file holding several (`S01E01-E02`), above `index_number`.
+     */
+    IndexNumberEnd?: number | null;
+    DisplayOrder?: string | null;
     ParentIndexNumber?: number | null;
     CommunityRating?: number | null;
     CriticRating?: number | null;
@@ -1288,6 +1364,7 @@ export type ActivityQuery = {
     limit?: number;
     hasUserId?: boolean | null;
     maxDate?: string | null;
+    minDate?: string | null;
     name?: string | null;
     overview?: string | null;
     shortOverview?: string | null;
@@ -1433,7 +1510,7 @@ export type VirtualFolder = {
     CollectionType: string;
     LibraryOptions: LibraryOptions;
     ItemId: string;
-    PrimaryImageItemId: string;
+    PrimaryImageItemId?: string | null;
     RefreshStatus: string;
 };
 
@@ -1574,38 +1651,15 @@ export type LibraryTypeOptions = {
     DefaultImageOptions: Array<ImageOption>;
 };
 
-export type Browse = {
-    path?: string | null;
-    includeFiles?: boolean;
-    includeDirectories?: boolean;
-};
-
-/**
- * A folder or file under `/media` as the folder browser lists it.
- */
-export type Entry = {
-    Name: string;
-    Path: string;
-    Type: string;
-};
-
-export type Browser = {
-    Path: string;
-};
-
-/**
- * `POST /Environment/ValidatePath` with `{Path, IsFile}`: 404 when it does not exist.
- */
-export type ValidatePath = {
-    Path?: string | null;
-    IsFile?: boolean;
-};
-
 export type CapabilitiesQuery = {
     playableMediaTypes?: string | null;
     supportedCommands?: string | null;
     supportsMediaControl?: boolean;
     supportsPersistentIdentifier?: boolean;
+};
+
+export type UserChoice = {
+    userId?: string | null;
 };
 
 export type RecommendationQuery = {
@@ -1681,13 +1735,15 @@ export type DisplayPreferencesDto = {
     Client?: string | null;
 };
 
-export type UserChoice = {
-    userId?: string | null;
+export type PasswordChange = {
+    CurrentPw?: string | null;
+    NewPw?: string | null;
+    ResetPassword?: boolean;
 };
 
-export type PasswordChange = {
-    CurrentPw?: string;
-    NewPw?: string;
+export type UserFilter = {
+    isHidden?: boolean | null;
+    isDisabled?: boolean | null;
 };
 
 export type Rename = {
@@ -1696,7 +1752,7 @@ export type Rename = {
 
 export type NewUser = {
     Name: string;
-    Password?: string;
+    Password?: string | null;
 };
 
 export type NextUpFilters = {
@@ -1723,9 +1779,17 @@ export type ItemPage = {
     OwnerId?: string | null;
 };
 
+export type SeasonFilters = {
+    isSpecialSeason?: boolean | null;
+    isMissing?: boolean | null;
+    adjacentTo?: string | null;
+};
+
 export type EpisodeFilters = {
     seasonId?: string | null;
     season?: number | null;
+    isMissing?: boolean | null;
+    sortBy?: string | null;
     adjacentTo?: string | null;
     startItemId?: string | null;
     startIndex?: number;
@@ -1745,7 +1809,7 @@ export type ItemQuery = {
     isPlayed?: boolean | null;
     isLocked?: boolean | null;
     filters?: string | null;
-    recursive?: boolean;
+    recursive?: boolean | null;
     sortBy?: string | null;
     sortOrder?: string | null;
     startIndex?: number;
@@ -1871,6 +1935,7 @@ export type RefreshOptions = {
     replaceAllMetadata?: boolean;
     replaceAllImages?: boolean;
     metadataRefreshMode?: string;
+    imageRefreshMode?: string;
     regenerateTrickplay?: boolean;
 };
 
@@ -1954,6 +2019,17 @@ export type PersonPage = {
     OwnerId?: string | null;
 };
 
+/**
+ * The `include*` flags of `/search/hints`: which names and media the hints keep.
+ */
+export type HintKinds = {
+    includePeople?: boolean;
+    includeGenres?: boolean;
+    includeStudios?: boolean;
+    includeArtists?: boolean;
+    includeMedia?: boolean;
+};
+
 export type SearchHints = {
     SearchHints: Array<SearchHint>;
     TotalRecordCount: number;
@@ -2024,6 +2100,7 @@ export type ItemInput = {
     Status?: string | null;
     IndexNumber?: number | null;
     ParentIndexNumber?: number | null;
+    DisplayOrder?: string | null;
     CommunityRating?: number | null;
     CriticRating?: number | null;
     OfficialRating?: string | null;
@@ -2057,7 +2134,8 @@ export type EditorOptions = {
     Countries: Array<Country>;
     Cultures: Array<Culture>;
     ExternalIdInfos: Array<ExternalIdInfo>;
-    ContentTypeOptions: Array<string>;
+    ContentType?: string | null;
+    ContentTypeOptions: Array<NameValuePair>;
 };
 
 /**
@@ -2450,6 +2528,12 @@ export type DiscoverQuery = {
     newDevicesOnly?: boolean;
 };
 
+export type SaveOptions = {
+    pw?: string | null;
+    validateLogin?: boolean | null;
+    validateListings?: boolean | null;
+};
+
 export type DefaultListingProvider = {
     EnabledTuners: Array<unknown>;
     EnableAllTuners: boolean;
@@ -2478,8 +2562,11 @@ export type DefaultListingProvider = {
     ChannelMappings: Array<unknown>;
 };
 
-export type Countries = {
-    [key: string]: unknown;
+export type LineupQuery = {
+    id?: string | null;
+    type?: string | null;
+    location?: string | null;
+    country?: string | null;
 };
 
 export type MappingOptions = {
@@ -2505,6 +2592,52 @@ export type MapChannel = {
     ProviderId: string;
     TunerChannelId: string;
     ProviderChannelId: string;
+};
+
+export type LiveTvInfo = {
+    Services: Array<Service>;
+    IsEnabled: boolean;
+    EnabledUsers: Array<string>;
+};
+
+export type Service = {
+    Name: string;
+    Status: string;
+    HasUpdateAvailable: boolean;
+    IsVisible: boolean;
+    Tuners: Array<unknown>;
+};
+
+export type GuideInfo = {
+    StartDate: string;
+    EndDate: string;
+};
+
+export type ChannelQuery = {
+    isFavorite?: boolean | null;
+    isLiked?: boolean | null;
+    isMovie?: boolean | null;
+    isSeries?: boolean | null;
+    isNews?: boolean | null;
+    isKids?: boolean | null;
+    isSports?: boolean | null;
+    sortBy?: string;
+    sortOrder?: string | null;
+    enableFavoriteSorting?: boolean;
+    addCurrentProgram?: boolean;
+};
+
+/**
+ * Jellyfin's paged list: `{Items, TotalRecordCount, StartIndex}`.
+ */
+export type ChannelPage = {
+    Items: Array<Channel>;
+    TotalRecordCount: number;
+    StartIndex: number;
+    /**
+     * Only the theme lists carry their owner.
+     */
+    OwnerId?: string | null;
 };
 
 /**
@@ -2567,8 +2700,11 @@ export type Program = BaseItem & {
     IsRepeat: boolean;
     IsLive: boolean;
     IsPremiere: boolean;
+    OfficialRating?: string | null;
+    CommunityRating?: number | null;
     ChannelName?: string | null;
     RunTimeTicks: number;
+    DateCreated?: string | null;
     Genres?: Array<string> | null;
     TimerId?: string | null;
     SeriesTimerId?: string | null;
@@ -2606,42 +2742,6 @@ export type PlaceholderSource = {
     RequiresClosing: boolean;
     RequiresLooping: boolean;
     HasSegments: boolean;
-};
-
-export type LiveTvInfo = {
-    Services: Array<Service>;
-    IsEnabled: boolean;
-    EnabledUsers: Array<string>;
-};
-
-export type Service = {
-    Name: string;
-    Status: string;
-    HasUpdateAvailable: boolean;
-    IsVisible: boolean;
-    Tuners: Array<unknown>;
-};
-
-export type GuideInfo = {
-    StartDate: string;
-    EndDate: string;
-};
-
-export type ChannelQuery = {
-    isFavorite?: boolean | null;
-};
-
-/**
- * Jellyfin's paged list: `{Items, TotalRecordCount, StartIndex}`.
- */
-export type ChannelPage = {
-    Items: Array<Channel>;
-    TotalRecordCount: number;
-    StartIndex: number;
-    /**
-     * Only the theme lists carry their owner.
-     */
-    OwnerId?: string | null;
 };
 
 export type ProgramQuery = {
@@ -2704,7 +2804,7 @@ export type ProgramSearch = {
     SeriesTimerId?: string | null;
     LibrarySeriesId?: string | null;
     SortBy?: Array<string>;
-    SortOrder?: string | null;
+    SortOrder?: Array<string>;
     EnableTotalRecordCount?: boolean;
 };
 
@@ -2713,8 +2813,6 @@ export type TimerQuery = {
     seriesTimerId?: string | null;
     isActive?: boolean | null;
     isScheduled?: boolean | null;
-    startIndex?: number;
-    limit?: number | null;
 };
 
 /**
@@ -2814,6 +2912,11 @@ export type SeriesTimerDefaults = {
         [key: string]: string;
     };
     ExternalProgramId?: string | null;
+};
+
+export type SeriesTimersQuery = {
+    sortBy?: string | null;
+    sortOrder?: string | null;
 };
 
 /**
@@ -2920,6 +3023,10 @@ export type Universal = {
     container?: string;
     transcodingContainer?: string | null;
     transcodingProtocol?: string;
+};
+
+export type MasterSource = {
+    mediaSourceId?: string | null;
 };
 
 /**
@@ -3070,6 +3177,7 @@ export type PlaylistQuery = {
     name?: string | null;
     ids?: string;
     position?: number | null;
+    userId?: string | null;
 };
 
 export type PlaylistInput = {
@@ -3077,6 +3185,7 @@ export type PlaylistInput = {
     Ids?: Array<string> | null;
     Users?: Array<ShareInput> | null;
     IsPublic?: boolean | null;
+    UserId?: string | null;
 };
 
 export type ShareInput = {
@@ -3100,11 +3209,13 @@ export type PlaylistUser = {
 
 export type EntryQuery = {
     entryIds?: string;
+    userId?: string | null;
 };
 
 export type PageQuery = {
     startIndex?: number;
     limit?: number | null;
+    userId?: string | null;
 };
 
 /**
@@ -3244,6 +3355,11 @@ export type ItemWritable = BaseItem & {
     PremiereDate?: string | null;
     EndDate?: string;
     IndexNumber?: number | null;
+    /**
+     * The last episode of a file holding several (`S01E01-E02`), above `index_number`.
+     */
+    IndexNumberEnd?: number | null;
+    DisplayOrder?: string | null;
     ParentIndexNumber?: number | null;
     CommunityRating?: number | null;
     CriticRating?: number | null;
@@ -3504,6 +3620,19 @@ export type ThemeMediaWritable = {
 export type AncestorWritable = ItemWritable | View;
 
 /**
+ * Jellyfin's paged list: `{Items, TotalRecordCount, StartIndex}`.
+ */
+export type ChannelPageWritable = {
+    Items: Array<ChannelWritable>;
+    TotalRecordCount: number;
+    StartIndex: number;
+    /**
+     * Only the theme lists carry their owner.
+     */
+    OwnerId?: string | null;
+};
+
+/**
  * A model's columns, then its accessors marked `#[append]` that the view shows.
  */
 export type ChannelWritable = BaseItem & {
@@ -3581,26 +3710,20 @@ export type ProgramWritable = BaseItem & {
      * The guide's `<icon src>`: a web address, or a path on the media disk.
      */
     ImageUrl?: string | null;
+    ThumbImageUrl?: string | null;
+    BackdropImageUrl?: string | null;
+    LogoImageUrl?: string | null;
+    OfficialRating?: string | null;
+    CommunityRating?: number | null;
+    CreatedAt?: string | null;
     ChannelName?: string | null;
     RunTimeTicks: number;
+    DateCreated?: string | null;
     Genres?: Array<string> | null;
     TimerId?: string | null;
     SeriesTimerId?: string | null;
     Status?: string | null;
     Type: 'Program';
-};
-
-/**
- * Jellyfin's paged list: `{Items, TotalRecordCount, StartIndex}`.
- */
-export type ChannelPageWritable = {
-    Items: Array<ChannelWritable>;
-    TotalRecordCount: number;
-    StartIndex: number;
-    /**
-     * Only the theme lists carry their owner.
-     */
-    OwnerId?: string | null;
 };
 
 /**
@@ -3887,6 +4010,85 @@ export type StartupCompleteResponses = {
 };
 
 export type StartupCompleteResponse = StartupCompleteResponses[keyof StartupCompleteResponses];
+
+export type LibrariesContentsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        path?: string | null;
+        includeFiles?: boolean;
+        includeDirectories?: boolean;
+    };
+    url: '/Environment/DirectoryContents';
+};
+
+export type LibrariesContentsResponses = {
+    200: Array<Entry>;
+};
+
+export type LibrariesContentsResponse = LibrariesContentsResponses[keyof LibrariesContentsResponses];
+
+export type LibrariesDrivesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/Environment/Drives';
+};
+
+export type LibrariesDrivesResponses = {
+    200: Array<Entry>;
+};
+
+export type LibrariesDrivesResponse = LibrariesDrivesResponses[keyof LibrariesDrivesResponses];
+
+export type LibrariesDefaultBrowserData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/Environment/DefaultDirectoryBrowser';
+};
+
+export type LibrariesDefaultBrowserResponses = {
+    200: Browser;
+};
+
+export type LibrariesDefaultBrowserResponse = LibrariesDefaultBrowserResponses[keyof LibrariesDefaultBrowserResponses];
+
+export type LibrariesParentData = {
+    body?: never;
+    path?: never;
+    query?: {
+        path?: string | null;
+        includeFiles?: boolean;
+        includeDirectories?: boolean;
+    };
+    url: '/Environment/ParentPath';
+};
+
+export type LibrariesParentResponses = {
+    200: string | null;
+};
+
+export type LibrariesParentResponse = LibrariesParentResponses[keyof LibrariesParentResponses];
+
+export type LibrariesValidateData = {
+    /**
+     * `POST /Environment/ValidatePath` with `{Path, IsFile, ValidateWritable}`: 404 when it is missing, 500 when it can't be written.
+     */
+    body: ValidatePath;
+    path?: never;
+    query?: never;
+    url: '/Environment/ValidatePath';
+};
+
+export type LibrariesValidateResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type LibrariesValidateResponse = LibrariesValidateResponses[keyof LibrariesValidateResponses];
 
 export type LocalizationCulturesData = {
     body?: never;
@@ -4193,6 +4395,34 @@ export type ImagesItemData = {
          * The image's `image_tag`: the URL changes with the image, so the answer can be cached for good.
          */
         tag?: string | null;
+        /**
+         * `png`, `webp` or `jpg`; another value keeps the default (PNG when transparent, else JPEG).
+         */
+        format?: string | null;
+        /**
+         * The share of the item played, in percent: a bar along the bottom edge.
+         */
+        percentPlayed?: number | null;
+        /**
+         * Unplayed episodes: a count badge in the top right corner.
+         */
+        unplayedCount?: number | null;
+        /**
+         * A radius of blur, in pixels.
+         */
+        blur?: number | null;
+        /**
+         * A `#rrggbb` or `#aarrggbb` colour behind the picture.
+         */
+        backgroundColor?: string | null;
+        /**
+         * The opacity of the shade over the picture, 0.4 when not a number; absent, no shade.
+         */
+        foregroundLayer?: string | null;
+        /**
+         * The image's position of its type, when the path has none.
+         */
+        imageIndex?: number | null;
     };
     url: '/Items/{itemId}/Images/{imageType}';
 };
@@ -4264,6 +4494,34 @@ export type ImagesItemByImageIndexData = {
          * The image's `image_tag`: the URL changes with the image, so the answer can be cached for good.
          */
         tag?: string | null;
+        /**
+         * `png`, `webp` or `jpg`; another value keeps the default (PNG when transparent, else JPEG).
+         */
+        format?: string | null;
+        /**
+         * The share of the item played, in percent: a bar along the bottom edge.
+         */
+        percentPlayed?: number | null;
+        /**
+         * Unplayed episodes: a count badge in the top right corner.
+         */
+        unplayedCount?: number | null;
+        /**
+         * A radius of blur, in pixels.
+         */
+        blur?: number | null;
+        /**
+         * A `#rrggbb` or `#aarrggbb` colour behind the picture.
+         */
+        backgroundColor?: string | null;
+        /**
+         * The opacity of the shade over the picture, 0.4 when not a number; absent, no shade.
+         */
+        foregroundLayer?: string | null;
+        /**
+         * The image's position of its type, when the path has none.
+         */
+        imageIndex?: number | null;
     };
     url: '/Items/{itemId}/Images/{imageType}/{imageIndex}';
 };
@@ -4315,6 +4573,34 @@ export type ImagesPersonData = {
          * The image's `image_tag`: the URL changes with the image, so the answer can be cached for good.
          */
         tag?: string | null;
+        /**
+         * `png`, `webp` or `jpg`; another value keeps the default (PNG when transparent, else JPEG).
+         */
+        format?: string | null;
+        /**
+         * The share of the item played, in percent: a bar along the bottom edge.
+         */
+        percentPlayed?: number | null;
+        /**
+         * Unplayed episodes: a count badge in the top right corner.
+         */
+        unplayedCount?: number | null;
+        /**
+         * A radius of blur, in pixels.
+         */
+        blur?: number | null;
+        /**
+         * A `#rrggbb` or `#aarrggbb` colour behind the picture.
+         */
+        backgroundColor?: string | null;
+        /**
+         * The opacity of the shade over the picture, 0.4 when not a number; absent, no shade.
+         */
+        foregroundLayer?: string | null;
+        /**
+         * The image's position of its type, when the path has none.
+         */
+        imageIndex?: number | null;
     };
     url: '/Persons/{name}/Images/{imageType}';
 };
@@ -4347,6 +4633,34 @@ export type ImagesPersonByImageIndexData = {
          * The image's `image_tag`: the URL changes with the image, so the answer can be cached for good.
          */
         tag?: string | null;
+        /**
+         * `png`, `webp` or `jpg`; another value keeps the default (PNG when transparent, else JPEG).
+         */
+        format?: string | null;
+        /**
+         * The share of the item played, in percent: a bar along the bottom edge.
+         */
+        percentPlayed?: number | null;
+        /**
+         * Unplayed episodes: a count badge in the top right corner.
+         */
+        unplayedCount?: number | null;
+        /**
+         * A radius of blur, in pixels.
+         */
+        blur?: number | null;
+        /**
+         * A `#rrggbb` or `#aarrggbb` colour behind the picture.
+         */
+        backgroundColor?: string | null;
+        /**
+         * The opacity of the shade over the picture, 0.4 when not a number; absent, no shade.
+         */
+        foregroundLayer?: string | null;
+        /**
+         * The image's position of its type, when the path has none.
+         */
+        imageIndex?: number | null;
     };
     url: '/Persons/{name}/Images/{imageType}/{imageIndex}';
 };
@@ -4379,6 +4693,34 @@ export type ImagesArtistData = {
          * The image's `image_tag`: the URL changes with the image, so the answer can be cached for good.
          */
         tag?: string | null;
+        /**
+         * `png`, `webp` or `jpg`; another value keeps the default (PNG when transparent, else JPEG).
+         */
+        format?: string | null;
+        /**
+         * The share of the item played, in percent: a bar along the bottom edge.
+         */
+        percentPlayed?: number | null;
+        /**
+         * Unplayed episodes: a count badge in the top right corner.
+         */
+        unplayedCount?: number | null;
+        /**
+         * A radius of blur, in pixels.
+         */
+        blur?: number | null;
+        /**
+         * A `#rrggbb` or `#aarrggbb` colour behind the picture.
+         */
+        backgroundColor?: string | null;
+        /**
+         * The opacity of the shade over the picture, 0.4 when not a number; absent, no shade.
+         */
+        foregroundLayer?: string | null;
+        /**
+         * The image's position of its type, when the path has none.
+         */
+        imageIndex?: number | null;
     };
     url: '/Artists/{name}/Images/{imageType}/{imageIndex}';
 };
@@ -4392,44 +4734,124 @@ export type ImagesArtistResponses = {
 
 export type ImagesArtistResponse = ImagesArtistResponses[keyof ImagesArtistResponses];
 
-export type ImagesNoneData = {
+export type ImagesMusicGenreData = {
     body?: never;
     path: {
         name: string;
         imageType: string;
     };
-    query?: never;
+    query?: {
+        maxWidth?: number | null;
+        maxHeight?: number | null;
+        fillWidth?: number | null;
+        fillHeight?: number | null;
+        width?: number | null;
+        height?: number | null;
+        quality?: number;
+        /**
+         * The image's `image_tag`: the URL changes with the image, so the answer can be cached for good.
+         */
+        tag?: string | null;
+        /**
+         * `png`, `webp` or `jpg`; another value keeps the default (PNG when transparent, else JPEG).
+         */
+        format?: string | null;
+        /**
+         * The share of the item played, in percent: a bar along the bottom edge.
+         */
+        percentPlayed?: number | null;
+        /**
+         * Unplayed episodes: a count badge in the top right corner.
+         */
+        unplayedCount?: number | null;
+        /**
+         * A radius of blur, in pixels.
+         */
+        blur?: number | null;
+        /**
+         * A `#rrggbb` or `#aarrggbb` colour behind the picture.
+         */
+        backgroundColor?: string | null;
+        /**
+         * The opacity of the shade over the picture, 0.4 when not a number; absent, no shade.
+         */
+        foregroundLayer?: string | null;
+        /**
+         * The image's position of its type, when the path has none.
+         */
+        imageIndex?: number | null;
+    };
     url: '/MusicGenres/{name}/Images/{imageType}';
 };
 
-export type ImagesNoneResponses = {
+export type ImagesMusicGenreResponses = {
     /**
      * Success
      */
     200: Blob | File;
 };
 
-export type ImagesNoneResponse = ImagesNoneResponses[keyof ImagesNoneResponses];
+export type ImagesMusicGenreResponse = ImagesMusicGenreResponses[keyof ImagesMusicGenreResponses];
 
-export type ImagesNoneByImageIndexData = {
+export type ImagesMusicGenreByImageIndexData = {
     body?: never;
     path: {
         name: string;
         imageType: string;
-        imageIndex: string;
+        imageIndex: number | null;
     };
-    query?: never;
+    query?: {
+        maxWidth?: number | null;
+        maxHeight?: number | null;
+        fillWidth?: number | null;
+        fillHeight?: number | null;
+        width?: number | null;
+        height?: number | null;
+        quality?: number;
+        /**
+         * The image's `image_tag`: the URL changes with the image, so the answer can be cached for good.
+         */
+        tag?: string | null;
+        /**
+         * `png`, `webp` or `jpg`; another value keeps the default (PNG when transparent, else JPEG).
+         */
+        format?: string | null;
+        /**
+         * The share of the item played, in percent: a bar along the bottom edge.
+         */
+        percentPlayed?: number | null;
+        /**
+         * Unplayed episodes: a count badge in the top right corner.
+         */
+        unplayedCount?: number | null;
+        /**
+         * A radius of blur, in pixels.
+         */
+        blur?: number | null;
+        /**
+         * A `#rrggbb` or `#aarrggbb` colour behind the picture.
+         */
+        backgroundColor?: string | null;
+        /**
+         * The opacity of the shade over the picture, 0.4 when not a number; absent, no shade.
+         */
+        foregroundLayer?: string | null;
+        /**
+         * The image's position of its type, when the path has none.
+         */
+        imageIndex?: number | null;
+    };
     url: '/MusicGenres/{name}/Images/{imageType}/{imageIndex}';
 };
 
-export type ImagesNoneByImageIndexResponses = {
+export type ImagesMusicGenreByImageIndexResponses = {
     /**
      * Success
      */
     200: Blob | File;
 };
 
-export type ImagesNoneByImageIndexResponse = ImagesNoneByImageIndexResponses[keyof ImagesNoneByImageIndexResponses];
+export type ImagesMusicGenreByImageIndexResponse = ImagesMusicGenreByImageIndexResponses[keyof ImagesMusicGenreByImageIndexResponses];
 
 export type ImagesItemSizedData = {
     body?: never;
@@ -4457,83 +4879,243 @@ export type ImagesItemSizedResponses = {
 
 export type ImagesItemSizedResponse = ImagesItemSizedResponses[keyof ImagesItemSizedResponses];
 
-export type ImagesNoneGenresData = {
+export type ImagesGenreData = {
     body?: never;
     path: {
         name: string;
         imageType: string;
     };
-    query?: never;
+    query?: {
+        maxWidth?: number | null;
+        maxHeight?: number | null;
+        fillWidth?: number | null;
+        fillHeight?: number | null;
+        width?: number | null;
+        height?: number | null;
+        quality?: number;
+        /**
+         * The image's `image_tag`: the URL changes with the image, so the answer can be cached for good.
+         */
+        tag?: string | null;
+        /**
+         * `png`, `webp` or `jpg`; another value keeps the default (PNG when transparent, else JPEG).
+         */
+        format?: string | null;
+        /**
+         * The share of the item played, in percent: a bar along the bottom edge.
+         */
+        percentPlayed?: number | null;
+        /**
+         * Unplayed episodes: a count badge in the top right corner.
+         */
+        unplayedCount?: number | null;
+        /**
+         * A radius of blur, in pixels.
+         */
+        blur?: number | null;
+        /**
+         * A `#rrggbb` or `#aarrggbb` colour behind the picture.
+         */
+        backgroundColor?: string | null;
+        /**
+         * The opacity of the shade over the picture, 0.4 when not a number; absent, no shade.
+         */
+        foregroundLayer?: string | null;
+        /**
+         * The image's position of its type, when the path has none.
+         */
+        imageIndex?: number | null;
+    };
     url: '/Genres/{name}/Images/{imageType}';
 };
 
-export type ImagesNoneGenresResponses = {
+export type ImagesGenreResponses = {
     /**
      * Success
      */
     200: Blob | File;
 };
 
-export type ImagesNoneGenresResponse = ImagesNoneGenresResponses[keyof ImagesNoneGenresResponses];
+export type ImagesGenreResponse = ImagesGenreResponses[keyof ImagesGenreResponses];
 
-export type ImagesNoneByImageIndexGenresData = {
+export type ImagesGenreByImageIndexData = {
     body?: never;
     path: {
         name: string;
         imageType: string;
-        imageIndex: string;
+        imageIndex: number | null;
     };
-    query?: never;
+    query?: {
+        maxWidth?: number | null;
+        maxHeight?: number | null;
+        fillWidth?: number | null;
+        fillHeight?: number | null;
+        width?: number | null;
+        height?: number | null;
+        quality?: number;
+        /**
+         * The image's `image_tag`: the URL changes with the image, so the answer can be cached for good.
+         */
+        tag?: string | null;
+        /**
+         * `png`, `webp` or `jpg`; another value keeps the default (PNG when transparent, else JPEG).
+         */
+        format?: string | null;
+        /**
+         * The share of the item played, in percent: a bar along the bottom edge.
+         */
+        percentPlayed?: number | null;
+        /**
+         * Unplayed episodes: a count badge in the top right corner.
+         */
+        unplayedCount?: number | null;
+        /**
+         * A radius of blur, in pixels.
+         */
+        blur?: number | null;
+        /**
+         * A `#rrggbb` or `#aarrggbb` colour behind the picture.
+         */
+        backgroundColor?: string | null;
+        /**
+         * The opacity of the shade over the picture, 0.4 when not a number; absent, no shade.
+         */
+        foregroundLayer?: string | null;
+        /**
+         * The image's position of its type, when the path has none.
+         */
+        imageIndex?: number | null;
+    };
     url: '/Genres/{name}/Images/{imageType}/{imageIndex}';
 };
 
-export type ImagesNoneByImageIndexGenresResponses = {
+export type ImagesGenreByImageIndexResponses = {
     /**
      * Success
      */
     200: Blob | File;
 };
 
-export type ImagesNoneByImageIndexGenresResponse = ImagesNoneByImageIndexGenresResponses[keyof ImagesNoneByImageIndexGenresResponses];
+export type ImagesGenreByImageIndexResponse = ImagesGenreByImageIndexResponses[keyof ImagesGenreByImageIndexResponses];
 
-export type ImagesNoneStudiosData = {
+export type ImagesStudioData = {
     body?: never;
     path: {
         name: string;
         imageType: string;
     };
-    query?: never;
+    query?: {
+        maxWidth?: number | null;
+        maxHeight?: number | null;
+        fillWidth?: number | null;
+        fillHeight?: number | null;
+        width?: number | null;
+        height?: number | null;
+        quality?: number;
+        /**
+         * The image's `image_tag`: the URL changes with the image, so the answer can be cached for good.
+         */
+        tag?: string | null;
+        /**
+         * `png`, `webp` or `jpg`; another value keeps the default (PNG when transparent, else JPEG).
+         */
+        format?: string | null;
+        /**
+         * The share of the item played, in percent: a bar along the bottom edge.
+         */
+        percentPlayed?: number | null;
+        /**
+         * Unplayed episodes: a count badge in the top right corner.
+         */
+        unplayedCount?: number | null;
+        /**
+         * A radius of blur, in pixels.
+         */
+        blur?: number | null;
+        /**
+         * A `#rrggbb` or `#aarrggbb` colour behind the picture.
+         */
+        backgroundColor?: string | null;
+        /**
+         * The opacity of the shade over the picture, 0.4 when not a number; absent, no shade.
+         */
+        foregroundLayer?: string | null;
+        /**
+         * The image's position of its type, when the path has none.
+         */
+        imageIndex?: number | null;
+    };
     url: '/Studios/{name}/Images/{imageType}';
 };
 
-export type ImagesNoneStudiosResponses = {
+export type ImagesStudioResponses = {
     /**
      * Success
      */
     200: Blob | File;
 };
 
-export type ImagesNoneStudiosResponse = ImagesNoneStudiosResponses[keyof ImagesNoneStudiosResponses];
+export type ImagesStudioResponse = ImagesStudioResponses[keyof ImagesStudioResponses];
 
-export type ImagesNoneByImageIndexStudiosData = {
+export type ImagesStudioByImageIndexData = {
     body?: never;
     path: {
         name: string;
         imageType: string;
-        imageIndex: string;
+        imageIndex: number | null;
     };
-    query?: never;
+    query?: {
+        maxWidth?: number | null;
+        maxHeight?: number | null;
+        fillWidth?: number | null;
+        fillHeight?: number | null;
+        width?: number | null;
+        height?: number | null;
+        quality?: number;
+        /**
+         * The image's `image_tag`: the URL changes with the image, so the answer can be cached for good.
+         */
+        tag?: string | null;
+        /**
+         * `png`, `webp` or `jpg`; another value keeps the default (PNG when transparent, else JPEG).
+         */
+        format?: string | null;
+        /**
+         * The share of the item played, in percent: a bar along the bottom edge.
+         */
+        percentPlayed?: number | null;
+        /**
+         * Unplayed episodes: a count badge in the top right corner.
+         */
+        unplayedCount?: number | null;
+        /**
+         * A radius of blur, in pixels.
+         */
+        blur?: number | null;
+        /**
+         * A `#rrggbb` or `#aarrggbb` colour behind the picture.
+         */
+        backgroundColor?: string | null;
+        /**
+         * The opacity of the shade over the picture, 0.4 when not a number; absent, no shade.
+         */
+        foregroundLayer?: string | null;
+        /**
+         * The image's position of its type, when the path has none.
+         */
+        imageIndex?: number | null;
+    };
     url: '/Studios/{name}/Images/{imageType}/{imageIndex}';
 };
 
-export type ImagesNoneByImageIndexStudiosResponses = {
+export type ImagesStudioByImageIndexResponses = {
     /**
      * Success
      */
     200: Blob | File;
 };
 
-export type ImagesNoneByImageIndexStudiosResponse = ImagesNoneByImageIndexStudiosResponses[keyof ImagesNoneByImageIndexStudiosResponses];
+export type ImagesStudioByImageIndexResponse = ImagesStudioByImageIndexResponses[keyof ImagesStudioByImageIndexResponses];
 
 export type ImagesUserDestroyData = {
     body?: never;
@@ -4569,6 +5151,34 @@ export type ImagesUserShowData = {
          * The image's `image_tag`: the URL changes with the image, so the answer can be cached for good.
          */
         tag?: string | null;
+        /**
+         * `png`, `webp` or `jpg`; another value keeps the default (PNG when transparent, else JPEG).
+         */
+        format?: string | null;
+        /**
+         * The share of the item played, in percent: a bar along the bottom edge.
+         */
+        percentPlayed?: number | null;
+        /**
+         * Unplayed episodes: a count badge in the top right corner.
+         */
+        unplayedCount?: number | null;
+        /**
+         * A radius of blur, in pixels.
+         */
+        blur?: number | null;
+        /**
+         * A `#rrggbb` or `#aarrggbb` colour behind the picture.
+         */
+        backgroundColor?: string | null;
+        /**
+         * The opacity of the shade over the picture, 0.4 when not a number; absent, no shade.
+         */
+        foregroundLayer?: string | null;
+        /**
+         * The image's position of its type, when the path has none.
+         */
+        imageIndex?: number | null;
     };
     url: '/UserImage';
 };
@@ -4631,6 +5241,34 @@ export type ImagesSplashShowData = {
          * The image's `image_tag`: the URL changes with the image, so the answer can be cached for good.
          */
         tag?: string | null;
+        /**
+         * `png`, `webp` or `jpg`; another value keeps the default (PNG when transparent, else JPEG).
+         */
+        format?: string | null;
+        /**
+         * The share of the item played, in percent: a bar along the bottom edge.
+         */
+        percentPlayed?: number | null;
+        /**
+         * Unplayed episodes: a count badge in the top right corner.
+         */
+        unplayedCount?: number | null;
+        /**
+         * A radius of blur, in pixels.
+         */
+        blur?: number | null;
+        /**
+         * A `#rrggbb` or `#aarrggbb` colour behind the picture.
+         */
+        backgroundColor?: string | null;
+        /**
+         * The opacity of the shade over the picture, 0.4 when not a number; absent, no shade.
+         */
+        foregroundLayer?: string | null;
+        /**
+         * The image's position of its type, when the path has none.
+         */
+        imageIndex?: number | null;
     };
     url: '/Branding/Splashscreen';
 };
@@ -4759,7 +5397,10 @@ export type AudioStreamData = {
     path: {
         itemId: string;
     };
-    query?: never;
+    query?: {
+        container?: string | null;
+        static?: boolean | null;
+    };
     url: '/Audio/{itemId}/stream';
 };
 
@@ -4778,7 +5419,10 @@ export type AudioStreamAsData = {
         itemId: string;
         container: string;
     };
-    query?: never;
+    query?: {
+        container?: string | null;
+        static?: boolean | null;
+    };
     url: '/Audio/{itemId}/stream.{container}';
 };
 
@@ -4913,7 +5557,12 @@ export type PlaybackSubtitlesData = {
         index: number;
         file: string;
     };
-    query?: never;
+    query?: {
+        endPositionTicks?: number | null;
+        copyTimestamps?: boolean;
+        addVttTimeMap?: boolean;
+        vttTimestampMapMpegts?: number | null;
+    };
     url: '/Videos/{itemId}/{mediaSourceId}/Subtitles/{index}/{file}';
 };
 
@@ -4935,7 +5584,12 @@ export type PlaybackSubtitlesFromData = {
         startPositionTicks: number;
         file: string;
     };
-    query?: never;
+    query?: {
+        endPositionTicks?: number | null;
+        copyTimestamps?: boolean;
+        addVttTimeMap?: boolean;
+        vttTimestampMapMpegts?: number | null;
+    };
     url: '/Videos/{itemId}/{mediaSourceId}/Subtitles/{index}/{startPositionTicks}/{file}';
 };
 
@@ -5660,6 +6314,7 @@ export type DashboardActivityData = {
         limit?: number;
         hasUserId?: boolean | null;
         maxDate?: string | null;
+        minDate?: string | null;
         name?: string | null;
         overview?: string | null;
         shortOverview?: string | null;
@@ -6093,85 +6748,6 @@ export type ProvidersAvailableOptionsResponses = {
 
 export type ProvidersAvailableOptionsResponse = ProvidersAvailableOptionsResponses[keyof ProvidersAvailableOptionsResponses];
 
-export type LibrariesContentsData = {
-    body?: never;
-    path?: never;
-    query?: {
-        path?: string | null;
-        includeFiles?: boolean;
-        includeDirectories?: boolean;
-    };
-    url: '/Environment/DirectoryContents';
-};
-
-export type LibrariesContentsResponses = {
-    200: Array<Entry>;
-};
-
-export type LibrariesContentsResponse = LibrariesContentsResponses[keyof LibrariesContentsResponses];
-
-export type LibrariesDrivesData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/Environment/Drives';
-};
-
-export type LibrariesDrivesResponses = {
-    200: Array<Entry>;
-};
-
-export type LibrariesDrivesResponse = LibrariesDrivesResponses[keyof LibrariesDrivesResponses];
-
-export type LibrariesDefaultBrowserData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/Environment/DefaultDirectoryBrowser';
-};
-
-export type LibrariesDefaultBrowserResponses = {
-    200: Browser;
-};
-
-export type LibrariesDefaultBrowserResponse = LibrariesDefaultBrowserResponses[keyof LibrariesDefaultBrowserResponses];
-
-export type LibrariesParentData = {
-    body?: never;
-    path?: never;
-    query?: {
-        path?: string | null;
-        includeFiles?: boolean;
-        includeDirectories?: boolean;
-    };
-    url: '/Environment/ParentPath';
-};
-
-export type LibrariesParentResponses = {
-    200: string | null;
-};
-
-export type LibrariesParentResponse = LibrariesParentResponses[keyof LibrariesParentResponses];
-
-export type LibrariesValidateData = {
-    /**
-     * `POST /Environment/ValidatePath` with `{Path, IsFile}`: 404 when it does not exist.
-     */
-    body: ValidatePath;
-    path?: never;
-    query?: never;
-    url: '/Environment/ValidatePath';
-};
-
-export type LibrariesValidateResponses = {
-    /**
-     * No Content
-     */
-    204: void;
-};
-
-export type LibrariesValidateResponse = LibrariesValidateResponses[keyof LibrariesValidateResponses];
-
 export type RemoteCapabilitiesData = {
     body?: never;
     path?: never;
@@ -6216,6 +6792,7 @@ export type RecommendationsIndexData = {
     body?: never;
     path?: never;
     query?: {
+        userId?: string | null;
         parentId?: string | null;
         categoryLimit?: number;
         itemLimit?: number;
@@ -6350,7 +6927,10 @@ export type UsersPasswordResponse = UsersPasswordResponses[keyof UsersPasswordRe
 export type UsersIndexData = {
     body?: never;
     path?: never;
-    query?: never;
+    query?: {
+        isHidden?: boolean | null;
+        isDisabled?: boolean | null;
+    };
     url: '/Users';
 };
 
@@ -6415,6 +6995,24 @@ export type UsersPolicyResponses = {
 
 export type UsersPolicyResponse = UsersPolicyResponses[keyof UsersPolicyResponses];
 
+export type UsersPasswordOfData = {
+    body: PasswordChange;
+    path: {
+        userId: string;
+    };
+    query?: never;
+    url: '/Users/{userId}/Password';
+};
+
+export type UsersPasswordOfResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type UsersPasswordOfResponse = UsersPasswordOfResponses[keyof UsersPasswordOfResponses];
+
 export type UsersConfigurationData = {
     /**
      * Jellyfin's `UserConfiguration`, defaults included.
@@ -6477,6 +7075,7 @@ export type ShowsNextUpData = {
     body?: never;
     path?: never;
     query?: {
+        userId?: string | null;
         seriesId?: string | null;
         limit?: number | null;
         parentId?: string | null;
@@ -6507,6 +7106,7 @@ export type ShowsUpcomingData = {
     body?: never;
     path?: never;
     query?: {
+        userId?: string | null;
         seriesId?: string | null;
         limit?: number | null;
         parentId?: string | null;
@@ -6539,6 +7139,10 @@ export type ShowsSeasonsData = {
         seriesId: string;
     };
     query?: {
+        userId?: string | null;
+        isSpecialSeason?: boolean | null;
+        isMissing?: boolean | null;
+        adjacentTo?: string | null;
         fields?: string;
         enableImages?: boolean | null;
         imageTypeLimit?: number | null;
@@ -6564,8 +7168,11 @@ export type ShowsEpisodesData = {
         seriesId: string;
     };
     query?: {
+        userId?: string | null;
         seasonId?: string | null;
         season?: number | null;
+        isMissing?: boolean | null;
+        sortBy?: string | null;
         adjacentTo?: string | null;
         startItemId?: string | null;
         startIndex?: number;
@@ -6592,7 +7199,9 @@ export type ShowsEpisodesResponse = ShowsEpisodesResponses[keyof ShowsEpisodesRe
 export type ItemsUserViewsData = {
     body?: never;
     path?: never;
-    query?: never;
+    query?: {
+        userId?: string | null;
+    };
     url: '/UserViews';
 };
 
@@ -6610,7 +7219,9 @@ export type ItemsUserViewsUsersByUserIdViewsData = {
     path: {
         userId: string;
     };
-    query?: never;
+    query?: {
+        userId?: string | null;
+    };
     url: '/Users/{userId}/Views';
 };
 
@@ -6645,6 +7256,7 @@ export type ItemsIndexData = {
     body?: never;
     path?: never;
     query?: {
+        userId?: string | null;
         parentId?: string | null;
         includeItemTypes?: string | null;
         searchTerm?: string | null;
@@ -6657,7 +7269,7 @@ export type ItemsIndexData = {
         isPlayed?: boolean | null;
         isLocked?: boolean | null;
         filters?: string | null;
-        recursive?: boolean;
+        recursive?: boolean | null;
         sortBy?: string | null;
         sortOrder?: string | null;
         startIndex?: number;
@@ -6711,6 +7323,7 @@ export type BrowseCountsData = {
     body?: never;
     path?: never;
     query?: {
+        userId?: string | null;
         parentId?: string | null;
         includeItemTypes?: string | null;
         searchTerm?: string | null;
@@ -6723,7 +7336,7 @@ export type BrowseCountsData = {
         isPlayed?: boolean | null;
         isLocked?: boolean | null;
         filters?: string | null;
-        recursive?: boolean;
+        recursive?: boolean | null;
         sortBy?: string | null;
         sortOrder?: string | null;
         startIndex?: number;
@@ -6767,7 +7380,9 @@ export type BrowseCountsResponse = BrowseCountsResponses[keyof BrowseCountsRespo
 export type BrowseEmptyPageData = {
     body?: never;
     path?: never;
-    query?: never;
+    query?: {
+        userId?: string | null;
+    };
     url: '/Channels';
 };
 
@@ -6796,7 +7411,9 @@ export type BrowseEmptyListResponse = BrowseEmptyListResponses[keyof BrowseEmpty
 export type BrowseEmptyPageItemsLatestData = {
     body?: never;
     path?: never;
-    query?: never;
+    query?: {
+        userId?: string | null;
+    };
     url: '/Channels/Items/Latest';
 };
 
@@ -6814,7 +7431,9 @@ export type LiveTvNotAChannelData = {
     path: {
         channelId: string;
     };
-    query?: never;
+    query?: {
+        userId?: string | null;
+    };
     url: '/Channels/{channelId}/Features';
 };
 
@@ -6832,7 +7451,9 @@ export type LiveTvNotAChannelItemsData = {
     path: {
         channelId: string;
     };
-    query?: never;
+    query?: {
+        userId?: string | null;
+    };
     url: '/Channels/{channelId}/Items';
 };
 
@@ -6927,6 +7548,7 @@ export type EditRefreshData = {
         replaceAllMetadata?: boolean;
         replaceAllImages?: boolean;
         metadataRefreshMode?: string;
+        imageRefreshMode?: string;
         regenerateTrickplay?: boolean;
     };
     url: '/Items/{itemId}/Refresh';
@@ -6947,6 +7569,7 @@ export type ItemsIndexUsersByUserIdData = {
         userId: string;
     };
     query?: {
+        userId?: string | null;
         parentId?: string | null;
         includeItemTypes?: string | null;
         searchTerm?: string | null;
@@ -6959,7 +7582,7 @@ export type ItemsIndexUsersByUserIdData = {
         isPlayed?: boolean | null;
         isLocked?: boolean | null;
         filters?: string | null;
-        recursive?: boolean;
+        recursive?: boolean | null;
         sortBy?: string | null;
         sortOrder?: string | null;
         startIndex?: number;
@@ -7013,6 +7636,7 @@ export type LatestLatestData = {
     body?: never;
     path?: never;
     query?: {
+        userId?: string | null;
         parentId?: string | null;
         includeItemTypes?: string | null;
         searchTerm?: string | null;
@@ -7025,7 +7649,7 @@ export type LatestLatestData = {
         isPlayed?: boolean | null;
         isLocked?: boolean | null;
         filters?: string | null;
-        recursive?: boolean;
+        recursive?: boolean | null;
         sortBy?: string | null;
         sortOrder?: string | null;
         startIndex?: number;
@@ -7078,6 +7702,7 @@ export type LatestLatestUsersByUserIdData = {
         userId: string;
     };
     query?: {
+        userId?: string | null;
         parentId?: string | null;
         includeItemTypes?: string | null;
         searchTerm?: string | null;
@@ -7090,7 +7715,7 @@ export type LatestLatestUsersByUserIdData = {
         isPlayed?: boolean | null;
         isLocked?: boolean | null;
         filters?: string | null;
-        recursive?: boolean;
+        recursive?: boolean | null;
         sortBy?: string | null;
         sortOrder?: string | null;
         startIndex?: number;
@@ -7141,6 +7766,7 @@ export type BrowseGenresData = {
     body?: never;
     path?: never;
     query?: {
+        userId?: string | null;
         parentId?: string | null;
         includeItemTypes?: string | null;
         searchTerm?: string | null;
@@ -7153,7 +7779,7 @@ export type BrowseGenresData = {
         isPlayed?: boolean | null;
         isLocked?: boolean | null;
         filters?: string | null;
-        recursive?: boolean;
+        recursive?: boolean | null;
         sortBy?: string | null;
         sortOrder?: string | null;
         startIndex?: number;
@@ -7209,6 +7835,7 @@ export type BrowseGenreData = {
         genreName: string;
     };
     query?: {
+        userId?: string | null;
         parentId?: string | null;
         includeItemTypes?: string | null;
         searchTerm?: string | null;
@@ -7221,7 +7848,7 @@ export type BrowseGenreData = {
         isPlayed?: boolean | null;
         isLocked?: boolean | null;
         filters?: string | null;
-        recursive?: boolean;
+        recursive?: boolean | null;
         sortBy?: string | null;
         sortOrder?: string | null;
         startIndex?: number;
@@ -7269,6 +7896,7 @@ export type BrowseMusicGenresData = {
     body?: never;
     path?: never;
     query?: {
+        userId?: string | null;
         parentId?: string | null;
         includeItemTypes?: string | null;
         searchTerm?: string | null;
@@ -7281,7 +7909,7 @@ export type BrowseMusicGenresData = {
         isPlayed?: boolean | null;
         isLocked?: boolean | null;
         filters?: string | null;
-        recursive?: boolean;
+        recursive?: boolean | null;
         sortBy?: string | null;
         sortOrder?: string | null;
         startIndex?: number;
@@ -7337,6 +7965,7 @@ export type BrowseMusicGenreData = {
         genreName: string;
     };
     query?: {
+        userId?: string | null;
         parentId?: string | null;
         includeItemTypes?: string | null;
         searchTerm?: string | null;
@@ -7349,7 +7978,7 @@ export type BrowseMusicGenreData = {
         isPlayed?: boolean | null;
         isLocked?: boolean | null;
         filters?: string | null;
-        recursive?: boolean;
+        recursive?: boolean | null;
         sortBy?: string | null;
         sortOrder?: string | null;
         startIndex?: number;
@@ -7397,6 +8026,7 @@ export type BrowseArtistsData = {
     body?: never;
     path?: never;
     query?: {
+        userId?: string | null;
         parentId?: string | null;
         includeItemTypes?: string | null;
         searchTerm?: string | null;
@@ -7409,7 +8039,7 @@ export type BrowseArtistsData = {
         isPlayed?: boolean | null;
         isLocked?: boolean | null;
         filters?: string | null;
-        recursive?: boolean;
+        recursive?: boolean | null;
         sortBy?: string | null;
         sortOrder?: string | null;
         startIndex?: number;
@@ -7463,6 +8093,7 @@ export type BrowseAlbumArtistsData = {
     body?: never;
     path?: never;
     query?: {
+        userId?: string | null;
         parentId?: string | null;
         includeItemTypes?: string | null;
         searchTerm?: string | null;
@@ -7475,7 +8106,7 @@ export type BrowseAlbumArtistsData = {
         isPlayed?: boolean | null;
         isLocked?: boolean | null;
         filters?: string | null;
-        recursive?: boolean;
+        recursive?: boolean | null;
         sortBy?: string | null;
         sortOrder?: string | null;
         startIndex?: number;
@@ -7530,7 +8161,9 @@ export type BrowseArtistData = {
     path: {
         name: string;
     };
-    query?: never;
+    query?: {
+        userId?: string | null;
+    };
     url: '/Artists/{name}';
 };
 
@@ -7547,6 +8180,7 @@ export type BrowsePersonsData = {
     body?: never;
     path?: never;
     query?: {
+        userId?: string | null;
         searchTerm?: string | null;
         startIndex?: number;
         limit?: number | null;
@@ -7583,7 +8217,9 @@ export type BrowsePersonData = {
     path: {
         name: string;
     };
-    query?: never;
+    query?: {
+        userId?: string | null;
+    };
     url: '/Persons/{name}';
 };
 
@@ -7600,6 +8236,7 @@ export type BrowseStudiosData = {
     body?: never;
     path?: never;
     query?: {
+        userId?: string | null;
         parentId?: string | null;
         includeItemTypes?: string | null;
         searchTerm?: string | null;
@@ -7612,7 +8249,7 @@ export type BrowseStudiosData = {
         isPlayed?: boolean | null;
         isLocked?: boolean | null;
         filters?: string | null;
-        recursive?: boolean;
+        recursive?: boolean | null;
         sortBy?: string | null;
         sortOrder?: string | null;
         startIndex?: number;
@@ -7668,6 +8305,7 @@ export type BrowseStudioData = {
         name: string;
     };
     query?: {
+        userId?: string | null;
         parentId?: string | null;
         includeItemTypes?: string | null;
         searchTerm?: string | null;
@@ -7680,7 +8318,7 @@ export type BrowseStudioData = {
         isPlayed?: boolean | null;
         isLocked?: boolean | null;
         filters?: string | null;
-        recursive?: boolean;
+        recursive?: boolean | null;
         sortBy?: string | null;
         sortOrder?: string | null;
         startIndex?: number;
@@ -7724,10 +8362,11 @@ export type BrowseStudioResponses = {
 
 export type BrowseStudioResponse = BrowseStudioResponses[keyof BrowseStudioResponses];
 
-export type BrowseHintsData = {
+export type HintsHintsData = {
     body?: never;
     path?: never;
     query?: {
+        userId?: string | null;
         parentId?: string | null;
         includeItemTypes?: string | null;
         searchTerm?: string | null;
@@ -7740,7 +8379,7 @@ export type BrowseHintsData = {
         isPlayed?: boolean | null;
         isLocked?: boolean | null;
         filters?: string | null;
-        recursive?: boolean;
+        recursive?: boolean | null;
         sortBy?: string | null;
         sortOrder?: string | null;
         startIndex?: number;
@@ -7771,20 +8410,26 @@ export type BrowseHintsData = {
         minHeight?: number | null;
         maxWidth?: number | null;
         maxHeight?: number | null;
+        includePeople?: boolean;
+        includeGenres?: boolean;
+        includeStudios?: boolean;
+        includeArtists?: boolean;
+        includeMedia?: boolean;
     };
     url: '/Search/Hints';
 };
 
-export type BrowseHintsResponses = {
+export type HintsHintsResponses = {
     200: SearchHints;
 };
 
-export type BrowseHintsResponse = BrowseHintsResponses[keyof BrowseHintsResponses];
+export type HintsHintsResponse = HintsHintsResponses[keyof HintsHintsResponses];
 
 export type BrowseFiltersData = {
     body?: never;
     path?: never;
     query?: {
+        userId?: string | null;
         parentId?: string | null;
         includeItemTypes?: string | null;
         searchTerm?: string | null;
@@ -7797,7 +8442,7 @@ export type BrowseFiltersData = {
         isPlayed?: boolean | null;
         isLocked?: boolean | null;
         filters?: string | null;
-        recursive?: boolean;
+        recursive?: boolean | null;
         sortBy?: string | null;
         sortOrder?: string | null;
         startIndex?: number;
@@ -7861,7 +8506,9 @@ export type ItemsShowData = {
     path: {
         itemId: string;
     };
-    query?: never;
+    query?: {
+        userId?: string | null;
+    };
     url: '/Items/{itemId}';
 };
 
@@ -8079,6 +8726,7 @@ export type BrowseSimilarData = {
         itemId: string;
     };
     query?: {
+        userId?: string | null;
         searchTerm?: string | null;
         startIndex?: number;
         limit?: number | null;
@@ -8111,6 +8759,7 @@ export type CollectionsOfItemData = {
         itemId: string;
     };
     query?: {
+        userId?: string | null;
         startIndex?: number;
         limit?: number | null;
         fields?: string;
@@ -8137,7 +8786,9 @@ export type ExtrasSpecialFeaturesData = {
     path: {
         itemId: string;
     };
-    query?: never;
+    query?: {
+        userId?: string | null;
+    };
     url: '/Items/{itemId}/SpecialFeatures';
 };
 
@@ -8168,7 +8819,9 @@ export type ExtrasLocalTrailersData = {
     path: {
         itemId: string;
     };
-    query?: never;
+    query?: {
+        userId?: string | null;
+    };
     url: '/Items/{itemId}/LocalTrailers';
 };
 
@@ -8194,42 +8847,57 @@ export type ExtrasLocalTrailersForUserResponses = {
 
 export type ExtrasLocalTrailersForUserResponse = ExtrasLocalTrailersForUserResponses[keyof ExtrasLocalTrailersForUserResponses];
 
-export type BrowseEmptyPageItemsByItemIdIntrosData = {
+export type BrowseIntrosData = {
     body?: never;
     path: {
         itemId: string;
     };
-    query?: never;
+    query?: {
+        userId?: string | null;
+        fields?: string;
+        enableImages?: boolean | null;
+        imageTypeLimit?: number | null;
+        enableImageTypes?: string;
+        enableUserData?: boolean | null;
+        enableTotalRecordCount?: boolean | null;
+    };
     url: '/Items/{itemId}/Intros';
 };
 
-export type BrowseEmptyPageItemsByItemIdIntrosResponses = {
+export type BrowseIntrosResponses = {
     /**
      * Jellyfin's paged list: `{Items, TotalRecordCount, StartIndex}`.
      */
     200: ItemPage;
 };
 
-export type BrowseEmptyPageItemsByItemIdIntrosResponse = BrowseEmptyPageItemsByItemIdIntrosResponses[keyof BrowseEmptyPageItemsByItemIdIntrosResponses];
+export type BrowseIntrosResponse = BrowseIntrosResponses[keyof BrowseIntrosResponses];
 
-export type BrowseEmptyPageUsersByUserIdItemsByItemIdIntrosData = {
+export type BrowseIntrosForUserData = {
     body?: never;
     path: {
         userId: string;
         itemId: string;
     };
-    query?: never;
+    query?: {
+        fields?: string;
+        enableImages?: boolean | null;
+        imageTypeLimit?: number | null;
+        enableImageTypes?: string;
+        enableUserData?: boolean | null;
+        enableTotalRecordCount?: boolean | null;
+    };
     url: '/Users/{userId}/Items/{itemId}/Intros';
 };
 
-export type BrowseEmptyPageUsersByUserIdItemsByItemIdIntrosResponses = {
+export type BrowseIntrosForUserResponses = {
     /**
      * Jellyfin's paged list: `{Items, TotalRecordCount, StartIndex}`.
      */
     200: ItemPage;
 };
 
-export type BrowseEmptyPageUsersByUserIdItemsByItemIdIntrosResponse = BrowseEmptyPageUsersByUserIdItemsByItemIdIntrosResponses[keyof BrowseEmptyPageUsersByUserIdItemsByItemIdIntrosResponses];
+export type BrowseIntrosForUserResponse = BrowseIntrosForUserResponses[keyof BrowseIntrosForUserResponses];
 
 export type BrowseThemeMediaData = {
     body?: never;
@@ -8254,6 +8922,7 @@ export type ExtrasThemeSongsData = {
         itemId: string;
     };
     query?: {
+        userId?: string | null;
         inheritFromParent?: boolean;
     };
     url: '/Items/{itemId}/ThemeSongs';
@@ -8274,6 +8943,7 @@ export type ExtrasThemeVideosData = {
         itemId: string;
     };
     query?: {
+        userId?: string | null;
         inheritFromParent?: boolean;
     };
     url: '/Items/{itemId}/ThemeVideos';
@@ -8293,7 +8963,9 @@ export type ExtrasAncestorsData = {
     path: {
         itemId: string;
     };
-    query?: never;
+    query?: {
+        userId?: string | null;
+    };
     url: '/Items/{itemId}/Ancestors';
 };
 
@@ -8342,7 +9014,9 @@ export type ExtrasFileResponse = ExtrasFileResponses[keyof ExtrasFileResponses];
 export type ExtrasRootData = {
     body?: never;
     path?: never;
-    query?: never;
+    query?: {
+        userId?: string | null;
+    };
     url: '/Items/Root';
 };
 
@@ -8360,7 +9034,9 @@ export type ExtrasRootUsersByUserIdData = {
     path: {
         userId: string;
     };
-    query?: never;
+    query?: {
+        userId?: string | null;
+    };
     url: '/Users/{userId}/Items/Root';
 };
 
@@ -8377,6 +9053,7 @@ export type ExtrasSuggestionsData = {
     body?: never;
     path?: never;
     query?: {
+        userId?: string | null;
         mediaType?: string | null;
         type?: string | null;
         startIndex?: number;
@@ -8399,6 +9076,7 @@ export type ExtrasFilters2Data = {
     body?: never;
     path?: never;
     query?: {
+        userId?: string | null;
         parentId?: string | null;
         includeItemTypes?: string | null;
         searchTerm?: string | null;
@@ -8411,7 +9089,7 @@ export type ExtrasFilters2Data = {
         isPlayed?: boolean | null;
         isLocked?: boolean | null;
         filters?: string | null;
-        recursive?: boolean;
+        recursive?: boolean | null;
         sortBy?: string | null;
         sortOrder?: string | null;
         startIndex?: number;
@@ -8455,7 +9133,9 @@ export type ExtrasFilters2Response = ExtrasFilters2Responses[keyof ExtrasFilters
 export type ExtrasGroupingOptionsData = {
     body?: never;
     path?: never;
-    query?: never;
+    query?: {
+        userId?: string | null;
+    };
     url: '/UserViews/GroupingOptions';
 };
 
@@ -8470,7 +9150,9 @@ export type ExtrasGroupingOptionsUsersByUserIdData = {
     path: {
         userId: string;
     };
-    query?: never;
+    query?: {
+        userId?: string | null;
+    };
     url: '/Users/{userId}/GroupingOptions';
 };
 
@@ -8486,6 +9168,7 @@ export type BrowseSimilarMoviesData = {
         itemId: string;
     };
     query?: {
+        userId?: string | null;
         searchTerm?: string | null;
         startIndex?: number;
         limit?: number | null;
@@ -8518,6 +9201,7 @@ export type BrowseSimilarShowsData = {
         itemId: string;
     };
     query?: {
+        userId?: string | null;
         searchTerm?: string | null;
         startIndex?: number;
         limit?: number | null;
@@ -8550,6 +9234,7 @@ export type BrowseSimilarTrailersData = {
         itemId: string;
     };
     query?: {
+        userId?: string | null;
         searchTerm?: string | null;
         startIndex?: number;
         limit?: number | null;
@@ -8582,6 +9267,7 @@ export type BrowseSimilarArtistsData = {
         itemId: string;
     };
     query?: {
+        userId?: string | null;
         searchTerm?: string | null;
         startIndex?: number;
         limit?: number | null;
@@ -8614,6 +9300,7 @@ export type BrowseSimilarAlbumsData = {
         itemId: string;
     };
     query?: {
+        userId?: string | null;
         searchTerm?: string | null;
         startIndex?: number;
         limit?: number | null;
@@ -8644,6 +9331,7 @@ export type ItemsTrailersData = {
     body?: never;
     path?: never;
     query?: {
+        userId?: string | null;
         parentId?: string | null;
         includeItemTypes?: string | null;
         searchTerm?: string | null;
@@ -8656,7 +9344,7 @@ export type ItemsTrailersData = {
         isPlayed?: boolean | null;
         isLocked?: boolean | null;
         filters?: string | null;
-        recursive?: boolean;
+        recursive?: boolean | null;
         sortBy?: string | null;
         sortOrder?: string | null;
         startIndex?: number;
@@ -8710,6 +9398,7 @@ export type ExtrasYearsData = {
     body?: never;
     path?: never;
     query?: {
+        userId?: string | null;
         parentId?: string | null;
         includeItemTypes?: string | null;
         searchTerm?: string | null;
@@ -8722,7 +9411,7 @@ export type ExtrasYearsData = {
         isPlayed?: boolean | null;
         isLocked?: boolean | null;
         filters?: string | null;
-        recursive?: boolean;
+        recursive?: boolean | null;
         sortBy?: string | null;
         sortOrder?: string | null;
         startIndex?: number;
@@ -8772,6 +9461,7 @@ export type ExtrasYearData = {
         year: number;
     };
     query?: {
+        userId?: string | null;
         parentId?: string | null;
         includeItemTypes?: string | null;
         searchTerm?: string | null;
@@ -8784,7 +9474,7 @@ export type ExtrasYearData = {
         isPlayed?: boolean | null;
         isLocked?: boolean | null;
         filters?: string | null;
-        recursive?: boolean;
+        recursive?: boolean | null;
         sortBy?: string | null;
         sortOrder?: string | null;
         startIndex?: number;
@@ -8927,7 +9617,9 @@ export type UserdataUnrateData = {
     path: {
         itemId: string;
     };
-    query?: never;
+    query?: {
+        userId?: string | null;
+    };
     url: '/UserItems/{itemId}/Rating';
 };
 
@@ -8943,6 +9635,7 @@ export type UserdataRateData = {
         itemId: string;
     };
     query: {
+        userId?: string | null;
         likes: boolean;
     };
     url: '/UserItems/{itemId}/Rating';
@@ -9000,6 +9693,7 @@ export type LatestResumeData = {
     body?: never;
     path?: never;
     query?: {
+        userId?: string | null;
         parentId?: string | null;
         includeItemTypes?: string | null;
         searchTerm?: string | null;
@@ -9012,7 +9706,7 @@ export type LatestResumeData = {
         isPlayed?: boolean | null;
         isLocked?: boolean | null;
         filters?: string | null;
-        recursive?: boolean;
+        recursive?: boolean | null;
         sortBy?: string | null;
         sortOrder?: string | null;
         startIndex?: number;
@@ -9068,6 +9762,7 @@ export type LiveTvPlaybackInfoData = {
         itemId: string;
     };
     query?: {
+        userId?: string | null;
         AudioStreamIndex?: number | null;
         SubtitleStreamIndex?: number | null;
         MediaSourceId?: string | null;
@@ -9104,6 +9799,7 @@ export type LiveTvPlaybackInfoPostData = {
         itemId: string;
     };
     query?: {
+        userId?: string | null;
         audioStreamIndex?: number | null;
         subtitleStreamIndex?: number | null;
         mediaSourceId?: string | null;
@@ -9128,7 +9824,9 @@ export type LiveTvPlaybackInfoPostResponse = LiveTvPlaybackInfoPostResponses[key
 export type LiveTvOpenStreamData = {
     body: OpenStream;
     path?: never;
-    query?: never;
+    query?: {
+        userId?: string | null;
+    };
     url: '/LiveStreams/Open';
 };
 
@@ -9289,7 +9987,11 @@ export type LiveTvDestroyListingProviderResponse = LiveTvDestroyListingProviderR
 export type LiveTvStoreListingProviderData = {
     body: ListingsProviderInfo;
     path?: never;
-    query?: never;
+    query?: {
+        pw?: string | null;
+        validateLogin?: boolean | null;
+        validateListings?: boolean | null;
+    };
     url: '/LiveTv/ListingProviders';
 };
 
@@ -9317,7 +10019,9 @@ export type LiveTvLineupsData = {
     path?: never;
     query?: {
         id?: string | null;
-        providerId?: string | null;
+        type?: string | null;
+        location?: string | null;
+        country?: string | null;
     };
     url: '/LiveTv/ListingProviders/Lineups';
 };
@@ -9336,23 +10040,8 @@ export type LiveTvCountriesData = {
 };
 
 export type LiveTvCountriesResponses = {
-    200: Countries;
+    200: unknown;
 };
-
-export type LiveTvCountriesResponse = LiveTvCountriesResponses[keyof LiveTvCountriesResponses];
-
-export type LiveTvHeadendsData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/LiveTv/ListingProviders/SchedulesDirect/Headends';
-};
-
-export type LiveTvHeadendsResponses = {
-    200: Array<unknown>;
-};
-
-export type LiveTvHeadendsResponse = LiveTvHeadendsResponses[keyof LiveTvHeadendsResponses];
 
 export type LiveTvChannelMappingOptionsData = {
     body?: never;
@@ -9378,10 +10067,7 @@ export type LiveTvMapChannelData = {
 };
 
 export type LiveTvMapChannelResponses = {
-    /**
-     * A model's columns, then its accessors marked `#[append]` that the view shows.
-     */
-    200: Channel;
+    200: Mapping;
 };
 
 export type LiveTvMapChannelResponse = LiveTvMapChannelResponses[keyof LiveTvMapChannelResponses];
@@ -9416,6 +10102,7 @@ export type LiveTvChannelsData = {
     body?: never;
     path?: never;
     query?: {
+        userId?: string | null;
         searchTerm?: string | null;
         startIndex?: number;
         limit?: number | null;
@@ -9424,6 +10111,16 @@ export type LiveTvChannelsData = {
         nameStartsWithOrGreater?: string | null;
         parentId?: string | null;
         isFavorite?: boolean | null;
+        isLiked?: boolean | null;
+        isMovie?: boolean | null;
+        isSeries?: boolean | null;
+        isNews?: boolean | null;
+        isKids?: boolean | null;
+        isSports?: boolean | null;
+        sortBy?: string;
+        sortOrder?: string | null;
+        enableFavoriteSorting?: boolean;
+        addCurrentProgram?: boolean;
     };
     url: '/LiveTv/Channels';
 };
@@ -9442,7 +10139,9 @@ export type LiveTvChannelData = {
     path: {
         channelId: string;
     };
-    query?: never;
+    query?: {
+        userId?: string | null;
+    };
     url: '/LiveTv/Channels/{channelId}';
 };
 
@@ -9459,6 +10158,7 @@ export type LiveTvProgramsData = {
     body?: never;
     path?: never;
     query?: {
+        userId?: string | null;
         channelIds?: string | null;
         minStartDate?: string | null;
         maxStartDate?: string | null;
@@ -9516,6 +10216,7 @@ export type LiveTvRecommendedData = {
     body?: never;
     path?: never;
     query?: {
+        userId?: string | null;
         channelIds?: string | null;
         minStartDate?: string | null;
         maxStartDate?: string | null;
@@ -9555,7 +10256,9 @@ export type LiveTvProgramData = {
     path: {
         programId: string;
     };
-    query?: never;
+    query?: {
+        userId?: string | null;
+    };
     url: '/LiveTv/Programs/{programId}';
 };
 
@@ -9576,8 +10279,6 @@ export type RecordingsTimersData = {
         seriesTimerId?: string | null;
         isActive?: boolean | null;
         isScheduled?: boolean | null;
-        startIndex?: number;
-        limit?: number | null;
     };
     url: '/LiveTv/Timers';
 };
@@ -9686,13 +10387,8 @@ export type RecordingsSeriesTimersData = {
     body?: never;
     path?: never;
     query?: {
-        searchTerm?: string | null;
-        startIndex?: number;
-        limit?: number | null;
-        nameStartsWith?: string | null;
-        nameLessThan?: string | null;
-        nameStartsWithOrGreater?: string | null;
-        parentId?: string | null;
+        sortBy?: string | null;
+        sortOrder?: string | null;
     };
     url: '/LiveTv/SeriesTimers';
 };
@@ -9786,6 +10482,7 @@ export type RecordingsRecordingsData = {
     body?: never;
     path?: never;
     query?: {
+        userId?: string | null;
         isInProgress?: boolean;
         isMovie?: boolean | null;
         isSeries?: boolean | null;
@@ -9815,7 +10512,9 @@ export type RecordingsRecordingsResponse = RecordingsRecordingsResponses[keyof R
 export type RecordingsFoldersData = {
     body?: never;
     path?: never;
-    query?: never;
+    query?: {
+        userId?: string | null;
+    };
     url: '/LiveTv/Recordings/Folders';
 };
 
@@ -9901,7 +10600,9 @@ export type RecordingsRecordingData = {
     path: {
         recordingId: string;
     };
-    query?: never;
+    query?: {
+        userId?: string | null;
+    };
     url: '/LiveTv/Recordings/{recordingId}';
 };
 
@@ -9995,6 +10696,7 @@ export type PlaybackPlaylistData = {
          * The device of the request's session, the other owner a run is stopped by.
          */
         deviceId?: string | null;
+        mediaSourceId?: string | null;
     };
     url: '/Audio/{itemId}/master.m3u8';
 };
@@ -10067,6 +10769,7 @@ export type PlaybackPlaylistMainM3U8Data = {
          * The device of the request's session, the other owner a run is stopped by.
          */
         deviceId?: string | null;
+        mediaSourceId?: string | null;
     };
     url: '/Audio/{itemId}/main.m3u8';
 };
@@ -10159,6 +10862,7 @@ export type LiveTvPlaylistData = {
          * The device of the request's session, the other owner a run is stopped by.
          */
         deviceId?: string | null;
+        mediaSourceId?: string | null;
     };
     url: '/Videos/{itemId}/master.m3u8';
 };
@@ -10231,6 +10935,7 @@ export type LiveTvPlaylistMainM3U8Data = {
          * The device of the request's session, the other owner a run is stopped by.
          */
         deviceId?: string | null;
+        mediaSourceId?: string | null;
     };
     url: '/Videos/{itemId}/main.m3u8';
 };
@@ -10377,6 +11082,7 @@ export type LiveTvPlaylistLiveM3U8Data = {
          * The device of the request's session, the other owner a run is stopped by.
          */
         deviceId?: string | null;
+        mediaSourceId?: string | null;
     };
     url: '/Videos/{itemId}/live.m3u8';
 };
@@ -10523,7 +11229,9 @@ export type VersionsPartsData = {
     path: {
         itemId: string;
     };
-    query?: never;
+    query?: {
+        userId?: string | null;
+    };
     url: '/Videos/{itemId}/AdditionalParts';
 };
 
@@ -11302,6 +12010,7 @@ export type LatestResumeUsersByUserIdItemsData = {
         userId: string;
     };
     query?: {
+        userId?: string | null;
         parentId?: string | null;
         includeItemTypes?: string | null;
         searchTerm?: string | null;
@@ -11314,7 +12023,7 @@ export type LatestResumeUsersByUserIdItemsData = {
         isPlayed?: boolean | null;
         isLocked?: boolean | null;
         filters?: string | null;
-        recursive?: boolean;
+        recursive?: boolean | null;
         sortBy?: string | null;
         sortOrder?: string | null;
         startIndex?: number;
@@ -11432,6 +12141,7 @@ export type PlaylistsStoreData = {
         name?: string | null;
         ids?: string;
         position?: number | null;
+        userId?: string | null;
     };
     url: '/Playlists';
 };
@@ -11485,6 +12195,7 @@ export type PlaylistsRemoveData = {
     };
     query?: {
         entryIds?: string;
+        userId?: string | null;
     };
     url: '/Playlists/{playlistId}/Items';
 };
@@ -11506,6 +12217,7 @@ export type PlaylistsEntriesData = {
     query?: {
         startIndex?: number;
         limit?: number | null;
+        userId?: string | null;
         fields?: string;
         enableImages?: boolean | null;
         imageTypeLimit?: number | null;
@@ -11534,6 +12246,7 @@ export type PlaylistsAddData = {
         name?: string | null;
         ids?: string;
         position?: number | null;
+        userId?: string | null;
     };
     url: '/Playlists/{playlistId}/Items';
 };
@@ -11645,6 +12358,7 @@ export type MusicByIdData = {
         itemId: string;
     };
     query?: {
+        userId?: string | null;
         id?: string | null;
         limit?: number;
         fields?: string;
@@ -11672,6 +12386,7 @@ export type MusicByIdSongsData = {
         itemId: string;
     };
     query?: {
+        userId?: string | null;
         id?: string | null;
         limit?: number;
         fields?: string;
@@ -11699,6 +12414,7 @@ export type MusicByIdAlbumsData = {
         itemId: string;
     };
     query?: {
+        userId?: string | null;
         id?: string | null;
         limit?: number;
         fields?: string;
@@ -11726,6 +12442,7 @@ export type MusicByIdArtistsData = {
         itemId: string;
     };
     query?: {
+        userId?: string | null;
         id?: string | null;
         limit?: number;
         fields?: string;
@@ -11751,6 +12468,7 @@ export type MusicByQueryData = {
     body?: never;
     path?: never;
     query?: {
+        userId?: string | null;
         id?: string | null;
         limit?: number;
         fields?: string;
@@ -11778,6 +12496,7 @@ export type MusicByPlaylistData = {
         itemId: string;
     };
     query?: {
+        userId?: string | null;
         id?: string | null;
         limit?: number;
         fields?: string;
@@ -11805,6 +12524,7 @@ export type MusicGenreData = {
         name: string;
     };
     query?: {
+        userId?: string | null;
         id?: string | null;
         limit?: number;
         fields?: string;
@@ -11830,6 +12550,7 @@ export type MusicGenreByQueryData = {
     body?: never;
     path?: never;
     query?: {
+        userId?: string | null;
         id?: string | null;
         limit?: number;
         fields?: string;
@@ -11958,7 +12679,9 @@ export type UserdataUnfavoriteData = {
     path: {
         itemId: string;
     };
-    query?: never;
+    query?: {
+        userId?: string | null;
+    };
     url: '/UserFavoriteItems/{itemId}';
 };
 
@@ -11973,7 +12696,9 @@ export type UserdataFavoriteData = {
     path: {
         itemId: string;
     };
-    query?: never;
+    query?: {
+        userId?: string | null;
+    };
     url: '/UserFavoriteItems/{itemId}';
 };
 
@@ -12020,7 +12745,9 @@ export type UserdataUnplayedData = {
     path: {
         itemId: string;
     };
-    query?: never;
+    query?: {
+        userId?: string | null;
+    };
     url: '/UserPlayedItems/{itemId}';
 };
 
@@ -12035,7 +12762,9 @@ export type UserdataPlayedData = {
     path: {
         itemId: string;
     };
-    query?: never;
+    query?: {
+        userId?: string | null;
+    };
     url: '/UserPlayedItems/{itemId}';
 };
 
@@ -12082,7 +12811,9 @@ export type UserdataShowDataData = {
     path: {
         itemId: string;
     };
-    query?: never;
+    query?: {
+        userId?: string | null;
+    };
     url: '/UserItems/{itemId}/UserData';
 };
 
@@ -12097,7 +12828,9 @@ export type UserdataUpdateDataData = {
     path: {
         itemId: string;
     };
-    query?: never;
+    query?: {
+        userId?: string | null;
+    };
     url: '/UserItems/{itemId}/UserData';
 };
 
