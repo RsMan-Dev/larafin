@@ -382,3 +382,13 @@ async fn name_routes_count_episodes_through_their_series(app: Application) -> la
     assert_eq!((studio["MovieCount"].as_u64(), studio["SeriesCount"].as_u64(), studio["EpisodeCount"].as_u64()), (Some(0), Some(1), Some(1)));
     Ok(())
 }
+
+#[laravel::test]
+async fn intros_are_empty_without_an_intros_extension(app: Application) -> laravel::Result<()> {
+    let (user, _, movie, _, _) = seed().await?;
+    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
+    app.get(format!("/Users/{}/Items/{}/Intros", user.id.simple(), movie.id.simple())).header("authorization", &auth).await.assert_ok()
+        .assert_json_count_at("Items", 0).assert_json_path("TotalRecordCount", 0);
+    app.get(format!("/Items/{}/Intros", laravel::str::Uuid::new_v4().simple())).header("authorization", &auth).await.assert_status(404);
+    Ok(())
+}

@@ -231,6 +231,28 @@ pub async fn playback_start(item: Uuid, user: Uuid) -> PlaybackDecision {
     PlaybackDecision::Allow
 }
 
+/// On the path of a play: the videos come from the library or a short list.
+const INTROS_BUDGET: Duration = Duration::from_secs(5);
+
+/// `intros`: the videos every extension plays before `item`, in order; one that fails or runs late adds none.
+pub async fn intros(item: Uuid, user: Uuid) -> Vec<Uuid> {
+    let (item, user) = (item.simple().to_string(), user.simple().to_string());
+    let mut found = Vec::new();
+    for extension in super::with_hook("intros") {
+        let Some(server) = &extension.server else { continue };
+        let answer = async {
+            let (mut store, bindings) = server.instance(&extension, Caller::default(), Some(INTROS_BUDGET)).await?;
+            bindings.larafin_extension_hooks().call_intros(&mut store, &item, &user).await
+        };
+        match within(INTROS_BUDGET, answer).await {
+            Ok(Ok(ids)) => found.extend(ids.iter().filter_map(|id| Uuid::parse_str(id).ok())),
+            Ok(Err(error)) => failed(&extension, "intros", error),
+            Err(error) => failed(&extension, "intros", format!("{error:#}")),
+        }
+    }
+    found
+}
+
 /// On the path of a sign-in: a directory server answers over the network.
 const AUTH_BUDGET: Duration = Duration::from_secs(10);
 

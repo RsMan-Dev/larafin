@@ -60,6 +60,9 @@ pub trait Extension {
     fn playback_start(_item: String, _user: String) -> PlaybackDecision {
         PlaybackDecision::Allow
     }
+    fn intros(_item: String, _user: String) -> Result<Vec<String>, String> {
+        Ok(Vec::new())
+    }
     fn channel_entries(_folder: Option<String>) -> Result<Vec<ChannelEntry>, String> {
         Ok(Vec::new())
     }
@@ -104,6 +107,9 @@ impl<T: Extension> Guest for Adapter<T> {
     }
     fn playback_start(item: String, user: String) -> PlaybackDecision {
         T::playback_start(item, user)
+    }
+    fn intros(item: String, user: String) -> Result<Vec<String>, String> {
+        T::intros(item, user)
     }
     fn channel_entries(folder: Option<String>) -> Result<Vec<ChannelEntry>, String> {
         T::channel_entries(folder)

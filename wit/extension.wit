@@ -198,6 +198,9 @@ interface hooks {
     /// `playback`: before a stream starts; `item` and `user` are ids. Bounded by a short time budget.
     playback-start: func(item: string, user: string) -> playback-decision;
 
+    /// `intros`: ids of the videos to play before `item` for `user` (both ids), as Jellyfin's intro providers.
+    intros: func(item: string, user: string) -> result<list<string>, string>;
+
     /// `channels`: a channel's entries, the root without a folder.
     channel-entries: func(folder: option<string>) -> result<list<channel-entry>, string>;
 

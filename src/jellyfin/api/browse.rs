@@ -561,6 +561,26 @@ pub async fn similar(Authenticated(user): Authenticated<User>, Params(id): Param
     Ok(Scoped(view, Page { items: found, total_record_count, start_index: 0, owner_id: None }))
 }
 
+/// IntroProviders: the videos the `intros` extensions play before an item, those the user may see, in their order.
+pub async fn intros(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(shape): Query<Shape>) -> laravel::Result<Scoped<ItemView, Page<Item>>> {
+    let id = parse_id(&id).or_abort(404)?;
+    find_visible(id, &user).await?.or_abort(404)?;
+    let ids = crate::extensions::calls::intros(id, user.id).await;
+    let mut found = Vec::new();
+    for intro in ids {
+        if let Some(item) = find_visible(intro, &user).await? {
+            found.push(item);
+        }
+    }
+    let total_record_count = found.len() as u64;
+    let view = listing::view(&mut found, &user, server_id(), shape).await?;
+    Ok(Scoped(view, Page { items: found, total_record_count, start_index: 0, owner_id: None }))
+}
+
+pub async fn intros_for_user(user: Authenticated<User>, Params((_, id)): Params<(String, String)>, shape: Query<Shape>) -> laravel::Result<Scoped<ItemView, Page<Item>>> {
+    intros(user, Params(id), shape).await
+}
+
 /// MovieSimilarItemsProvider: weights per shared value, the best `3 × limit` kept before the kind and access filters.
 /// One statement scores them: a row per shared genre (10), tag (5), studio (5), director (50) or actor (15), summed per item.
 pub(crate) async fn ranked(item: &Item, user: &User, limit: usize) -> laravel::Result<Vec<Item>> {

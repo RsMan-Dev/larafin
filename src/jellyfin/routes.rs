@@ -219,8 +219,8 @@ pub fn routes(route: &mut Router) {
         route.get("/Users/{userId}/Items/{itemId}/SpecialFeatures", api(extras::special_features_for_user));
         route.get("/Items/{itemId}/LocalTrailers", api(extras::local_trailers));
         route.get("/Users/{userId}/Items/{itemId}/LocalTrailers", api(extras::local_trailers_for_user));
-        route.get("/Items/{itemId}/Intros", api(browse::empty_page));
-        route.get("/Users/{userId}/Items/{itemId}/Intros", api(browse::empty_page));
+        route.get("/Items/{itemId}/Intros", api(browse::intros));
+        route.get("/Users/{userId}/Items/{itemId}/Intros", api(browse::intros_for_user));
         route.get("/Items/{itemId}/ThemeMedia", api(browse::theme_media));
         route.get("/Items/{itemId}/ThemeSongs", api(extras::theme_songs));
         route.get("/Items/{itemId}/ThemeVideos", api(extras::theme_videos));
