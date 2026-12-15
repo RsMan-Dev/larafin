@@ -514,9 +514,11 @@ New hooks:
 | `anilist` (AniList) | Anime metadata from AniList: overview, score, genres, tags, studios and artwork |
 | `auto-collections` (Auto collections) | Collections kept in step with rules on tags, genres, studios, people, title, year and ratings |
 | `badges` (Poster badges) | Quality, language, genre, rating, age, people, studio, status and direct-play badges on posters, each in a corner you choose |
+| `custom-tabs` (Custom tabs) | Tabs in the navigation, set by the administrator: a link to a web page or a Markdown page, for everyone or some users |
 | `enhanced` (Enhancements) | Small improvements of the web client, each one switched on by the user in the preferences: keyboard shortcuts, a random title button |
 | `fanart` (Fanart.tv) | Logos, backgrounds, banners, thumbnails, discs and posters from fanart.tv. Disabled by default |
 | `ldap` (LDAP) | Signs users in against an LDAP directory, creates their account at the first sign-in, and grants administrator rights by filter. Disabled by default |
+| `lastfm` (Last.fm) | Each user links a Last.fm account: now playing, scrobbles (queued when Last.fm is out of reach), and loved tracks imported as favourites |
 | `merge-versions` (Merge versions) | Groups the movies with the same TMDB or IMDb id, and the same episodes, into one item with several versions, on demand or after each scan; and splits them back |
 | `newsletter` (Newsletter) | E-mails a digest of the movies, episodes and albums added since the last one, daily or weekly. Disabled by default |
 | `lrclib` (LRCLIB) | Synced or plain lyrics of a track from LRCLIB |
