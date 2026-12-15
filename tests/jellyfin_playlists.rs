@@ -207,3 +207,24 @@ async fn expanding_an_episode_changes_nothing(app: Application) -> laravel::Resu
         .assert_json_path("Items.1.Name", "Heat");
     Ok(())
 }
+
+#[laravel::test]
+async fn editors_manage_shares_but_only_the_owner_lists_them(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let editor = User::factory().create().await?;
+    let reader = User::factory().create().await?;
+    let (owner_token, editor_token) = (token(&app, &owner).await, token(&app, &editor).await);
+    let auth = |t: &str| format!("MediaBrowser Token=\"{}\"", t);
+
+    let list = app.post("/playlists").header("authorization", auth(&owner_token)).json(serde_json::json!({ "Name": "Friday" })).await.json()["Id"].as_str().unwrap().to_owned();
+    app.post(format!("/Playlists/{list}/Users/{}", editor.id.simple())).header("authorization", auth(&owner_token)).json(serde_json::json!({ "CanEdit": true })).await.assert_no_content();
+    app.post(format!("/Playlists/{list}/Users/{}", reader.id.simple())).header("authorization", auth(&owner_token)).json(serde_json::json!({ "CanEdit": false })).await.assert_no_content();
+    app.get(format!("/Playlists/{list}/Users")).header("authorization", auth(&editor_token)).await.assert_forbidden();
+    let rows = app.get(format!("/Playlists/{list}/Users")).header("authorization", auth(&owner_token)).await.json();
+    assert_eq!(rows.as_array().unwrap().len(), 2);
+
+    app.post(format!("/playlists/{list}")).header("authorization", auth(&editor_token)).json(serde_json::json!({ "Users": [] })).await.assert_no_content();
+    let rows = app.get(format!("/Playlists/{list}/Users")).header("authorization", auth(&owner_token)).await.json();
+    assert!(rows.as_array().unwrap().is_empty());
+    Ok(())
+}

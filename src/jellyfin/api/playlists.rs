@@ -188,17 +188,14 @@ pub async fn store(Authenticated(me): Authenticated<User>, Query(query): Query<P
     for share in input.users.unwrap_or_default() {
         set_share(&list, parse_id(&share.user_id).or_abort(404)?, share.can_edit).await?;
     }
-    let ids: Vec<Uuid> = input.ids.unwrap_or_default().iter().map(String::as_str).filter_map(parse_id).chain(csv_ids(&query.ids)).collect();
+    let ids: Vec<Uuid> = if query.ids.is_empty() { input.ids.unwrap_or_default().iter().map(String::as_str).filter_map(parse_id).collect() } else { csv_ids(&query.ids) };
     append(&user, &list, ids, None).await?;
     Ok(Json(Created { id: list.id.simple().to_string() }))
 }
 
 /// `POST /playlists/{id}`: `Ids` replaces every entry; sharing needs the owner.
 pub async fn update(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Valid(input): Valid<PlaylistInput>) -> laravel::Result<NoContent> {
-    let mut list = match input.users.is_some() {
-        true => owned(&user, &id).await?,
-        false => editable(&user, &id).await?,
-    };
+    let mut list = editable(&user, &id).await?;
     if let Some(name) = input.name.filter(|n| !n.trim().is_empty()) {
         let sort_name = Item::sort_key(&name);
         update!(list { name: name, sort_name: sort_name }).await?;
@@ -216,8 +213,15 @@ pub async fn update(Authenticated(user): Authenticated<User>, Params(id): Params
         })
         .await?;
     }
-    for share in input.users.unwrap_or_default() {
-        set_share(&list, parse_id(&share.user_id).or_abort(404)?, share.can_edit).await?;
+    if let Some(users) = input.users {
+        let mut keep = Vec::new();
+        for share in &users {
+            keep.push(parse_id(&share.user_id).or_abort(404)?);
+        }
+        PlaylistUser::query().filter(PlaylistUser::playlist_id.eq(list.id) & PlaylistUser::is_owner.eq(false) & PlaylistUser::user_id.is_not_in(&keep)).delete().await?;
+        for (share, other) in users.iter().zip(keep) {
+            set_share(&list, other, share.can_edit).await?;
+        }
     }
     Ok(NoContent)
 }
@@ -389,17 +393,24 @@ pub async fn move_item(Authenticated(user): Authenticated<User>, Params((id, ent
     Ok(NoContent)
 }
 
-/// `GET /playlists/{id}/users`: everyone with a row, the owner included.
+/// `GET /playlists/{id}/users`: the owner only; the owner's own row is left out.
 pub async fn users(Authenticated(user): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Json<Vec<PlaylistUser>>> {
-    let list = readable(&user, &id).await?;
-    Ok(Json(PlaylistUser::query().filter(PlaylistUser::playlist_id.eq(list.id)).get().await?))
+    let list = owned(&user, &id).await?;
+    Ok(Json(PlaylistUser::query().filter(PlaylistUser::playlist_id.eq(list.id) & PlaylistUser::is_owner.eq(false)).get().await?))
 }
 
-/// `GET /playlists/{id}/users/{user_id}`
+/// `GET /playlists/{id}/users/{user_id}`: the owner reads their own row; an editor or the user themself reads any row.
 pub async fn user(Authenticated(user): Authenticated<User>, Params((id, other)): Params<(String, String)>) -> laravel::Result<Json<PlaylistUser>> {
     let list = readable(&user, &id).await?;
-    let row = grant(&list, parse_id(&other).or_abort(404)?).await?.or_abort(404)?;
-    Ok(Json(row))
+    let mine = grant(&list, user.id).await?;
+    if mine.as_ref().is_some_and(|row| row.is_owner) {
+        return Ok(Json(mine.or_abort(404)?));
+    }
+    let other = parse_id(&other).or_abort(404)?;
+    if !(other == user.id || mine.is_some_and(|row| row.can_edit)) {
+        return Err(laravel::abort(403));
+    }
+    Ok(Json(grant(&list, other).await?.or_abort(404)?))
 }
 
 /// `POST /playlists/{id}/users/{user_id}`: shares with a user, or changes their `CanEdit`.
@@ -413,14 +424,11 @@ pub async fn share_with(Authenticated(user): Authenticated<User>, Params((id, ot
     Ok(NoContent)
 }
 
-/// `DELETE /playlists/{id}/users/{user_id}`: the owner cannot be removed.
+/// `DELETE /playlists/{id}/users/{user_id}`: the owner or an editor; the owner's row stays.
 pub async fn unshare(Authenticated(user): Authenticated<User>, Params((id, other)): Params<(String, String)>) -> laravel::Result<NoContent> {
-    let list = owned(&user, &id).await?;
+    let list = editable(&user, &id).await?;
     let target = parse_id(&other).or_abort(404)?;
-    if target == user.id {
-        return Err(laravel::abort(403));
-    }
-    PlaylistUser::query().filter(PlaylistUser::playlist_id.eq(list.id) & PlaylistUser::user_id.eq(target)).delete().await?;
+    PlaylistUser::query().filter(PlaylistUser::playlist_id.eq(list.id) & PlaylistUser::user_id.eq(target) & PlaylistUser::is_owner.eq(false)).delete().await?;
     Ok(NoContent)
 }
 
