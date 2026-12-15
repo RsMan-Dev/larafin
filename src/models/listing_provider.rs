@@ -12,7 +12,7 @@ pub struct GuideChannel {
     pub name: String,
 }
 
-/// An XMLTV guide, by URL or by path on the media disk; `channels` lists its channel ids for the mapping screen.
+/// An XMLTV guide, by URL or by path on the media disk, or a SchedulesDirect account; `channels` lists its channel ids for the mapping screen.
 #[model(table = "listing_providers")]
 pub struct ListingProvider {
     pub id: Uuid,
@@ -21,6 +21,10 @@ pub struct ListingProvider {
     pub channels: db::Json<Vec<GuideChannel>>,
     #[serde(skip)]
     pub password: Option<Encrypted<String>>,
+    pub username: Option<String>,
+    pub listings_id: Option<String>,
+    pub zip_code: Option<String>,
+    pub country: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }

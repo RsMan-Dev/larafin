@@ -111,7 +111,7 @@ pub async fn save_image(facts: &Facts<'_>, path: &str) -> Option<Image> {
         let response = client::get(url).await.ok().filter(|r| r.successful())?;
         response.bytes().to_vec()
     } else {
-        std::fs::read(disk_file("media", url.trim_start_matches('/')).ok()?).ok()?
+        std::fs::read(disk_file(crate::jellyfin::api::images::guide_disk(url), url.trim_start_matches('/')).ok()?).ok()?
     };
     let format = image::guess_format(&bytes).ok()?;
     let (width, height) = image::ImageReader::with_format(std::io::Cursor::new(&bytes), format).into_dimensions().ok()?;

@@ -107,17 +107,28 @@ async fn chapter(id: Uuid, index: usize) -> laravel::Result<Response> {
     serve_file(&disk, &key, false)
 }
 
-/// A channel's logo or a programme's guide icon: redirected when it is a web address, else read from the media disk.
+/// The disk of a guide image's stored path: the downloads of the local cache, else the media disk.
+pub(crate) fn guide_disk(path: &str) -> &'static str {
+    if path.starts_with("images/uploads/") { "local" } else { "media" }
+}
+
+/// A channel's logo or a programme's guide icon: redirected when it is a web address, else read from the guide's disk.
 async fn channel_logo(id: Uuid, kind: &str) -> laravel::Result<Response> {
     let logo = match Channel::find(id).await? {
-        Some(channel) => channel.logo,
-        None => Program::find(id).await?.and_then(|p| p.image_url),
+        Some(channel) => channel.logo.filter(|_| kind == "Primary"),
+        None => Program::find(id).await?.and_then(|p| match kind {
+            "Primary" => p.image_url,
+            "Thumb" => p.thumb_image_url,
+            "Backdrop" => p.backdrop_image_url,
+            "Logo" => p.logo_image_url,
+            _ => None,
+        }),
     };
-    let logo = logo.filter(|_| kind == "Primary").or_abort(404)?;
+    let logo = logo.or_abort(404)?;
     if logo.starts_with("http://") || logo.starts_with("https://") {
         return Ok(Redirect::to(logo).into_response());
     }
-    serve_file(&storage::disk("media")?, logo.trim_start_matches('/'), false)
+    serve_file(&storage::disk(guide_disk(&logo))?, logo.trim_start_matches('/'), false)
 }
 
 /// `GET /persons/{name}/images/{type}/{index?}`: the same images, from `people.images`.

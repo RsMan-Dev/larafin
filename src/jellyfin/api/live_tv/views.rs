@@ -205,8 +205,9 @@ impl Program {
             ..name_user_data("Program", &self.title, &self.id.simple().to_string(), false)
         };
         let media_type = if view.channel_names.is_some() { "Video" } else { "Unknown" };
-        let image_tags = self.image_url.iter().map(|url| (Text::borrowed("Primary"), logo_tag(url))).collect();
-        BaseItem { channel_id: Some(self.channel_id.simple().to_string()), image_tags: Some(image_tags), user_data: Some(user_data),
+        let tags = [("Primary", &self.image_url), ("Thumb", &self.thumb_image_url), ("Logo", &self.logo_image_url)];
+        let image_tags = tags.into_iter().filter_map(|(kind, url)| Some((Text::borrowed(kind), logo_tag(url.as_deref()?)))).collect();
+        BaseItem { channel_id: Some(self.channel_id.simple().to_string()), image_tags: Some(image_tags), backdrop_image_tags: Some(self.backdrop_image_url.as_deref().map(logo_tag).into_iter().collect()), user_data: Some(user_data),
             ..BaseItem::new("Program", self.id.simple().to_string(), self.title.as_str(), view.server_id.clone(), media_type) }
     }
 

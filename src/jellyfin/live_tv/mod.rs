@@ -8,4 +8,5 @@ pub mod m3u;
 pub mod metadata;
 pub mod options;
 pub mod recorder;
+pub mod schedules_direct;
 pub mod xmltv;

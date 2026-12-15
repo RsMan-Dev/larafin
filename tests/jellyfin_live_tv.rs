@@ -3,7 +3,7 @@ use app::models::{Channel, GuideChannel, ListingProvider, Program, TunerHost, Us
 use laravel::db;
 use laravel::time::Timestamp;
 use laravel::http::client;
-use laravel::model::create;
+use laravel::model::{create, update};
 use laravel::testing::prelude::*;
 use serde_json::json;
 
@@ -487,3 +487,151 @@ async fn a_channel_carries_the_likes_of_its_user(app: Application) -> laravel::R
     Ok(())
 }
 
+
+const PNG: &[u8] = &[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4, 0x89, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9C, 0x63, 0x60, 0xF8, 0xCF, 0xC0, 0xF0, 0x1F, 0x00, 0x05, 0x00, 0x02, 0x01, 0xA5, 0xC1, 0xA1, 0xF9, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82];
+const RELATIVE: &[u8] = br#"[{"programID":"EP00000000","data":[{"uri":"assets/poster.jpg","width":"400","height":"600","text":"yes"}]}]"#;
+const GONE: &[u8] = br#"[{"programID":"EP00000000","data":[{"uri":"assets/gone.jpg","width":"400","height":"600","text":"yes"}]}]"#;
+
+fn sd_fake(token: &str) -> client::HttpFake {
+    let absolute = br#"[{"programID":"EP00000000","data":[{"uri":"https://img.test/wide.jpg","width":"1280","height":"720","text":"yes"},{"uri":"https://img.test/poster.jpg","width":"400","height":"600","text":"yes"}]}]"#;
+    sd_fake_with(token, absolute, client::response().body(PNG.to_vec()))
+}
+
+fn sd_fake_with(token: &str, metadata: &[u8], image: impl Into<client::FakeHandler>) -> client::HttpFake {
+    let airing = Timestamp::from_second(laravel::now().timestamp().as_second() + 3600).unwrap().to_string();
+    client::fake()
+        .with("tuner.test/lineup.m3u*", client::response().body(PLAYLIST.as_bytes().to_vec()))
+        .with("json.schedulesdirect.org/20141201/token*", client::response().body(format!(r#"{{"code":0,"message":"OK","token":"{token}"}}"#).into_bytes()))
+        .with("json.schedulesdirect.org/20141201/status*", client::response().body(br#"{"code":0,"systemStatus":[{"status":"Online"}]}"#.to_vec()))
+        .with("json.schedulesdirect.org/20141201/lineups/USA-NY-1*", client::response().body(br#"{"code":0,"map":[{"stationID":"10021","channel":"5"},{"stationID":"10022","channel":"6"}],"stations":[{"stationID":"10021","name":"Five News"},{"stationID":"10022","name":"Six"}]}"#.to_vec()))
+        .with("json.schedulesdirect.org/20141201/lineups*", client::response().body(br#"{"code":0,"lineups":[{"lineup":"USA-NY-1"}]}"#.to_vec()))
+        .with("json.schedulesdirect.org/20141201/headends*", client::response().body(br#"[{"headend":"OTA","lineups":[{"name":"Local","lineup":"USA-NY-1","uri":"/20141201/lineups/USA-NY-1"}]}]"#.to_vec()))
+        .with("json.schedulesdirect.org/20141201/schedules*", client::response().body(format!(r#"[{{"stationID":"10021","code":0,"programs":[{{"programID":"EP0000000001","airDateTime":"{airing}","duration":1800,"new":true}}]}}]"#).into_bytes()))
+        .with("json.schedulesdirect.org/20141201/programs*", client::response().body(br#"[{"programID":"EP0000000001","titles":[{"title120":"Evening News"}],"episodeTitle150":"Late Edition","descriptions":{"description1000":[{"description":"Headlines."}]},"genres":["News"],"entityType":"Episode","metadata":[{"Gracenote":{"season":2,"episode":5}}],"contentRating":[{"code":"TVPG"}],"hasImageArtwork":true}]"#.to_vec()))
+        .with("json.schedulesdirect.org/20141201/metadata/programs/*", client::response().body(metadata.to_vec()))
+        .with("json.schedulesdirect.org/20141201/image/*", image)
+        .prevent_stray_requests()
+}
+
+#[laravel::test]
+async fn schedules_direct_checks_the_account_and_guides_the_mapped_stations(app: Application) -> laravel::Result<()> {
+    let _local = laravel::storage::fake("local")?;
+    let http = sd_fake("tok-1");
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let t = token(&app, &admin).await;
+    let auth = format!("MediaBrowser Token=\"{}\"", t);
+    app.post("/LiveTv/TunerHosts").header("authorization", &auth).json(json!({ "Type": "m3u", "Url": "https://tuner.test/lineup.m3u" })).await.assert_ok();
+    app.post("/LiveTv/ListingProviders?pw=secret&validateLogin=true&validateListings=true").header("authorization", &auth).json(json!({ "Type": "SchedulesDirect", "Username": "rsman-sd", "ListingsId": "USA-NY-1" })).await.assert_ok();
+    http.assert_sent(|r| r.url().contains("/token"));
+    http.assert_sent(|r| r.url().contains("/lineups"));
+
+    let mut news = Channel::query().get().await?.into_iter().find(|c| c.name == "News One").unwrap();
+    update!(news { guide_id: Some("10021".to_owned()) }).await?;
+    guide::refresh().await?;
+
+    http.assert_sent(|r| r.url().contains("/schedules") && r.data()[0]["stationID"] == "10021");
+    assert!(http.sent().iter().all(|r| !(r.url().contains("/schedules") && r.data()[0]["stationID"] == "10022")), "an unmapped station is not asked");
+    let providers = ListingProvider::query().get().await?;
+    assert_eq!(providers.len(), 1);
+    assert_eq!(providers[0].username.as_deref(), Some("rsman-sd"));
+    assert_eq!(providers[0].channels.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["Five News", "Six"]);
+    let programs = Program::query().get().await?;
+    assert_eq!(programs.len(), 1, "{programs:?}");
+    assert_eq!(programs[0].title, "Evening News");
+    assert_eq!(programs[0].episode_title.as_deref(), Some("Late Edition"));
+    assert!(programs[0].is_series);
+    assert_eq!((programs[0].season_number, programs[0].episode_number), (Some(2), Some(5)));
+    assert_eq!(programs[0].image_url.as_deref(), Some("https://img.test/poster.jpg"));
+    assert_eq!((programs[0].thumb_image_url.as_deref(), programs[0].backdrop_image_url.as_deref()), (Some("https://img.test/wide.jpg"), None));
+    Ok(())
+}
+
+#[laravel::test]
+async fn schedules_direct_refuses_a_bad_login_and_a_missing_username(app: Application) -> laravel::Result<()> {
+    let _local = laravel::storage::fake("local")?;
+    let _http = client::fake()
+        .with("json.schedulesdirect.org/20141201/token*", client::response().body(br#"{"code":4001,"message":"INVALID_USERNAME"}"#.to_vec()))
+        .prevent_stray_requests();
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let t = token(&app, &admin).await;
+    let auth = format!("MediaBrowser Token=\"{}\"", t);
+    app.post("/LiveTv/ListingProviders?pw=secret&validateLogin=true").header("authorization", &auth).json(json!({ "Type": "SchedulesDirect", "Username": "rsman-bad" })).await.assert_status(401);
+    app.post("/LiveTv/ListingProviders?pw=secret&validateLogin=true").header("authorization", &auth).json(json!({ "Type": "SchedulesDirect" })).await.assert_status(400);
+    assert!(ListingProvider::query().get().await?.is_empty());
+    Ok(())
+}
+
+#[laravel::test]
+async fn schedules_direct_stops_while_the_service_reports_offline(app: Application) -> laravel::Result<()> {
+    let _local = laravel::storage::fake("local")?;
+    let _http = client::fake()
+        .with("json.schedulesdirect.org/20141201/token*", client::response().body(br#"{"code":0,"message":"OK","token":"t"}"#.to_vec()))
+        .with("json.schedulesdirect.org/20141201/status*", client::response().body(br#"{"code":0,"systemStatus":[{"status":"Offline","message":"down"}]}"#.to_vec()))
+        .prevent_stray_requests();
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let t = token(&app, &admin).await;
+    let auth = format!("MediaBrowser Token=\"{}\"", t);
+    for _ in 0..2 {
+        app.post("/LiveTv/ListingProviders?pw=secret&validateLogin=true&validateListings=true").header("authorization", &auth).json(json!({ "Type": "SchedulesDirect", "Username": "rsman-offline", "ListingsId": "USA-NY-1" })).await.assert_status(500);
+    }
+    assert!(ListingProvider::query().get().await?.is_empty());
+    Ok(())
+}
+
+#[laravel::test]
+async fn schedules_direct_downloads_a_relative_image_with_the_token(app: Application) -> laravel::Result<()> {
+    let _local = laravel::storage::fake("local")?;
+    let http = sd_fake_with("tok-2", RELATIVE, client::response().body(PNG.to_vec()));
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let t = token(&app, &admin).await;
+    let auth = format!("MediaBrowser Token=\"{}\"", t);
+    app.post("/LiveTv/TunerHosts").header("authorization", &auth).json(json!({ "Type": "m3u", "Url": "https://tuner.test/lineup.m3u" })).await.assert_ok();
+    app.post("/LiveTv/ListingProviders?pw=secret&validateLogin=true&validateListings=true").header("authorization", &auth).json(json!({ "Type": "SchedulesDirect", "Username": "rsman-relative", "ListingsId": "USA-NY-1" })).await.assert_ok();
+    let mut news = Channel::query().get().await?.into_iter().find(|c| c.name == "News One").unwrap();
+    update!(news { guide_id: Some("10021".to_owned()) }).await?;
+    guide::refresh().await?;
+
+    http.assert_sent(|r| r.url().contains("/image/assets/poster.jpg") && r.url().contains("token=tok-2"));
+    let programs = Program::query().get().await?;
+    assert!(programs[0].image_url.as_deref().is_some_and(|p| p.starts_with("images/uploads/")), "{programs:?}");
+    Ok(())
+}
+
+#[laravel::test]
+async fn schedules_direct_remembers_an_image_not_found_and_does_not_ask_again(app: Application) -> laravel::Result<()> {
+    let _local = laravel::storage::fake("local")?;
+    let image = client::sequence()
+        .push(client::response().body(br#"{"code":5000,"message":"IMAGE_NOT_FOUND"}"#.to_vec()))
+        .push(client::response().body(PNG.to_vec()));
+    let http = sd_fake_with("tok-3", GONE, image);
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let t = token(&app, &admin).await;
+    let auth = format!("MediaBrowser Token=\"{}\"", t);
+    app.post("/LiveTv/TunerHosts").header("authorization", &auth).json(json!({ "Type": "m3u", "Url": "https://tuner.test/lineup.m3u" })).await.assert_ok();
+    app.post("/LiveTv/ListingProviders?pw=secret&validateLogin=true&validateListings=true").header("authorization", &auth).json(json!({ "Type": "SchedulesDirect", "Username": "rsman-gone", "ListingsId": "USA-NY-1" })).await.assert_ok();
+    let mut news = Channel::query().get().await?.into_iter().find(|c| c.name == "News One").unwrap();
+    update!(news { guide_id: Some("10021".to_owned()) }).await?;
+    guide::refresh().await?;
+    guide::refresh().await?;
+
+    assert_eq!(http.sent().iter().filter(|r| r.url().contains("/image/")).count(), 1);
+    assert_eq!(Program::query().get().await?[0].image_url, None);
+    Ok(())
+}
+
+#[laravel::test]
+async fn schedules_direct_lineups_are_the_headends_of_the_postal_code(app: Application) -> laravel::Result<()> {
+    let _local = laravel::storage::fake("local")?;
+    let _http = sd_fake("tok-2");
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let t = token(&app, &admin).await;
+    let auth = format!("MediaBrowser Token=\"{}\"", t);
+    let saved = app.post("/LiveTv/ListingProviders?pw=secret").header("authorization", &auth).json(json!({ "Type": "SchedulesDirect", "Username": "rsman-lineup" })).await.assert_ok().json();
+    let id = saved["Id"].as_str().unwrap().to_owned();
+    assert!(saved.get("Password").is_none(), "{saved}");
+    let lineups = app.get(format!("/LiveTv/ListingProviders/Lineups?id={id}&type=SchedulesDirect&location=10001&country=USA")).header("authorization", &auth).await.assert_ok().json();
+    app.get("/LiveTv/ListingProviders/Lineups?type=SchedulesDirect&location=10001&country=USA").header("authorization", &auth).await.assert_status(401);
+    assert_eq!(lineups[0]["Id"], "USA-NY-1", "{lineups}");
+    assert_eq!(lineups[0]["Name"], "Local", "{lineups}");
+    Ok(())
+}

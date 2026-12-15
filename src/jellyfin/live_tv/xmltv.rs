@@ -6,6 +6,16 @@ use laravel::time::fmt::strtime;
 use crate::models::GuideChannel;
 use crate::xml::{Node, tree};
 
+/// The flags a programme shows in the guide; each provider reads them its own way.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Kinds {
+    pub movie: bool,
+    pub series: bool,
+    pub news: bool,
+    pub sports: bool,
+    pub kids: bool,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct GuideProgram {
     pub channel: String,
@@ -15,6 +25,7 @@ pub struct GuideProgram {
     pub sub_title: Option<String>,
     pub desc: Option<String>,
     pub categories: Vec<String>,
+    pub kinds: Kinds,
     /// Season and episode from `<episode-num system="xmltv_ns">`, counted from one.
     pub season: Option<i32>,
     pub episode: Option<i32>,
@@ -24,6 +35,9 @@ pub struct GuideProgram {
     pub is_live: bool,
     pub is_premiere: bool,
     pub icon: Option<String>,
+    pub thumb: Option<String>,
+    pub backdrop: Option<String>,
+    pub logo: Option<String>,
     /// The first `<star-rating><value>` on the 0-10 scale: `3/5` is 6.0, a bare value is taken as it is.
     pub community_rating: Option<f64>,
     /// The first `<rating><value>`, as Jellyfin's `OfficialRating`.
@@ -60,7 +74,7 @@ fn guide_channel(node: &Node) -> Option<GuideChannel> {
 fn guide_program(node: &Node) -> Option<GuideProgram> {
     let has = |name: &str| node.kids.iter().any(|k| k.name == name);
     let episode = node.kids.iter().find(|k| k.name == "episode-num" && k.attr("system") == Some("xmltv_ns")).map(|k| xmltv_ns(&k.text));
-    Some(GuideProgram {
+    let mut program = GuideProgram {
         channel: node.attr("channel")?.to_owned(),
         start: xmltv_time(node.attr("start")?)?,
         stop: xmltv_time(node.attr("stop")?)?,
@@ -68,17 +82,42 @@ fn guide_program(node: &Node) -> Option<GuideProgram> {
         sub_title: child(node, "sub-title"),
         desc: child(node, "desc"),
         categories: node.kids.iter().filter(|k| k.name == "category").map(|k| k.text.clone()).collect(),
+        kinds: Kinds::default(),
         season: episode.and_then(|e| e.0),
         episode: episode.and_then(|e| e.1),
         year: child(node, "date").and_then(|d| d.get(..4)?.parse().ok()),
         is_repeat: has("previously-shown") && !has("new"),
         is_live: has("live"),
         is_premiere: has("premiere"),
+        thumb: None,
+        backdrop: None,
+        logo: None,
         icon: node.kids.iter().find(|k| k.name == "icon").and_then(|k| k.attr("src")).filter(|s| !s.is_empty()).map(str::to_owned),
         rating: node.kids.iter().find(|k| k.name == "rating").and_then(|r| child(r, "value")),
         community_rating: star_rating(node),
-    })
+    };
+    // Jellyfin's XmlTv reads the flags from the categories, and a film has no episode (XmlTvListingsProvider.cs:262-330).
+    let movie = program.has(&MOVIE);
+    program.kinds = Kinds {
+        movie,
+        series: !movie && (episode.is_some() || program.sub_title.is_some()),
+        news: program.has(&NEWS),
+        sports: program.has(&SPORTS),
+        kids: program.has(&KIDS),
+    };
+    if movie {
+        program.sub_title = None;
+        program.season = None;
+        program.episode = None;
+    }
+    Some(program)
 }
+
+// Jellyfin's default category lists (ListingsProviderInfo.cs:13-17).
+const MOVIE: [&str; 1] = ["movie"];
+const NEWS: [&str; 4] = ["news", "journalism", "documentary", "current affairs"];
+const SPORTS: [&str; 4] = ["sports", "basketball", "baseball", "football"];
+const KIDS: [&str; 5] = ["kids", "family", "children", "childrens", "disney"];
 
 /// `0 . 4 . 0/1`: zero-based season and episode, either of them may be missing.
 fn xmltv_ns(text: &str) -> (Option<i32>, Option<i32>) {

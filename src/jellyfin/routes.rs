@@ -265,7 +265,6 @@ pub fn routes(route: &mut Router) {
         route.get("/LiveTv/ListingProviders/Default", api(live_tv::default_listing_provider));
         route.get("/LiveTv/ListingProviders/Lineups", api(live_tv::lineups));
         route.get("/LiveTv/ListingProviders/SchedulesDirect/Countries", api(live_tv::countries));
-        route.get("/LiveTv/ListingProviders/SchedulesDirect/Headends", api(live_tv::headends));
         route.get("/LiveTv/ChannelMappingOptions", api(live_tv::channel_mapping_options));
         route.post("/LiveTv/ChannelMappings", api(live_tv::map_channel));
         route.get("/LiveTv/Info", api(live_tv::info));

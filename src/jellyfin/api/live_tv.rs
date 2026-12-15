@@ -27,7 +27,7 @@ use crate::jellyfin::api::{dashboard, items, playback};
 use crate::jellyfin::auth;
 use crate::jellyfin::configuration::{ListingsProviderInfo, TunerHostInfo};
 use crate::jellyfin::item_attributes::ticks_time;
-use crate::jellyfin::live_tv::{guide, hdhomerun, hls};
+use crate::jellyfin::live_tv::{guide, hdhomerun, hls, schedules_direct};
 use crate::jellyfin::media;
 use crate::jellyfin::resources::{self, NameId, csv_ids};
 use crate::jellyfin::scoped::Scoped;
@@ -258,9 +258,6 @@ pub struct LivePlayback {
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
-pub struct Countries {}
-
-#[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct TunerType {
     name: &'static str,
@@ -397,22 +394,77 @@ pub async fn reset_tuner(Authenticated(me): Authenticated<User>) -> laravel::Res
     Ok(NoContent)
 }
 
-/// `POST /live_tv/listing_providers`: an XMLTV guide by URL or by path on the media disk.
-pub async fn store_listing_provider(Authenticated(me): Authenticated<User>, Valid(info): Valid<ListingsProviderInfo>) -> laravel::Result<Json<ListingsProviderInfo>> {
+#[laravel::query]
+#[derive(schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SaveOptions {
+    pw: Option<String>,
+    validate_login: Option<bool>,
+    validate_listings: Option<bool>,
+}
+
+#[laravel::query]
+#[derive(schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct LineupQuery {
+    id: Option<String>,
+    #[serde(rename = "type")]
+    type_: Option<String>,
+    location: Option<String>,
+    country: Option<String>,
+}
+
+/// `POST /live_tv/listing_providers`: an XMLTV guide by URL or by path on the media disk, or a SchedulesDirect account.
+/// As Jellyfin's `AddListingProvider`, a `pw` is hashed into the password before the validation.
+pub async fn store_listing_provider(Authenticated(me): Authenticated<User>, Query(q): Query<SaveOptions>, Valid(info): Valid<ListingsProviderInfo>) -> laravel::Result<Json<ListingsProviderInfo>> {
     me.authorize(AdminPolicy::manage, ()).await?;
-    let (kind, path) = (info.type_.unwrap_or_default(), info.path.unwrap_or_default());
-    if kind != "xmltv" || path.is_empty() || path.split('/').any(|s| s == "..") {
-        return Err(laravel::abort(400));
-    }
-    // As Jellyfin's XmlTv Validate: a local file must exist, a URL is taken as valid; its error is an unhandled 500.
-    if !path.starts_with("http") && !storage::disk("media")?.exists(guide::media_path(&path)).await? {
-        return Err(laravel::abort(500));
-    }
-    let password = info.password.filter(|p| !p.is_empty());
-    let provider = create!(ListingProvider { kind, path, channels: db::Json(Vec::new()), password }).await?;
+    let kind = info.type_.unwrap_or_default();
+    let password = match q.pw.filter(|p| !p.is_empty()) {
+        Some(pw) => Some(schedules_direct::password_hash(&pw)),
+        None => info.password.filter(|p| !p.is_empty()),
+    };
+    let provider = match kind.as_str() {
+        "xmltv" => {
+            let path = info.path.unwrap_or_default();
+            if path.is_empty() || path.split('/').any(|s| s == "..") {
+                return Err(laravel::abort(400));
+            }
+            // As Jellyfin's XmlTv Validate: a local file must exist, a URL is taken as valid; its error is an unhandled 500.
+            if !path.starts_with("http") && !storage::disk("media")?.exists(guide::media_path(&path)).await? {
+                return Err(laravel::abort(500));
+            }
+            create!(ListingProvider { kind, path, channels: db::Json(Vec::new()), password }).await?
+        }
+        "SchedulesDirect" => {
+            let (username, lineup) = (info.username.clone().unwrap_or_default(), info.listings_id.clone().unwrap_or_default());
+            let account = schedules_direct::Account { username: &username, password: password.as_deref().unwrap_or_default(), lineup: &lineup };
+            schedules_direct::validate(account, q.validate_login.unwrap_or(false), q.validate_listings.unwrap_or(false)).await?;
+            create!(ListingProvider {
+                kind,
+                path: String::new(),
+                channels: db::Json(Vec::new()),
+                password,
+                username: info.username,
+                listings_id: info.listings_id,
+                zip_code: info.zip_code,
+                country: info.country,
+            })
+            .await?
+        }
+        _ => return Err(laravel::abort(400)),
+    };
     store_listing_providers().await?;
     refresh_guide().await;
-    Ok(Json(ListingsProviderInfo { id: Some(provider.id.simple().to_string()), type_: Some(provider.kind), path: Some(provider.path), ..Default::default() }))
+    Ok(Json(ListingsProviderInfo {
+        id: Some(provider.id.simple().to_string()),
+        type_: Some(provider.kind),
+        path: Some(provider.path).filter(|p| !p.is_empty()),
+        username: provider.username,
+        listings_id: provider.listings_id,
+        zip_code: provider.zip_code,
+        country: provider.country,
+        ..Default::default()
+    }))
 }
 
 /// `DELETE /live_tv/listing_providers?id=`
@@ -457,23 +509,31 @@ pub async fn default_listing_provider(Authenticated(me): Authenticated<User>) ->
     }))
 }
 
-/// `GET /live_tv/listing_providers/lineups?id=`: the guide channels of the provider; without a known provider (SchedulesDirect's lineups are not offered) it is a 404, as Jellyfin's ResourceNotFound.
-pub async fn lineups(Authenticated(me): Authenticated<User>, Query(q): Query<Target>) -> laravel::Result<Json<Vec<NameId>>> {
+/// `GET /live_tv/listing_providers/lineups?id=&type=&location=&country=`: a SchedulesDirect account's headends for the postal code,
+/// else the guide channels of the provider. Without a provider id a SchedulesDirect lookup has no account, so it is a 400.
+pub async fn lineups(Authenticated(me): Authenticated<User>, Query(q): Query<LineupQuery>) -> laravel::Result<Json<Vec<NameId>>> {
     me.authorize(AdminPolicy::live_tv_access, ()).await?;
+    if q.id.as_deref().is_none_or(str::is_empty) && q.type_.as_deref() == Some("SchedulesDirect") {
+        return Err(laravel::abort(401));
+    }
     let provider = ListingProvider::find(uuid(q.id.as_deref())?).await?.or_abort(404)?;
+    if provider.kind == "SchedulesDirect" {
+        let (username, password) = (provider.username.clone().unwrap_or_default(), provider.password.as_ref().map(|p| p.as_str().to_owned()).unwrap_or_default());
+        let account = schedules_direct::Account { username: &username, password: &password, lineup: "" };
+        let mut session = schedules_direct::Session::open(account).await?;
+        session.check_online().await?;
+        let headends = session.headends(q.country.as_deref().unwrap_or_default(), q.location.as_deref().unwrap_or_default()).await?;
+        return Ok(Json(headends.into_iter().map(|(name, id)| NameId { name, id }).collect()));
+    }
     Ok(Json(provider.channels.iter().map(|c| NameId { name: c.name.clone(), id: c.id.clone() }).collect()))
 }
 
-/// `GET /live_tv/listing_providers/schedules_direct/countries`
-pub async fn countries(Authenticated(me): Authenticated<User>) -> laravel::Result<Json<Countries>> {
+/// `GET /live_tv/listing_providers/schedules_direct/countries`: SchedulesDirect's own list, passed on as it answers.
+pub async fn countries(Authenticated(me): Authenticated<User>) -> laravel::Result<Json<serde_json::Value>> {
     me.authorize(AdminPolicy::manage, ()).await?;
-    Ok(Json(Countries {}))
+    Ok(Json(schedules_direct::countries().await?))
 }
 
-/// `GET /live_tv/listing_providers/schedules_direct/headends`: SchedulesDirect is not offered, so no headend exists.
-pub async fn headends(Authenticated(_): Authenticated<User>) -> Json<[NameId; 0]> {
-    Json([])
-}
 
 /// `GET /live_tv/channel_mapping_options?providerId=`: the tuner channels, the guide's channels and the pairs mapped so far.
 pub async fn channel_mapping_options(Authenticated(me): Authenticated<User>, Query(q): Query<Target>) -> laravel::Result<Json<MappingOptions>> {

@@ -10,6 +10,7 @@ use laravel::str::Uuid;
 use laravel::time::Timestamp;
 
 use super::m3u::TunerChannel;
+use super::schedules_direct::{self, Account};
 use super::xmltv::GuideProgram;
 use super::{hdhomerun, m3u, xmltv};
 use crate::models::{Channel, ListingProvider, Program, TunerHost};
@@ -26,13 +27,38 @@ pub async fn refresh() -> laravel::Result<()> {
         sync_channels(&host, found).await?;
     }
     for mut provider in ListingProvider::query().get().await? {
-        let (channels, programs) = xmltv::parse_xmltv(&fetch(&provider.path).await?);
+        let (channels, programs) = if provider.kind == "SchedulesDirect" {
+            // A failed account keeps its channels and programmes, as the other providers' failures do not.
+            match schedules_direct(&provider).await {
+                Ok(found) => found,
+                Err(error) => {
+                    tracing::warn!(?error, "SchedulesDirect guide skipped");
+                    continue;
+                }
+            }
+        } else {
+            xmltv::parse_xmltv(&fetch(&provider.path).await?)
+        };
         update!(provider { channels: db::Json(channels) }).await?;
         sync_programs(&programs).await?;
     }
     let cutoff = Timestamp::from_second(laravel::now().timestamp().as_second() - KEEP_SECONDS)?;
     Program::query().filter(Program::end_date.lt(cutoff)).delete().await?;
     Ok(())
+}
+
+/// SchedulesDirect's lineup as the provider's channels, and the programmes of the stations mapped by hand.
+async fn schedules_direct(provider: &ListingProvider) -> laravel::Result<(Vec<crate::models::GuideChannel>, Vec<GuideProgram>)> {
+    let username = provider.username.clone().unwrap_or_default();
+    let password = provider.password.as_ref().map(|p| p.as_str().to_owned()).unwrap_or_default();
+    let lineup = provider.listings_id.clone().unwrap_or_default();
+    let mut session = schedules_direct::Session::open(Account { username: &username, password: &password, lineup: &lineup }).await?;
+    session.check_online().await?;
+    let stations = session.stations().await?;
+    let mapped: HashSet<String> = Channel::query().get().await?.into_iter().filter_map(|c| c.guide_id).collect();
+    let wanted: Vec<String> = stations.iter().map(|s| s.id.clone()).filter(|id| mapped.contains(id)).collect();
+    let programs = session.programs(&wanted).await;
+    Ok((stations, programs))
 }
 
 /// Creates, updates and drops the tuner's channels by stream URL; a mapping set by hand is kept.
@@ -71,16 +97,13 @@ async fn sync_programs(programs: &[GuideProgram]) -> laravel::Result<()> {
     Ok(())
 }
 
-const UPDATED: [&str; 19] = [
+const UPDATED: [&str; 22] = [
     "title", "episode_title", "overview", "end_date", "categories", "is_movie", "is_series", "is_news", "is_sports", "is_kids",
-    "season_number", "episode_number", "production_year", "is_repeat", "is_live", "is_premiere", "image_url", "official_rating", "community_rating",
+    "season_number", "episode_number", "production_year", "is_repeat", "is_live", "is_premiere", "image_url", "official_rating", "community_rating", "thumb_image_url", "backdrop_image_url", "logo_image_url",
 ];
 
-/// A guide programme as Jellyfin's XMLTV provider reads it (XmlTvListingsProvider.cs:262-330): a film has no episode,
-/// anything else with an episode number or title is a series.
+/// A guide programme, its flags as its provider read them (see `Kinds`).
 fn program_row(channel: Uuid, p: &GuideProgram) -> Values {
-    let movie = p.has(&MOVIE);
-    let episode_title = p.sub_title.clone().filter(|_| !movie);
     values! {
         id: laravel::str::uuid(),
         channel_id: channel,
@@ -89,14 +112,14 @@ fn program_row(channel: Uuid, p: &GuideProgram) -> Values {
         start_date: p.start,
         end_date: p.stop,
         categories: db::Json(p.categories.clone()),
-        is_movie: movie,
-        is_series: !movie && (p.episode.is_some() || episode_title.is_some()),
-        episode_title: episode_title,
-        is_news: p.has(&NEWS),
-        is_sports: p.has(&SPORTS),
-        is_kids: p.has(&KIDS),
-        season_number: p.season.filter(|_| !movie),
-        episode_number: p.episode.filter(|_| !movie),
+        is_movie: p.kinds.movie,
+        is_series: p.kinds.series,
+        episode_title: p.sub_title.clone(),
+        is_news: p.kinds.news,
+        is_sports: p.kinds.sports,
+        is_kids: p.kinds.kids,
+        season_number: p.season,
+        episode_number: p.episode,
         production_year: p.year,
         is_repeat: p.is_repeat,
         is_live: p.is_live,
@@ -105,14 +128,11 @@ fn program_row(channel: Uuid, p: &GuideProgram) -> Values {
         community_rating: p.community_rating,
         created_at: laravel::now().timestamp(),
         image_url: p.icon.clone(),
+        thumb_image_url: p.thumb.clone(),
+        backdrop_image_url: p.backdrop.clone(),
+        logo_image_url: p.logo.clone(),
     }
 }
-
-// Jellyfin's default category lists (ListingsProviderInfo.cs:13-17).
-const MOVIE: [&str; 1] = ["movie"];
-const NEWS: [&str; 4] = ["news", "journalism", "documentary", "current affairs"];
-const SPORTS: [&str; 4] = ["sports", "basketball", "baseball", "football"];
-const KIDS: [&str; 5] = ["kids", "family", "children", "childrens", "disney"];
 
 /// The path on the media disk of a local guide: the dashboard's file picker names files as `/media/...`, like the library paths.
 pub fn media_path(source: &str) -> &str {

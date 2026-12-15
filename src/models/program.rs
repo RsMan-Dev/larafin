@@ -59,6 +59,12 @@ pub struct Program {
     /// The guide's `<icon src>`: a web address, or a path on the media disk.
     #[serde(skip_serializing)]
     pub image_url: Option<String>,
+    #[serde(skip_serializing)]
+    pub thumb_image_url: Option<String>,
+    #[serde(skip_serializing)]
+    pub backdrop_image_url: Option<String>,
+    #[serde(skip_serializing)]
+    pub logo_image_url: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub official_rating: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
