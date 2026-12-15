@@ -1,4 +1,4 @@
-use app::models::{Item, Library, PlaylistEntry, User, UserPolicy};
+use app::models::{Item, Library, PlaylistEntry, PlaylistUser, User, UserPolicy};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 
@@ -96,5 +96,40 @@ async fn a_playlist_neither_takes_nor_shows_hidden_items(app: Application) -> la
     create!(PlaylistEntry { playlist_id: playlist, item_id: secret.id, position: 1 }).await?;
     app.get(format!("/Playlists/{list}/Items")).header("authorization", bearer.as_str()).await
         .assert_json_path("TotalRecordCount", 1).assert_json_path("Items.0.Name", "Heat");
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_admin_acts_for_a_user_and_a_plain_user_cannot(app: Application) -> laravel::Result<()> {
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let other = User::factory().create().await?;
+    let plain = User::factory().create().await?;
+    let heat = create!(Item { kind: "Movie", name: "Heat", sort_name: "Heat" }).await?;
+    let other_id = other.id.simple().to_string();
+    let admin_auth = format!("MediaBrowser Token=\"{}\"", token(&app, &admin).await);
+    let other_auth = format!("MediaBrowser Token=\"{}\"", token(&app, &other).await);
+    let plain_auth = format!("MediaBrowser Token=\"{}\"", token(&app, &plain).await);
+
+    let list = app.post("/playlists").header("authorization", admin_auth.as_str()).json(serde_json::json!({ "Name": "Friday", "UserId": other_id })).await.json()["Id"].as_str().unwrap().to_owned();
+    let playlist = laravel::str::Uuid::parse_str(&list).unwrap();
+    assert!(PlaylistUser::first_where(PlaylistUser::playlist_id.eq(playlist) & PlaylistUser::user_id.eq(other.id)).await?.is_some_and(|row| row.is_owner));
+
+    app.post(format!("/Playlists/{list}/Items?ids={}&userId={other_id}", heat.id.simple())).header("authorization", admin_auth.as_str()).await.assert_no_content();
+    let listed = app.get(format!("/Playlists/{list}/Items?userId={other_id}")).header("authorization", admin_auth.as_str()).await;
+    listed.assert_json_path("TotalRecordCount", 1);
+    let entry = listed.json()["Items"][0]["PlaylistItemId"].as_str().unwrap().to_owned();
+    app.delete(format!("/Playlists/{list}/Items?entry_ids={entry}&userId={other_id}")).header("authorization", admin_auth.as_str()).await.assert_no_content();
+    app.get(format!("/Playlists/{list}/Items?userId={other_id}")).header("authorization", admin_auth.as_str()).await.assert_json_path("TotalRecordCount", 0);
+
+    app.delete(format!("/Items?ids={list}")).header("authorization", other_auth.as_str()).await.assert_no_content();
+    app.get(format!("/Playlists/{list}")).header("authorization", other_auth.as_str()).await.assert_status(404);
+
+    let mine = app.post("/playlists").header("authorization", plain_auth.as_str()).json(serde_json::json!({ "Name": "Mine" })).await.json()["Id"].as_str().unwrap().to_owned();
+    app.post("/playlists").header("authorization", plain_auth.as_str()).json(serde_json::json!({ "Name": "Theirs", "UserId": other_id })).await.assert_forbidden();
+    app.post(format!("/Playlists/{mine}/Items?ids={}&userId={other_id}", heat.id.simple())).header("authorization", plain_auth.as_str()).await.assert_forbidden();
+    app.get(format!("/Playlists/{mine}/Items?userId={other_id}")).header("authorization", plain_auth.as_str()).await.assert_forbidden();
+    app.delete(format!("/Playlists/{mine}/Items?entry_ids=x&userId={other_id}")).header("authorization", plain_auth.as_str()).await.assert_forbidden();
+
+    app.get(format!("/Playlists/{mine}/Items?userId=00000000000000000000000000000001")).header("authorization", admin_auth.as_str()).await.assert_status(404);
     Ok(())
 }

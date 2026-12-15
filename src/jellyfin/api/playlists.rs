@@ -14,6 +14,7 @@ use crate::jellyfin::scoped::Scoped;
 use crate::jellyfin::item_attributes::ItemView;
 use crate::config::server::server_id;
 use crate::jellyfin::api::collections::Created;
+use crate::jellyfin::api::users::target;
 use crate::jellyfin::api::listing::{self, Page};
 use crate::jellyfin::shape::Shape;
 use crate::jellyfin::resources::{csv_ids, parse_id};
@@ -27,6 +28,7 @@ pub struct PlaylistQuery {
     #[serde(default)]
     ids: String,
     position: Option<i32>,
+    user_id: Option<String>,
 }
 
 #[laravel::query]
@@ -35,6 +37,7 @@ pub struct PlaylistQuery {
 pub struct EntryQuery {
     #[serde(default)]
     entry_ids: String,
+    user_id: Option<String>,
 }
 
 #[laravel::query]
@@ -44,6 +47,7 @@ pub struct PageQuery {
     #[serde(default)]
     start_index: u64,
     limit: Option<u64>,
+    user_id: Option<String>,
 }
 
 #[laravel::input]
@@ -55,6 +59,7 @@ pub struct PlaylistInput {
     ids: Option<Vec<String>>,
     users: Option<Vec<ShareInput>>,
     is_public: Option<bool>,
+    user_id: Option<String>,
 }
 
 #[laravel::input]
@@ -173,7 +178,8 @@ async fn append(user: &User, list: &Item, ids: Vec<Uuid>, position: Option<i32>)
 }
 
 /// `POST /playlists`: the caller owns the new playlist; `Ids`, `Users` and `IsPublic` are optional.
-pub async fn store(Authenticated(user): Authenticated<User>, Query(query): Query<PlaylistQuery>, Valid(input): Valid<PlaylistInput>) -> laravel::Result<Json<Created>> {
+pub async fn store(Authenticated(me): Authenticated<User>, Query(query): Query<PlaylistQuery>, Valid(input): Valid<PlaylistInput>) -> laravel::Result<Json<Created>> {
+    let user = target(&me, input.user_id.as_deref().or(query.user_id.as_deref())).await?;
     let name = input.name.or(query.name).filter(|n| !n.trim().is_empty()).or_abort(400)?;
     let list = create!(Item { kind: "Playlist", sort_name: Item::sort_key(&name), name: name, open_access: input.is_public.unwrap_or(false) }).await?;
     create!(PlaylistUser { playlist_id: list.id, user_id: user.id, can_edit: true, is_owner: true }).await?;
@@ -235,7 +241,8 @@ pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<S
 }
 
 /// `GET /playlists/{id}/items`: one page of entries in order, each with its PlaylistItemId.
-pub async fn entries(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(page): Query<PageQuery>, Query(shape): Query<Shape>) -> laravel::Result<Scoped<ItemView, Page<EntryResource>>> {
+pub async fn entries(Authenticated(me): Authenticated<User>, Params(id): Params<String>, Query(page): Query<PageQuery>, Query(shape): Query<Shape>) -> laravel::Result<Scoped<ItemView, Page<EntryResource>>> {
+    let user = target(&me, page.user_id.as_deref()).await?;
     let list = readable(&user, &id).await?;
     let base = PlaylistEntry::query().filter(PlaylistEntry::playlist_id.eq(list.id) & shown(&user).await?);
     let counted = base.clone();
@@ -260,14 +267,16 @@ pub async fn entries(Authenticated(user): Authenticated<User>, Params(id): Param
 }
 
 /// `POST /playlists/{id}/items?ids=`: appends at the end.
-pub async fn add(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(query): Query<PlaylistQuery>) -> laravel::Result<NoContent> {
+pub async fn add(Authenticated(me): Authenticated<User>, Params(id): Params<String>, Query(query): Query<PlaylistQuery>) -> laravel::Result<NoContent> {
+    let user = target(&me, query.user_id.as_deref()).await?;
     let list = editable(&user, &id).await?;
     append(&user, &list, csv_ids(&query.ids), query.position).await?;
     Ok(NoContent)
 }
 
 /// `DELETE /playlists/{id}/items?entry_ids=`: the remaining entries are renumbered.
-pub async fn remove(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(query): Query<EntryQuery>) -> laravel::Result<NoContent> {
+pub async fn remove(Authenticated(me): Authenticated<User>, Params(id): Params<String>, Query(query): Query<EntryQuery>) -> laravel::Result<NoContent> {
+    let user = target(&me, query.user_id.as_deref()).await?;
     let list = editable(&user, &id).await?;
     let gone = csv_ids(&query.entry_ids);
     let items = PlaylistEntry::query().filter(PlaylistEntry::playlist_id.eq(list.id) & PlaylistEntry::id.is_in(&gone)).pluck(PlaylistEntry::item_id).await?;
