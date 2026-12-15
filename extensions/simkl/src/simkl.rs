@@ -21,7 +21,7 @@ impl Settings {
 }
 
 /// A title's ids on Simkl, or in Jellyfin's ProviderIds.
-#[derive(Serialize, Default, Debug, PartialEq)]
+#[derive(Serialize, Deserialize, Default, Debug, PartialEq)]
 pub struct Ids {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub imdb: Option<String>,

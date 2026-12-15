@@ -56,8 +56,8 @@ fn resolve(text: &str, settings: &Settings) -> Result<Option<Found>, String> {
         }
         "Season" => {
             let Some(series) = known_id(&item.series_provider_ids, settings)? else { return Ok(None) };
-            let (Some(series), Some(number)) = (api::series(settings, series)?, item.index_number) else { return Ok(None) };
-            let Some(id) = model::season_id(&series, number) else { return Ok(None) };
+            let Some(number) = item.index_number else { return Ok(None) };
+            let Some(id) = api::season_id(settings, series, number)? else { return Ok(None) };
             let Some(season) = api::season(settings, id)? else { return Ok(None) };
             Ok(Some(Found { fields: model::season_fields(&season, id, &language), images: model::single("Primary", season.image.as_deref()) }))
         }

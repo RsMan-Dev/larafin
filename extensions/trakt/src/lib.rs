@@ -38,6 +38,9 @@ impl Extension for Trakt {
             _ => return,
         };
         let (Some(user), Some(item)) = (&event.user, &event.item) else { return };
+        if trakt::tokens(user).is_none() {
+            return;
+        }
         let settings = match larafin_sdk::settings::<Settings>() {
             Ok(s) if s.configured() => s,
             Ok(_) => return,

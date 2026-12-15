@@ -60,12 +60,13 @@ impl Extension for Ldap {
             [dn] => dn.clone(),
             _ => return Err("several directory entries match the user name".into()),
         };
+        // read while the service account is still bound: the user's own bind comes after
+        let admin = if settings.admin_filter.is_empty() { None } else { Some(is_admin(&mut conn, &settings, &dn)?) };
         match conn.bind(&dn, &password)? {
             0 => {}
             INVALID_CREDENTIALS => return Ok(Some(false)),
             code => return Err(format!("the directory answered {code} to the sign-in")),
         }
-        let admin = if settings.admin_filter.is_empty() { None } else { Some(is_admin(&mut conn, &settings, &dn)?) };
         conn.unbind();
         account(&name, admin, settings.create_users).map(Some)
     }
@@ -84,9 +85,8 @@ fn service_bind(conn: &mut Conn, settings: &Settings) -> Result<(), String> {
     }
 }
 
-/// Whether the user's entry matches the administrator filter, read with the service account.
+/// Whether the user's entry matches the administrator filter, read with the service account already bound.
 fn is_admin(conn: &mut Conn, settings: &Settings, dn: &str) -> Result<bool, String> {
-    service_bind(conn, settings)?;
     let filter = ber::filter(&settings.admin_filter)?;
     Ok(!conn.search(dn, BASE, &filter)?.is_empty())
 }
@@ -94,12 +94,12 @@ fn is_admin(conn: &mut Conn, settings: &Settings, dn: &str) -> Result<bool, Stri
 /// Finds or creates larafin's account of `name`, sets its administrator right if the directory decided one.
 /// False when the account is missing and must not be created. The right is set only on accounts this extension created.
 fn account(name: &str, admin: Option<bool>, create: bool) -> Result<bool, String> {
-    let users: Vec<User> = api(Request::get("/Users"))?.parse()?;
-    let id = match users.into_iter().find(|user| user.name.to_lowercase() == name.to_lowercase()) {
-        Some(user) => user.id,
+    let id = match find_user(name)? {
+        Some(id) => id,
         None if create => {
             let id = create_user(name)?;
             host::set(&format!("created:{id}"), b"1");
+            host::set(&index_key(name), id.as_bytes());
             id
         }
         None => return Ok(false),
@@ -108,6 +108,27 @@ fn account(name: &str, admin: Option<bool>, create: bool) -> Result<bool, String
         set_admin(&id, admin)?;
     }
     Ok(true)
+}
+
+/// The key of the account id kept for a user name, in lowercase.
+fn index_key(name: &str) -> String {
+    format!("index:{}", name.to_lowercase())
+}
+
+/// The id of larafin's account named `name` (without regard to case). The index answers while its account still
+/// has that name; otherwise the users list does, and its answer is indexed.
+fn find_user(name: &str) -> Result<Option<String>, String> {
+    if let Some(id) = host::get(&index_key(name)).and_then(|bytes| String::from_utf8(bytes).ok()) {
+        if host::user(&id).is_some_and(|account| account.name.to_lowercase() == name.to_lowercase()) {
+            return Ok(Some(id));
+        }
+    }
+    let users: Vec<User> = api(Request::get("/Users"))?.parse()?;
+    let found = users.into_iter().find(|user| user.name.to_lowercase() == name.to_lowercase());
+    if let Some(user) = &found {
+        host::set(&index_key(name), user.id.as_bytes());
+    }
+    Ok(found.map(|user| user.id))
 }
 
 /// A new account with a random password: its owner signs in through the directory only.
@@ -120,6 +141,9 @@ fn create_user(name: &str) -> Result<String, String> {
 }
 
 fn set_admin(id: &str, admin: bool) -> Result<(), String> {
+    if host::user(id).is_some_and(|account| account.is_admin == admin) {
+        return Ok(());
+    }
     let user: Value = api(Request::get(&format!("/Users/{id}")))?.parse()?;
     let mut policy = user["Policy"].clone();
     if policy["IsAdministrator"].as_bool() != Some(admin) {
@@ -148,5 +172,11 @@ mod tests {
         let settings: Settings = serde_json::from_str("{}").unwrap();
         assert!(settings.create_users);
         assert_eq!(user_filter_for(&settings, "a*(b)\\"), r"(uid=a\2a\28b\29\5c)");
+    }
+
+    #[test]
+    fn the_account_index_ignores_case() {
+        assert_eq!(index_key("Alice"), index_key("alice"));
+        assert_eq!(index_key("Alice"), "index:alice");
     }
 }

@@ -1,10 +1,12 @@
 //! The videos played before an item: trailers of unwatched movies, then a pre-roll from the chosen folder.
 
-use larafin_sdk::{LogLevel, host};
+use larafin_sdk::{LogLevel, cached_json, host};
 
 use crate::jellyfin;
 use crate::plan;
 use crate::settings::Settings;
+
+const HOUR: u32 = 3600;
 
 /// At most 3 + 5 × trailers calls: the item, the candidates, one trailer list per candidate, the pre-roll.
 pub fn lineup(item: &str, user: &str) -> Result<Vec<String>, String> {
@@ -30,9 +32,8 @@ fn trailers(item: &str, user: &str, settings: &Settings, count: usize) -> Vec<St
         if found.len() == count {
             break;
         }
-        match jellyfin::trailers(user, &movie.id) {
-            Ok(list) => {
-                let first = list.into_iter().next().map(|trailer| trailer.id);
+        match first_trailer(user, &movie.id) {
+            Ok(first) => {
                 if let Some(id) = first.filter(|id| !found.contains(id)) {
                     found.push(id);
                 }
@@ -41,6 +42,11 @@ fn trailers(item: &str, user: &str, settings: &Settings, count: usize) -> Vec<St
         }
     }
     found
+}
+
+/// The first trailer of a movie, kept an hour per user and movie: the same movies come up again and again.
+fn first_trailer(user: &str, movie: &str) -> Result<Option<String>, String> {
+    cached_json(&format!("trailer:{user}:{movie}"), HOUR, || Ok(jellyfin::trailers(user, movie)?.into_iter().next().map(|trailer| trailer.id)))
 }
 
 fn preroll(user: &str, parent: &str) -> Option<String> {

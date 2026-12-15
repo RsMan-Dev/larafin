@@ -102,10 +102,10 @@ fn login(request: &Request) -> Step<Response> {
 
 fn start(request: &Request, settings: &Settings) -> Step<Response> {
     let endpoints = discovery(&settings.issuer).map_err(|e| fail("reading the provider configuration", e))?;
-    let pending = host::keys("state:")
+    let pending = host::values("state:")
         .into_iter()
-        .map(|key| {
-            let at = host::get(&key).and_then(|bytes| serde_json::from_slice::<Pending>(&bytes).ok()).map_or(0, |p| p.at);
+        .map(|(key, bytes)| {
+            let at = serde_json::from_slice::<Pending>(&bytes).map_or(0, |p| p.at);
             (at, key)
         })
         .collect();
@@ -182,7 +182,7 @@ fn callback(request: &Request, settings: &Settings) -> Step<Response> {
     // an account answers to the provider identity it was linked to, never to whoever takes its name
     let key = format!("sub:{subject}");
     let known = host::get(&key).and_then(|b| String::from_utf8(b).ok()).or_else(|| migrate(&subject, &key));
-    let same_name = find_account(&name)?.is_some();
+    let same_name = known.is_none() && find_account(&name)?.is_some();
     let id = match link(known, same_name, settings.create_users) {
         Link::Known(id) => id,
         Link::Create => {
@@ -223,13 +223,8 @@ fn evict(mut pending: Vec<(u64, String)>, now: u64, keep: usize) -> Vec<String> 
 /// Links a subject that an earlier version bound as `subject:{id}`: moves the link to `sub:{sub}` and returns its id.
 /// The account is not marked as created here: the earlier version linked local accounts by name, so its rights stay local.
 fn migrate(subject: &str, key: &str) -> Option<String> {
-    let linked: Vec<(String, String)> = host::keys("subject:")
-        .into_iter()
-        .map(|k| {
-            let value = host::get(&k).and_then(|b| String::from_utf8(b).ok()).unwrap_or_default();
-            (k, value)
-        })
-        .collect();
+    let linked: Vec<(String, String)> =
+        host::values("subject:").into_iter().map(|(k, v)| (k, String::from_utf8(v).unwrap_or_default())).collect();
     let legacy = legacy_key(&linked, subject)?;
     let id = legacy.trim_start_matches("subject:").to_owned();
     host::set(key, id.as_bytes());
@@ -282,6 +277,9 @@ fn create_account(name: &str) -> Step<String> {
 
 /// Sets the account's `IsAdministrator` to `admin`, sending its whole policy back when it changes.
 fn set_admin(id: &str, admin: bool) -> Result<(), String> {
+    if host::user(id).is_some_and(|account| account.is_admin == admin) {
+        return Ok(());
+    }
     let user: Value = answer(host::api(&Request::get(&format!("/Users/{id}"))))?;
     let mut policy = user["Policy"].clone();
     if policy["IsAdministrator"].as_bool() == Some(admin) {

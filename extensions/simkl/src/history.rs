@@ -1,10 +1,18 @@
 //! Playback as Simkl hears it: a movie or episode played to the end is marked as watched, the rest is left alone.
 
+use larafin_sdk::cached_json;
 use serde_json::{Value, json};
 
 use crate::jellyfin::{self, Item};
 use crate::queue;
 use crate::simkl::{self, Ids, Outcome, Settings, now};
+
+const DAY: u32 = 24 * 3600;
+
+/// The ids of a show, kept a day: each of its episodes asks for them.
+fn show_ids(id: &str) -> Result<Ids, String> {
+    cached_json(&format!("show:{id}"), DAY, || Ok(Ids::of(&jellyfin::item(id)?.provider_ids)))
+}
 
 /// Share of the length, in percent, that counts as watched to the end.
 const WATCHED: f64 = 90.0;
@@ -35,7 +43,7 @@ pub fn mark(settings: &Settings, user: &str, item_id: &str, position_ticks: u64)
         return Ok(());
     }
     let show = match &item.series_id {
-        Some(id) if item.kind == "Episode" => Some(Ids::of(&jellyfin::item(id)?.provider_ids)),
+        Some(id) if item.kind == "Episode" => Some(show_ids(id)?),
         _ => None,
     };
     let Some(body) = body(&item, show.as_ref(), &iso(now())) else { return Ok(()) };

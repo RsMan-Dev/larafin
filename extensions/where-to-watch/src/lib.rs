@@ -3,8 +3,8 @@
 mod offers;
 mod tmdb;
 
-use larafin_sdk::{Extension, Request, Response, host, settings};
-use serde::Deserialize;
+use larafin_sdk::{Extension, Request, Response, cached_json, host, settings};
+use serde::{Deserialize, Serialize};
 
 use offers::Answer;
 
@@ -22,7 +22,7 @@ impl Default for Settings {
     }
 }
 
-#[derive(Deserialize, Default)]
+#[derive(Serialize, Deserialize, Default)]
 #[serde(rename_all = "PascalCase", default)]
 struct Item {
     #[serde(rename = "Type")]
@@ -30,10 +30,16 @@ struct Item {
     provider_ids: Ids,
 }
 
-#[derive(Deserialize, Default)]
+#[derive(Serialize, Deserialize, Default)]
 struct Ids {
     #[serde(rename = "Tmdb")]
     tmdb: Option<String>,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "PascalCase", default)]
+struct Listing {
+    items: Vec<Item>,
 }
 
 struct WhereToWatch;
@@ -52,7 +58,8 @@ impl Extension for WhereToWatch {
 }
 
 fn answer(request: &Request, id: &str) -> Result<Response, String> {
-    let Some(item) = item(id)? else { return Ok(Response::text(404, "no such title")) };
+    let user = request.user.as_deref().unwrap_or_default();
+    let Some(item) = item(user, id)? else { return Ok(Response::text(404, "no such title")) };
     let kind = match item.kind.as_str() {
         "Movie" => "movie",
         "Series" => "tv",
@@ -78,12 +85,16 @@ fn is_id(text: &str) -> bool {
     !text.is_empty() && text.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-')
 }
 
-fn item(id: &str) -> Result<Option<Item>, String> {
-    let answer = host::api(&Request::get(&format!("/Items/{id}")))?;
-    if answer.status == 404 {
-        return Ok(None);
-    }
-    answer.parse().map(Some)
+/// The type and TMDB id of an item the user can see, kept five minutes per user and item; none when it is not visible.
+fn item(user: &str, id: &str) -> Result<Option<Item>, String> {
+    cached_json(&format!("item:{user}:{id}"), 300, || {
+        let answer = host::api(&Request::get(&format!("/Items?Ids={id}&Fields=ProviderIds")))?;
+        if answer.status == 404 {
+            return Ok(None);
+        }
+        let listing: Listing = answer.parse()?;
+        Ok(listing.items.into_iter().next())
+    })
 }
 
 larafin_sdk::export!(WhereToWatch);
@@ -97,5 +108,14 @@ mod tests {
         assert!(!super::is_id(""));
         assert!(!super::is_id("../etc"));
         assert!(!super::is_id("xyz"));
+    }
+
+    #[test]
+    fn the_listing_gives_the_type_and_tmdb_id_or_nothing() {
+        let listing: super::Listing = serde_json::from_str(r#"{"Items":[{"Type":"Movie","ProviderIds":{"Tmdb":"550"}}],"TotalRecordCount":1}"#).unwrap();
+        let item = listing.items.into_iter().next().unwrap();
+        assert_eq!((item.kind.as_str(), item.provider_ids.tmdb.as_deref()), ("Movie", Some("550")));
+        let empty: super::Listing = serde_json::from_str(r#"{"Items":[],"TotalRecordCount":0}"#).unwrap();
+        assert!(empty.items.is_empty());
     }
 }

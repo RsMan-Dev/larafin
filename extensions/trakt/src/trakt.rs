@@ -45,7 +45,7 @@ impl Tokens {
 }
 
 /// A title's ids on Trakt, or in Jellyfin's ProviderIds. Matching is by any one of them.
-#[derive(Deserialize, Default, Debug, PartialEq, Clone)]
+#[derive(Serialize, Deserialize, Default, Debug, PartialEq, Clone)]
 #[serde(default)]
 pub struct Ids {
     pub imdb: Option<String>,

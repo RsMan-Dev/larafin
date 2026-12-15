@@ -9,6 +9,7 @@ use serde_json::{Map, Value};
 
 const API: &str = "https://webservice.fanart.tv/v3";
 const TTL: u32 = 7 * 24 * 3600;
+const MISS: u32 = 3 * 24 * 3600;
 const AGENT: &str = "larafin (https://github.com/RsMan-Dev/larafin)";
 const PER_TYPE: usize = 3;
 
@@ -97,14 +98,14 @@ fn target(item: &Item) -> Result<Option<Target>, String> {
     Ok(id.map(|id| Target { key: format!("fanart:{kind}:{id}"), path: format!("/{path}/{}", encode(&id)), table, season }))
 }
 
-/// The answer under the target's key when it is cached, else a new one, which is kept a week when it is text.
+/// The answer under the target's key when it is cached, else a new one, kept a week; an absence (empty) three days.
 fn cached(target: &Target, settings: &Settings) -> Result<Vec<u8>, String> {
     if let Some(body) = host::cache_get(&target.key) {
         return Ok(body.into_bytes());
     }
     let body = fetch(settings, &target.path)?;
     if let Ok(text) = std::str::from_utf8(&body) {
-        host::cache_put(&target.key, text, TTL);
+        host::cache_put(&target.key, text, if body.is_empty() { MISS } else { TTL });
     }
     Ok(body)
 }

@@ -2,7 +2,7 @@
 
 use std::io::{Read, Write};
 use std::net::TcpStream;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
 use rustls::{ClientConfig, ClientConnection, RootCertStore, StreamOwned};
@@ -120,9 +120,14 @@ impl Conn {
     }
 }
 
-fn tls_config(ca_certificate: &str) -> Result<ClientConfig, String> {
+static WEBPKI_ROOTS: LazyLock<RootCertStore> = LazyLock::new(|| {
     let mut roots = RootCertStore::empty();
     roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+    roots
+});
+
+fn tls_config(ca_certificate: &str) -> Result<ClientConfig, String> {
+    let mut roots = WEBPKI_ROOTS.clone();
     for certificate in CertificateDer::pem_slice_iter(ca_certificate.as_bytes()) {
         roots.add(certificate.map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
     }

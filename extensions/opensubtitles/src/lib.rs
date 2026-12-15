@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 const API: &str = "https://api.opensubtitles.com/api/v1";
 const AGENT: &str = "larafin v1.0";
 const LIMIT: usize = 30;
+const MISS: u32 = 3 * 24 * 3600;
 
 #[derive(Deserialize, Default)]
 #[serde(default)]
@@ -239,8 +240,17 @@ impl Extension for Ext {
         let Some(query) = search_query(&item, &language, settings.machine_translated) else {
             return Ok(Vec::new());
         };
+        // a search that found nothing is not asked again for three days
+        let miss = format!("miss:{query}");
+        if host::cache_get(&miss).is_some() {
+            return Ok(Vec::new());
+        }
         let answer = check(send(&settings, Request::get(&format!("{API}/subtitles?{query}")))?)?;
-        subtitles(&answer.body, &language)
+        let found = subtitles(&answer.body, &language)?;
+        if found.is_empty() {
+            host::cache_put(&miss, "", MISS);
+        }
+        Ok(found)
     }
 
     fn fetch_subtitle(id: String) -> Result<SubtitleFile, String> {

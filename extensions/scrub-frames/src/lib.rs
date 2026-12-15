@@ -35,11 +35,29 @@ fn now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
 
+/// Whether the request's user can see the item, kept five minutes per user and item. The list asks for no fields.
+fn visible(request: &Request, item: &str) -> Result<bool, String> {
+    let key = format!("seen:{}:{item}", request.user.as_deref().unwrap_or_default());
+    if host::cache_get(&key).is_some() {
+        return Ok(true);
+    }
+    let answer = host::api(&Request::get(&format!("/Items?Ids={item}")))?;
+    let found = answer.status == 200 && listed(&answer.body);
+    if found {
+        host::cache_put(&key, "1", 300);
+    }
+    Ok(found)
+}
+
+/// Whether a `/Items` answer lists an item, which it does only to users who may see it.
+fn listed(body: &[u8]) -> bool {
+    serde_json::from_slice::<serde_json::Value>(body).is_ok_and(|listing| listing["Items"].as_array().is_some_and(|items| !items.is_empty()))
+}
+
 fn sheet(request: &Request) -> Result<Response, Response> {
     let item = request.param("item").filter(|i| i.len() == 32 && i.bytes().all(|b| b.is_ascii_hexdigit())).ok_or_else(|| Response::text(400, "item"))?;
     // The media permission reads any file: the item must be one this user may open.
-    let seen = host::api(&Request::get(&format!("/Items/{item}"))).map_err(|e| Response::text(502, &e))?;
-    if seen.status != 200 {
+    if !visible(request, &item).map_err(|e| Response::text(502, &e))? {
         return Err(Response::text(404, "not found"));
     }
     let wanted = wanted(&item);
@@ -104,3 +122,13 @@ impl Extension for ScrubFrames {
 }
 
 larafin_sdk::export!(ScrubFrames);
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn an_answer_lists_the_item_only_when_it_has_it() {
+        assert!(super::listed(br#"{"Items":[{"Id":"x"}],"TotalRecordCount":1}"#));
+        assert!(!super::listed(br#"{"Items":[],"TotalRecordCount":0}"#));
+        assert!(!super::listed(b""));
+    }
+}

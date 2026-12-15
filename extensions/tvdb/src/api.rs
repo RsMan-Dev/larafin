@@ -15,6 +15,11 @@ pub fn series(settings: &Settings, id: u64) -> Result<Option<Series>, String> {
     cached(settings, &format!("series:{id}"), &format!("/series/{id}/extended?meta=translations"), 7 * DAY)
 }
 
+/// The id of the official season `number` of a series, kept 30 days, so that a season does not read the whole series.
+pub fn season_id(settings: &Settings, show: u64, number: i64) -> Result<Option<u64>, String> {
+    id_cached(&format!("season_id:{show}:{number}"), || Ok(series(settings, show)?.and_then(|series| crate::model::season_id(&series, number))))
+}
+
 pub fn season(settings: &Settings, id: u64) -> Result<Option<Season>, String> {
     cached(settings, &format!("season:{id}"), &format!("/seasons/{id}/extended?meta=translations"), 7 * DAY)
 }

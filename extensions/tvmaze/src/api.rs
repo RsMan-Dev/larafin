@@ -21,10 +21,7 @@ pub fn find(ids: &HashMap<String, String>, name: &str, year: Option<i64>) -> Res
         let found = match &lookup {
             Lookup::Imdb(id) => by_id(&format!("lookup:imdb:{id}"), &format!("/lookup/shows?imdb={}", encode(id)))?,
             Lookup::Tvdb(id) => by_id(&format!("lookup:tvdb:{id}"), &format!("/lookup/shows?thetvdb={}", encode(id)))?,
-            Lookup::Search(name, _) => match get(&format!("/singlesearch/shows?q={}", encode(name)))? {
-                Some(body) => Some(parse(&body)?),
-                None => None,
-            },
+            Lookup::Search(name, _) => by_name(name)?,
         };
         let Some(show) = found else { continue };
         if let Lookup::Search(_, year) = lookup {
@@ -71,6 +68,19 @@ fn cached(key: &str, path: &str) -> Result<Option<Vec<u8>>, String> {
     let Some(body) = get(path)? else { return Ok(None) };
     store(key, &body, WEEK);
     Ok(Some(body))
+}
+
+/// The show named `name`; an absence is kept three days under its search key, and no call is made while paused.
+fn by_name(name: &str) -> Result<Option<Show>, String> {
+    let key = format!("search:{name}");
+    if host::cache_get(&key).is_some() || host::cache_get("backoff").is_some() {
+        return Ok(None);
+    }
+    let Some(body) = get(&format!("/singlesearch/shows?q={}", encode(name)))? else {
+        host::cache_put(&key, "", 3 * DAY);
+        return Ok(None);
+    };
+    parse(&body).map(Some)
 }
 
 /// The show a lookup by id gives, its TVmaze id cached a week under `key`, an absence too; not while paused.

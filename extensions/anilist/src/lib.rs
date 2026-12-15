@@ -9,6 +9,8 @@ use serde_json::{Value, json};
 const API: &str = "https://graphql.anilist.co";
 const TTL: u32 = 600;
 const HOUR: u32 = 3600;
+/// How long a title search that found nothing is not asked again.
+const MISS: u32 = 3 * 24 * 3600;
 const AGENT: &str = "larafin (https://github.com/RsMan-Dev/larafin)";
 const FIELDS: &str = "id title { romaji english native } synonyms description coverImage { extraLarge } bannerImage averageScore genres tags { name rank isMediaSpoiler } studios { nodes { name isAnimationStudio } }";
 
@@ -122,12 +124,21 @@ fn media_of(text: &str) -> Result<Option<Media>, String> {
         }
     };
     let answer: Answer = serde_json::from_slice(&body).map_err(|e| e.to_string())?;
-    Ok(answer.data.and_then(|data| data.media).filter(|media| known_id(&item).is_some() || same_title(media, &item.name)))
+    let media = answer.data.and_then(|data| data.media).filter(|media| known_id(&item).is_some() || same_title(media, &item.name));
+    if media.is_none() && known_id(&item).is_none() {
+        host::cache_put(&miss_key(&item), "", MISS);
+    }
+    Ok(media)
 }
 
 /// The id the item already has on AniList, which needs no title check.
 fn known_id(item: &Item) -> Option<u64> {
     item.provider_ids.get("AniList").and_then(|id| id.parse::<u64>().ok())
+}
+
+/// The key of a title search that found nothing: the name and year AniList was asked for.
+fn miss_key(item: &Item) -> String {
+    format!("miss:{}:{:?}", item.name, item.production_year)
 }
 
 /// Whether one of the media's titles or synonyms is the item's name, once normalized.
@@ -149,6 +160,9 @@ fn query(item: &Item) -> Result<Option<Vec<u8>>, String> {
         return Ok(None);
     }
     let known = known_id(item);
+    if known.is_none() && host::cache_get(&miss_key(item)).is_some() {
+        return Ok(None);
+    }
     let (query, variables) = match known {
         Some(id) => (format!("query ($id: Int) {{ Media(id: $id) {{ {FIELDS} }} }}"), json!({ "id": id })),
         None => (
@@ -159,7 +173,12 @@ fn query(item: &Item) -> Result<Option<Vec<u8>>, String> {
     let body = json!({ "query": query, "variables": variables });
     let response = host::fetch(&Request::post_json(API, &body).with_header("User-Agent", AGENT))?;
     match response.status {
-        404 => Ok(None),
+        404 => {
+            if known.is_none() {
+                host::cache_put(&miss_key(item), "", MISS);
+            }
+            Ok(None)
+        }
         429 => {
             host::cache_put("backoff", "", HOUR);
             Err("AniList rate limit".into())

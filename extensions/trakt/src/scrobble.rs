@@ -1,9 +1,17 @@
 //! Playback as Trakt scrobbles it: a movie, or an episode with its show's ids, started or stopped at its progress.
 
+use larafin_sdk::cached_json;
 use serde_json::{Value, json};
 
 use crate::jellyfin::{self, Item};
 use crate::trakt::{self, Ids, Settings};
+
+const DAY: u32 = 24 * 3600;
+
+/// The ids of a show, kept a day: each of its episodes asks for them.
+fn show_ids(id: &str) -> Result<Ids, String> {
+    cached_json(&format!("show:{id}"), DAY, || Ok(Ids::of(&jellyfin::item(id)?.provider_ids)))
+}
 
 /// The scrobble body of an item; `None` for anything that is not a movie or episode, or has no id to match on.
 pub fn body(item: &Item, show: Option<&Ids>, progress: f64) -> Option<Value> {
@@ -33,7 +41,7 @@ pub fn scrobble(settings: &Settings, action: &str, user: &str, item_id: &str, po
     let Some(token) = trakt::access(settings, user)? else { return Ok(()) };
     let item = jellyfin::item(item_id)?;
     let show = match &item.series_id {
-        Some(id) if item.kind == "Episode" => Some(Ids::of(&jellyfin::item(id)?.provider_ids)),
+        Some(id) if item.kind == "Episode" => Some(show_ids(id)?),
         _ => None,
     };
     let Some(body) = body(&item, show.as_ref(), progress(position_ticks, item.run_time_ticks)) else { return Ok(()) };
