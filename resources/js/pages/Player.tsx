@@ -33,7 +33,8 @@ import { createSubs, kindOf } from '../player/subtitles';
 import type { Attachment } from '../player/subtitles';
 import { ASPECTS, applyAspect, qualityOptions, REPEATS } from '../player/settings';
 import { chaptersOf, nextChapterStart, previousChapterStart } from '../player/chapters';
-import { carryTracks, pickedTracks, queuedAfter, queuedBefore, rankStream, takeCarry } from '../platform/playLink';
+import { carryTracks, pickedTracks, playIntros, queuedAfter, queuedBefore, rankStream, takeCarry, takeIntros } from '../platform/playLink';
+import { Browse_emptyPageUsersByUserIdItemsByItemIdIntros } from '../api/apis/Browse';
 import { watchMouseIdle } from '../hooks/mouseIdle';
 import { sendProgress } from '../components/organisms/Reader/base';
 import type { Channel, Detail, Item } from '../api/types.gen';
@@ -57,6 +58,8 @@ const AIM_EVERY_MS = 150;
 const AIM_FASTER_AFTER_MS = 2000;
 const NEXT_BEFORE_SECONDS = 30;
 const DOUBLE_TAP_MS = 300;
+// Cinema mode's intros go before these kinds only: not trailers, channels or audio.
+const INTRO_TYPES: Item['Type'][] = ['Movie', 'Episode', 'Video', 'MusicVideo', 'Recording'];
 
 export default function Player(props: PlayerProps) {
     let video!: HTMLVideoElement;
@@ -399,21 +402,38 @@ export default function Player(props: PlayerProps) {
     ] as const;
 
     let disposed = false;
+    let introsPlayed = false;
     onMount(() => {
         onCleanup(watchMouseIdle());
         subs = createSubs(video, src(), () => (setForceBurn(true), pick(audio(), subtitle())));
         // The item's source carries the tracks the user's language settings pick, as Jellyfin's player starts with.
         const loaded: Promise<Detail | Channel> = props.live ? LiveTv_channel({ path: { channelId: props.item.Id } }) : Items_showForUser({ path: { userId: userId(), itemId: props.item.Id } });
-        void loaded.then((item) => {
+        const carry = takeCarry(props.item.Id);
+        const introsDone = takeIntros(props.item.Id);
+        const cinema = customPrefs();
+        void cinema.then(setPrefs);
+        // Asked with the prefs, not after the item: only a video that starts from its beginning and was not reached by go().
+        const intros = cinema.then((p) =>
+            (p as Record<string, string | null>).enableCinemaMode === 'true' && !props.live && !carry && !introsDone && startAt === 0
+                ? Browse_emptyPageUsersByUserIdItemsByItemIdIntros({ path: { userId: userId(), itemId: props.item.Id } }).then((r) => r.Items, (): Item[] => [])
+                : [],
+        );
+        void loaded.then(async (item) => {
             if (disposed) return;
             if (!isItem(item) && item.Type !== 'TvChannel') return;
             setInfo(item);
+            const list = isItem(item) && INTRO_TYPES.includes(item.Type) ? await intros : [];
+            if (disposed) return;
+            if (list.length) {
+                introsPlayed = true;
+                playIntros(list.map((i) => i.Id), props.item.Id);
+                return;
+            }
             const chosenMedia = (item.MediaSources?.find((m) => m.Id?.replace(/-/g, '') === src().replace(/-/g, '')) ?? item.MediaSources?.[0] ?? {}) as {
                 DefaultAudioStreamIndex?: number;
                 DefaultSubtitleStreamIndex?: number;
             };
             const chosen = pickedTracks(props.item.Id);
-            const carry = takeCarry(props.item.Id);
             // Played on from the item before: its tracks, when the user's settings remember them.
             const remember = carry && !chosen ? Users_me().then((u) => u.Configuration, () => undefined) : null;
             return Promise.resolve(remember).then((cfg) => {
@@ -427,8 +447,7 @@ export default function Player(props: PlayerProps) {
                     chosen?.subtitleStreamIndex ?? sub ?? chosenMedia.DefaultSubtitleStreamIndex ?? -1,
                 );
             });
-        }, fail).then(() => disposed || setPicked(true));
-        void customPrefs().then(setPrefs);
+        }, fail).then(() => disposed || introsPlayed || setPicked(true));
         if (!props.live) void loadSegments(props.item.Id).then(setSegments);
         // The first load waits for the bandwidth and the picked tracks: its URL carries both. HLS starts at the resume point.
         measure();
@@ -486,7 +505,8 @@ export default function Player(props: PlayerProps) {
 
         onCleanup(() => {
             disposed = true;
-            void sendStop();
+            // left for its intros: it never started, so there is no stop to report
+            if (!introsPlayed) void sendStop();
             unbind();
             detach();
             hideLater.clear();

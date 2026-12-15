@@ -24,6 +24,23 @@ export const queuedBefore = (id: string): string | null => {
     const at = queue.indexOf(id.replace(/-/g, ''));
     return at > 0 ? queue[at - 1] : null;
 };
+const INTROS = 'larafin_intros';
+const introKey = (id: string) => `${INTROS}_${id.replace(/-/g, '')}`;
+/** The intros play before `id`: they and `id` lead the queue, and their pages are marked so none asks again. */
+export const playIntros = (intros: string[], id: string) => {
+    const plain = id.replace(/-/g, '');
+    const queue = JSON.parse(sessionStorage.getItem(QUEUE) ?? '[]') as string[];
+    sessionStorage.setItem(QUEUE, JSON.stringify([...intros, ...(queue.includes(plain) ? queue : [plain])]));
+    // The first intro is opened by a visit, not by go(): no carry marks it, so its page needs the mark too.
+    [...intros, plain].forEach((i) => sessionStorage.setItem(introKey(i), '1'));
+    void router.visit(`/web/items/${intros[0]}/play`, { replace: true });
+};
+/** Whether the intros of `id` were played before it, read once. */
+export const takeIntros = (id: string): boolean => {
+    const done = sessionStorage.getItem(introKey(id)) !== null;
+    sessionStorage.removeItem(introKey(id));
+    return done;
+};
 // The item page's pickers; the empty "none" subtitle option is -1, as in jellyfin-web.
 const picked = (id: string, name: string) => {
     const value = document.querySelector<HTMLSelectElement>(`select[name=${name}][data-item="${id}"]`)?.value;
@@ -99,6 +116,8 @@ const onPlayLink = (e: MouseEvent) => {
     if (other) tracks.mediaSourceId = other;
     if (version !== undefined) link.search = other ? `?source=${other}` : '';
     sessionStorage.setItem(TRACKS, JSON.stringify({ id, ...tracks }));
+    // a new play starts afresh: intros left unfinished before do not skip this one's
+    Object.keys(sessionStorage).filter((k) => k.startsWith(`${INTROS}_`)).forEach((k) => sessionStorage.removeItem(k));
     const queue = link.dataset.queue?.split(',') ?? [];
     if (queue.length) sessionStorage.setItem(QUEUE, JSON.stringify(queue));
     else sessionStorage.removeItem(QUEUE);
