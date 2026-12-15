@@ -1,0 +1,24 @@
+manifest:
+  name: "LDAP"
+  description: "Checks sign-ins against an LDAP directory (OpenLDAP, Active Directory, lldap, FreeIPA), creates the larafin account at the first sign-in, and gives administrator rights by a filter."
+  settings:
+    url:
+      label: "Directory address"
+      help: "ldap://host:389 or ldaps://host:636"
+    ca_certificate:
+      label: "CA certificate (PEM, optional)"
+    bind_dn:
+      label: "Service account DN"
+      help: "Empty: anonymous bind"
+    bind_password:
+      label: "Service account password"
+    base_dn:
+      label: "Search base DN"
+    user_filter:
+      label: "User filter"
+      help: "(sAMAccountName={username}) for Active Directory"
+    admin_filter:
+      label: "Administrator filter"
+      help: "Empty: administrator rights unchanged. Example: (memberOf=cn=admins,ou=groups,dc=example,dc=com)"
+    create_users:
+      label: "Create accounts at the first sign-in"

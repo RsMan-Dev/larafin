@@ -1,0 +1,31 @@
+manifest:
+  name: "OpenID Connect"
+  description: "Kullanıcıları bir OpenID Connect sağlayıcısıyla (Authelia, Authentik, Keycloak, Google...) oturum açtırır. Gruplar, kimin oturum açabileceğini ve kimin yönetici olacağını belirler."
+  settings:
+    issuer:
+      label: "Yayımcı"
+      help: "https://auth.example.com"
+    client_id:
+      label: "İstemci kimliği"
+    client_secret:
+      label: "İstemci sırrı"
+      help: "Genel bir istemci için boş bırakın"
+    scopes:
+      label: "Kapsamlar (scopes)"
+      help: "Boşlukla ayrılmış"
+    username_claim:
+      label: "Kullanıcı adı talebi"
+    groups_claim:
+      label: "Grup talebi"
+    allowed_group:
+      label: "Oturum açmasına izin verilen grup"
+      help: "Boş: sağlayıcının oturum açmasına izin verdiği herkes"
+    admin_group:
+      label: "Yönetici grubu"
+      help: "Üyeler yönetici olur, diğerleri olmaz. Boş: haklar değişmez"
+    create_users:
+      label: "Eksik hesapları oluştur"
+      help: "İlk oturum açmada rastgele bir parolayla hesap oluşturur"
+    public_url:
+      label: "Genel adres"
+      help: "https://larafin.example.com. Boş: istekten alınır"

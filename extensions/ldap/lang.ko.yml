@@ -1,0 +1,24 @@
+manifest:
+  name: "LDAP"
+  description: "LDAP 디렉터리(OpenLDAP, Active Directory, lldap, FreeIPA)로 로그인을 확인하고, 첫 로그인 때 larafin 계정을 만들며, 필터로 관리자 권한을 부여합니다."
+  settings:
+    url:
+      label: "디렉터리 주소"
+      help: "ldap://host:389 또는 ldaps://host:636"
+    ca_certificate:
+      label: "CA 인증서 (PEM, 선택)"
+    bind_dn:
+      label: "서비스 계정 DN"
+      help: "비워 두면 익명 바인드"
+    bind_password:
+      label: "서비스 계정 비밀번호"
+    base_dn:
+      label: "검색 기준 DN"
+    user_filter:
+      label: "사용자 필터"
+      help: "Active Directory는 (sAMAccountName={username})"
+    admin_filter:
+      label: "관리자 필터"
+      help: "비워 두면 관리자 권한을 바꾸지 않음. 예: (memberOf=cn=admins,ou=groups,dc=example,dc=com)"
+    create_users:
+      label: "첫 로그인 때 계정 만들기"

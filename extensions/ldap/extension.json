@@ -1,0 +1,20 @@
+{
+    "id": "ldap",
+    "name": "LDAP",
+    "version": "1.0.0",
+    "api": 1,
+    "description": "Checks sign-ins against an LDAP directory (OpenLDAP, Active Directory, lldap, FreeIPA), creates the larafin account at the first sign-in, and gives administrator rights by a filter.",
+    "permissions": ["network", "api", "admin"],
+    "hooks": ["auth"],
+    "disabled_by_default": true,
+    "settings": [
+        { "key": "url", "label": "Directory address", "kind": "text", "default": "", "help": "ldap://host:389 or ldaps://host:636" },
+        { "key": "ca_certificate", "label": "CA certificate (PEM, optional)", "kind": "text", "default": "" },
+        { "key": "bind_dn", "label": "Service account DN", "kind": "text", "default": "", "help": "Empty: anonymous bind" },
+        { "key": "bind_password", "label": "Service account password", "kind": "secret", "default": "" },
+        { "key": "base_dn", "label": "Search base DN", "kind": "text", "default": "" },
+        { "key": "user_filter", "label": "User filter", "kind": "text", "default": "(uid={username})", "help": "(sAMAccountName={username}) for Active Directory" },
+        { "key": "admin_filter", "label": "Administrator filter", "kind": "text", "default": "", "help": "Empty: administrator rights unchanged. Example: (memberOf=cn=admins,ou=groups,dc=example,dc=com)" },
+        { "key": "create_users", "label": "Create accounts at the first sign-in", "kind": "bool", "default": true }
+    ]
+}

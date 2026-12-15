@@ -1,0 +1,31 @@
+manifest:
+  name: "OpenID Connect"
+  description: "OpenID Connect プロバイダー（Authelia、Authentik、Keycloak、Google など）でユーザーをサインインさせます。グループでサインインできる人と管理者を決めます。"
+  settings:
+    issuer:
+      label: "発行者"
+      help: "https://auth.example.com"
+    client_id:
+      label: "クライアント ID"
+    client_secret:
+      label: "クライアントシークレット"
+      help: "公開クライアントの場合は空欄"
+    scopes:
+      label: "スコープ"
+      help: "スペース区切り"
+    username_claim:
+      label: "ユーザー名のクレーム"
+    groups_claim:
+      label: "グループのクレーム"
+    allowed_group:
+      label: "サインインを許可するグループ"
+      help: "空欄: プロバイダーがサインインを許可する全員"
+    admin_group:
+      label: "管理者グループ"
+      help: "メンバーは管理者に、それ以外は非管理者になります。空欄: 権限は変更しません"
+    create_users:
+      label: "不足しているアカウントを作成"
+      help: "初回サインイン時にランダムなパスワードでアカウントを作成します"
+    public_url:
+      label: "公開アドレス"
+      help: "https://larafin.example.com。空欄: リクエストから取得"

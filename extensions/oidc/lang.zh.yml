@@ -1,0 +1,31 @@
+manifest:
+  name: "OpenID Connect"
+  description: "通过 OpenID Connect 提供商（Authelia、Authentik、Keycloak、Google 等）让用户登录。由组决定谁可以登录以及谁是管理员。"
+  settings:
+    issuer:
+      label: "颁发者"
+      help: "https://auth.example.com"
+    client_id:
+      label: "客户端 ID"
+    client_secret:
+      label: "客户端密钥"
+      help: "公共客户端留空"
+    scopes:
+      label: "范围（scopes）"
+      help: "用空格分隔"
+    username_claim:
+      label: "用户名声明"
+    groups_claim:
+      label: "组声明"
+    allowed_group:
+      label: "允许登录的组"
+      help: "留空：提供商允许登录的所有人"
+    admin_group:
+      label: "管理员组"
+      help: "成员为管理员，其他人不是。留空：不改变权限"
+    create_users:
+      label: "创建缺失的账户"
+      help: "在首次登录时以随机密码创建账户"
+    public_url:
+      label: "公开地址"
+      help: "https://larafin.example.com。留空：从请求中获取"

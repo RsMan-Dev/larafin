@@ -1,0 +1,24 @@
+manifest:
+  name: "LDAP"
+  description: "Verifica gli accessi su una directory LDAP (OpenLDAP, Active Directory, lldap, FreeIPA), crea l'account larafin al primo accesso e assegna i diritti di amministratore con un filtro."
+  settings:
+    url:
+      label: "Indirizzo della directory"
+      help: "ldap://host:389 o ldaps://host:636"
+    ca_certificate:
+      label: "Certificato della CA (PEM, facoltativo)"
+    bind_dn:
+      label: "DN dell'account di servizio"
+      help: "Vuoto: bind anonimo"
+    bind_password:
+      label: "Password dell'account di servizio"
+    base_dn:
+      label: "DN di base della ricerca"
+    user_filter:
+      label: "Filtro utente"
+      help: "(sAMAccountName={username}) per Active Directory"
+    admin_filter:
+      label: "Filtro amministratore"
+      help: "Vuoto: i diritti di amministratore non cambiano. Esempio: (memberOf=cn=admins,ou=groups,dc=example,dc=com)"
+    create_users:
+      label: "Crea gli account al primo accesso"

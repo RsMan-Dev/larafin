@@ -1,0 +1,31 @@
+manifest:
+  name: "OpenID Connect"
+  description: "Meldet Benutzer über einen OpenID-Connect-Anbieter an (Authelia, Authentik, Keycloak, Google...). Gruppen bestimmen, wer sich anmelden darf und wer Administrator ist."
+  settings:
+    issuer:
+      label: "Aussteller"
+      help: "https://auth.example.com"
+    client_id:
+      label: "Client-ID"
+    client_secret:
+      label: "Client-Geheimnis"
+      help: "Leer bei einem öffentlichen Client"
+    scopes:
+      label: "Scopes"
+      help: "Durch Leerzeichen getrennt"
+    username_claim:
+      label: "Claim für den Benutzernamen"
+    groups_claim:
+      label: "Claim für die Gruppen"
+    allowed_group:
+      label: "Gruppe mit Anmelderecht"
+      help: "Leer: alle, die der Anbieter anmeldet"
+    admin_group:
+      label: "Administratorgruppe"
+      help: "Mitglieder sind Administratoren, die anderen nicht. Leer: Rechte bleiben unverändert"
+    create_users:
+      label: "Fehlende Konten anlegen"
+      help: "Legt das Konto bei der ersten Anmeldung mit einem zufälligen Passwort an"
+    public_url:
+      label: "Öffentliche Adresse"
+      help: "https://larafin.example.com. Leer: aus der Anfrage übernommen"

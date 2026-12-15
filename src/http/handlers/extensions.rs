@@ -121,7 +121,13 @@ pub async fn login(auth: Auth<User>, Params((id, path)): Params<(String, String)
     let extension = extensions::get(&id).filter(|e| e.has("login")).ok_or_else(|| laravel::abort(404))?;
     let chosen = Arc::new(Mutex::new(None));
     let query = request.uri().query().unwrap_or_default().to_owned();
-    let headers = request.headers().iter().filter(|(n, _)| *n != "authorization" && *n != "cookie").filter_map(|(n, v)| Some((n.to_string(), v.to_str().ok()?.to_owned()))).collect();
+    let mut headers: Vec<(String, String)> = request.headers().iter().filter(|(n, _)| *n != "authorization" && *n != "cookie").filter_map(|(n, v)| Some((n.to_string(), v.to_str().ok()?.to_owned()))).collect();
+    // only its own cookies (`<id>_...`), never larafin's session
+    let own = format!("{id}_");
+    let cookies: Vec<&str> = request.headers().get_all("cookie").iter().filter_map(|v| v.to_str().ok()).flat_map(|v| v.split(';')).map(str::trim).filter(|c| c.starts_with(&own)).collect();
+    if !cookies.is_empty() {
+        headers.push(("cookie".into(), cookies.join("; ")));
+    }
     let sent = HostRequest { method: "GET".into(), path: format!("/{path}"), query, headers, body: Vec::new(), user: None };
     let answer = calls::handle(extension, Caller { sign_in: Some(chosen.clone()), ..Caller::default() }, sent).await;
     let chosen = *chosen.lock().unwrap_or_else(|e| e.into_inner());

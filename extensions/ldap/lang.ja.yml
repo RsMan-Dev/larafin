@@ -1,0 +1,24 @@
+manifest:
+  name: "LDAP"
+  description: "LDAP ディレクトリ（OpenLDAP、Active Directory、lldap、FreeIPA）でサインインを確認し、初回サインイン時に larafin のアカウントを作成して、フィルターで管理者権限を与えます。"
+  settings:
+    url:
+      label: "ディレクトリのアドレス"
+      help: "ldap://host:389 または ldaps://host:636"
+    ca_certificate:
+      label: "CA 証明書（PEM、任意）"
+    bind_dn:
+      label: "サービスアカウントの DN"
+      help: "空欄: 匿名バインド"
+    bind_password:
+      label: "サービスアカウントのパスワード"
+    base_dn:
+      label: "検索のベース DN"
+    user_filter:
+      label: "ユーザーフィルター"
+      help: "Active Directory の場合は (sAMAccountName={username})"
+    admin_filter:
+      label: "管理者フィルター"
+      help: "空欄: 管理者権限は変更しない。例: (memberOf=cn=admins,ou=groups,dc=example,dc=com)"
+    create_users:
+      label: "初回サインイン時にアカウントを作成"

@@ -1,0 +1,31 @@
+manifest:
+  name: "OpenID Connect"
+  description: "Signs users in with an OpenID Connect provider (Authelia, Authentik, Keycloak, Google...). Groups decide who may sign in and who is an administrator."
+  settings:
+    issuer:
+      label: "Issuer"
+      help: "https://auth.example.com"
+    client_id:
+      label: "Client ID"
+    client_secret:
+      label: "Client secret"
+      help: "Empty for a public client"
+    scopes:
+      label: "Scopes"
+      help: "Separated by spaces"
+    username_claim:
+      label: "Username claim"
+    groups_claim:
+      label: "Groups claim"
+    allowed_group:
+      label: "Group allowed to sign in"
+      help: "Empty: anyone the provider lets sign in"
+    admin_group:
+      label: "Administrator group"
+      help: "Members are administrators, the others are not. Empty: rights are left alone"
+    create_users:
+      label: "Create missing users"
+      help: "Creates the account at first sign-in, with a random password"
+    public_url:
+      label: "Public address"
+      help: "https://larafin.example.com. Empty: taken from the request"

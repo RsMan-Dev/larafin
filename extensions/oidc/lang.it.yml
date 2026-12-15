@@ -1,0 +1,31 @@
+manifest:
+  name: "OpenID Connect"
+  description: "Accede gli utenti con un provider OpenID Connect (Authelia, Authentik, Keycloak, Google...). I gruppi decidono chi può accedere e chi è amministratore."
+  settings:
+    issuer:
+      label: "Emittente"
+      help: "https://auth.example.com"
+    client_id:
+      label: "ID client"
+    client_secret:
+      label: "Segreto client"
+      help: "Vuoto per un client pubblico"
+    scopes:
+      label: "Ambiti (scopes)"
+      help: "Separati da spazi"
+    username_claim:
+      label: "Claim del nome utente"
+    groups_claim:
+      label: "Claim dei gruppi"
+    allowed_group:
+      label: "Gruppo autorizzato ad accedere"
+      help: "Vuoto: chiunque il provider lasci accedere"
+    admin_group:
+      label: "Gruppo amministratori"
+      help: "I membri sono amministratori, gli altri no. Vuoto: i diritti restano invariati"
+    create_users:
+      label: "Crea gli account mancanti"
+      help: "Crea l'account al primo accesso, con una password casuale"
+    public_url:
+      label: "Indirizzo pubblico"
+      help: "https://larafin.example.com. Vuoto: ricavato dalla richiesta"

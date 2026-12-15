@@ -1,0 +1,31 @@
+manifest:
+  name: "OpenID Connect"
+  description: "OpenID Connect 공급자(Authelia, Authentik, Keycloak, Google 등)로 사용자를 로그인시킵니다. 그룹으로 로그인할 수 있는 사용자와 관리자를 정합니다."
+  settings:
+    issuer:
+      label: "발급자"
+      help: "https://auth.example.com"
+    client_id:
+      label: "클라이언트 ID"
+    client_secret:
+      label: "클라이언트 비밀키"
+      help: "공개 클라이언트라면 비워 두세요"
+    scopes:
+      label: "스코프"
+      help: "공백으로 구분"
+    username_claim:
+      label: "사용자 이름 클레임"
+    groups_claim:
+      label: "그룹 클레임"
+    allowed_group:
+      label: "로그인이 허용된 그룹"
+      help: "비워 두면: 공급자가 로그인을 허용한 모든 사용자"
+    admin_group:
+      label: "관리자 그룹"
+      help: "구성원은 관리자, 그 외는 관리자가 아닙니다. 비워 두면: 권한을 바꾸지 않습니다"
+    create_users:
+      label: "없는 계정 만들기"
+      help: "첫 로그인 때 임의의 비밀번호로 계정을 만듭니다"
+    public_url:
+      label: "공개 주소"
+      help: "https://larafin.example.com. 비워 두면: 요청에서 가져옵니다"

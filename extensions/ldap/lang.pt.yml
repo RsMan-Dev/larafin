@@ -1,0 +1,24 @@
+manifest:
+  name: "LDAP"
+  description: "Verifica os inícios de sessão num diretório LDAP (OpenLDAP, Active Directory, lldap, FreeIPA), cria a conta larafin no primeiro início de sessão e dá direitos de administrador por filtro."
+  settings:
+    url:
+      label: "Endereço do diretório"
+      help: "ldap://host:389 ou ldaps://host:636"
+    ca_certificate:
+      label: "Certificado da CA (PEM, opcional)"
+    bind_dn:
+      label: "DN da conta de serviço"
+      help: "Vazio: ligação anônima"
+    bind_password:
+      label: "Senha da conta de serviço"
+    base_dn:
+      label: "DN base da pesquisa"
+    user_filter:
+      label: "Filtro de usuário"
+      help: "(sAMAccountName={username}) para Active Directory"
+    admin_filter:
+      label: "Filtro de administrador"
+      help: "Vazio: direitos de administrador inalterados. Exemplo: (memberOf=cn=admins,ou=groups,dc=example,dc=com)"
+    create_users:
+      label: "Criar contas no primeiro início de sessão"

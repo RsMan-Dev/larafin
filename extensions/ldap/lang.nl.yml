@@ -1,0 +1,24 @@
+manifest:
+  name: "LDAP"
+  description: "Controleert aanmeldingen tegen een LDAP-directory (OpenLDAP, Active Directory, lldap, FreeIPA), maakt het larafin-account bij de eerste aanmelding aan en kent beheerdersrechten toe via een filter."
+  settings:
+    url:
+      label: "Adres van de directory"
+      help: "ldap://host:389 of ldaps://host:636"
+    ca_certificate:
+      label: "CA-certificaat (PEM, optioneel)"
+    bind_dn:
+      label: "DN van het serviceaccount"
+      help: "Leeg: anonieme bind"
+    bind_password:
+      label: "Wachtwoord van het serviceaccount"
+    base_dn:
+      label: "Zoekbasis (DN)"
+    user_filter:
+      label: "Gebruikersfilter"
+      help: "(sAMAccountName={username}) voor Active Directory"
+    admin_filter:
+      label: "Beheerdersfilter"
+      help: "Leeg: beheerdersrechten blijven ongewijzigd. Voorbeeld: (memberOf=cn=admins,ou=groups,dc=example,dc=com)"
+    create_users:
+      label: "Accounts maken bij de eerste aanmelding"

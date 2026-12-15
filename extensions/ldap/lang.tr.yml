@@ -1,0 +1,24 @@
+manifest:
+  name: "LDAP"
+  description: "LDAP dizinine (OpenLDAP, Active Directory, lldap, FreeIPA) karşı oturum açmaları denetler, ilk oturum açmada larafin hesabını oluşturur ve bir filtreyle yönetici yetkisi verir."
+  settings:
+    url:
+      label: "Dizin adresi"
+      help: "ldap://host:389 veya ldaps://host:636"
+    ca_certificate:
+      label: "CA sertifikası (PEM, isteğe bağlı)"
+    bind_dn:
+      label: "Hizmet hesabının DN'si"
+      help: "Boş: anonim bağlantı"
+    bind_password:
+      label: "Hizmet hesabının parolası"
+    base_dn:
+      label: "Arama tabanı DN'si"
+    user_filter:
+      label: "Kullanıcı filtresi"
+      help: "Active Directory için (sAMAccountName={username})"
+    admin_filter:
+      label: "Yönetici filtresi"
+      help: "Boş: yönetici yetkileri değişmez. Örnek: (memberOf=cn=admins,ou=groups,dc=example,dc=com)"
+    create_users:
+      label: "İlk oturum açmada hesap oluştur"

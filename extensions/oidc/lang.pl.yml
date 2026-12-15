@@ -1,0 +1,31 @@
+manifest:
+  name: "OpenID Connect"
+  description: "Loguje użytkowników przez dostawcę OpenID Connect (Authelia, Authentik, Keycloak, Google...). Grupy decydują, kto może się zalogować i kto jest administratorem."
+  settings:
+    issuer:
+      label: "Wystawca"
+      help: "https://auth.example.com"
+    client_id:
+      label: "Identyfikator klienta"
+    client_secret:
+      label: "Sekret klienta"
+      help: "Puste dla klienta publicznego"
+    scopes:
+      label: "Zakresy (scopes)"
+      help: "Oddzielone spacjami"
+    username_claim:
+      label: "Claim nazwy użytkownika"
+    groups_claim:
+      label: "Claim grup"
+    allowed_group:
+      label: "Grupa, która może się logować"
+      help: "Puste: wszyscy, których dostawca wpuszcza"
+    admin_group:
+      label: "Grupa administratorów"
+      help: "Członkowie są administratorami, pozostali nie. Puste: uprawnienia bez zmian"
+    create_users:
+      label: "Tworz brakujące konta"
+      help: "Tworzy konto przy pierwszym logowaniu, z losowym hasłem"
+    public_url:
+      label: "Adres publiczny"
+      help: "https://larafin.example.com. Puste: pobierany z żądania"

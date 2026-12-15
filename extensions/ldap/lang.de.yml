@@ -1,0 +1,24 @@
+manifest:
+  name: "LDAP"
+  description: "Prüft Anmeldungen gegen ein LDAP-Verzeichnis (OpenLDAP, Active Directory, lldap, FreeIPA), legt das larafin-Konto bei der ersten Anmeldung an und vergibt Administratorrechte über einen Filter."
+  settings:
+    url:
+      label: "Verzeichnisadresse"
+      help: "ldap://host:389 oder ldaps://host:636"
+    ca_certificate:
+      label: "CA-Zertifikat (PEM, optional)"
+    bind_dn:
+      label: "DN des Dienstkontos"
+      help: "Leer: anonyme Bindung"
+    bind_password:
+      label: "Passwort des Dienstkontos"
+    base_dn:
+      label: "Suchbasis (DN)"
+    user_filter:
+      label: "Benutzerfilter"
+      help: "(sAMAccountName={username}) für Active Directory"
+    admin_filter:
+      label: "Administratorfilter"
+      help: "Leer: Administratorrechte bleiben unverändert. Beispiel: (memberOf=cn=admins,ou=groups,dc=example,dc=com)"
+    create_users:
+      label: "Konten bei der ersten Anmeldung anlegen"

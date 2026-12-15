@@ -1,0 +1,31 @@
+manifest:
+  name: "OpenID Connect"
+  description: "Laat gebruikers inloggen via een OpenID Connect-aanbieder (Authelia, Authentik, Keycloak, Google...). Groepen bepalen wie mag inloggen en wie beheerder is."
+  settings:
+    issuer:
+      label: "Uitgever"
+      help: "https://auth.example.com"
+    client_id:
+      label: "Client-ID"
+    client_secret:
+      label: "Clientgeheim"
+      help: "Leeg voor een publieke client"
+    scopes:
+      label: "Scopes"
+      help: "Gescheiden door spaties"
+    username_claim:
+      label: "Claim voor de gebruikersnaam"
+    groups_claim:
+      label: "Claim voor de groepen"
+    allowed_group:
+      label: "Groep die mag inloggen"
+      help: "Leeg: iedereen die de aanbieder laat inloggen"
+    admin_group:
+      label: "Beheerdersgroep"
+      help: "Leden zijn beheerder, de anderen niet. Leeg: rechten blijven ongewijzigd"
+    create_users:
+      label: "Ontbrekende accounts aanmaken"
+      help: "Maakt het account bij de eerste keer inloggen aan, met een willekeurig wachtwoord"
+    public_url:
+      label: "Publiek adres"
+      help: "https://larafin.example.com. Leeg: uit het verzoek afgeleid"

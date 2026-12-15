@@ -1,0 +1,24 @@
+manifest:
+  name: "LDAP"
+  description: "Vérifie les connexions sur un annuaire LDAP (OpenLDAP, Active Directory, lldap, FreeIPA), crée le compte larafin à la première connexion et donne les droits d'administrateur par un filtre."
+  settings:
+    url:
+      label: "Adresse de l'annuaire"
+      help: "ldap://hôte:389 ou ldaps://hôte:636"
+    ca_certificate:
+      label: "Certificat de l'autorité (PEM, facultatif)"
+    bind_dn:
+      label: "DN du compte de service"
+      help: "Vide : liaison anonyme"
+    bind_password:
+      label: "Mot de passe du compte de service"
+    base_dn:
+      label: "DN de base de la recherche"
+    user_filter:
+      label: "Filtre d'utilisateur"
+      help: "(sAMAccountName={username}) pour Active Directory"
+    admin_filter:
+      label: "Filtre d'administrateur"
+      help: "Vide : droits d'administrateur inchangés. Exemple : (memberOf=cn=admins,ou=groups,dc=example,dc=com)"
+    create_users:
+      label: "Créer les comptes à la première connexion"

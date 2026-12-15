@@ -1,0 +1,24 @@
+manifest:
+  name: "LDAP"
+  description: "Sprawdza logowania w katalogu LDAP (OpenLDAP, Active Directory, lldap, FreeIPA), tworzy konto larafin przy pierwszym logowaniu i nadaje prawa administratora według filtra."
+  settings:
+    url:
+      label: "Adres katalogu"
+      help: "ldap://host:389 lub ldaps://host:636"
+    ca_certificate:
+      label: "Certyfikat CA (PEM, opcjonalnie)"
+    bind_dn:
+      label: "DN konta usługowego"
+      help: "Puste: logowanie anonimowe"
+    bind_password:
+      label: "Hasło konta usługowego"
+    base_dn:
+      label: "DN bazy wyszukiwania"
+    user_filter:
+      label: "Filtr użytkownika"
+      help: "(sAMAccountName={username}) dla Active Directory"
+    admin_filter:
+      label: "Filtr administratora"
+      help: "Puste: prawa administratora bez zmian. Przykład: (memberOf=cn=admins,ou=groups,dc=example,dc=com)"
+    create_users:
+      label: "Tworzenie kont przy pierwszym logowaniu"

@@ -1,0 +1,31 @@
+manifest:
+  name: "OpenID Connect"
+  description: "Входит пользователей через провайдера OpenID Connect (Authelia, Authentik, Keycloak, Google...). Группы определяют, кто может войти и кто является администратором."
+  settings:
+    issuer:
+      label: "Издатель"
+      help: "https://auth.example.com"
+    client_id:
+      label: "Идентификатор клиента"
+    client_secret:
+      label: "Секрет клиента"
+      help: "Пусто для публичного клиента"
+    scopes:
+      label: "Области (scopes)"
+      help: "Через пробел"
+    username_claim:
+      label: "Claim имени пользователя"
+    groups_claim:
+      label: "Claim групп"
+    allowed_group:
+      label: "Группа, которой разрешён вход"
+      help: "Пусто: все, кого провайдер пускает"
+    admin_group:
+      label: "Группа администраторов"
+      help: "Участники становятся администраторами, остальные — нет. Пусто: права не меняются"
+    create_users:
+      label: "Создавать недостающие учётные записи"
+      help: "Создаёт учётную запись при первом входе, со случайным паролем"
+    public_url:
+      label: "Публичный адрес"
+      help: "https://larafin.example.com. Пусто: берётся из запроса"

@@ -1,0 +1,24 @@
+manifest:
+  name: "LDAP"
+  description: "Проверяет входы по каталогу LDAP (OpenLDAP, Active Directory, lldap, FreeIPA), создаёт учётную запись larafin при первом входе и выдаёт права администратора по фильтру."
+  settings:
+    url:
+      label: "Адрес каталога"
+      help: "ldap://host:389 или ldaps://host:636"
+    ca_certificate:
+      label: "Сертификат CA (PEM, необязательно)"
+    bind_dn:
+      label: "DN служебной учётной записи"
+      help: "Пусто: анонимная привязка"
+    bind_password:
+      label: "Пароль служебной учётной записи"
+    base_dn:
+      label: "Базовый DN для поиска"
+    user_filter:
+      label: "Фильтр пользователя"
+      help: "Для Active Directory: (sAMAccountName={username})"
+    admin_filter:
+      label: "Фильтр администратора"
+      help: "Пусто: права администратора не меняются. Пример: (memberOf=cn=admins,ou=groups,dc=example,dc=com)"
+    create_users:
+      label: "Создавать учётные записи при первом входе"
