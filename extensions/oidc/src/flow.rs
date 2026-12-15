@@ -35,10 +35,12 @@ pub fn authorize_url(endpoint: &str, client_id: &str, redirect_uri: &str, scope:
     format!("{endpoint}?{query}")
 }
 
-/// The user name (the username claim, then `preferred_username`, then `email`) and the groups of a userinfo answer.
+/// The user name (the username claim, then `preferred_username`, then `email` once verified) and the groups of a userinfo answer.
 pub fn identity(info: &Value, username_claim: &str, groups_claim: &str) -> (Option<String>, Vec<String>) {
+    let verified = info["email_verified"].as_bool() == Some(true);
     let name = [username_claim, "preferred_username", "email"]
         .into_iter()
+        .filter(|claim| *claim != "email" || verified)
         .find_map(|claim| info[claim].as_str().filter(|s| !s.is_empty()))
         .map(str::to_owned);
     let groups = match &info[groups_claim] {
@@ -52,6 +54,20 @@ pub fn identity(info: &Value, username_claim: &str, groups_claim: &str) -> (Opti
 /// The public address larafin answers at: `public_url` without its final slash, else `proto://authority` of the request.
 pub fn base_url(public_url: &str, proto: &str, authority: &str) -> String {
     if public_url.is_empty() { format!("{proto}://{authority}") } else { public_url.trim_end_matches('/').to_owned() }
+}
+
+/// https, or http to localhost or 127.0.0.1 only.
+pub fn secure_url(url: &str) -> bool {
+    match url.split_once("://") {
+        Some(("https", _)) => true,
+        Some(("http", rest)) => matches!(rest.split(['/', ':']).next(), Some("localhost" | "127.0.0.1")),
+        _ => false,
+    }
+}
+
+/// Whether the issuer a discovery document declares is the configured one, a final slash aside.
+pub fn same_issuer(configured: &str, declared: &str) -> bool {
+    configured.trim_end_matches('/') == declared.trim_end_matches('/')
 }
 
 pub fn escape_html(text: &str) -> String {
@@ -103,9 +119,27 @@ mod tests {
     fn identity_reads_the_name_and_the_groups() {
         let info = json!({"preferred_username": "alice", "groups": ["admins", "users"]});
         assert_eq!(identity(&info, "preferred_username", "groups"), (Some("alice".into()), vec!["admins".into(), "users".into()]));
-        let info = json!({"email": "a@example.com", "groups": "users"});
+        let info = json!({"email": "a@example.com", "email_verified": true, "groups": "users"});
         assert_eq!(identity(&info, "login", "groups"), (Some("a@example.com".into()), vec!["users".into()]));
         assert_eq!(identity(&json!({}), "login", "groups"), (None, Vec::new()));
+    }
+
+    #[test]
+    fn unverified_email_is_no_user_name() {
+        let info = json!({"email": "a@example.com", "email_verified": false});
+        assert_eq!(identity(&info, "login", "groups").0, None);
+        assert_eq!(identity(&json!({"email": "a@example.com"}), "login", "groups").0, None);
+    }
+
+    #[test]
+    fn issuer_must_match_and_urls_must_be_secure() {
+        assert!(same_issuer("https://auth.example.com/", "https://auth.example.com"));
+        assert!(!same_issuer("https://auth.example.com", "https://evil.example.com"));
+        assert!(secure_url("https://auth.example.com/token"));
+        assert!(secure_url("http://localhost:9000/token"));
+        assert!(secure_url("http://127.0.0.1/token"));
+        assert!(!secure_url("http://auth.example.com/token"));
+        assert!(!secure_url("http://localhost.example.com/token"));
     }
 
     #[test]

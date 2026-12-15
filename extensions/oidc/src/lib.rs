@@ -6,14 +6,16 @@ mod flow;
 use std::fmt::Display;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use flow::{authorize_url, base_url, form, identity, page, pkce_challenge, random};
+use flow::{authorize_url, base_url, form, identity, page, pkce_challenge, random, same_issuer, secure_url};
 use larafin_sdk::{Extension, LogLevel, Request, Response, host};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 const DISCOVERY_SECS: u64 = 3600;
 const STATE_SECS: u64 = 600;
+const STATE_KEYS: usize = 100;
 const STATE_COOKIE: &str = "oidc_state";
+const LOCAL_EXISTS: &str = "local account exists: an administrator must link it";
 
 #[derive(Deserialize)]
 #[serde(default)]
@@ -66,6 +68,22 @@ struct Pending {
     at: u64,
 }
 
+/// The discovery document: the issuer it declares, and the endpoints.
+#[derive(Deserialize)]
+struct Document {
+    issuer: String,
+    #[serde(flatten)]
+    endpoints: Endpoints,
+}
+
+/// Where a sign-in goes: the account its subject is linked to, a new account, or a refusal.
+#[derive(Debug, PartialEq)]
+enum Link {
+    Known(String),
+    Create,
+    Refuse(&'static str),
+}
+
 /// A step's failure: the page answered to the browser.
 type Step<T> = Result<T, Response>;
 
@@ -90,11 +108,15 @@ fn login(request: &Request) -> Step<Response> {
 
 fn start(request: &Request, settings: &Settings) -> Step<Response> {
     let endpoints = discovery(&settings.issuer).map_err(|e| fail("reading the provider configuration", e))?;
-    for key in host::keys("state:") {
-        let at = host::get(&key).and_then(|bytes| serde_json::from_slice::<Pending>(&bytes).ok()).map_or(0, |p| p.at);
-        if now().saturating_sub(at) >= STATE_SECS {
-            host::delete(&key);
-        }
+    let pending = host::keys("state:")
+        .into_iter()
+        .map(|key| {
+            let at = host::get(&key).and_then(|bytes| serde_json::from_slice::<Pending>(&bytes).ok()).map_or(0, |p| p.at);
+            (at, key)
+        })
+        .collect();
+    for key in evict(pending, now(), STATE_KEYS - 1) {
+        host::delete(&key);
     }
     let state = random(16).map_err(|e| fail("starting the sign-in", e))?;
     let verifier = random(32).map_err(|e| fail("starting the sign-in", e))?;
@@ -163,25 +185,77 @@ fn callback(request: &Request, settings: &Settings) -> Step<Response> {
         return Err(page(403, "Your account is not allowed to sign in here."));
     }
     let subject = field(&info, "sub").map_err(|e| fail("reading the user", e))?;
-    let id = account(&name, settings.create_users)?;
-    // an account answers to the first provider identity that signed into it, not to anyone who takes its name
-    let bound = format!("subject:{id}");
-    match host::get(&bound).and_then(|b| String::from_utf8(b).ok()) {
-        Some(known) if known != subject => return Err(page(403, "This account is linked to another identity.")),
-        Some(_) => {}
-        None => host::set(&bound, subject.as_bytes()),
-    }
-    if !settings.admin_group.is_empty() {
+    // an account answers to the provider identity it was linked to, never to whoever takes its name
+    let key = format!("sub:{subject}");
+    let known = host::get(&key).and_then(|b| String::from_utf8(b).ok()).or_else(|| migrate(&subject, &key));
+    let same_name = find_account(&name)?.is_some();
+    let id = match link(known, same_name, settings.create_users) {
+        Link::Known(id) => id,
+        Link::Create => {
+            let id = create_account(&name)?;
+            host::set(&key, id.as_bytes());
+            host::set(&format!("created:{id}"), b"1");
+            id
+        }
+        Link::Refuse(message) => return Err(page(403, message)),
+    };
+    // only the accounts this extension created take their administrator right from the provider
+    if !settings.admin_group.is_empty() && host::get(&format!("created:{id}")).is_some() {
         set_admin(&id, groups.contains(&settings.admin_group)).map_err(|e| fail("updating the rights", e))?;
     }
     host::sign_in(&id).map_err(|e| fail("signing in", e))?;
     Ok(redirect("/web"))
 }
 
-/// The endpoints of the issuer's discovery document, kept for an hour.
+/// Where a sign-in goes: the account its subject is linked to, else a new one when creating is allowed.
+/// An existing account of the same name is never taken over: an administrator links it.
+fn link(known: Option<String>, same_name: bool, create: bool) -> Link {
+    match (known, same_name, create) {
+        (Some(id), _, _) => Link::Known(id),
+        (None, true, _) => Link::Refuse(LOCAL_EXISTS),
+        (None, false, true) => Link::Create,
+        (None, false, false) => Link::Refuse("No account matches your user name, and creating accounts is off."),
+    }
+}
+
+/// The pending sign-ins to delete, oldest first: the expired ones, then the oldest beyond `keep`.
+fn evict(mut pending: Vec<(u64, String)>, now: u64, keep: usize) -> Vec<String> {
+    pending.sort();
+    let (expired, live): (Vec<_>, Vec<_>) = pending.into_iter().partition(|(at, _)| now.saturating_sub(*at) >= STATE_SECS);
+    let surplus = live.len().saturating_sub(keep);
+    expired.into_iter().chain(live.into_iter().take(surplus)).map(|(_, key)| key).collect()
+}
+
+/// Links a subject that an earlier version bound as `subject:{id}`: moves the link to `sub:{sub}` and returns its id.
+/// The account is not marked as created here: the earlier version linked local accounts by name, so its rights stay local.
+fn migrate(subject: &str, key: &str) -> Option<String> {
+    let linked: Vec<(String, String)> = host::keys("subject:")
+        .into_iter()
+        .map(|k| {
+            let value = host::get(&k).and_then(|b| String::from_utf8(b).ok()).unwrap_or_default();
+            (k, value)
+        })
+        .collect();
+    let legacy = legacy_key(&linked, subject)?;
+    let id = legacy.trim_start_matches("subject:").to_owned();
+    host::set(key, id.as_bytes());
+    host::delete(&legacy);
+    Some(id)
+}
+
+/// The `subject:{id}` key whose value is `subject`, if any.
+fn legacy_key(linked: &[(String, String)], subject: &str) -> Option<String> {
+    linked.iter().find(|(_, value)| value == subject).map(|(key, _)| key.clone())
+}
+
+/// The endpoints of the issuer's discovery document, kept for an hour. The document must declare the issuer
+/// it was asked for, and the endpoints must be https (or localhost).
 fn discovery(issuer: &str) -> Result<Endpoints, String> {
     if issuer.is_empty() {
         return Err("no issuer set".into());
+    }
+    if !secure_url(issuer) {
+        return Err("the issuer is not https".into());
     }
     let key = format!("discovery:{issuer}");
     let cached = host::get(&key).and_then(|bytes| serde_json::from_slice::<Cached>(&bytes).ok());
@@ -189,21 +263,27 @@ fn discovery(issuer: &str) -> Result<Endpoints, String> {
         return Ok(cached.endpoints);
     }
     let url = format!("{}/.well-known/openid-configuration", issuer.trim_end_matches('/'));
-    let endpoints: Endpoints = answer(host::fetch(&Request::get(&url)))?;
-    host::set(&key, json!({"at": now(), "endpoints": endpoints}).to_string().as_bytes());
-    Ok(endpoints)
+    let document: Document = answer(host::fetch(&Request::get(&url)))?;
+    let e = &document.endpoints;
+    if !same_issuer(issuer, &document.issuer) {
+        return Err(format!("the document declares the issuer {}", document.issuer));
+    }
+    if ![&e.authorization_endpoint, &e.token_endpoint, &e.userinfo_endpoint].into_iter().all(|url| secure_url(url)) {
+        return Err("an endpoint is not https".into());
+    }
+    host::set(&key, json!({"at": now(), "endpoints": document.endpoints}).to_string().as_bytes());
+    Ok(document.endpoints)
 }
 
-/// The id of the account named `name` (without regard to case), created with a random password when `create` allows.
-fn account(name: &str, create: bool) -> Step<String> {
+/// The id of the account named `name` (without regard to case), if there is one.
+fn find_account(name: &str) -> Step<Option<String>> {
     let users: Value = answer(host::api(&Request::get("/Users"))).map_err(|e| fail("finding the account", e))?;
     let found = users.as_array().and_then(|list| list.iter().find(|u| u["Name"].as_str().is_some_and(|n| n.eq_ignore_ascii_case(name))));
-    if let Some(user) = found {
-        return field(user, "Id").map_err(|e| fail("finding the account", e));
-    }
-    if !create {
-        return Err(page(403, "No account matches your user name, and creating accounts is off."));
-    }
+    found.map(|user| field(user, "Id").map_err(|e| fail("finding the account", e))).transpose()
+}
+
+/// A new account named `name`, with a random password.
+fn create_account(name: &str) -> Step<String> {
     let password = random(32).map_err(|e| fail("creating the account", e))?;
     let created: Value = answer(host::api(&Request::post_json("/Users/New", &json!({"Name": name, "Password": password}))))
         .map_err(|e| fail("creating the account", e))?;
@@ -253,4 +333,31 @@ fn field(value: &Value, key: &str) -> Result<String, String> {
 
 fn now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_subject_linked_by_the_earlier_version_is_found() {
+        let linked = vec![("subject:7".to_string(), "sub-a".to_string()), ("subject:9".to_string(), "sub-b".to_string())];
+        assert_eq!(legacy_key(&linked, "sub-b"), Some("subject:9".to_string()));
+        assert_eq!(legacy_key(&linked, "sub-c"), None);
+    }
+
+    #[test]
+    fn a_local_account_is_linked_by_an_administrator_only() {
+        assert_eq!(link(None, true, true), Link::Refuse(LOCAL_EXISTS));
+        assert_eq!(link(Some("u1".into()), true, false), Link::Known("u1".into()));
+        assert_eq!(link(None, false, true), Link::Create);
+        assert_eq!(link(None, false, false), Link::Refuse("No account matches your user name, and creating accounts is off."));
+    }
+
+    #[test]
+    fn the_oldest_pending_sign_ins_go_first() {
+        let pending = vec![(990, "state:b".to_string()), (100, "state:old".into()), (995, "state:c".into()), (0, "state:dead".into())];
+        assert_eq!(evict(pending.clone(), 1000, 3), vec!["state:dead".to_string(), "state:old".into()]);
+        assert_eq!(evict(pending, 1000, 1), vec!["state:dead".to_string(), "state:old".into(), "state:b".into()]);
+    }
 }

@@ -7,6 +7,9 @@ manifest:
       help: "ldap://hôte:389 ou ldaps://hôte:636"
     ca_certificate:
       label: "Certificat de l'autorité (PEM, facultatif)"
+    allow_plaintext:
+      label: "Autoriser ldap:// en clair (risqué)"
+      help: "Les mots de passe circulent sans chiffrement. Préférer ldaps://"
     bind_dn:
       label: "DN du compte de service"
       help: "Vide : liaison anonyme"

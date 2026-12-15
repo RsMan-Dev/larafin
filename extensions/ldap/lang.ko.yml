@@ -7,6 +7,9 @@ manifest:
       help: "ldap://host:389 또는 ldaps://host:636"
     ca_certificate:
       label: "CA 인증서 (PEM, 선택)"
+    allow_plaintext:
+      label: "Allow plaintext ldap:// (insecure)"
+      help: "Passwords travel unencrypted. Prefer ldaps://"
     bind_dn:
       label: "서비스 계정 DN"
       help: "비워 두면 익명 바인드"

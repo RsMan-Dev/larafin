@@ -60,11 +60,19 @@ struct SeerrUser {
     display_name: Option<String>,
 }
 
-fn readable(path: &str) -> bool {
-    !path.contains("..") && READABLE.iter().any(|p| path.starts_with(p) || path == p.trim_end_matches('/'))
+/// Only letters, digits, `/`, `_` and `-` in a path: anything else is refused, never decoded.
+fn plain(path: &str) -> bool {
+    path.bytes().all(|b| b.is_ascii_alphanumeric() || b"/_-".contains(&b))
 }
 
+fn readable(path: &str) -> bool {
+    plain(path) && READABLE.iter().any(|p| path.starts_with(p) || path == p.trim_end_matches('/'))
+}
 
+/// Personal answers are kept by the browser only.
+fn cache_control(path: &str) -> &'static str {
+    if ["/request", "/user", "/my-requests"].iter().any(|p| path.starts_with(p)) { "no-store" } else { "private, max-age=300" }
+}
 fn now() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
@@ -128,11 +136,11 @@ fn file(settings: &Settings, request: &Request) -> Result<Response, String> {
     seerr(settings, Request::post_json("/request", &filed).with_header("x-api-user", &user.to_string()))
 }
 
-fn forwarded(answer: Response) -> Response {
+fn forwarded(answer: Response, cache: &str) -> Response {
     let kind = answer.header("content-type").unwrap_or("application/json").to_owned();
     let mut out = Response::new(answer.status, &kind, answer.body);
     if out.status == 200 {
-        out.headers.push(("cache-control".into(), "private, max-age=300".into()));
+        out.headers.push(("cache-control".into(), cache.into()));
     }
     out
 }
@@ -148,10 +156,12 @@ impl Extension for Seerr {
         let answer = match (request.method.as_str(), request.path.as_str()) {
             ("POST", "/request") => file(&settings, &request),
             ("GET", "/my-requests") => mine(&settings),
+            ("GET", path) if !plain(path) => Ok(Response::text(400, "the path has characters not allowed")),
             ("GET", path) if readable(path) => seerr(&settings, Request::get(&format!("{path}?{}", request.query))),
             _ => Ok(Response::text(404, "not found")),
         };
-        answer.map(forwarded).unwrap_or_else(|e| Response::text(502, &e))
+        let cache = cache_control(&request.path);
+        answer.map(|a| forwarded(a, cache)).unwrap_or_else(|e| Response::text(502, &e))
     }
 }
 
@@ -167,6 +177,21 @@ mod tests {
         for path in ["/user", "/settings/main", "/request", "/searchx", "/movie/../user"] {
             assert!(!super::readable(path), "{path}");
         }
+    }
+
+    #[test]
+    fn encoded_or_dotted_paths_are_refused() {
+        assert!(super::readable("/movie/123"));
+        assert!(!super::plain("/movie/%252e%252e/user"));
+        assert!(!super::readable("/movie/%252e%252e/user"));
+    }
+
+    #[test]
+    fn personal_answers_are_not_shared_by_caches() {
+        assert_eq!(super::cache_control("/request"), "no-store");
+        assert_eq!(super::cache_control("/user/3/settings"), "no-store");
+        assert_eq!(super::cache_control("/my-requests"), "no-store");
+        assert_eq!(super::cache_control("/movie/123"), "private, max-age=300");
     }
 
     #[test]

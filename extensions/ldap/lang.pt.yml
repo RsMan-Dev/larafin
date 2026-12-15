@@ -7,6 +7,9 @@ manifest:
       help: "ldap://host:389 ou ldaps://host:636"
     ca_certificate:
       label: "Certificado da CA (PEM, opcional)"
+    allow_plaintext:
+      label: "Allow plaintext ldap:// (insecure)"
+      help: "Passwords travel unencrypted. Prefer ldaps://"
     bind_dn:
       label: "DN da conta de serviço"
       help: "Vazio: ligação anônima"

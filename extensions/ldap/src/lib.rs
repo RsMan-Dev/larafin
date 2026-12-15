@@ -25,6 +25,7 @@ struct Settings {
     admin_filter: String,
     #[serde(default = "yes")]
     create_users: bool,
+    allow_plaintext: bool,
 }
 
 fn user_filter() -> String {
@@ -51,7 +52,7 @@ impl Extension for Ldap {
         if settings.url.is_empty() || settings.base_dn.is_empty() || password.is_empty() {
             return Ok(None);
         }
-        let mut conn = Conn::open(&settings.url, &settings.ca_certificate)?;
+        let mut conn = Conn::open(&settings.url, &settings.ca_certificate, settings.allow_plaintext)?;
         service_bind(&mut conn, &settings)?;
         let filter = ber::filter(&user_filter_for(&settings, &name))?;
         let dn = match conn.search(&settings.base_dn, SUBTREE, &filter)?.as_slice() {
@@ -91,15 +92,19 @@ fn is_admin(conn: &mut Conn, settings: &Settings, dn: &str) -> Result<bool, Stri
 }
 
 /// Finds or creates larafin's account of `name`, sets its administrator right if the directory decided one.
-/// False when the account is missing and must not be created.
+/// False when the account is missing and must not be created. The right is set only on accounts this extension created.
 fn account(name: &str, admin: Option<bool>, create: bool) -> Result<bool, String> {
     let users: Vec<User> = api(Request::get("/Users"))?.parse()?;
     let id = match users.into_iter().find(|user| user.name.to_lowercase() == name.to_lowercase()) {
         Some(user) => user.id,
-        None if create => create_user(name)?,
+        None if create => {
+            let id = create_user(name)?;
+            host::set(&format!("created:{id}"), b"1");
+            id
+        }
         None => return Ok(false),
     };
-    if let Some(admin) = admin {
+    if let (Some(admin), true) = (admin, host::get(&format!("created:{id}")).is_some()) {
         set_admin(&id, admin)?;
     }
     Ok(true)

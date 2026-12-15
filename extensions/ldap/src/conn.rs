@@ -48,8 +48,11 @@ pub fn parse_url(url: &str) -> Result<Url, String> {
 }
 
 impl Conn {
-    pub fn open(url: &str, ca_certificate: &str) -> Result<Self, String> {
+    pub fn open(url: &str, ca_certificate: &str, allow_plaintext: bool) -> Result<Self, String> {
         let url = parse_url(url)?;
+        if !url.tls && !allow_plaintext {
+            return Err("ldap:// is refused: use ldaps://, or allow plaintext in the settings".into());
+        }
         let tcp = TcpStream::connect((url.host.as_str(), url.port)).map_err(|e| format!("cannot reach the directory: {e}"))?;
         tcp.set_read_timeout(Some(TIMEOUT)).map_err(|e| e.to_string())?;
         tcp.set_write_timeout(Some(TIMEOUT)).map_err(|e| e.to_string())?;
@@ -140,5 +143,10 @@ mod tests {
         let url = parse_url("ldaps://dir.example.com:1636/").unwrap();
         assert_eq!((url.tls, url.host.as_str(), url.port), (true, "dir.example.com", 1636));
         assert!(parse_url("http://dir").is_err());
+    }
+
+    #[test]
+    fn plaintext_is_refused_unless_allowed() {
+        assert!(Conn::open("ldap://127.0.0.1:1", "", false).is_err());
     }
 }
