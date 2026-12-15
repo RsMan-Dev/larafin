@@ -1,7 +1,7 @@
 # The extensions shipped with larafin and their SDK, built for wasm32-wasip2 (see extensions/build.sh).
 [workspace]
 resolver = "3"
-members = ["sdk", "hello", "segments", "seerr", "recommendations", "scrub-frames", "opensubtitles", "webhooks", "stream-limit", "oidc", "ldap", "lrclib", "anilist", "playback-stats", "trakt", "fanart", "prometheus", "tmdb-collections", "spotlight", "themes", "enhanced", "smart-playlists", "newsletter", "tvdb", "omdb", "reports", "auto-collections", "merge-versions", "custom-tabs", "lastfm", "simkl", "listenbrainz", "tvmaze", "mdblist"]
+members = ["sdk", "hello", "segments", "seerr", "recommendations", "scrub-frames", "opensubtitles", "webhooks", "stream-limit", "oidc", "ldap", "lrclib", "anilist", "playback-stats", "trakt", "fanart", "prometheus", "tmdb-collections", "spotlight", "themes", "enhanced", "smart-playlists", "newsletter", "tvdb", "omdb", "reports", "auto-collections", "merge-versions", "custom-tabs", "lastfm", "simkl", "listenbrainz", "tvmaze", "mdblist", "watchlist"]
 
 [workspace.package]
 edition = "2024"

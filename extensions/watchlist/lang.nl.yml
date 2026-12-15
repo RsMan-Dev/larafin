@@ -1,0 +1,13 @@
+manifest:
+  name: "Watchlist"
+  description: "Een lijst met films en series om later te bekijken, los van de favorieten, met een pagina om ze te zien. Een film of aflevering die tot het einde is bekeken, verdwijnt vanzelf uit de lijst als de gebruiker dat wil."
+title: "Mijn lijst"
+empty: "Je lijst is nog leeg."
+addToList: "Toevoegen aan mijn lijst"
+removeFromList: "Verwijderen uit mijn lijst"
+removeCard: "Verwijderen"
+sortAdded: "Recent toegevoegd"
+sortTitle: "Titel"
+removeWatched: "Films en afleveringen verwijderen zodra ze tot het einde zijn bekeken"
+failed: "De lijst is niet beschikbaar."
+full: "De lijst is vol (2000 titels)."

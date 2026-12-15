@@ -1,0 +1,13 @@
+manifest:
+  name: "Watchlist"
+  description: "Filmy i seriale do obejrzenia później, osobno od ulubionych, z podstroną do ich przeglądania. Film lub odcinek obejrzany do końca sam znika z listy, jeśli użytkownik tego chce."
+title: "Moja lista"
+empty: "Na liście nie ma jeszcze niczego."
+addToList: "Dodaj do mojej listy"
+removeFromList: "Usuń z mojej listy"
+removeCard: "Usuń"
+sortAdded: "Ostatnio dodane"
+sortTitle: "Tytuł"
+removeWatched: "Usuwaj filmy i odcinki obejrzane do końca"
+failed: "Lista jest niedostępna."
+full: "Lista jest pełna (2000 tytułów)."

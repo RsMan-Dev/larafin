@@ -1,0 +1,13 @@
+manifest:
+  name: "Watchlist"
+  description: "Favorilerden ayrı, sonra izlenecek filmler ve diziler listesi; listeyi gösteren bir sayfası vardır. Sonuna kadar izlenen film veya bölüm, kullanıcı istemişse kendiliğinden listeden çıkar."
+title: "Listem"
+empty: "Listenizde henüz bir şey yok."
+addToList: "Listeme ekle"
+removeFromList: "Listemden çıkar"
+removeCard: "Kaldır"
+sortAdded: "Son eklenenler"
+sortTitle: "Başlık"
+removeWatched: "Sonuna kadar izlenen film ve bölümleri listeden çıkar"
+failed: "Liste kullanılamıyor."
+full: "Liste dolu (2000 başlık)."

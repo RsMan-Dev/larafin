@@ -1,0 +1,13 @@
+manifest:
+  name: "Watchlist"
+  description: "Uma lista de filmes e séries para ver depois, à parte dos favoritos, com uma página para vê-la. Um filme ou episódio visto até o fim sai sozinho, se o usuário quiser."
+title: "Minha lista"
+empty: "Sua lista ainda está vazia."
+addToList: "Adicionar à minha lista"
+removeFromList: "Remover da minha lista"
+removeCard: "Remover"
+sortAdded: "Adicionados recentemente"
+sortTitle: "Título"
+removeWatched: "Remover filmes e episódios assistidos até o fim"
+failed: "A lista não está disponível."
+full: "A lista está cheia (2000 títulos)."
