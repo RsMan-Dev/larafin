@@ -858,7 +858,7 @@ pub async fn trailers(Authenticated(me): Authenticated<User>, Query(choice): Que
 pub async fn index(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Query(query): Query<ItemQuery>, Query(shape): Query<Shape>) -> laravel::Result<UseApi<Response, Json<Listing>>> {
     let user = choice.user(me).await?;
     if query.include_item_types.as_deref() == Some("TvChannel") {
-        return Ok(super::live_tv::channel_page(&user, query.start_index, query.limit, None, server_id()).await?.into_response().into());
+        return Ok(super::live_tv::channel_page(&user, query.start_index, query.limit, &Default::default(), true, server_id()).await?.into_response().into());
     }
     // Like Jellyfin, no parent, recursion, ids or filter (`HasFilters` makes the root a search): the user's root folders.
     // The Folders view (EnableFolderView) lists the libraries too, without the playlists folder.
@@ -882,7 +882,7 @@ pub async fn index(Authenticated(me): Authenticated<User>, Query(choice): Query<
         let channels = Channel::query().filter(Channel::id.is_in(csv_ids(ids))).get().await?;
         if !channels.is_empty() {
             let total = channels.len() as u64;
-            return Ok(super::live_tv::paged(channels, total, 0, &user, server_id()).await?.into_response().into());
+            return Ok(super::live_tv::paged(channels, total, 0, &user, server_id(), true).await?.into_response().into());
         }
         let wanted: Vec<Uuid> = csv_ids(ids);
         if let Some(programs) = super::live_tv::program_page(&wanted, &user, server_id()).await? {

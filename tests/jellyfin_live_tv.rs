@@ -1,5 +1,7 @@
 use app::jellyfin::live_tv::guide;
-use app::models::User;
+use app::models::{Channel, GuideChannel, ListingProvider, Program, TunerHost, User};
+use laravel::db;
+use laravel::time::Timestamp;
 use laravel::http::client;
 use laravel::model::create;
 use laravel::testing::prelude::*;
@@ -24,6 +26,7 @@ async fn channels_and_programmes_come_from_the_tuner_and_the_guide(app: Applicat
     let http = client::fake()
         .with("tuner.test/lineup.m3u*", client::response().body(PLAYLIST.as_bytes().to_vec()))
         .with("guide.test/xmltv.xml*", client::response().body(XMLTV.as_bytes().to_vec()))
+        .with("tuner.test/stream/1*", client::response().body(b"TS".to_vec()))
         .prevent_stray_requests();
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
     let viewer = User::factory().create().await?;
@@ -57,7 +60,9 @@ async fn channels_and_programmes_come_from_the_tuner_and_the_guide(app: Applicat
     assert!(created.ends_with('Z') && created.split('.').nth(1).unwrap().len() == 8, "{single}");
     app.get(format!("/Items/{news}/Images/Primary?tag={tag}")).await.assert_redirect_to("https://logo.test/news.png");
     app.get(format!("/LiveTv/LiveStreamFiles/{news}/stream.ts")).await.assert_status(401);
-    app.get(format!("/LiveTv/LiveStreamFiles/{news}/stream.ts?ApiKey={t}")).await.assert_redirect_to("https://tuner.test/stream/1");
+    // The tuner's stream is relayed, not redirected: the client never needs the tuner's address.
+    app.get(format!("/LiveTv/LiveStreamFiles/{news}/stream.ts?ApiKey={t}")).await.assert_ok().assert_header_contains("content-type", "video/mp2t");
+    app.get(format!("/LiveTv/LiveStreamFiles/{news}/stream.bad%20name?ApiKey={t}")).await.assert_bad_request();
     app.get("/LiveTv/Tuners/Discvover").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok();
 
     let programs = app.get(format!("/LiveTv/Programs?ChannelIds={news}&Fields=Genres")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
@@ -223,6 +228,9 @@ async fn programmes_sort_filter_and_count_as_jellyfin_does(app: Application) -> 
 
     let genre = app.get("/LiveTv/Programs?Genres=Movie").header("authorization", &auth).await.assert_ok().json();
     assert_eq!(names(&genre), ["Apple"], "{genre}");
+    // Jellyfin's Genres is pipe-delimited: a genre list names one of several genres.
+    let either = app.get("/LiveTv/Programs?Genres=Nope|Movie").header("authorization", &auth).await.assert_ok().json();
+    assert_eq!(names(&either), ["Apple"], "{either}");
     let not_airing = app.get("/LiveTv/Programs?IsAiring=false").header("authorization", &auth).await.assert_ok().json();
     assert_eq!(names(&not_airing), ["Apple", "Zebra"], "{not_airing}");
     assert_eq!(not_airing["TotalRecordCount"], 2, "{not_airing}");
@@ -234,6 +242,7 @@ async fn programmes_sort_filter_and_count_as_jellyfin_does(app: Application) -> 
 
 #[laravel::test]
 async fn live_tv_reads_need_access_and_timer_writes_need_management(app: Application) -> laravel::Result<()> {
+    let _http = client::fake().with("tuner.test/stream/1*", client::response().body(b"TS".to_vec())).prevent_stray_requests();
     let blocked = create!(User { name: "blocked", password: "password", policy: Some(app::models::UserPolicy { enable_live_tv_access: false, ..Default::default() }) }).await?;
     let viewer = User::factory().create().await?;
     let manager = create!(User { name: "manager", password: "password", policy: Some(app::models::UserPolicy { enable_live_tv_management: true, ..Default::default() }) }).await?;
@@ -258,7 +267,7 @@ async fn live_tv_reads_need_access_and_timer_writes_need_management(app: Applica
     app.post(format!("/Items/{id}/PlaybackInfo")).header("authorization", auth(&b)).json(json!({})).await.assert_forbidden();
     app.post(format!("/LiveStreams/Close?LiveStreamId={id}")).header("authorization", auth(&b)).await.assert_forbidden();
     app.post("/LiveStreams/Open").header("authorization", auth(&b)).json(json!({ "OpenToken": id.to_string() })).await.assert_forbidden();
-    app.get(format!("/LiveTv/LiveStreamFiles/{id}/stream.ts")).header("authorization", auth(&v)).await.assert_redirect_to("https://tuner.test/stream/1");
+    app.get(format!("/LiveTv/LiveStreamFiles/{id}/stream.ts")).header("authorization", auth(&v)).await.assert_ok();
     Ok(())
 }
 
@@ -299,3 +308,182 @@ async fn tuner_discovery_is_for_admins(app: Application) -> laravel::Result<()> 
     assert!(found.is_array(), "{found}");
     Ok(())
 }
+
+#[laravel::test]
+async fn a_local_guide_must_exist_and_its_password_stays_on_the_server(app: Application) -> laravel::Result<()> {
+    let _local = laravel::storage::fake("local")?;
+    let _media = laravel::storage::fake("media")?;
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &admin).await);
+    // As Jellyfin's XmlTv Validate: a local file that is not on the disk fails the save.
+    app.post("/LiveTv/ListingProviders").header("authorization", &auth).json(json!({ "Type": "xmltv", "Path": "/media/guide.xml", "Password": "secret" })).await.assert_status(500);
+    laravel::storage::disk("media")?.put("guide.xml", XMLTV.as_bytes().to_vec()).await?;
+    let saved = app.post("/LiveTv/ListingProviders").header("authorization", &auth).json(json!({ "Type": "xmltv", "Path": "/media/guide.xml", "Password": "secret" })).await.assert_ok().json();
+    assert!(saved.get("Password").is_none(), "{saved}");
+    let providers = ListingProvider::query().get().await?;
+    assert_eq!(providers.len(), 1);
+    assert_eq!(providers[0].password.as_ref().map(|p| p.as_str()), Some("secret"));
+    Ok(())
+}
+
+#[laravel::test]
+async fn channel_flags_sorting_and_unknown_deletes_as_jellyfin_does(app: Application) -> laravel::Result<()> {
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let host = create!(app::models::TunerHost { kind: "m3u".to_owned(), url: "https://tuner.test/lineup.m3u".to_owned(), friendly_name: None, tuner_count: 1 }).await?;
+    for (name, number) in [("Sport", "2"), ("News", "1")] {
+        create!(app::models::Channel { tuner_host_id: host.id, stream_url: format!("https://tuner.test/stream/{name}"), tvg_id: None, guide_id: None, name: name.to_owned(), number: Some(number.to_owned()), logo: None, group_title: None }).await?;
+    }
+    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &admin).await);
+    // A channel carries no news tag, so the flag finds none; a false flag finds them all.
+    app.get("/LiveTv/Channels?isNews=true").header("authorization", &auth).await.assert_ok().assert_json_path("TotalRecordCount", 0);
+    app.get("/LiveTv/Channels?isNews=false").header("authorization", &auth).await.assert_ok().assert_json_path("TotalRecordCount", 2);
+    let first = app.get("/LiveTv/Channels").header("authorization", &auth).await.assert_ok().json();
+    assert_eq!(first["Items"][0]["Name"], "News", "{first}");
+    let desc = app.get("/LiveTv/Channels?sortBy=SortName&sortOrder=Descending").header("authorization", &auth).await.assert_ok().json();
+    assert_eq!(desc["Items"][0]["Name"], "Sport", "{desc}");
+    // Jellyfin answers 204 to a delete of an unknown tuner or guide, and removes nothing.
+    app.delete("/LiveTv/TunerHosts?id=0123456789abcdef0123456789abcdef").header("authorization", &auth).await.assert_no_content();
+    app.delete("/LiveTv/ListingProviders?id=0123456789abcdef0123456789abcdef").header("authorization", &auth).await.assert_no_content();
+    app.get("/LiveTv/Channels").header("authorization", &auth).await.assert_ok().assert_json_path("TotalRecordCount", 2);
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_channel_carries_its_programme_on_air_unless_the_client_turns_it_off(app: Application) -> laravel::Result<()> {
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let host = create!(TunerHost { kind: "m3u".to_owned(), url: "https://tuner.test/lineup.m3u".to_owned(), friendly_name: None, tuner_count: 1 }).await?;
+    let channel = create!(Channel { tuner_host_id: host.id, stream_url: "https://tuner.test/stream/1".to_owned(), tvg_id: None, guide_id: None, name: "News".to_owned(), number: None, logo: None, group_title: None }).await?;
+    let now = laravel::now().timestamp().as_second();
+    create!(Program { channel_id: channel.id, title: "On now".to_owned(), episode_title: None, overview: None, start_date: Timestamp::from_second(now - 1800)?, end_date: Timestamp::from_second(now + 1800)?, categories: db::Json(Vec::new()), is_movie: false, is_series: false, is_news: true, is_sports: false, is_kids: false }).await?;
+    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &admin).await);
+    let on = app.get("/LiveTv/Channels").header("authorization", &auth).await.assert_ok().json();
+    assert_eq!(on["Items"][0]["CurrentProgram"]["Name"], "On now", "{on}");
+    let off = app.get("/LiveTv/Channels?addCurrentProgram=false").header("authorization", &auth).await.assert_ok().json();
+    assert!(off["Items"][0]["CurrentProgram"].is_null(), "{off}");
+    Ok(())
+}
+
+#[laravel::test]
+async fn programmes_sort_by_runtime_and_production_year(app: Application) -> laravel::Result<()> {
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let host = create!(TunerHost { kind: "m3u".to_owned(), url: "https://tuner.test/lineup.m3u".to_owned(), friendly_name: None, tuner_count: 1 }).await?;
+    let channel = create!(Channel { tuner_host_id: host.id, stream_url: "https://tuner.test/stream/1".to_owned(), tvg_id: None, guide_id: None, name: "News".to_owned(), number: None, logo: None, group_title: None }).await?;
+    // Long is the later one, made in 1999; short is an hour earlier, made in 2005.
+    for (title, start, length, year) in [("Long", 20, 7200, 1999), ("Short", 18, 1800, 2005)] {
+        // Both on 2099-01-01, from 18:00 or 20:00 UTC.
+        let start = Timestamp::from_second(4_070_908_800 + start * 3600)?;
+        let end = Timestamp::from_second(start.as_second() + length)?;
+        create!(Program { channel_id: channel.id, title: title.to_owned(), episode_title: None, overview: None, start_date: start, end_date: end, categories: db::Json(Vec::new()), is_movie: false, is_series: false, is_news: true, is_sports: false, is_kids: false, production_year: Some(year) }).await?;
+    }
+    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &admin).await);
+    for (sort, order, first) in [("Runtime", "Ascending", "Short"), ("Runtime", "Descending", "Long"), ("ProductionYear", "Ascending", "Long"), ("ProductionYear", "Descending", "Short")] {
+        let programs = app.get(format!("/LiveTv/Programs?sortBy={sort}&sortOrder={order}")).header("authorization", &auth).await.assert_ok().json();
+        assert_eq!(programs["Items"][0]["Name"], first, "{sort} {order}: {programs}");
+    }
+    Ok(())
+}
+
+#[laravel::test]
+async fn recommended_airing_programmes_score_the_favorite_channel_first(app: Application) -> laravel::Result<()> {
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let host = create!(TunerHost { kind: "m3u".to_owned(), url: "https://tuner.test/lineup.m3u".to_owned(), friendly_name: None, tuner_count: 1 }).await?;
+    let now = laravel::now().timestamp().as_second();
+    // Both on air now; the plain one starts first, so only the score puts the favorite channel on top.
+    let mut channels = Vec::new();
+    for (name, start) in [("Plain", now - 1200), ("Fav", now - 600)] {
+        let channel = create!(Channel { tuner_host_id: host.id, stream_url: format!("https://tuner.test/stream/{name}"), tvg_id: None, guide_id: None, name: name.to_owned(), number: None, logo: None, group_title: None }).await?;
+        create!(Program { channel_id: channel.id, title: name.to_owned(), episode_title: None, overview: None, start_date: Timestamp::from_second(start)?, end_date: Timestamp::from_second(now + 1800)?, categories: db::Json(Vec::new()), is_movie: false, is_series: false, is_news: true, is_sports: false, is_kids: false, production_year: None }).await?;
+        channels.push(channel);
+    }
+    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &admin).await);
+    app.post(format!("/UserFavoriteItems/{}", channels[1].id.simple())).header("authorization", &auth).await.assert_ok();
+    let programs = app.get("/LiveTv/Programs/Recommended?isAiring=true").header("authorization", &auth).await.assert_ok().json();
+    assert_eq!(programs["Items"][0]["Name"], "Fav", "{programs}");
+    let limited = app.get("/LiveTv/Programs/Recommended?isAiring=true&limit=1&startIndex=1").header("authorization", &auth).await.assert_ok().json();
+    assert_eq!((limited["Items"].as_array().map(Vec::len), limited["Items"][0]["Name"].as_str()), (Some(1), Some("Fav")), "{limited}");
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_channel_mapping_answers_the_tuner_channel_mapping(app: Application) -> laravel::Result<()> {
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let provider = create!(ListingProvider { kind: "xmltv".to_owned(), path: "https://guide.test/xmltv.xml".to_owned(), channels: db::Json(vec![GuideChannel { id: "news.1".to_owned(), name: "News One".to_owned() }]), password: None }).await?;
+    let host = create!(TunerHost { kind: "m3u".to_owned(), url: "https://tuner.test/lineup.m3u".to_owned(), friendly_name: None, tuner_count: 1 }).await?;
+    let channel = create!(Channel { tuner_host_id: host.id, stream_url: "https://tuner.test/stream/1".to_owned(), tvg_id: None, guide_id: None, name: "News".to_owned(), number: None, logo: None, group_title: None }).await?;
+    let t = token(&app, &admin).await;
+    let mapped = app.post("/LiveTv/ChannelMappings").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(json!({ "ProviderId": provider.id.simple().to_string(), "TunerChannelId": channel.id.simple().to_string(), "ProviderChannelId": "news.1" })).await.assert_ok().json();
+    assert_eq!(mapped["Name"], "News", "{mapped}");
+    assert_eq!(mapped["ProviderChannelName"], "News One", "{mapped}");
+    assert_eq!(mapped["ProviderChannelId"], "news.1", "{mapped}");
+    assert_eq!(mapped["Id"], channel.id.simple().to_string(), "{mapped}");
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_liked_channel_is_listed_by_is_liked_until_the_rating_is_cleared(app: Application) -> laravel::Result<()> {
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let host = create!(TunerHost { kind: "m3u".to_owned(), url: "https://tuner.test/lineup.m3u".to_owned(), friendly_name: None, tuner_count: 1 }).await?;
+    let channel = create!(Channel { tuner_host_id: host.id, stream_url: "https://tuner.test/stream/1".to_owned(), tvg_id: None, guide_id: None, name: "News".to_owned(), number: None, logo: None, group_title: None }).await?;
+    let id = channel.id.simple().to_string();
+    let t = token(&app, &admin).await;
+    let auth = format!("MediaBrowser Token=\"{}\"", t);
+    let liked = app.post(format!("/UserItems/{id}/Rating?likes=true")).header("authorization", &auth).await.assert_ok().json();
+    assert_eq!(liked["Likes"], true, "{liked}");
+    let listed = |path: &str| app.get(format!("/LiveTv/Channels{path}")).header("authorization", &auth);
+    assert_eq!(listed("?isLiked=true").await.assert_ok().json()["TotalRecordCount"], 1);
+    assert_eq!(listed("?isLiked=false").await.assert_ok().json()["TotalRecordCount"], 0);
+    app.delete(format!("/UserItems/{id}/Rating")).header("authorization", &auth).await.assert_ok();
+    assert_eq!(listed("?isLiked=true").await.assert_ok().json()["TotalRecordCount"], 0);
+    Ok(())
+}
+
+#[laravel::test]
+async fn recommended_airing_programmes_score_liked_channels_up_and_disliked_ones_down(app: Application) -> laravel::Result<()> {
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let host = create!(TunerHost { kind: "m3u".to_owned(), url: "https://tuner.test/lineup.m3u".to_owned(), friendly_name: None, tuner_count: 1 }).await?;
+    let now = laravel::now().timestamp().as_second();
+    // Same start for all: only the rating orders them, the liked first, the disliked last.
+    let mut channels = Vec::new();
+    for name in ["Plain", "Liked", "Disliked"] {
+        let channel = create!(Channel { tuner_host_id: host.id, stream_url: format!("https://tuner.test/stream/{name}"), tvg_id: None, guide_id: None, name: name.to_owned(), number: None, logo: None, group_title: None }).await?;
+        create!(Program { channel_id: channel.id, title: name.to_owned(), episode_title: None, overview: None, start_date: Timestamp::from_second(now - 600)?, end_date: Timestamp::from_second(now + 1800)?, categories: db::Json(Vec::new()), is_movie: false, is_series: false, is_news: true, is_sports: false, is_kids: false, production_year: None }).await?;
+        channels.push(channel);
+    }
+    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &admin).await);
+    app.post(format!("/UserItems/{}/Rating?likes=true", channels[1].id.simple())).header("authorization", &auth).await.assert_ok();
+    app.post(format!("/UserItems/{}/Rating?likes=false", channels[2].id.simple())).header("authorization", &auth).await.assert_ok();
+    let programs = app.get("/LiveTv/Programs/Recommended?isAiring=true").header("authorization", &auth).await.assert_ok().json();
+    let names: Vec<&str> = programs["Items"].as_array().unwrap().iter().map(|p| p["Name"].as_str().unwrap()).collect();
+    assert_eq!(names, ["Liked", "Plain", "Disliked"], "{programs}");
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_programme_carries_its_rating_and_its_creation(app: Application) -> laravel::Result<()> {
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let host = create!(TunerHost { kind: "m3u".to_owned(), url: "https://tuner.test/lineup.m3u".to_owned(), friendly_name: None, tuner_count: 1 }).await?;
+    let channel = create!(Channel { tuner_host_id: host.id, stream_url: "https://tuner.test/stream/1".to_owned(), tvg_id: None, guide_id: None, name: "News".to_owned(), number: None, logo: None, group_title: None }).await?;
+    let now = laravel::now().timestamp().as_second();
+    create!(Program { channel_id: channel.id, title: "Evening".to_owned(), episode_title: None, overview: None, start_date: Timestamp::from_second(now - 600)?, end_date: Timestamp::from_second(now + 1800)?, categories: db::Json(Vec::new()), is_movie: false, is_series: false, is_news: true, is_sports: false, is_kids: false, production_year: None, official_rating: Some("TV-14".to_owned()), community_rating: Some(6.0), created_at: Some(Timestamp::from_second(now - 3600)?) }).await?;
+    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &admin).await);
+    let programs = app.get("/LiveTv/Programs/Recommended?isAiring=true").header("authorization", &auth).await.assert_ok().json();
+    assert_eq!(programs["Items"][0]["OfficialRating"], "TV-14", "{programs}");
+    assert_eq!(programs["Items"][0]["CommunityRating"], 6.0, "{programs}");
+    assert!(programs["Items"][0]["DateCreated"].as_str().is_some_and(|d| d.starts_with(|c: char| c.is_ascii_digit())), "{programs}");
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_channel_carries_the_likes_of_its_user(app: Application) -> laravel::Result<()> {
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let host = create!(TunerHost { kind: "m3u".to_owned(), url: "https://tuner.test/lineup.m3u".to_owned(), friendly_name: None, tuner_count: 1 }).await?;
+    let channel = create!(Channel { tuner_host_id: host.id, stream_url: "https://tuner.test/stream/1".to_owned(), tvg_id: None, guide_id: None, name: "News".to_owned(), number: None, logo: None, group_title: None }).await?;
+    let id = channel.id.simple().to_string();
+    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &admin).await);
+    let likes = |body: &serde_json::Value| body["Items"][0]["UserData"]["Likes"].clone();
+    assert!(likes(&app.get("/LiveTv/Channels").header("authorization", &auth).await.assert_ok().json()).is_null());
+    app.post(format!("/UserItems/{id}/Rating?likes=false")).header("authorization", &auth).await.assert_ok();
+    assert_eq!(likes(&app.get("/LiveTv/Channels").header("authorization", &auth).await.assert_ok().json()), false);
+    Ok(())
+}
+

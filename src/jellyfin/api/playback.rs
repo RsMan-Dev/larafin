@@ -342,16 +342,25 @@ async fn shaped(request: &Request, user: &User, mut output: hls::Output) -> lara
 }
 
 /// `GET /videos/{id}/master.m3u8`, the variants to pick from, and `main.m3u8`: segments keep the query, which carries the token.
-pub async fn playlist(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(output): Query<hls::Output>, transcoding: Section<Transcoding>, request: Request) -> laravel::Result<UseApi<Response, media::Playlist>> {
+pub async fn playlist(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(output): Query<hls::Output>, Query(source): Query<MasterSource>, transcoding: Section<Transcoding>, request: Request) -> laravel::Result<UseApi<Response, media::Playlist>> {
     let item = crate::jellyfin::access::playable(&user, resources::parse_id(&id).or_abort(404)?).await?;
     let output = shaped(&request, &user, output).await?;
     let query = client_query(&request);
     if request.uri().path().to_ascii_lowercase().ends_with("/master.m3u8") {
+        // Jellyfin's DynamicHlsController takes the media version as required on the master playlist only.
+        source.media_source_id.or_abort(400)?;
         let token = crate::jellyfin::auth::token(&request, false).unwrap_or_default();
         let body = hls::master_playlist(&item, &output, &query, &token, &resources::culture(&request).await?, !crate::jellyfin::access::local(request.ip()).await?).await?;
         return Ok(body.with_header("content-type", "application/vnd.apple.mpegurl").into());
     }
     Ok(hls::playlist(&transcoding.ffprobe, &item, &output, |n, ext| format!("hls1/main/{n}.{ext}?{query}")).await?.with_header("content-type", "application/vnd.apple.mpegurl").into())
+}
+
+#[laravel::query]
+#[derive(schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct MasterSource {
+    media_source_id: Option<String>,
 }
 
 /// `GET /videos/{id}/hls/{playlist}/stream.m3u8`: the older layout, segments beside the playlist.

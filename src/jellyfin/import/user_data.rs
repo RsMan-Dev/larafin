@@ -8,6 +8,8 @@ use laravel::str::Uuid;
 use super::{instant, now, read};
 use crate::jellyfin::api::browse::name_key;
 use crate::jellyfin::resources::studio_id;
+use crate::models::{Channel, TunerHost};
+use crate::models::name_id::channel_id;
 
 #[allow(non_snake_case)]
 #[derive(db::FromRow)]
@@ -22,6 +24,7 @@ struct UserDataRow {
     PlaybackPositionTicks: i64,
     Played: bool,
     SubtitleStreamIndex: Option<i32>,
+    Likes: Option<bool>,
 }
 
 /// Favorites on persons, studios and genres, one per user and name. Jellyfin keys them by item, we by name id: a person
@@ -78,4 +81,19 @@ pub(super) async fn user_items(ids: &HashSet<Uuid>, users: &HashSet<Uuid>) -> la
             }
         })
         .collect())
+}
+
+/// Likes on channels, one per user and channel: Jellyfin keys them by the channel item, we by the channel's id, found by its tuner.
+pub(super) async fn channel_ratings(users: &HashSet<Uuid>) -> laravel::Result<Vec<Values>> {
+    let hosts: HashMap<Uuid, TunerHost> = TunerHost::query().get().await?.into_iter().map(|h| (h.id, h)).collect();
+    let channels: HashMap<Uuid, Uuid> = Channel::query().get().await?.into_iter().filter_map(|c| { let h = hosts.get(&c.tuner_host_id)?; Some((channel_id(&h.kind, &h.url, &c.stream_url, c.number.as_deref())?, c.id)) }).collect();
+    let mut rows: HashMap<(Uuid, Uuid), Values> = HashMap::new();
+    let now = now();
+    for d in read::<UserDataRow>("UserData").await? {
+        let (Some(likes), Some(channel)) = (d.Likes, channels.get(&d.ItemId)) else { continue };
+        if users.contains(&d.UserId) {
+            rows.insert((d.UserId, *channel), values! { user_id: d.UserId, channel_id: channel.simple().to_string(), likes: likes, created_at: now, updated_at: now });
+        }
+    }
+    Ok(rows.into_values().collect())
 }

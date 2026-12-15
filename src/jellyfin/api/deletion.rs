@@ -42,7 +42,7 @@ pub async fn destroy_many(Authenticated(user): Authenticated<User>, Query(q): Qu
         }
     }
     for item in items {
-        remove(item).await?;
+        remove(item, true).await?;
     }
     Ok(NoContent)
 }
@@ -54,7 +54,8 @@ pub async fn destroy(user: Authenticated<User>, Params(id): Params<String>) -> l
 
 /// The item, everything under it, and their files: a series' folder, or a video with the files named after it.
 /// A video whose folder holds nothing else takes the folder with it, but never a library's root.
-pub(crate) async fn remove(item: Item) -> laravel::Result<()> {
+/// `files` false only drops the rows, as Jellyfin's `DeleteFileLocation = false`.
+pub(crate) async fn remove(item: Item, files: bool) -> laravel::Result<()> {
     let mut all = vec![item];
     let mut frontier = vec![all[0].id];
     while !frontier.is_empty() {
@@ -72,7 +73,7 @@ pub(crate) async fn remove(item: Item) -> laravel::Result<()> {
         recording.delete().await?;
     }
     for item in &all {
-        let Some(path) = item.path.as_deref() else { continue };
+        let Some(path) = item.path.as_deref().filter(|_| files) else { continue };
         let file = media_file(path)?;
         if file.is_dir() {
             tokio::fs::remove_dir_all(&file).await?;

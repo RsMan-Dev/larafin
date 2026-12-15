@@ -36,8 +36,8 @@ async fn playback_info_picks_the_default_audio_stream(app: Application) -> larav
     app.post(format!("/items/{}/playback_info", movie.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).json(profile).await.assert_ok()
         .assert_json_path("MediaSources.0.SupportsDirectPlay", true);
     // A copied video is cut on the key frames of a file this test has not got.
-    let master = app.get(format!("/Videos/{}/master.m3u8?AllowVideoStreamCopy=false&StartTimeTicks=0&ApiKey={token}", movie.id.simple())).await.assert_ok().text();
-    assert!(master.starts_with("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=") && master.ends_with(&format!("\nmain.m3u8?AllowVideoStreamCopy=false&ApiKey={token}&AudioCodec=copy\n")), "{master}");
+    let master = app.get(format!("/Videos/{}/master.m3u8?MediaSourceId={}&AllowVideoStreamCopy=false&StartTimeTicks=0&ApiKey={token}", movie.id.simple(), movie.id.simple())).await.assert_ok().text();
+    assert!(master.starts_with("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=") && master.ends_with(&format!("\nmain.m3u8?MediaSourceId={}&AllowVideoStreamCopy=false&ApiKey={token}&AudioCodec=copy\n", movie.id.simple())), "{master}");
     // An encoded video is cut every three seconds.
     let playlist = app.get(format!("/Videos/{}/main.m3u8?AllowVideoStreamCopy=false&ApiKey={token}", movie.id.simple())).await.assert_ok().text();
     assert_eq!(playlist.matches("#EXTINF").count(), 34);

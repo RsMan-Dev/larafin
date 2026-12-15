@@ -155,13 +155,13 @@ async fn a_copied_video_is_cut_on_its_key_frames(app: Application) -> laravel::R
     let (id, token) = (film.id.simple().to_string(), token(&app, &user).await);
     let master = app
         .get(format!(
-            "/Videos/{id}/master.m3u8?VideoCodec=h264,hevc&AudioCodec=aac&ApiKey={token}"
+            "/Videos/{id}/master.m3u8?MediaSourceId={id}&VideoCodec=h264,hevc&AudioCodec=aac&ApiKey={token}"
         ))
         .await
         .assert_ok()
         .text();
     let variant = "#EXT-X-STREAM-INF:BANDWIDTH=256000,AVERAGE-BANDWIDTH=256000,VIDEO-RANGE=SDR,CODECS=\"mp4a.40.2\",RESOLUTION=1920x1080";
-    let query = format!("VideoCodec=h264,hevc&AudioCodec=copy&ApiKey={token}");
+    let query = format!("MediaSourceId={id}&VideoCodec=h264,hevc&AudioCodec=copy&ApiKey={token}");
     assert_eq!(master, format!("#EXTM3U\n{variant}\nmain.m3u8?{query}\n"));
     let list = app
         .get(format!("/Videos/{id}/main.m3u8?{query}"))
@@ -484,7 +484,7 @@ async fn dolby_vision_is_announced_in_the_master_playlist(app: Application) -> l
                 .unwrap();
             let id = item.id.simple();
             app.get(format!(
-                "/Videos/{id}/master.m3u8?VideoCodec=hevc,h264&AudioCodec=aac&hevc-rangetype=DOVI,HDR10&ApiKey={token}"
+                "/Videos/{id}/master.m3u8?MediaSourceId={id}&VideoCodec=hevc,h264&AudioCodec=aac&hevc-rangetype=DOVI,HDR10&ApiKey={token}"
             ))
             .await
             .assert_ok()
@@ -530,7 +530,7 @@ async fn a_remote_client_gets_lower_bitrates_at_the_normalized_size(app: Applica
     .await?;
     let (id, token) = (film.id.simple().to_string(), token(&app, &user).await);
     let query = format!(
-        "VideoCodec=h264&AudioCodec=aac&VideoBitrate=3000000&AudioBitrate=128000&EnableAdaptiveBitrateStreaming=true&ApiKey={token}"
+        "MediaSourceId={id}&VideoCodec=h264&AudioCodec=aac&VideoBitrate=3000000&AudioBitrate=128000&EnableAdaptiveBitrateStreaming=true&ApiKey={token}"
     );
     let master = |from: &'static str| {
         app.get(format!("/Videos/{id}/master.m3u8?{query}"))
@@ -695,3 +695,14 @@ async fn key_frames_of_a_long_film_are_read_past_eight_megabytes(app: Applicatio
     assert!(calls(&["ffprobe", "long.mkv"]).is_empty());
     Ok(())
 }
+
+#[laravel::test(app = fake_app)]
+async fn the_master_playlist_needs_its_media_source(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let film = film("copy.mkv", json!({ "index": 1, "type": "Audio", "codec": "aac", "channels": 2 }), json!([])).await?;
+    let (id, token) = (film.id.simple().to_string(), token(&app, &user).await);
+    app.get(format!("/Videos/{id}/master.m3u8?VideoCodec=h264&ApiKey={token}")).await.assert_bad_request();
+    app.get(format!("/Videos/{id}/main.m3u8?VideoCodec=h264&ApiKey={token}")).await.assert_ok();
+    Ok(())
+}
+

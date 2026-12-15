@@ -24,6 +24,10 @@ pub struct GuideProgram {
     pub is_live: bool,
     pub is_premiere: bool,
     pub icon: Option<String>,
+    /// The first `<star-rating><value>` on the 0-10 scale: `3/5` is 6.0, a bare value is taken as it is.
+    pub community_rating: Option<f64>,
+    /// The first `<rating><value>`, as Jellyfin's `OfficialRating`.
+    pub rating: Option<String>,
 }
 
 impl GuideProgram {
@@ -71,6 +75,8 @@ fn guide_program(node: &Node) -> Option<GuideProgram> {
         is_live: has("live"),
         is_premiere: has("premiere"),
         icon: node.kids.iter().find(|k| k.name == "icon").and_then(|k| k.attr("src")).filter(|s| !s.is_empty()).map(str::to_owned),
+        rating: node.kids.iter().find(|k| k.name == "rating").and_then(|r| child(r, "value")),
+        community_rating: star_rating(node),
     })
 }
 
@@ -130,5 +136,17 @@ mod tests {
         let p = &parse_xmltv(xml).1[0];
         assert_eq!((p.season, p.episode, p.year), (Some(2), Some(3), Some(2019)));
         assert!(p.is_repeat && p.is_live && !p.is_premiere);
+        assert_eq!(parse_xmltv(r#"<tv><programme start="20261203180000" stop="20261203190000" channel="a"><title>T</title><rating system="VCHIP"><value>TV-14</value></rating></programme></tv>"#).1[0].rating.as_deref(), Some("TV-14"));
+        let stars = |s: &str| parse_xmltv(&format!(r#"<tv><programme start="20261203180000" stop="20261203190000" channel="a"><title>T</title><star-rating><value>{s}</value></star-rating></programme></tv>"#)).1[0].community_rating;
+        assert_eq!((stars("3/5"), stars("7.5")), (Some(6.0), Some(7.5)));
+        assert_eq!(stars("3/0"), None);
+    }
+}
+
+fn star_rating(node: &Node) -> Option<f64> {
+    let text = node.kids.iter().find(|k| k.name == "star-rating").and_then(|r| child(r, "value"))?;
+    match text.split_once('/') {
+        Some((num, den)) => Some(num.trim().parse::<f64>().ok()? / den.trim().parse::<f64>().ok().filter(|d| *d > 0.0)? * 10.0),
+        None => text.trim().parse().ok(),
     }
 }

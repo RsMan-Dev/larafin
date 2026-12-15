@@ -43,14 +43,36 @@ pub async fn universal(Authenticated(user): Authenticated<User>, Params(id): Par
     Ok(bytes.with_header("content-type", mime(format)).into())
 }
 
-/// `GET /audio/{id}/stream[.{container}]`: the file as stored, with byte ranges for seeking.
-pub async fn stream(Authenticated(user): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<UseApi<Response, media::Audio>> {
-    file_response(&playable(&user, resources::parse_id(&id).or_abort(404)?).await?).map(Into::into)
+#[laravel::query]
+#[derive(schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Stream {
+    container: Option<String>,
+    #[serde(rename = "static")]
+    is_static: Option<bool>,
 }
 
-/// `GET /audio/{id}/stream.{container}`: the container in the path is only a hint for players.
-pub async fn stream_as(user: Authenticated<User>, Params((id, _)): Params<(String, String)>) -> laravel::Result<UseApi<Response, media::Audio>> {
-    stream(user, Params(id)).await
+/// `GET /audio/{id}/stream`: the file as stored, with byte ranges for seeking, or a transcode in `Container`.
+pub async fn stream(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(q): Query<Stream>, transcoding: Section<Transcoding>) -> laravel::Result<UseApi<Response, media::Audio>> {
+    as_container(&user, &id, q.container.as_deref(), q.is_static.unwrap_or_default(), &transcoding.ffmpeg).await
+}
+
+/// `GET /audio/{id}/stream.{container}`: the container asked for in the path, as `stream` takes it from the query.
+pub async fn stream_as(Authenticated(user): Authenticated<User>, Params((id, container)): Params<(String, String)>, Query(q): Query<Stream>, transcoding: Section<Transcoding>) -> laravel::Result<UseApi<Response, media::Audio>> {
+    as_container(&user, &id, Some(&container), q.is_static.unwrap_or_default(), &transcoding.ffmpeg).await
+}
+
+/// The file when it is already in `container` or `static` asks for it, else a transcode in `container`.
+async fn as_container(user: &User, id: &str, asked: Option<&str>, is_static: bool, ffmpeg: &str) -> laravel::Result<UseApi<Response, media::Audio>> {
+    let item = playable(user, resources::parse_id(id).or_abort(404)?).await?;
+    match asked {
+        // shortcut: only the container is honoured, not the codec, bit rate or channel options of AudioHelper; upgrade: port AudioHelper's decision.
+        Some(wanted) if !is_static && !listed(wanted, container(&item), item.codec("Audio")) => {
+            let bytes = hls::encode_audio(ffmpeg, &item.local_path()?, wanted, None).await?;
+            Ok(bytes.with_header("content-type", mime(wanted)).into())
+        }
+        _ => file_response(&item).map(Into::into),
+    }
 }
 
 /// `GET /audio/{id}/hls1/{playlist}/{n}.{container}`: one segment of the track.
@@ -61,6 +83,10 @@ pub async fn segment(Authenticated(user): Authenticated<User>, Params((id, _, fi
 
 /// `GET /audio/{id}/hls/{n}/stream.{container}`: the older layout, each segment as `stream.aac` or `stream.mp3`.
 pub async fn legacy_segment(Authenticated(user): Authenticated<User>, Params((id, n, format)): Params<(String, String, String)>, transcoding: Section<Transcoding>) -> laravel::Result<UseApi<Response, media::Audio>> {
+    // Jellyfin only routes stream.mp3 and stream.aac (HlsSegmentController.cs:55-56).
+    if !matches!(format.as_str(), "mp3" | "aac") {
+        return Err(laravel::abort(404));
+    }
     part(&user, &id, &n, &format, &transcoding.ffmpeg).await.map(Into::into)
 }
 
@@ -88,7 +114,7 @@ fn file_response(item: &Item) -> laravel::Result<Response> {
 }
 
 /// The content type of a container, or of the segments (`ts`) and transcodes (`mp3`, `aac`, `opus`).
-fn mime(container: &str) -> &'static str {
+pub(crate) fn mime(container: &str) -> &'static str {
     match container {
         "mp3" => "audio/mpeg",
         "aac" => "audio/aac",

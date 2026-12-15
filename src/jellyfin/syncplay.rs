@@ -12,6 +12,12 @@ use crate::jellyfin::socket;
 const TICKS_PER_MS: i64 = 10_000;
 /// How far ahead a group-wide unpause is scheduled, so every member gets it in time.
 const LEAD_MS: i64 = 500;
+/// Jellyfin's DefaultPing, MaxPing, MaxPlaybackOffset, MaxCatchUpOffset and TimeSyncOffset, in milliseconds.
+const DEFAULT_PING_MS: i64 = 500;
+const MAX_PING_MS: i64 = 10_000;
+const MAX_PLAYBACK_MS: i64 = 500;
+const MAX_CATCH_UP_MS: i64 = 60_000;
+const TIME_SYNC_MS: i64 = 2_000;
 
 #[derive(Clone, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
@@ -33,6 +39,9 @@ pub struct Group {
     members: HashMap<i64, String>,
     ready: HashSet<i64>,
     ignore_wait: HashSet<i64>,
+    pings: HashMap<i64, i64>,
+    /// Set by a seek or a new item, as Jellyfin's PositionJumped: a member may then lag further behind before it is sought back.
+    jumped: bool,
     pub playlist: Vec<Entry>,
     sorted: Option<Vec<Entry>>,
     pub index: Option<usize>,
@@ -152,9 +161,13 @@ impl Group {
     }
 
     fn command(&self, command: &str, when: i64) {
+        self.members.keys().for_each(|s| self.command_to(*s, command, when));
+    }
+
+    fn command_to(&self, session: i64, command: &str, when: i64) {
         let data = Command { group_id: self.id.simple().to_string(), playlist_item_id: self.current().map(|e| e.playlist_item_id.clone()),
             when: iso(when), position_ticks: self.position, command: command.to_owned(), emitted_at: iso(now_ms()) };
-        self.members.keys().for_each(|s| { socket::send(*s, "SyncPlayCommand", &data); });
+        socket::send(session, "SyncPlayCommand", &data);
     }
 
     fn state_changed(&mut self, reason: &str) {
@@ -167,12 +180,19 @@ impl Group {
         self.freeze();
         self.state = "Waiting";
         self.resume = resume;
+        self.jumped = false;
         self.ready.clear();
         self.state_changed(reason);
     }
 
-    fn play(&mut self, reason: &str) {
-        let when = now_ms() + LEAD_MS;
+    /// The delay of a group-wide unpause: twice the highest ping of the members, as Jellyfin's ready handler.
+    fn lead(&self) -> i64 {
+        let highest = self.members.keys().map(|s| self.pings.get(s).copied().unwrap_or(DEFAULT_PING_MS)).max().unwrap_or(DEFAULT_PING_MS);
+        (highest * 2).max(DEFAULT_PING_MS)
+    }
+
+    fn play(&mut self, reason: &str, lead: i64) {
+        let when = now_ms() + lead;
         self.since = when;
         self.state = "Playing";
         self.command("Unpause", when);
@@ -186,7 +206,8 @@ impl Group {
             return;
         }
         if self.resume && self.current().is_some() {
-            self.play(reason);
+            let lead = self.lead();
+            self.play(reason, lead);
         } else {
             self.state = "Paused";
             self.state_changed(reason);
@@ -206,7 +227,7 @@ impl Group {
 
     pub fn unpause(&mut self) {
         match self.state {
-            "Paused" | "Idle" if self.current().is_some() => self.play("Unpause"),
+            "Paused" | "Idle" if self.current().is_some() => self.play("Unpause", LEAD_MS),
             "Waiting" => {
                 self.resume = true;
                 self.check_ready("Unpause");
@@ -224,11 +245,30 @@ impl Group {
     pub fn seek(&mut self, ticks: i64) {
         let resume = self.state == "Playing" || (self.state == "Waiting" && self.resume);
         self.wait(resume, "Seek");
+        self.jumped = true;
         self.position = ticks.max(0);
         self.command("Seek", now_ms());
     }
 
-    pub fn buffering(&mut self, session: i64) {
+    /// Whether a member's item is the playing one; another one is sent the queue and waits, as Jellyfin's WaitingGroupState.
+    /// Jellyfin compares the ids as they are: a missing one is an empty id, which only matches when nothing plays.
+    fn plays(&self, item: Option<&str>) -> bool {
+        self.current().map_or("", |e| e.playlist_item_id.as_str()) == item.unwrap_or_default()
+    }
+
+    fn on_wrong_item(&mut self, session: i64, item: Option<&str>) -> bool {
+        if self.plays(item) {
+            return false;
+        }
+        self.ready.remove(&session);
+        update(session, self.id, "PlayQueue", self.queue_data("SetCurrentItem"));
+        true
+    }
+
+    pub fn buffering(&mut self, session: i64, item: Option<&str>) {
+        if self.on_wrong_item(session, item) {
+            return;
+        }
         if self.state == "Playing" {
             self.freeze();
             (self.state, self.resume) = ("Waiting", true);
@@ -237,10 +277,36 @@ impl Group {
             self.state_changed("Buffer");
         } else {
             self.ready.remove(&session);
+            // Paused, or waiting without a resume: the buffering member stays paused.
+            if self.state == "Paused" || (self.state == "Waiting" && !self.resume) {
+                self.command_to(session, "Pause", now_ms());
+            }
         }
     }
 
-    pub fn ready(&mut self, session: i64) {
+    pub fn ping(&mut self, session: i64, ms: i64) {
+        self.pings.insert(session, ms.clamp(0, MAX_PING_MS));
+    }
+
+    /// A member that is ready at another position, as Jellyfin's WaitingGroupState: `sent` is when it reported it, in ms.
+    /// It is sought back to the group's position and waits again, unless it is within the tolerance.
+    pub fn ready(&mut self, session: i64, item: Option<&str>, sent: Option<i64>, position: i64, playing: bool) {
+        if self.on_wrong_item(session, item) {
+            return;
+        }
+        let elapsed = sent.map_or(0, |when| now_ms() - when);
+        let elapsed = if playing && elapsed.abs() <= TIME_SYNC_MS { elapsed } else { 0 };
+        let lost = if self.resume {
+            let tolerance = if playing && !self.jumped { MAX_CATCH_UP_MS } else { MAX_PLAYBACK_MS };
+            (self.position - (position + elapsed * TICKS_PER_MS)).abs() > tolerance * TICKS_PER_MS
+        } else {
+            (self.position - position).abs() > MAX_PLAYBACK_MS * TICKS_PER_MS
+        };
+        if self.state == "Waiting" && lost {
+            self.ready.remove(&session);
+            self.command_to(session, "Seek", now_ms());
+            return;
+        }
         self.ready.insert(session);
         self.check_ready("Ready");
     }
@@ -250,11 +316,21 @@ impl Group {
         self.check_ready("IgnoreWait");
     }
 
-    /// Plays entry `index` from the start, keeping whether the group was playing.
-    pub fn go_to(&mut self, index: usize, reason: &str) {
+    /// The entry next or before the playing one, as Jellyfin's PlayQueueManager; `None` ends the queue.
+    pub fn neighbour(&self, forward: bool) -> Option<usize> {
+        let (at, len) = (self.index?, self.playlist.len());
+        match self.repeat.as_str() {
+            "RepeatOne" => Some(at),
+            _ if forward => if at + 1 < len { Some(at + 1) } else { (self.repeat == "RepeatAll").then_some(0) },
+            _ => if at > 0 { Some(at - 1) } else { (self.repeat == "RepeatAll").then_some(len - 1) },
+        }
+    }
+
+    /// Plays entry `index` from the start; Jellyfin resumes playing after a jump even from pause.
+    pub fn go_to(&mut self, index: usize, resume: bool, reason: &str) {
         self.index = Some(index);
-        let resume = self.state != "Paused";
         self.wait(resume, reason);
+        self.jumped = true;
         self.position = 0;
         self.queue_changed(reason);
     }
@@ -291,21 +367,23 @@ impl Group {
             if self.playlist.is_empty() {
                 self.stop();
             } else {
-                return self.go_to(0, reason);
+                return self.go_to(0, self.state != "Paused", reason);
             }
         }
         self.queue_changed(reason);
     }
 }
 
-/// Runs `change` on the session's group; a session outside any group is told so.
+/// Runs `change` on the session's group, if it is in one.
 pub fn with<T>(session: i64, change: impl FnOnce(&mut Group) -> T) -> Option<T> {
     let mut groups = GROUPS.lock().unwrap_or_else(PoisonError::into_inner);
-    let Some(group) = groups.member_of.get(&session).copied().and_then(|id| groups.by_id.get_mut(&id)) else {
-        socket::send(session, "SyncPlayGroupUpdate", GroupUpdate { group_id: String::new(), kind: "NotInGroup".to_owned(), data: "" });
-        return None;
-    };
+    let group = groups.member_of.get(&session).copied().and_then(|id| groups.by_id.get_mut(&id))?;
     Some(change(group))
+}
+
+/// Whether the session is in a group: Jellyfin's `SyncPlayIsInGroup`.
+pub fn is_member(session: i64) -> bool {
+    GROUPS.lock().unwrap_or_else(PoisonError::into_inner).member_of.contains_key(&session)
 }
 
 pub fn create(session: i64, user: &str, name: String) -> GroupInfo {
@@ -314,7 +392,7 @@ pub fn create(session: i64, user: &str, name: String) -> GroupInfo {
     let id = laravel::str::uuid();
     let mut group = Group {
         id, name, state: "Idle", members: HashMap::from([(session, user.to_owned())]), ready: HashSet::new(), ignore_wait: HashSet::new(),
-        playlist: Vec::new(), sorted: None, index: None, position: 0, since: now_ms(), resume: false, shuffle: "Sorted", repeat: "RepeatNone".into(), updated: now_ms(),
+        pings: HashMap::new(), jumped: false, playlist: Vec::new(), sorted: None, index: None, position: 0, since: now_ms(), resume: false, shuffle: "Sorted", repeat: "RepeatNone".into(), updated: now_ms(),
     };
     update(session, id, "GroupJoined", group.info());
     group.state_changed("Stop");
@@ -327,12 +405,14 @@ pub fn create(session: i64, user: &str, name: String) -> GroupInfo {
 pub fn join(session: i64, user: &str, id: Uuid) {
     // One lock: a group left between the check and the joining would take a member back from the dead.
     let mut groups = GROUPS.lock().unwrap_or_else(PoisonError::into_inner);
+    // As Jellyfin: an unknown group answers and leaves the caller in the group it is in.
+    if !groups.by_id.contains_key(&id) {
+        return update(session, Uuid::nil(), "GroupDoesNotExist", "");
+    }
     if groups.member_of.get(&session) != Some(&id) {
         groups.leave(session);
     }
-    let Some(group) = groups.by_id.get_mut(&id) else {
-        return update(session, id, "GroupDoesNotExist", "");
-    };
+    let Some(group) = groups.by_id.get_mut(&id) else { return };
     group.to_all("UserJoined", user);
     group.members.insert(session, user.to_owned());
     update(session, id, "GroupJoined", group.info());
@@ -340,7 +420,8 @@ pub fn join(session: i64, user: &str, id: Uuid) {
         update(session, id, "PlayQueue", group.queue_data("NewPlaylist"));
     }
     if group.state == "Playing" {
-        group.buffering(session);
+        let item = group.current().map(|e| e.playlist_item_id.clone());
+        group.buffering(session, item.as_deref());
     }
     groups.member_of.insert(session, id);
 }
@@ -371,4 +452,38 @@ pub fn list() -> Vec<GroupInfo> {
 
 pub fn find(id: Uuid) -> Option<GroupInfo> {
     GROUPS.lock().unwrap_or_else(PoisonError::into_inner).by_id.get(&id).map(Group::info)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn group(state: &'static str, repeat: &str, index: Option<usize>) -> Group {
+        Group {
+            id: Uuid::nil(), name: String::new(), state, members: HashMap::new(), ready: HashSet::new(), ignore_wait: HashSet::new(), pings: HashMap::new(), jumped: false,
+            playlist: ["a", "b"].map(|i| Entry { item_id: i.into(), playlist_item_id: format!("p{i}") }).to_vec(), sorted: None, index, position: 0, since: 0,
+            resume: false, shuffle: "Sorted", repeat: repeat.into(), updated: 0,
+        }
+    }
+
+    #[test]
+    fn only_the_playing_item_counts_as_playing() {
+        let group = group("Playing", "RepeatNone", Some(0));
+        assert!(group.plays(Some("pa")));
+        assert!(!group.plays(Some("pb")));
+        assert!(!group.plays(None));
+    }
+
+    #[test]
+    fn a_missing_item_plays_only_when_nothing_does() {
+        assert!(group("Idle", "RepeatNone", None).plays(None));
+        assert!(!group("Idle", "RepeatNone", None).plays(Some("pa")));
+    }
+
+    #[test]
+    fn repeat_one_steps_onto_the_same_item() {
+        let group = group("Playing", "RepeatOne", Some(0));
+        assert_eq!(group.neighbour(true), Some(0));
+        assert_eq!(group.neighbour(false), Some(0));
+    }
 }

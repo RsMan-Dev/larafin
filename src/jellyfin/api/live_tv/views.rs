@@ -19,6 +19,8 @@ use crate::models::{Channel, Program, SeriesTimer, Text, Timer};
 pub struct ChannelView {
     pub(crate) server_id: String,
     pub(crate) favorites: Option<HashSet<String>>,
+    /// By channel id, the rating of the user: `true` liked, `false` disliked.
+    pub(crate) likes: HashMap<String, bool>,
     pub(crate) airing: HashMap<Uuid, Program>,
     /// The channel of `GET /LiveTv/Channels/{id}`, which shows its detail; a list does not.
     pub(crate) detail: bool,
@@ -135,7 +137,7 @@ impl Channel {
     fn base(&self, view: &ChannelView) -> BaseItem<'_> {
         let id = self.id.simple().to_string();
         let user_data = view.favorites.as_ref().map(|favorites| UserDataResource {
-            key: self.id.hyphenated().to_string(), ..name_user_data("TvChannel", &self.name, &id, favorites.contains(&id))
+            key: self.id.hyphenated().to_string(), likes: view.likes.get(&id).copied(), ..name_user_data("TvChannel", &self.name, &id, favorites.contains(&id))
         });
         let image_tags = self.logo.iter().map(|logo| (Text::borrowed("Primary"), logo_tag(logo))).collect();
         BaseItem { location_type: Some("Remote"), image_tags: Some(image_tags), user_data, ..BaseItem::new("TvChannel", id, self.name.as_str(), view.server_id.clone(), "Video") }
@@ -226,6 +228,16 @@ impl Program {
     #[append]
     fn run_time_ticks(&self) -> i64 {
         (self.end_date.as_second() - self.start_date.as_second()) * 10_000_000
+    }
+
+    #[append(when)]
+    fn date_created(&self) -> Option<String> {
+        self.created_at.as_ref().map(ticks_text)
+    }
+
+    #[append(when, rename = "CommunityRating")]
+    fn star_rating(&self) -> Option<f64> {
+        self.community_rating
     }
 
     #[append(when)]

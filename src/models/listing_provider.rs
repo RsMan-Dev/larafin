@@ -1,3 +1,4 @@
+use laravel::crypt::Encrypted;
 use laravel::db;
 use laravel::model::model;
 use laravel::str::Uuid;
@@ -18,6 +19,8 @@ pub struct ListingProvider {
     pub kind: String,
     pub path: String,
     pub channels: db::Json<Vec<GuideChannel>>,
+    #[serde(skip)]
+    pub password: Option<Encrypted<String>>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }

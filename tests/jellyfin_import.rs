@@ -400,6 +400,32 @@ async fn round_trips_edited_metadata(_app: Application) -> laravel::Result<()> {
     Ok(())
 }
 
+#[laravel::test(app = jellyfin_app)]
+async fn round_trips_channel_likes(_app: Application) -> laravel::Result<()> {
+    db::connection("jellyfin")?.query(include_str!("fixtures/jellyfin.sql")).unprepared().await?;
+    let config = std::env::temp_dir().join(format!("jellyfin-channel-config-{}", std::process::id()));
+    std::fs::create_dir_all(config.join("root/default/Films"))?;
+    std::fs::write(config.join("root/default/Films/options.xml"), "<LibraryOptions><PathInfos><PathInfo><Path>/media/movies</Path></PathInfo></PathInfos></LibraryOptions>")?;
+    run(&config, &config.join("config")).await?;
+
+    // A channel is matched by its M3U tuner and stream; the imported user likes it.
+    let user: Uuid = db::table("users").value("id").await?.expect("the user");
+    let host = laravel::model::create!(app::models::TunerHost { kind: "m3u".to_owned(), url: "https://tuner.test/lineup.m3u".to_owned(), friendly_name: None, tuner_count: 1 }).await?;
+    let channel = laravel::model::create!(app::models::Channel { tuner_host_id: host.id, stream_url: "https://tuner.test/stream/1".to_owned(), tvg_id: None, guide_id: None, name: "News".to_owned(), number: None, logo: None, group_title: None }).await?;
+    laravel::model::create!(app::models::ChannelRating { user_id: user, channel_id: channel.id.simple().to_string(), likes: true }).await?;
+    let item = app::models::name_id::channel_id(&host.kind, &host.url, &channel.stream_url, None).expect("an M3U channel").hyphenated().to_string().to_uppercase();
+
+    app::jellyfin::export::run().await?;
+    let likes: Option<bool> = db::table("UserData").connection("jellyfin").filter(col("ItemId").eq(item.as_str())).value("Likes").await?;
+    assert_eq!(likes, Some(true), "the like reaches Jellyfin's user data of the channel");
+
+    run(&config, &config.join("config")).await?;
+    std::fs::remove_dir_all(&config)?;
+    let back: Vec<bool> = db::table("channel_ratings").filter(col("channel_id").eq(channel.id.simple().to_string())).pluck("likes").await?;
+    assert_eq!(back, vec![true], "the like comes back from Jellyfin");
+    Ok(())
+}
+
 /// The images Jellyfin keeps by name under `metadata/Genre/<folder>` come over to our disk at the same paths.
 #[laravel::test(app = jellyfin_app)]
 async fn copies_the_images_kept_by_name(_app: Application) -> laravel::Result<()> {

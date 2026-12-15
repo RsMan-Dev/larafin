@@ -1,9 +1,12 @@
 //! Live TV: the tuners and listing providers an admin sets up, the channels and programmes the guide refresh stores, and the streams.
 
 use laravel::validation::{Valid, ValidRequest};
+use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 
-use laravel::http::NoContent;
+use laravel::http::{client, NoContent, Streamed};
+use laravel::storage;
+use laravel::stream::StreamExt;
 use laravel::config::Section;
 use laravel::db;
 use laravel::model::{create, update};
@@ -24,12 +27,12 @@ use crate::jellyfin::api::{dashboard, items, playback};
 use crate::jellyfin::auth;
 use crate::jellyfin::configuration::{ListingsProviderInfo, TunerHostInfo};
 use crate::jellyfin::item_attributes::ticks_time;
-use crate::jellyfin::live_tv::{hdhomerun, hls};
+use crate::jellyfin::live_tv::{guide, hdhomerun, hls};
 use crate::jellyfin::media;
 use crate::jellyfin::resources::{self, NameId, csv_ids};
 use crate::jellyfin::scoped::Scoped;
 use crate::jobs::RefreshGuide;
-use crate::models::{Channel, Item, ListingProvider, NameFavorite, Program, SeriesTimer, Timer, TunerHost, User};
+use crate::models::{Channel, ChannelRating, Item, ListingProvider, NameFavorite, Program, SeriesTimer, Timer, TunerHost, User};
 use crate::policies::AdminPolicy;
 
 mod views;
@@ -137,7 +140,7 @@ pub struct ProgramSearch {
     series_timer_id: Option<String>,
     library_series_id: Option<String>,
     sort_by: Vec<String>,
-    sort_order: Option<String>,
+    sort_order: Vec<String>,
     #[serde(default = "defaults::yes")]
     enable_total_record_count: bool,
 }
@@ -178,9 +181,10 @@ pub struct ProgramQuery {
 impl From<ProgramSearch> for ProgramQuery {
     fn from(s: ProgramSearch) -> Self {
         let channel_ids = (!s.channel_ids.is_empty()).then(|| s.channel_ids.join(","));
+        // Jellyfin's `Genres` is a JSON array here, the GET form is pipe-delimited: both reach `list` as `|`.
         ProgramQuery { channel_ids, min_start_date: s.min_start_date, max_start_date: s.max_start_date, min_end_date: s.min_end_date, max_end_date: s.max_end_date, has_aired: s.has_aired, is_airing: s.is_airing, is_movie: s.is_movie, is_series: s.is_series, is_news: s.is_news, is_sports: s.is_sports, is_kids: s.is_kids, start_index: s.start_index.unwrap_or(0), limit: s.limit, fields: s.fields.join(","),
-            genres: s.genres.join(","), series_timer_id: s.series_timer_id, library_series_id: s.library_series_id, sort_by: s.sort_by.join(","),
-            sort_order: s.sort_order.unwrap_or_default(), enable_total_record_count: s.enable_total_record_count }
+            genres: s.genres.join("|"), series_timer_id: s.series_timer_id, library_series_id: s.library_series_id, sort_by: s.sort_by.join(","),
+            sort_order: s.sort_order.join(","), enable_total_record_count: s.enable_total_record_count }
     }
 }
 
@@ -348,15 +352,23 @@ async fn store_listing_providers() -> laravel::Result<()> {
 /// `DELETE /live_tv/tuner_hosts?id=`: its channels and their programmes go with it.
 pub async fn destroy_tuner_host(Authenticated(me): Authenticated<User>, Query(q): Query<Target>) -> laravel::Result<NoContent> {
     me.authorize(AdminPolicy::manage, ()).await?;
-    TunerHost::find(uuid(q.id.as_deref())?).await?.or_abort(404)?.delete().await?;
-    store_tuner_hosts().await?;
-    refresh_guide().await;
+    // Jellyfin answers 204 whatever the id: an unknown or unreadable one removes nothing.
+    let host = match q.id.as_deref().and_then(resources::parse_id) {
+        Some(id) => TunerHost::find(id).await?,
+        None => None,
+    };
+    if let Some(host) = host {
+        host.delete().await?;
+        store_tuner_hosts().await?;
+        refresh_guide().await;
+    }
     Ok(NoContent)
 }
 
 /// `GET /live_tv/tuner_hosts/types`
-pub async fn tuner_types(Authenticated(_): Authenticated<User>) -> Json<[TunerType; 2]> {
-    Json([TunerType { name: "M3U Tuner", id: "m3u" }, TunerType { name: "HD Homerun", id: "hdhomerun" }])
+pub async fn tuner_types(Authenticated(me): Authenticated<User>) -> laravel::Result<Json<[TunerType; 2]>> {
+    me.authorize(AdminPolicy::live_tv_access, ()).await?;
+    Ok(Json([TunerType { name: "M3U Tuner", id: "m3u" }, TunerType { name: "HD Homerun", id: "hdhomerun" }]))
 }
 
 #[laravel::query]
@@ -392,7 +404,12 @@ pub async fn store_listing_provider(Authenticated(me): Authenticated<User>, Vali
     if kind != "xmltv" || path.is_empty() || path.split('/').any(|s| s == "..") {
         return Err(laravel::abort(400));
     }
-    let provider = create!(ListingProvider { kind, path, channels: db::Json(Vec::new()) }).await?;
+    // As Jellyfin's XmlTv Validate: a local file must exist, a URL is taken as valid; its error is an unhandled 500.
+    if !path.starts_with("http") && !storage::disk("media")?.exists(guide::media_path(&path)).await? {
+        return Err(laravel::abort(500));
+    }
+    let password = info.password.filter(|p| !p.is_empty());
+    let provider = create!(ListingProvider { kind, path, channels: db::Json(Vec::new()), password }).await?;
     store_listing_providers().await?;
     refresh_guide().await;
     Ok(Json(ListingsProviderInfo { id: Some(provider.id.simple().to_string()), type_: Some(provider.kind), path: Some(provider.path), ..Default::default() }))
@@ -401,9 +418,16 @@ pub async fn store_listing_provider(Authenticated(me): Authenticated<User>, Vali
 /// `DELETE /live_tv/listing_providers?id=`
 pub async fn destroy_listing_provider(Authenticated(me): Authenticated<User>, Query(q): Query<Target>) -> laravel::Result<NoContent> {
     me.authorize(AdminPolicy::manage, ()).await?;
-    ListingProvider::find(uuid(q.id.as_deref())?).await?.or_abort(404)?.delete().await?;
-    store_listing_providers().await?;
-    refresh_guide().await;
+    // As `destroy_tuner_host`: 204 whatever the id.
+    let provider = match q.id.as_deref().and_then(resources::parse_id) {
+        Some(id) => ListingProvider::find(id).await?,
+        None => None,
+    };
+    if let Some(provider) = provider {
+        provider.delete().await?;
+        store_listing_providers().await?;
+        refresh_guide().await;
+    }
     Ok(NoContent)
 }
 
@@ -420,8 +444,9 @@ pub struct DefaultListingProvider {
 }
 
 /// `GET /live_tv/listing_providers/default`: a fresh `ListingsProviderInfo`'s constructor defaults; no id or type.
-pub async fn default_listing_provider(Authenticated(_): Authenticated<User>) -> Json<DefaultListingProvider> {
-    Json(DefaultListingProvider {
+pub async fn default_listing_provider(Authenticated(me): Authenticated<User>) -> laravel::Result<Json<DefaultListingProvider>> {
+    me.authorize(AdminPolicy::live_tv_access, ()).await?;
+    Ok(Json(DefaultListingProvider {
         enabled_tuners: [],
         enable_all_tuners: true,
         news_categories: ["news", "journalism", "documentary", "current affairs"],
@@ -429,18 +454,20 @@ pub async fn default_listing_provider(Authenticated(_): Authenticated<User>) -> 
         kids_categories: ["kids", "family", "children", "childrens", "disney"],
         movie_categories: ["movie"],
         channel_mappings: [],
-    })
+    }))
 }
 
 /// `GET /live_tv/listing_providers/lineups?id=`: the guide channels of the provider; without a known provider (SchedulesDirect's lineups are not offered) it is a 404, as Jellyfin's ResourceNotFound.
-pub async fn lineups(Authenticated(_): Authenticated<User>, Query(q): Query<Target>) -> laravel::Result<Json<Vec<NameId>>> {
+pub async fn lineups(Authenticated(me): Authenticated<User>, Query(q): Query<Target>) -> laravel::Result<Json<Vec<NameId>>> {
+    me.authorize(AdminPolicy::live_tv_access, ()).await?;
     let provider = ListingProvider::find(uuid(q.id.as_deref())?).await?.or_abort(404)?;
     Ok(Json(provider.channels.iter().map(|c| NameId { name: c.name.clone(), id: c.id.clone() }).collect()))
 }
 
 /// `GET /live_tv/listing_providers/schedules_direct/countries`
-pub async fn countries(Authenticated(_): Authenticated<User>) -> Json<Countries> {
-    Json(Countries {})
+pub async fn countries(Authenticated(me): Authenticated<User>) -> laravel::Result<Json<Countries>> {
+    me.authorize(AdminPolicy::manage, ()).await?;
+    Ok(Json(Countries {}))
 }
 
 /// `GET /live_tv/listing_providers/schedules_direct/headends`: SchedulesDirect is not offered, so no headend exists.
@@ -469,14 +496,14 @@ pub async fn channel_mapping_options(Authenticated(me): Authenticated<User>, Que
 }
 
 /// `POST /live_tv/channel_mappings`: pairs a tuner channel with a guide channel; the refresh then reads its programmes.
-pub async fn map_channel(Authenticated(me): Authenticated<User>, Valid(body): Valid<MapChannel>) -> laravel::Result<Scoped<(ProgramView, ChannelView), Channel>> {
+pub async fn map_channel(Authenticated(me): Authenticated<User>, Valid(body): Valid<MapChannel>) -> laravel::Result<Json<Mapping>> {
     me.authorize(AdminPolicy::manage, ()).await?;
-    ListingProvider::find(uuid(Some(&body.provider_id))?).await?.or_abort(404)?;
+    let provider = ListingProvider::find(uuid(Some(&body.provider_id))?).await?.or_abort(404)?;
     let mut channel = Channel::find(uuid(Some(&body.tuner_channel_id))?).await?.or_abort(404)?;
-    update!(channel { guide_id: Some(body.provider_channel_id) }).await?;
-    let view = channel_view(std::slice::from_ref(&channel), server_id(), None).await?;
-    let programs = ProgramView::of(server_id(), view.airing.values(), true).await?;
-    Ok(Scoped((programs, view), channel))
+    // Jellyfin answers the mapping it has just set (TunerChannelMapping), not the channel.
+    let provider_channel_name = provider.channels.iter().find(|c| c.id == body.provider_channel_id).map(|c| c.name.clone()).unwrap_or_default();
+    update!(channel { guide_id: Some(body.provider_channel_id.clone()) }).await?;
+    Ok(Json(Mapping { name: channel.name.clone(), provider_channel_name, provider_channel_id: body.provider_channel_id, id: channel.id.simple().to_string() }))
 }
 
 /// `GET /live_tv/info`: one service, enabled once a tuner exists, and the users whose policy allows live TV.
@@ -498,29 +525,62 @@ pub async fn guide_info(Authenticated(me): Authenticated<User>) -> laravel::Resu
     Ok(Json(GuideInfo { start_date: now, end_date: week }))
 }
 
-/// `GET /live_tv/channels`: the channels by name, a page at a time.
+/// `GET /live_tv/channels`: the channels a page at a time, in Jellyfin's order.
 pub async fn channels(Authenticated(me): Authenticated<User>, Query(who): Query<UserChoice>, Query(page): Query<Paging>, Query(q): Query<ChannelQuery>) -> laravel::Result<Scoped<(ProgramView, ChannelView), Page<Channel>>> {
     let user = who.user(me).await?;
-    channel_page(&user, page.start_index, page.limit, q.is_favorite, server_id()).await
+    channel_page(&user, page.start_index, page.limit, &q, q.add_current_program, server_id()).await
 }
 
 /// The channels as `/live_tv/channels` and `/items?IncludeItemTypes=TvChannel` list them, after the live TV access check.
-pub(crate) async fn channel_page(me: &User, start_index: u64, limit: Option<u64>, is_favorite: Option<bool>, server_id: &str) -> laravel::Result<Scoped<(ProgramView, ChannelView), Page<Channel>>> {
+pub(crate) async fn channel_page(me: &User, start_index: u64, limit: Option<u64>, q: &ChannelQuery, airing: bool, server_id: &str) -> laravel::Result<Scoped<(ProgramView, ChannelView), Page<Channel>>> {
+    let favorites = favorites(me).await?;
     let mut channels = Channel::query().get().await?;
-    if let Some(wanted) = is_favorite {
-        let favorites = favorites(me).await?;
+    if let Some(wanted) = q.is_favorite {
         channels.retain(|c| favorites.contains(&c.id.simple().to_string()) == wanted);
     }
-    channels.sort_by_cached_key(sort_name);
+    // Jellyfin 12.4 filters on IsLiked only: isDisliked reaches its query but never the channel list.
+    if let Some(wanted) = q.is_liked {
+        let liked: HashSet<String> = ChannelRating::query().filter(ChannelRating::user_id.eq(me.id) & ChannelRating::likes.eq(true)).pluck(ChannelRating::channel_id).await?.into_iter().collect();
+        channels.retain(|c| liked.contains(&c.id.simple().to_string()) == wanted);
+    }
+    // Channels carry no movie, series, news, sports or kids tag, as in Jellyfin: asking for one of them finds none.
+    if [q.is_movie, q.is_series, q.is_news, q.is_sports, q.is_kids].contains(&Some(true)) {
+        channels.clear();
+    }
+    order_channels(&mut channels, &favorites, q);
     let total_record_count = channels.len() as u64;
     let page: Vec<Channel> = channels.into_iter().skip(start_index as usize).take(limit.map_or(usize::MAX, |l| l as usize)).collect();
-    paged(page, total_record_count, start_index, me, server_id).await
+    paged(page, total_record_count, start_index, me, server_id, airing).await
 }
 
-/// A page of channels with their programmes on air, as `/live_tv/channels` and a query of items by ids answer it.
-pub async fn paged(page: Vec<Channel>, total_record_count: u64, start_index: u64, me: &User, server_id: &str) -> laravel::Result<Scoped<(ProgramView, ChannelView), Page<Channel>>> {
+/// LiveTvManager.cs:137-149: the favorites first when asked, the sort fields, then the number and name.
+fn order_channels(channels: &mut [Channel], favorites: &HashSet<String>, q: &ChannelQuery) {
+    let favorite = |c: &Channel| favorites.contains(&c.id.simple().to_string());
+    let desc = q.sort_order.as_deref() == Some("Descending");
+    let fields = resources::csv(&q.sort_by);
+    channels.sort_by(|a, b| {
+        let by_favorite = if q.enable_favorite_sorting { favorite(b).cmp(&favorite(a)) } else { Ordering::Equal };
+        let by_fields = fields.iter().fold(Ordering::Equal, |acc, field| acc.then_with(|| if desc { channel_field(field, b, a) } else { channel_field(field, a, b) }));
+        by_favorite.then(by_fields).then_with(|| sort_name(a).cmp(&sort_name(b)))
+    });
+}
+
+/// One `SortBy` field of a channel; the fields a channel has no value for order nothing.
+fn channel_field(field: &str, a: &Channel, b: &Channel) -> Ordering {
+    match field {
+        "DateCreated" => a.created_at.cmp(&b.created_at),
+        "SortName" | "Name" => sort_name(a).cmp(&sort_name(b)),
+        _ => Ordering::Equal,
+    }
+}
+
+/// A page of channels with their programmes on air when `airing`, as `/live_tv/channels` and a query of items by ids answer it.
+pub async fn paged(page: Vec<Channel>, total_record_count: u64, start_index: u64, me: &User, server_id: &str, airing: bool) -> laravel::Result<Scoped<(ProgramView, ChannelView), Page<Channel>>> {
     me.authorize(AdminPolicy::live_tv_access, ()).await?;
-    let view = channel_view(&page, server_id, Some(me)).await?;
+    let mut view = channel_view(&page, server_id, Some(me)).await?;
+    if !airing {
+        view.airing.clear();
+    }
     let programs = ProgramView::of(server_id, view.airing.values(), true).await?;
     Ok(Scoped((programs, view), Page { items: page, total_record_count, start_index, owner_id: None }))
 }
@@ -536,8 +596,22 @@ fn sort_name(channel: &Channel) -> String {
 #[laravel::query]
 #[derive(schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
+#[derive(Default)]
 pub struct ChannelQuery {
     is_favorite: Option<bool>,
+    is_liked: Option<bool>,
+    is_movie: Option<bool>,
+    is_series: Option<bool>,
+    is_news: Option<bool>,
+    is_kids: Option<bool>,
+    is_sports: Option<bool>,
+    #[serde(default)]
+    sort_by: String,
+    sort_order: Option<String>,
+    #[serde(default)]
+    enable_favorite_sorting: bool,
+    #[serde(default = "defaults::yes")]
+    add_current_program: bool,
 }
 
 /// `GET /channels/{id}/features` and `/items`: no channel plugin is installed, so no id names a channel; Jellyfin's null channel is an ArgumentException, a 400.
@@ -577,7 +651,8 @@ pub async fn search_programs(Authenticated(me): Authenticated<User>, Valid(body)
     list(body.into(), server_id()).await
 }
 
-async fn list(q: ProgramQuery, server_id: &str) -> laravel::Result<Scoped<ProgramView, Page<Program>>> {
+/// The programmes a query of the guide matches, before its order and page.
+fn matching(q: &ProgramQuery) -> laravel::Result<db::Builder<Program>> {
     let now = laravel::now().timestamp();
     let mut base = Program::query();
     if let Some(ids) = &q.channel_ids {
@@ -612,7 +687,7 @@ async fn list(q: ProgramQuery, server_id: &str) -> laravel::Result<Scoped<Progra
         }
     }
     // Genres are the JSON array of categories: a substring match on the quoted name is exact for plain names.
-    let genres = resources::csv(&q.genres).into_iter().map(|g| db::col("categories").contains(format!("\"{g}\"")));
+    let genres = q.genres.split('|').map(str::trim).filter(|g| !g.is_empty()).map(|g| db::col("categories").contains(format!("\"{g}\"")));
     if let Some(any) = genres.reduce(|a, b| a | b) {
         base = base.filter(any);
     }
@@ -628,40 +703,96 @@ async fn list(q: ProgramQuery, server_id: &str) -> laravel::Result<Scoped<Progra
         let id = resources::parse_id(id).unwrap_or_default();
         base = base.filter(Program::title.is_in(Item::query().filter(Item::id.eq(id)).select_column(Item::name)));
     }
+    Ok(base)
+}
+
+async fn list(q: ProgramQuery, server_id: &str) -> laravel::Result<Scoped<ProgramView, Page<Program>>> {
+    let base = matching(&q)?;
     let counted = base.clone();
     let start_index = q.start_index;
-    let desc = q.sort_order == "Descending";
-    let mut fields: Vec<String> = resources::csv(&q.sort_by).into_iter().filter(|f| matches!(f.as_str(), "StartDate" | "Name")).collect();
-    if fields.is_empty() {
-        fields.push("StartDate".to_owned());
-    }
+    // As Jellyfin's `GetOrderBy`: the n-th order goes with the n-th field, the others take the first one.
+    let orders = resources::csv(&q.sort_order);
+    let fields: Vec<(String, bool)> = resources::csv(&q.sort_by).into_iter().enumerate().map(|(i, f)| (f, orders.get(i).or(orders.first()).is_some_and(|o| o == "Descending"))).collect();
     let mut ordered = base;
-    for field in fields {
-        let field = field.as_str();
-        ordered = match field {
-            "Name" => ordered.order_by(if desc { Program::title.desc() } else { Program::title.asc() }),
-            _ => ordered.order_by(if desc { Program::start_date.desc() } else { Program::start_date.asc() }),
+    if fields.is_empty() {
+        ordered = ordered.order_by(Program::start_date.asc());
+    }
+    // A field with no column on a programme (premiere date, ratings, date created) leaves the order as it is, as Jellyfin does.
+    for (field, desc) in &fields {
+        ordered = match field.as_str() {
+            "Name" | "SortName" => ordered.order_by(if *desc { Program::title.desc() } else { Program::title.asc() }),
+            "StartDate" => ordered.order_by(if *desc { Program::start_date.desc() } else { Program::start_date.asc() }),
+            "ProductionYear" => ordered.order_by(if *desc { Program::production_year.desc() } else { Program::production_year.asc() }),
+            "ParentIndexNumber" => ordered.order_by(if *desc { Program::season_number.desc() } else { Program::season_number.asc() }),
+            "IndexNumber" => ordered.order_by(if *desc { Program::episode_number.desc() } else { Program::episode_number.asc() }),
+            "Random" => ordered.order_by(db::random()),
+            _ => ordered,
         };
     }
     // The title breaks the ties of the start, so equal starts keep a stable order.
-    let found = ordered.order_by(Program::title).offset(start_index);
-    let programs = match q.limit {
-        Some(limit) => found.limit(limit),
-        None => found,
-    }
-    .get()
-    .await?;
+    let programs = if fields.iter().any(|(field, _)| field == "Runtime") {
+        // The end minus the start is not a column, and each database subtracts timestamps differently: sort here.
+        let mut all = ordered.order_by(Program::title).get().await?;
+        all.sort_by(|a, b| fields.iter().fold(Ordering::Equal, |acc, (field, desc)| acc.then_with(|| if *desc { compare_programs(field, b, a) } else { compare_programs(field, a, b) })));
+        all.into_iter().skip(start_index as usize).take(q.limit.map_or(usize::MAX, |l| l as usize)).collect()
+    } else {
+        let found = ordered.order_by(Program::title).offset(start_index);
+        match q.limit {
+            Some(limit) => found.limit(limit),
+            None => found,
+        }
+        .get()
+        .await?
+    };
     let total_record_count = if !q.enable_total_record_count { start_index + programs.len() as u64 } else { super::listing::total(&counted, start_index, q.limit, programs.len()).await? };
     let hide_genres = !resources::csv(&q.fields).iter().any(|f| f.eq_ignore_ascii_case("Genres"));
     let view = ProgramView::of(server_id, &programs, hide_genres).await?;
     Ok(Scoped(view, Page { items: programs, total_record_count, start_index, owner_id: None }))
 }
 
+/// Two programmes in the order of one sort field, as the ones the database sorts; a field with no value here keeps them equal.
+fn compare_programs(field: &str, a: &Program, b: &Program) -> Ordering {
+    match field {
+        "Name" | "SortName" => a.title.cmp(&b.title),
+        "StartDate" => a.start_date.cmp(&b.start_date),
+        "Runtime" => (a.end_date.as_second() - a.start_date.as_second()).cmp(&(b.end_date.as_second() - b.start_date.as_second())),
+        "ProductionYear" => a.production_year.cmp(&b.production_year),
+        "ParentIndexNumber" => a.season_number.cmp(&b.season_number),
+        "IndexNumber" => a.episode_number.cmp(&b.episode_number),
+        _ => Ordering::Equal,
+    }
+}
+
 /// `GET /live_tv/programs/recommended`: the programmes on now or coming up, by start.
 pub async fn recommended(Authenticated(me): Authenticated<User>, Query(who): Query<UserChoice>, Query(q): Query<ProgramQuery>) -> laravel::Result<Scoped<ProgramView, Page<Program>>> {
-    who.user(me.clone()).await?;
+    let user = who.user(me.clone()).await?;
     me.authorize(AdminPolicy::live_tv_access, ()).await?;
-    list(q, server_id()).await
+    if q.is_airing != Some(true) {
+        return list(q, server_id()).await;
+    }
+    // As Jellyfin's GetRecommendedProgramsInternal: the first times four the limit (200 at least) by start, the best scored first within each day, then the limit; startIndex is not applied.
+    let limit = q.limit.filter(|l| *l > 0);
+    let mut found = matching(&q)?.order_by(Program::start_date.asc());
+    if let Some(limit) = limit {
+        found = found.limit((limit * 4).max(200));
+    }
+    let mut programs = found.get().await?;
+    let total_record_count = programs.len() as u64;
+    let favorites = favorites(&user).await?;
+    let likes: HashMap<String, bool> = ChannelRating::query().filter(ChannelRating::user_id.eq(user.id)).get().await?.into_iter().map(|r| (r.channel_id, r.likes)).collect();
+    let score = |p: &Program| {
+        let channel = p.channel_id.simple().to_string();
+        let liked = match likes.get(&channel) { Some(true) => 2, Some(false) => -2, None => 0 };
+        (p.is_live as i64) + (p.is_series && !p.is_repeat) as i64 + liked + if favorites.contains(&channel) { 3 } else { 0 }
+    };
+    let day = |p: &Program| p.start_date.as_second().div_euclid(86_400);
+    programs.sort_by(|a, b| day(a).cmp(&day(b)).then_with(|| score(b).cmp(&score(a))));
+    if let Some(limit) = limit {
+        programs.truncate(limit as usize);
+    }
+    let hide_genres = !resources::csv(&q.fields).iter().any(|f| f.eq_ignore_ascii_case("Genres"));
+    let view = ProgramView::of(server_id(), &programs, hide_genres).await?;
+    Ok(Scoped(view, Page { items: programs, total_record_count, start_index: q.start_index, owner_id: None }))
 }
 
 /// `GET /live_tv/programs/{id}`: a programme, else the library item of that id as Jellyfin's `GetItemById` finds it.
@@ -723,9 +854,9 @@ pub async fn stream_info(Authenticated(me): Authenticated<User>, Query(q): Query
 }
 
 /// `GET /videos/{id}/{master,main,live}.m3u8`: a channel plays live through `live_tv::hls`; anything else goes to `playback::playlist`.
-pub async fn playlist(Authenticated(me): Authenticated<User>, Params(id): Params<String>, output: Query<crate::hls::Output>, transcoding: Section<Transcoding>, request: Request) -> laravel::Result<UseApi<Response, media::Playlist>> {
+pub async fn playlist(Authenticated(me): Authenticated<User>, Params(id): Params<String>, output: Query<crate::hls::Output>, source: Query<playback::MasterSource>, transcoding: Section<Transcoding>, request: Request) -> laravel::Result<UseApi<Response, media::Playlist>> {
     let Some(channel) = find_channel(&id).await? else {
-        return playback::playlist(Authenticated(me), Params(id), output, transcoding, request).await;
+        return playback::playlist(Authenticated(me), Params(id), output, source, transcoding, request).await;
     };
     me.authorize(AdminPolicy::live_tv_access, ()).await?;
     let query = request.uri().query().unwrap_or_default().to_owned();
@@ -754,12 +885,19 @@ async fn find_channel(id: &str) -> laravel::Result<Option<Channel>> {
     }
 }
 
-/// `GET /live_tv/live_stream_files/{id}/{file}`: the tuner's own stream, reached by a redirect.
-/// shortcut: the stream id is the channel id and the tuner is not proxied, so clients fetch it from the tuner directly.
-pub async fn stream_file(Authenticated(me): Authenticated<User>, Params((id, _file)): Params<(String, String)>) -> laravel::Result<Redirect> {
+/// `GET /live_tv/live_stream_files/{id}/{file}`: the tuner's own stream, relayed as it arrives, as Jellyfin's `ProgressiveFileStream`.
+/// shortcut: the tuner is fetched per request, with no open-stream registry behind `live_streams/open`; 404 only for an unknown channel.
+pub async fn stream_file(Authenticated(me): Authenticated<User>, Params((id, file)): Params<(String, String)>) -> laravel::Result<Streamed> {
     me.authorize(AdminPolicy::live_tv_access, ()).await?;
+    let container = file.strip_prefix("stream.").or_abort(404)?;
+    let valid = container.len() <= 40 && container.chars().all(|c| c.is_ascii_alphanumeric() || "-._,|".contains(c));
+    if !valid {
+        return Err(laravel::abort(400));
+    }
     let channel = Channel::find(uuid(Some(&id))?).await?.or_abort(404)?;
-    Ok(Redirect::to(channel.stream_url))
+    let upstream = client::get(&channel.stream_url).stream().await.map_err(|_| laravel::abort(502))?;
+    let chunks = upstream.chunks().take_while(|chunk| std::future::ready(chunk.is_ok())).map(|chunk| chunk.unwrap_or_default());
+    Ok(Streamed::new(chunks).content_type(super::audio::mime(container)))
 }
 
 /// `GET|POST /items/{id}/playback_info`: a channel answers with its stream; anything else goes to `playback::info`.
@@ -819,9 +957,12 @@ async fn channel_view(channels: &[Channel], server_id: &str, user: Option<&User>
     if channels.is_empty() {
         return Ok(ChannelView::default());
     }
-    let favorites = match user {
-        Some(user) => Some(favorites(user).await?),
-        None => None,
+    let (favorites, likes) = match user {
+        Some(user) => {
+            let likes = ChannelRating::query().filter(ChannelRating::user_id.eq(user.id)).get().await?.into_iter().map(|r| (r.channel_id, r.likes)).collect();
+            (Some(favorites(user).await?), likes)
+        }
+        None => (None, HashMap::new()),
     };
     let ids: Vec<Uuid> = channels.iter().map(|c| c.id).collect();
     let now = laravel::now().timestamp();
@@ -832,5 +973,5 @@ async fn channel_view(channels: &[Channel], server_id: &str, user: Option<&User>
         .into_iter()
         .map(|p| (p.channel_id, p))
         .collect();
-    Ok(ChannelView { server_id: server_id.to_owned(), favorites, airing, detail: false })
+    Ok(ChannelView { server_id: server_id.to_owned(), favorites, likes, airing, detail: false })
 }

@@ -9,7 +9,8 @@ use laravel::str::Uuid;
 use laravel::time::Timestamp;
 
 use super::resources::{data_key, key_parent};
-use crate::models::{Item, UserItem};
+use crate::models::name_id::channel_id;
+use crate::models::{Channel, ChannelRating, Item, TunerHost, UserItem};
 
 mod accounts;
 mod locks;
@@ -77,6 +78,27 @@ async fn write() -> laravel::Result<Counts> {
             let new = state().set("ItemId", item.as_str()).set("UserId", user.as_str()).set("CustomDataKey", key);
             jellyfin("UserData").insert(new).await?;
             counts.inserted += 1;
+        }
+    }
+    for row in ChannelRating::query().get().await? {
+        let channel = match Uuid::parse_str(&row.channel_id) {
+            Ok(id) => Channel::find(id).await?,
+            Err(_) => None,
+        };
+        let host = match &channel {
+            Some(c) => TunerHost::find(c.tuner_host_id).await?,
+            None => None,
+        };
+        let (Some(user), Some(id)) = (users.get(&row.user_id), host.zip(channel).and_then(|(h, c)| channel_id(&h.kind, &h.url, &c.stream_url, c.number.as_deref()))) else {
+            counts.skipped += 1;
+            continue;
+        };
+        let item = id.hyphenated().to_string().to_uppercase();
+        let rows = jellyfin("UserData").filter(col("ItemId").eq(item.as_str()) & col("UserId").eq(user.as_str()));
+        if rows.update(values! { Likes: row.likes }).await? == 0 {
+            let key = id.hyphenated().to_string();
+            let new = values! { ItemId: item.as_str(), UserId: user.as_str(), CustomDataKey: key, Likes: row.likes, IsFavorite: false, PlayCount: 0_i32, PlaybackPositionTicks: 0_i64, Played: false };
+            jellyfin("UserData").insert(new).await?;
         }
     }
     counts.locks = locks::write(&items).await?;

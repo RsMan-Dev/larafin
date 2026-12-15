@@ -71,9 +71,9 @@ async fn sync_programs(programs: &[GuideProgram]) -> laravel::Result<()> {
     Ok(())
 }
 
-const UPDATED: [&str; 17] = [
+const UPDATED: [&str; 19] = [
     "title", "episode_title", "overview", "end_date", "categories", "is_movie", "is_series", "is_news", "is_sports", "is_kids",
-    "season_number", "episode_number", "production_year", "is_repeat", "is_live", "is_premiere", "image_url",
+    "season_number", "episode_number", "production_year", "is_repeat", "is_live", "is_premiere", "image_url", "official_rating", "community_rating",
 ];
 
 /// A guide programme as Jellyfin's XMLTV provider reads it (XmlTvListingsProvider.cs:262-330): a film has no episode,
@@ -101,6 +101,9 @@ fn program_row(channel: Uuid, p: &GuideProgram) -> Values {
         is_repeat: p.is_repeat,
         is_live: p.is_live,
         is_premiere: p.is_premiere,
+        official_rating: p.rating.clone(),
+        community_rating: p.community_rating,
+        created_at: laravel::now().timestamp(),
         image_url: p.icon.clone(),
     }
 }
@@ -111,6 +114,11 @@ const NEWS: [&str; 4] = ["news", "journalism", "documentary", "current affairs"]
 const SPORTS: [&str; 4] = ["sports", "basketball", "baseball", "football"];
 const KIDS: [&str; 5] = ["kids", "family", "children", "childrens", "disney"];
 
+/// The path on the media disk of a local guide: the dashboard's file picker names files as `/media/...`, like the library paths.
+pub fn media_path(source: &str) -> &str {
+    source.strip_prefix("/media/").unwrap_or(source).trim_start_matches('/')
+}
+
 /// The text at an http(s) URL, or at a path on the media disk.
 pub async fn fetch(source: &str) -> laravel::Result<String> {
     if source.starts_with("http://") || source.starts_with("https://") {
@@ -120,8 +128,6 @@ pub async fn fetch(source: &str) -> laravel::Result<String> {
         }
         return Ok(response.text().into_owned());
     }
-    // The dashboard's file picker names files as `/media/...`, like the library paths.
-    let path = source.strip_prefix("/media/").unwrap_or(source).trim_start_matches('/');
-    let bytes = storage::disk("media")?.get(path).await?;
+    let bytes = storage::disk("media")?.get(media_path(source)).await?;
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }

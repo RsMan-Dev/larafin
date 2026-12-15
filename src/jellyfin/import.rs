@@ -28,7 +28,7 @@ const BATCH: usize = 500;
 /// Jellyfin's `DynamicDayOfWeek` by value.
 pub(crate) const DAYS: [&str; 10] = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Everyday", "Weekday", "Weekend"];
 const TICKS: f64 = 10_000_000.0;
-const TABLES: [&str; 15] = ["name_favorites", "collection_item", "playlist_entries", "playlist_users", "display_preferences", "user_item", "devices", "users", "item_person", "genre_item", "item_values", "people", "genres", "items", "libraries"];
+const TABLES: [&str; 16] = ["name_favorites", "channel_ratings", "collection_item", "playlist_entries", "playlist_users", "display_preferences", "user_item", "devices", "users", "item_person", "genre_item", "item_values", "people", "genres", "items", "libraries"];
 const IMAGE_TYPES: [&str; 13] = ["Primary", "Art", "Backdrop", "Banner", "Logo", "Thumb", "Disc", "Box", "Screenshot", "Menu", "Chapter", "BoxRear", "Profile"];
 const STREAM_TYPES: [&str; 6] = ["Audio", "Video", "Subtitle", "EmbeddedImage", "Data", "Lyric"];
 /// Suffixes of Jellyfin's type names of the persons, studios and genres a favorite can be on, with our kind of each.
@@ -106,6 +106,7 @@ pub async fn run(config_dir: &Path, settings_dir: &Path) -> laravel::Result<Coun
     let (user_rows, device_rows, user_ids) = accounts::accounts().await?;
     let user_item_rows = user_data::user_items(&ids, &user_ids).await?;
     let name_favorite_rows = user_data::name_favorites(&named, &persons, &genre_ids, &user_ids).await?;
+    let channel_rating_rows = user_data::channel_ratings(&user_ids).await?;
     let playlist_user_rows = lists::user_rows(&playlist_data, &user_ids);
     let preference_rows = settings::display_preferences(&user_ids).await?;
     let sections = settings::sections(settings_dir).await?;
@@ -147,6 +148,7 @@ pub async fn run(config_dir: &Path, settings_dir: &Path) -> laravel::Result<Coun
         write("name_favorites", name_favorite_rows).await?;
         write("devices", device_rows).await?;
         write("user_item", user_item_rows).await?;
+        write("channel_ratings", channel_rating_rows).await?;
         settings::api_keys().await
     })
     .await?;

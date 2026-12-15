@@ -18,7 +18,6 @@ use serde::Serialize;
 use crate::jellyfin::scoped::Scoped;
 use crate::jellyfin::item_attributes::ItemView;
 use crate::config::server::server_id;
-use crate::jellyfin::api::browse::Paging;
 use crate::jellyfin::api::listing::Page;
 use crate::jellyfin::api::items;
 use crate::jellyfin::api::live_tv::{ProgramView, logo_tag};
@@ -223,14 +222,19 @@ pub struct MinimalItem {
 #[laravel::query]
 #[derive(schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
+pub struct SeriesTimersQuery {
+    sort_by: Option<String>,
+    sort_order: Option<String>,
+}
+
+#[laravel::query]
+#[derive(schemars::JsonSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct TimerQuery {
     channel_id: Option<String>,
     series_timer_id: Option<String>,
     is_active: Option<bool>,
     is_scheduled: Option<bool>,
-    #[serde(default)]
-    start_index: u64,
-    limit: Option<u64>,
 }
 
 #[laravel::query]
@@ -482,18 +486,11 @@ pub async fn timers(Authenticated(me): Authenticated<User>, Query(q): Query<Time
         Some(false) => base = base.filter(Timer::status.ne("New")),
         None => {}
     }
-    let counted = base.clone();
-    let start_index = q.start_index;
-    let found = base.order_by(Timer::start_date).offset(start_index);
-    let timers = match q.limit {
-        Some(limit) => found.limit(limit),
-        None => found,
-    }
-    .get()
-    .await?;
-    let total_record_count = super::listing::total(&counted, start_index, q.limit, timers.len()).await?;
+    // Jellyfin's GetTimers takes no paging: every timer comes back, by start.
+    let timers = base.order_by(Timer::start_date).get().await?;
+    let total_record_count = timers.len() as u64;
     let (view, programs) = timer_view(&timers, server_id()).await?;
-    Ok(Scoped((programs, view), Page { items: timers, total_record_count, start_index, owner_id: None }))
+    Ok(Scoped((programs, view), Page { items: timers, total_record_count, start_index: 0, owner_id: None }))
 }
 
 /// `POST /live_tv/timers`: a timer on a channel for the times given, named after the programme when there is one.
@@ -579,29 +576,35 @@ pub async fn cancel_timer(Authenticated(me): Authenticated<User>, Params(id): Pa
     let mut timer = Timer::find(resources::parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
     recorder::stop(timer.id).await?;
     let changing = timer.status != "Cancelled";
-    update!(timer { status: "Cancelled".to_owned(), is_manual: true }).await?;
     if changing {
         timer.announce("TimerCancelled").await?;
+    }
+    // As Jellyfin's CancelTimerInternal: a timer outside a series is deleted; one of a series stays, cancelled.
+    if timer.series_timer_id.is_none() {
+        timer.delete().await?;
+    } else {
+        update!(timer { status: "Cancelled".to_owned(), is_manual: true }).await?;
     }
     Ok(NoContent)
 }
 
 /// `GET /live_tv/series_timers`
-pub async fn series_timers(Authenticated(me): Authenticated<User>, Query(page): Query<Paging>) -> laravel::Result<Scoped<SeriesTimerView, Page<SeriesTimer>>> {
+pub async fn series_timers(Authenticated(me): Authenticated<User>, Query(q): Query<SeriesTimersQuery>) -> laravel::Result<Scoped<SeriesTimerView, Page<SeriesTimer>>> {
     me.authorize(AdminPolicy::live_tv_access, ()).await?;
+    let desc = q.sort_order.as_deref() == Some("Descending");
+    // As LiveTvManager's GetSeriesTimers: by priority, which Jellyfin orders as written (inverted), or by name; no paging.
     let base = SeriesTimer::query();
-    let counted = base.clone();
-    let start_index = page.start_index;
-    let found = base.order_by(SeriesTimer::name).offset(start_index);
-    let series = match page.limit {
-        Some(limit) => found.limit(limit),
-        None => found,
+    let series = match (q.sort_by.as_deref() == Some("Priority"), desc) {
+        (true, true) => base.order_by(SeriesTimer::priority).order_by(SeriesTimer::name.desc()),
+        (true, false) => base.order_by(SeriesTimer::priority.desc()).order_by(SeriesTimer::name),
+        (false, true) => base.order_by(SeriesTimer::name.desc()),
+        (false, false) => base.order_by(SeriesTimer::name),
     }
     .get()
     .await?;
-    let total_record_count = super::listing::total(&counted, start_index, page.limit, series.len()).await?;
+    let total_record_count = series.len() as u64;
     let view = series_view(&series, server_id()).await?;
-    Ok(Scoped(view, Page { items: series, total_record_count, start_index, owner_id: None }))
+    Ok(Scoped(view, Page { items: series, total_record_count, start_index: 0, owner_id: None }))
 }
 
 /// The series timers' channel names.
@@ -666,11 +669,6 @@ const RECORDED_KINDS: [&str; 3] = ["Movie", "Episode", "Video"];
 async fn recorded_libraries(user: &User) -> laravel::Result<Vec<Uuid>> {
     let libraries = Options::load().await?.ensure_libraries().await?;
     Ok(libraries.iter().filter(|l| items::library_allowed(user, Some(l.id))).map(|l| l.id).collect())
-}
-
-/// The items of the recordings libraries the user may open.
-async fn recorded(user: &User) -> laravel::Result<db::Builder<Item>> {
-    Ok(Item::query().filter(Item::library_id.is_in(recorded_libraries(user).await?) & Item::kind.is_in(RECORDED_KINDS)))
 }
 
 /// What Jellyfin's `AddInfoToRecordingDto` adds to an item whose file a recording is still writing.
@@ -780,7 +778,10 @@ pub async fn recordings(Authenticated(me): Authenticated<User>, Query(choice): Q
     let limit = q.limit.unwrap_or(u64::MAX);
     let engine_keys = if q.is_in_progress { None } else { items::keys_without_playlists(&user, engine, vec![db::col("created_micros").desc()], start_index, limit).await? };
     let (mut found, total_record_count) = match engine_keys {
-        Some((keys, total)) => (items::in_key_order(super::listing::eager(Item::query(), &shape, &user), keys).await?, total),
+        Some((keys, total)) => {
+            let total = if shape.total() { total } else { start_index + keys.len() as u64 };
+            (items::in_key_order(super::listing::eager(Item::query(), &shape, &user), keys).await?, total)
+        }
         None => {
             let counted = base.clone();
             let found = super::listing::eager(base.order_by(Item::created_at.desc()).offset(start_index), &shape, &user);
@@ -790,7 +791,7 @@ pub async fn recordings(Authenticated(me): Authenticated<User>, Query(choice): Q
             }
             .get()
             .await?;
-            let total = super::listing::total(&counted, start_index, q.limit, found.len()).await?;
+            let total = super::listing::total_for(&shape, &counted, start_index, q.limit, found.len()).await?;
             (found, total)
         }
     };
@@ -805,13 +806,13 @@ pub async fn recording(Authenticated(me): Authenticated<User>, Query(choice): Qu
     items::show(Authenticated(user), Query(UserChoice::default()), Params(id), request).await
 }
 
-/// `DELETE /live_tv/recordings/{id}`: the item and its file; a recording still running is stopped first.
+/// `DELETE /live_tv/recordings/{id}`: the item goes, its file stays (Jellyfin's `DeleteFileLocation = false`); a recording still running is stopped first.
 pub async fn destroy_recording(Authenticated(me): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<NoContent> {
     me.authorize(AdminPolicy::live_tv_management, ()).await?;
     let id = resources::parse_id(&id).or_abort(404)?;
-    // Only a video of the recordings libraries: any other item is not a recording.
-    let item = recorded(&me).await?.filter(Item::id.eq(id)).first().await?.or_abort(404)?;
-    super::deletion::remove(item).await?;
+    // As Jellyfin's GetItemById: any item, not only a recording.
+    let item = Item::first_where(Item::id.eq(id)).await?.or_abort(404)?;
+    super::deletion::remove(item, false).await?;
     Ok(NoContent)
 }
 

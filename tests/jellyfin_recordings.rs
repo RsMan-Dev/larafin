@@ -87,10 +87,35 @@ async fn an_admin_books_and_cancels_a_timer(app: Application) -> laravel::Result
     let id = timers["Items"][0]["Id"].as_str().unwrap().to_owned();
 
     app.delete(format!("/LiveTv/Timers/{id}")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_no_content();
+    // As Jellyfin's CancelTimerInternal, a timer outside a series is deleted.
     let timer = app.get(format!("/LiveTv/Timers/{id}")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
-    assert_eq!(timer["Status"], "Cancelled", "{timer}");
-    // As Jellyfin's, a cancelled timer no series would book again leaves the list.
+    assert!(timer.is_null(), "{timer}");
     app.get("/LiveTv/Timers").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("TotalRecordCount", 0);
+    Ok(())
+}
+
+#[laravel::test]
+async fn cancelling_a_series_timer_keeps_it_cancelled_and_the_lists_are_not_paged(app: Application) -> laravel::Result<()> {
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let t = token(&app, &admin).await;
+    let channel = channel(&[("Evening", "2099-01-01T18:00:00Z"), ("Evening", "2099-01-02T18:00:00Z"), ("Morning", "2099-01-01T06:00:00Z")]).await?;
+    let auth = format!("MediaBrowser Token=\"{}\"", t);
+    let body = |name: &str| json!({ "Name": name, "ChannelId": channel.id.simple().to_string(), "RecordAnyChannel": false, "RecordNewOnly": false, "Days": [], "PrePaddingSeconds": 0, "PostPaddingSeconds": 0, "KeepUpTo": 0, "EndDate": "2099-01-01T19:00:00Z" });
+    app.post("/LiveTv/SeriesTimers").header("authorization", auth.clone()).json(body("Evening")).await.assert_no_content();
+    app.post("/LiveTv/SeriesTimers").header("authorization", auth.clone()).json(body("Afternoon")).await.assert_no_content();
+
+    // Jellyfin takes no paging on either list: startIndex and limit are ignored.
+    let timers = app.get("/LiveTv/Timers?startIndex=1&limit=1").header("authorization", auth.clone()).await.assert_ok().json();
+    assert_eq!((timers["TotalRecordCount"].as_u64(), timers["Items"].as_array().map(Vec::len)), (Some(2), Some(2)), "{timers}");
+    let id = timers["Items"][0]["Id"].as_str().unwrap().to_owned();
+    app.delete(format!("/LiveTv/Timers/{id}")).header("authorization", auth.clone()).await.assert_no_content();
+    // A timer of a series stays, cancelled, so that the series does not book it again.
+    app.get(format!("/LiveTv/Timers/{id}")).header("authorization", auth.clone()).await.assert_ok().assert_json_path("Status", "Cancelled");
+
+    let asc = app.get("/LiveTv/SeriesTimers?sortBy=Name&sortOrder=Ascending").header("authorization", auth.clone()).await.assert_ok().json();
+    assert_eq!(asc["Items"][0]["Name"], "Afternoon", "{asc}");
+    let desc = app.get("/LiveTv/SeriesTimers?sortBy=Name&sortOrder=Descending&limit=1").header("authorization", auth).await.assert_ok().json();
+    assert_eq!((desc["TotalRecordCount"].as_u64(), desc["Items"][0]["Name"].as_str()), (Some(2), Some("Evening")), "{desc}");
     Ok(())
 }
 
@@ -157,13 +182,13 @@ async fn the_recorder_writes_a_due_timer_and_its_recording_is_listed_and_deleted
     assert!(folders["Items"][0].get("CollectionType").is_none(), "{folders}");
     let dir = app::models::disk_file("media", "recordings")?;
     assert_eq!(std::fs::read_dir(dir.join("News One"))?.count(), 2, "the recording and its NFO");
-    // Any other item is not a recording: this route never deletes it.
+    // As Jellyfin's DeleteRecording: any item goes from the library, and its file stays on disk.
     let films = create!(app::models::Library { name: "Films", kind: "movies", paths: db::Json(vec!["/media/films".into()]) }).await?;
     let film = create!(Item { library_id: films.id, kind: "Movie", name: "Heat", sort_name: "Heat" }).await?;
-    app.delete(format!("/LiveTv/Recordings/{}", film.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_not_found();
-    assert!(Item::find(film.id).await?.is_some());
+    app.delete(format!("/LiveTv/Recordings/{}", film.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_no_content();
+    assert!(Item::find(film.id).await?.is_none());
     app.delete(format!("/LiveTv/Recordings/{id}")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_no_content();
-    assert_eq!(std::fs::read_dir(&dir)?.count(), 0);
+    assert_eq!(std::fs::read_dir(dir.join("News One"))?.count(), 2, "the file stays on disk");
     app.get("/LiveTv/Recordings").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("TotalRecordCount", 0);
     Ok(())
 }
@@ -352,9 +377,10 @@ async fn a_programme_is_booked_once_and_again_once_cancelled(app: Application) -
 
     app.delete(format!("/LiveTv/Timers/{}", timer["Id"].as_str().unwrap())).header("authorization", &t).await.assert_no_content();
     app.post("/LiveTv/Timers").header("authorization", &t).json(body).await.assert_no_content();
-    let again = app.get(format!("/LiveTv/Timers/{}", timer["Id"].as_str().unwrap())).header("authorization", &t).await.assert_ok().json();
-    assert_eq!(again["Id"], timer["Id"], "{again}");
+    // The deleted timer is gone: booking the programme again makes a new one.
+    let again = app.get("/LiveTv/Timers").header("authorization", &t).await.assert_ok().json()["Items"][0].clone();
     assert_eq!(again["Status"], "New", "{again}");
+    let timer = again;
     let edit = json!({ "ChannelId": channel.id.simple().to_string(), "Name": "Renamed", "StartDate": "2099-01-01T18:00:00Z", "EndDate": "2099-01-01T19:00:00Z", "PrePaddingSeconds": 90, "PostPaddingSeconds": 0 });
     app.post(format!("/LiveTv/Timers/{}", timer["Id"].as_str().unwrap())).header("authorization", &t).json(edit).await.assert_no_content();
     let edited = app.get(format!("/LiveTv/Timers/{}", timer["Id"].as_str().unwrap())).header("authorization", &t).await.assert_ok().json();

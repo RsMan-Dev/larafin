@@ -79,7 +79,7 @@ pub fn folder(name: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{guid, name_id};
+    use super::{channel_id, guid, name_id};
 
     /// Ids read from a Jellyfin 12.4 database, for files under `/media`.
     #[test]
@@ -107,4 +107,25 @@ mod tests {
             assert_eq!(name_id(kind, name).simple().to_string(), id, "{kind} {name}");
         }
     }
+
+    /// Values computed outside this code, from Jellyfin's algorithm (MD5 of UTF-16LE as a GUID, then the lowercased key).
+    #[test]
+    fn a_channel_has_the_id_jellyfin_gives_it() {
+        let m3u = channel_id("m3u", "https://tuner.test/lineup.m3u", "https://tuner.test/stream/1", None);
+        assert_eq!(m3u.unwrap().simple().to_string().to_uppercase(), "0054BCE78285F01308B1A47F1A0126A7");
+        let hdhr = channel_id("hdhomerun", "http://192.168.1.9", "http://192.168.1.9:5004/auto/v5.1", Some("5.1"));
+        assert_eq!(hdhr.unwrap().simple().to_string().to_uppercase(), "C5EEC3A0F756DC266F8CCB4155D5177A");
+        assert!(channel_id("other", "", "", None).is_none());
+    }
+}
+
+/// Jellyfin's id of a live TV channel, `GetInternalChannelId("Emby", external)`: the external id is the tuner's own,
+/// `m3u_` + the GUIDs of the playlist and the stream for M3U (M3uParser.cs:104), `hdhr_` + the guide number for HDHomeRun.
+pub fn channel_id(kind: &str, tuner_url: &str, stream_url: &str, number: Option<&str>) -> Option<Uuid> {
+    let external = match kind {
+        "m3u" => format!("m3u_{}{}", guid(tuner_url).simple(), guid(stream_url).simple()),
+        "hdhomerun" => format!("hdhr_{}", number?),
+        _ => return None,
+    };
+    Some(guid(&format!("MediaBrowser.Controller.LiveTv.LiveTvChannel{}", format!("emby{external}4").to_lowercase())))
 }

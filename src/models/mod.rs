@@ -1,5 +1,6 @@
 mod activity;
 mod channel;
+mod channel_rating;
 mod device;
 mod display_preference;
 mod document;
@@ -34,6 +35,7 @@ pub mod wire;
 
 pub use activity::Activity;
 pub use channel::Channel;
+pub use channel_rating::ChannelRating;
 pub use device::Device;
 pub use display_preference::DisplayPreference;
 pub use extension_value::ExtensionValue;

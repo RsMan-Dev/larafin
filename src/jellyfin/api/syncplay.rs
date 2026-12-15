@@ -18,9 +18,15 @@ async fn session(user: &User, request: &Request, create: bool) -> laravel::Resul
     Ok(auth::session(request).await?.id)
 }
 
+/// The caller's session while it is in a group: Jellyfin's `SyncPlayIsInGroup`, else 403.
+async fn member(user: &User, request: &Request) -> laravel::Result<i64> {
+    let session = session(user, request, false).await?;
+    syncplay::is_member(session).then_some(session).or_abort(403)
+}
+
 /// Applies `change` to the caller's group.
 async fn act(user: &User, request: &Request, change: impl FnOnce(&mut Group)) -> laravel::Result<NoContent> {
-    syncplay::with(session(user, request, false).await?, change);
+    syncplay::with(member(user, request).await?, change);
     Ok(NoContent)
 }
 
@@ -77,7 +83,7 @@ pub async fn join(Authenticated(user): Authenticated<User>, input: ValidRequest<
 
 /// `POST /sync_play/leave`
 pub async fn leave(Authenticated(user): Authenticated<User>, request: Request) -> laravel::Result<NoContent> {
-    syncplay::leave(session(&user, &request, false).await?);
+    syncplay::leave(member(&user, &request).await?);
     Ok(NoContent)
 }
 
@@ -113,14 +119,15 @@ pub struct PingBody {
     ping: Option<i64>,
 }
 
-/// `POST /sync_play/ping`: the delay is fixed, so the round trip is not kept.
+/// `POST /sync_play/ping`: the member's ping sets the delay of the group's next unpause.
 pub async fn ping(Authenticated(user): Authenticated<User>, input: ValidRequest<PingBody>) -> laravel::Result<NoContent> {
-    session(&user, input.request(), false).await?;
+    let session = session(&user, input.request(), false).await?;
+    syncplay::with(session, |g| g.ping(session, input.ping.unwrap_or_default()));
     Ok(NoContent)
 }
 
 pub async fn seek(Authenticated(user): Authenticated<User>, input: ValidRequest<Body>) -> laravel::Result<NoContent> {
-    let session = session(&user, input.request(), false).await?;
+    let session = member(&user, input.request()).await?;
     
     syncplay::with(session, |g| g.seek(input.position_ticks));
     Ok(NoContent)
@@ -139,19 +146,21 @@ pub struct BufferBody {
 
 /// `POST /sync_play/buffering` and `/ready`: a member loading, or done loading, the current item.
 pub async fn buffering(Authenticated(user): Authenticated<User>, input: ValidRequest<BufferBody>) -> laravel::Result<NoContent> {
-    let session = session(&user, input.request(), false).await?;
-    syncplay::with(session, |g| g.buffering(session));
+    let session = member(&user, input.request()).await?;
+    syncplay::with(session, |g| g.buffering(session, input.playlist_item_id.as_deref()));
     Ok(NoContent)
 }
 
 pub async fn ready(Authenticated(user): Authenticated<User>, input: ValidRequest<BufferBody>) -> laravel::Result<NoContent> {
-    let session = session(&user, input.request(), false).await?;
-    syncplay::with(session, |g| g.ready(session));
+    let session = member(&user, input.request()).await?;
+    let sent = input.when.as_deref().and_then(|t| t.parse::<laravel::time::Timestamp>().ok()).map(|t| t.as_millisecond());
+    let position = input.position_ticks.unwrap_or_default();
+    syncplay::with(session, |g| g.ready(session, input.playlist_item_id.as_deref(), sent, position, input.is_playing.unwrap_or_default()));
     Ok(NoContent)
 }
 
 pub async fn ignore_wait(Authenticated(user): Authenticated<User>, input: ValidRequest<Body>) -> laravel::Result<NoContent> {
-    let session = session(&user, input.request(), false).await?;
+    let session = member(&user, input.request()).await?;
     
     syncplay::with(session, |g| g.ignore_wait(session, input.ignore_wait));
     Ok(NoContent)
@@ -159,7 +168,7 @@ pub async fn ignore_wait(Authenticated(user): Authenticated<User>, input: ValidR
 
 /// `POST /sync_play/set_new_queue`
 pub async fn set_new_queue(Authenticated(user): Authenticated<User>, input: ValidRequest<Body>) -> laravel::Result<NoContent> {
-    let session = session(&user, input.request(), false).await?;
+    let session = member(&user, input.request()).await?;
     
     syncplay::with(session, |g| g.set_queue(ids(input.playing_queue.clone()), input.playing_item_position, input.start_position_ticks));
     Ok(NoContent)
@@ -170,25 +179,18 @@ fn index_of(group: &Group, playlist_item_id: Option<&str>) -> Option<usize> {
 }
 
 pub async fn set_playlist_item(Authenticated(user): Authenticated<User>, input: ValidRequest<Body>) -> laravel::Result<NoContent> {
-    let session = session(&user, input.request(), false).await?;
+    let session = member(&user, input.request()).await?;
     
-    syncplay::with(session, |g| index_of(g, input.playlist_item_id.as_deref()).map(|i| g.go_to(i, "SetCurrentItem")));
+    syncplay::with(session, |g| index_of(g, input.playlist_item_id.as_deref()).map(|i| g.go_to(i, true, "SetCurrentItem")));
     Ok(NoContent)
 }
 
 /// `POST /sync_play/next_item` and `/previous_item`: only from the item still playing, so two clicks don't skip twice.
 async fn step(user: &User, input: ValidRequest<Body>, forward: bool) -> laravel::Result<NoContent> {
-    let session = session(user, input.request(), false).await?;
+    let session = member(user, input.request()).await?;
     syncplay::with(session, |g| {
-        let (Some(at), len) = (g.index.filter(|i| index_of(g, input.playlist_item_id.as_deref()) == Some(*i)), g.playlist.len()) else { return };
-        let wrap = g.repeat == "RepeatAll";
-        let to = match forward {
-            true if at + 1 < len => Some(at + 1),
-            true => wrap.then_some(0),
-            false if at > 0 => Some(at - 1),
-            false => wrap.then_some(len - 1),
-        };
-        if let Some(to) = to { g.go_to(to, if forward { "NextItem" } else { "PreviousItem" }) }
+        if g.index.is_none() || index_of(g, input.playlist_item_id.as_deref()) != g.index { return }
+        if let Some(to) = g.neighbour(forward) { g.go_to(to, true, if forward { "NextItem" } else { "PreviousItem" }) }
     });
     Ok(NoContent)
 }
@@ -202,7 +204,7 @@ pub async fn previous_item(Authenticated(user): Authenticated<User>, input: Vali
 }
 
 pub async fn remove(Authenticated(user): Authenticated<User>, input: ValidRequest<Body>) -> laravel::Result<NoContent> {
-    let session = session(&user, input.request(), false).await?;
+    let session = member(&user, input.request()).await?;
     
     syncplay::with(session, |g| {
         let playing = g.current().cloned();
@@ -217,7 +219,7 @@ pub async fn remove(Authenticated(user): Authenticated<User>, input: ValidReques
 }
 
 pub async fn move_item(Authenticated(user): Authenticated<User>, input: ValidRequest<Body>) -> laravel::Result<NoContent> {
-    let session = session(&user, input.request(), false).await?;
+    let session = member(&user, input.request()).await?;
     
     syncplay::with(session, |g| {
         let Some(from) = index_of(g, input.playlist_item_id.as_deref()) else { return };
@@ -231,7 +233,7 @@ pub async fn move_item(Authenticated(user): Authenticated<User>, input: ValidReq
 
 /// `POST /sync_play/queue`: at the end, or right after the playing item with `QueueNext`.
 pub async fn queue(Authenticated(user): Authenticated<User>, input: ValidRequest<Body>) -> laravel::Result<NoContent> {
-    let session = session(&user, input.request(), false).await?;
+    let session = member(&user, input.request()).await?;
     
     syncplay::with(session, |g| {
         let next = input.mode.as_deref() == Some("QueueNext");
@@ -247,7 +249,7 @@ pub async fn queue(Authenticated(user): Authenticated<User>, input: ValidRequest
 }
 
 pub async fn repeat_mode(Authenticated(user): Authenticated<User>, input: ValidRequest<Body>) -> laravel::Result<NoContent> {
-    let session = session(&user, input.request(), false).await?;
+    let session = member(&user, input.request()).await?;
     
     let mode = input.mode.clone().filter(|m| ["RepeatOne", "RepeatAll", "RepeatNone"].contains(&m.as_str())).or_abort(400)?;
     syncplay::with(session, |g| {
@@ -258,8 +260,9 @@ pub async fn repeat_mode(Authenticated(user): Authenticated<User>, input: ValidR
 }
 
 pub async fn shuffle_mode(Authenticated(user): Authenticated<User>, input: ValidRequest<Body>) -> laravel::Result<NoContent> {
-    let session = session(&user, input.request(), false).await?;
+    let session = member(&user, input.request()).await?;
     
-    syncplay::with(session, |g| g.set_shuffle(input.mode.as_deref() == Some("Shuffle")));
+    let shuffle = input.mode.as_deref().filter(|m| ["Shuffle", "Sorted"].contains(m)).or_abort(400)? == "Shuffle";
+    syncplay::with(session, |g| g.set_shuffle(shuffle));
     Ok(NoContent)
 }
