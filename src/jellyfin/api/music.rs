@@ -168,11 +168,16 @@ pub async fn store(Authenticated(user): Authenticated<User>, Params(id): Params<
     let item = editable(&user, &id).await?;
     let ext = if query.file_name.is_some_and(|n| n.to_ascii_lowercase().ends_with(".txt")) { "txt" } else { "lrc" };
     clear(&item).await?;
-    if !beside_track(&item, ext, &body).await? {
+    save_lyrics(item, ext, &body).await?;
+    Ok(Json(parse_lrc(&String::from_utf8_lossy(&body))))
+}
+
+/// Writes lyrics beside the track when its library saves them with media, else on the local disk, then lists the Lyric stream.
+pub(crate) async fn save_lyrics(item: Item, ext: &str, body: &[u8]) -> laravel::Result<()> {
+    if !beside_track(&item, ext, body).await? {
         storage::disk("local")?.put(&format!("lyrics/{}.{ext}", item.id.simple()), body.to_vec()).await?;
     }
-    sync_stream(item).await?;
-    Ok(Json(parse_lrc(&String::from_utf8_lossy(&body))))
+    sync_stream(item).await
 }
 
 /// `DELETE /audio/{id}/lyrics`: removes the uploaded text only.
@@ -234,7 +239,7 @@ async fn saves_with_media(item: &Item) -> laravel::Result<bool> {
 }
 
 /// The uploaded lyrics (`lyrics/<id>.lrc|txt` on `local`), else the sidecar of the track on `media`.
-async fn text_of(item: &Item) -> laravel::Result<Option<String>> {
+pub(crate) async fn text_of(item: &Item) -> laravel::Result<Option<String>> {
     let mut candidates: Vec<(&str, String)> = ["lrc", "txt"].iter().map(|ext| ("local", format!("lyrics/{}.{ext}", item.id.simple()))).collect();
     if let Some(track) = &item.path {
         candidates.extend(["lrc", "txt"].iter().map(|ext| ("media", Path::new(track).with_extension(ext).to_string_lossy().into_owned())));

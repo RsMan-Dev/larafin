@@ -43,7 +43,7 @@ pub async fn upload(Authenticated(user): Authenticated<User>, Params(id): Params
 }
 
 /// Stores a subtitle file beside the item's other added tracks and lists it as an external stream.
-async fn keep(item: &mut Item, language: String, format: String, forced: bool, hearing_impaired: bool, bytes: Vec<u8>) -> laravel::Result<()> {
+pub(crate) async fn keep(item: &mut Item, language: String, format: String, forced: bool, hearing_impaired: bool, bytes: Vec<u8>) -> laravel::Result<()> {
     let mut media = item.media_data().cloned().unwrap_or_default();
     let index = media.streams.iter().filter_map(|s| s.index).max().map_or(0, |i| i + 1);
     let path = format!("subtitles/uploaded/{}-{index}.{format}", item.id.simple());

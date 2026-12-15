@@ -19,6 +19,7 @@ use crate::config::transcoding::Transcoding;
 use crate::jellyfin::api::dashboard::section;
 use crate::jellyfin::api::{maintenance, metadata};
 use crate::jellyfin::resources;
+use crate::jobs::task_downloads::{download_lyrics, download_subtitles};
 use crate::models::{Activity, Image, Item, Library, Person, User, disk_file};
 use crate::scan::naming::video::is_video_file;
 
@@ -105,6 +106,8 @@ async fn work(id: &str, progress: &mut Progress) -> laravel::Result<()> {
         "RefreshChapterImages" => refresh_chapter_images(&transcoding.ffmpeg, progress).await,
         "AudioNormalization" => audio_normalization(&transcoding.ffmpeg, progress).await,
         "TaskExtractMediaSegments" => extract_media_segments(progress).await,
+        "DownloadSubtitles" => download_subtitles(progress).await,
+        "DownloadLyrics" => download_lyrics(progress).await,
         _ => Ok(()),
     }
 }

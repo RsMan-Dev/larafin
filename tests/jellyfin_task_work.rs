@@ -189,6 +189,19 @@ async fn optimize_database_completes(app: Application) -> laravel::Result<()> {
     Ok(())
 }
 
+#[laravel::test(app = plain_app)]
+async fn download_tasks_complete_without_extensions(app: Application) -> laravel::Result<()> {
+    app.command("migrate").await.assert_successful();
+    let auth = admin_auth(&app).await;
+    execute("DownloadSubtitles").await?;
+    execute("DownloadLyrics").await?;
+    for id in ["DownloadSubtitles", "DownloadLyrics"] {
+        let result = &status(&app, &auth, id).await["LastExecutionResult"];
+        assert_eq!(result["Status"], "Completed", "{result}");
+    }
+    Ok(())
+}
+
 #[laravel::test]
 async fn refresh_people_drops_the_people_no_item_credits(_app: Application) -> laravel::Result<()> {
     let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["movies".into()]) }).await?;
