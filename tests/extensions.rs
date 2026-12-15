@@ -8,7 +8,7 @@ use serde_json::json;
 
 const MANIFEST: &str = r#"{
     "id": "hello", "name": "Hello", "version": "1.0.0", "api": 1,
-    "permissions": ["segments"], "hooks": ["routes", "segments", "subtitles", "playback"],
+    "permissions": ["segments", "auth"], "hooks": ["routes", "segments", "subtitles", "playback", "auth", "login"],
     "settings": [{ "key": "greeting", "label": "Greeting", "kind": "text", "default": "hi" }]
 }"#;
 
@@ -117,6 +117,18 @@ async fn an_extension_answers_its_routes_keeps_its_data_and_detects_segments(app
     let refused = app.post(format!("/Items/{}/PlaybackInfo", film.id.simple())).header("authorization", &guest).json(json!({})).await;
     assert_eq!(refused.json()["ErrorCode"], "NotAllowed");
     app.post("/extensions/hello").header("authorization", &root).json(json!({ "values": { "greeting": "yo" } })).await.assert_status(204);
+
+    // Its password check decides before the account's own password; it signs a browser in from its login pages.
+    let device = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d2", Version="1""#;
+    let sign_in = |pw: &'static str| app.post("/Users/AuthenticateByName").header("authorization", device).json(json!({ "Username": "guest", "Pw": pw }));
+    sign_in("directory-yes").await.assert_ok();
+    sign_in("directory-no").await.assert_status(401);
+    sign_in("password").await.assert_ok();
+    let guest_user = User::named("guest").await?.unwrap();
+    app.post("/web/login").form([("name", "guest"), ("password", "directory-no")]).await.assert_guest();
+    app.get(format!("/web/login/hello/start?user={}", guest_user.id.simple())).await.assert_redirect_to("/web").assert_authenticated_as(&guest_user);
+    app.get("/web/login/hello/echo").await.assert_guest();
+    app.get("/web/login/nobody/start").await.assert_status(404);
 
     // Turned off, it answers nothing.
     app.post("/extensions/hello").header("authorization", &root).json(json!({ "enabled": false })).await.assert_status(204);

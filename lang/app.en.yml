@@ -43,6 +43,7 @@ login:
   submit: Sign in
   quick: Quick Connect
   forgot: Forgot password?
+  with: "Sign in with {name}"
   failed: Invalid username or password.
   quickCode: Quick Connect code
   quickHelp: "Enter this code on a device already signed in (Settings > Quick Connect)."

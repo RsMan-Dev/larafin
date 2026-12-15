@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::path::PathBuf;
-use std::sync::{LazyLock, Mutex};
+use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
 use laravel::db;
@@ -70,6 +70,8 @@ pub struct Caller {
     pub token: Option<String>,
     /// The scheduled task a `run-task` call reports its progress to.
     pub task: Option<String>,
+    /// On a `login` request: the account `sign-in` chose, signed in once the answer is sent.
+    pub sign_in: Option<Arc<Mutex<Option<Uuid>>>>,
 }
 
 pub struct State {
@@ -102,7 +104,7 @@ impl Server {
     /// A fresh instance; `budget` bounds the call's wall time, `None` lets it run and yield (tasks).
     pub async fn instance(&self, extension: &super::Extension, caller: Caller, budget: Option<Duration>) -> wasmtime::Result<(Store<State>, Extension)> {
         let state = State {
-            wasi: WasiCtx::builder().build(),
+            wasi: wasi_context(&extension.manifest.permissions),
             table: ResourceTable::new(),
             limits: StoreLimitsBuilder::new().memory_size(512 << 20).instances(4).build(),
             id: extension.manifest.id.clone(),
@@ -123,6 +125,15 @@ impl Server {
         let bindings = self.pre.instantiate_async(&mut store).await?;
         Ok((store, bindings))
     }
+}
+
+/// Permission `network`: TCP and UDP sockets and name lookups, for protocols other than HTTP (LDAP...).
+fn wasi_context(permissions: &[String]) -> WasiCtx {
+    let mut builder = WasiCtx::builder();
+    if permissions.iter().any(|p| p == "network") {
+        builder.inherit_network().allow_ip_name_lookup(true);
+    }
+    builder.build()
 }
 
 impl State {
@@ -300,6 +311,14 @@ impl larafin::extension::host::Host for State {
         if let Some(task) = &self.caller.task {
             drop(laravel::cache::put(&crate::jobs::task_work::progress_key(task), percent, 1.days()).await);
         }
+    }
+
+    async fn sign_in(&mut self, user: String) -> Result<(), String> {
+        self.allow("auth")?;
+        let slot = self.caller.sign_in.as_ref().ok_or("sign-in is only possible while answering a `login` request")?;
+        let user = Uuid::parse_str(&user).map_err(|_| format!("`{user}` is not a user id"))?;
+        *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(user);
+        Ok(())
     }
 
     async fn notify(&mut self, user: Option<String>, data: String) {

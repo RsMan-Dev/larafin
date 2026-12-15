@@ -43,6 +43,7 @@ login:
   submit: Entrar
   quick: Conexão rápida
   forgot: Esqueceu a senha?
+  with: "Entrar com {name}"
   failed: Nome de usuário ou senha incorretos.
   quickCode: Código de conexão rápida
   quickHelp: "Digite este código em um dispositivo já conectado (Configurações > Conexão rápida)."

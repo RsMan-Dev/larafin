@@ -91,9 +91,17 @@ pub async fn wizard(server: Section<Server>, Params(step): Params<String>) -> la
     Ok(inertia::render(format!("Wizard/{page}"), ()))
 }
 
+#[derive(serde::Serialize)]
+struct Provider {
+    id: String,
+    name: String,
+}
+
+/// With the extensions that sign in through another service (hook `login`), each a button to `/web/login/<id>/start`.
 #[laravel::auth::page(login)]
 pub async fn show_login() -> Page {
-    inertia::render("Login", ())
+    let providers: Vec<Provider> = crate::extensions::with_hook("login").iter().map(|e| Provider { id: e.manifest.id.clone(), name: e.manifest.name.clone() }).collect();
+    inertia::render("Login", props! { providers => providers })
 }
 
 pub async fn forgot_password() -> Page {
@@ -104,10 +112,12 @@ pub async fn forgot_password() -> Page {
 pub async fn login(auth: Auth<User>, input: ValidRequest<Login>) -> laravel::Result<Redirect> {
     let (form, request) = input.into_parts();
     let password = form.password.clone().unwrap_or_else(|| "".into());
+    let decided = crate::extensions::calls::check_password(&form.name, password.as_str()).await;
     let mut found = User::named(&form.name).await?;
-    let verified = match found.as_mut() {
-        Some(user) => crate::jellyfin::api::users::verify(user, password.as_str()).await?,
-        None => false,
+    let verified = match (decided, found.as_mut()) {
+        (Some(ok), _) => ok,
+        (None, Some(user)) => crate::jellyfin::api::users::verify(user, password.as_str()).await?,
+        (None, None) => false,
     };
     let Some(user) = found.filter(|_| verified) else {
         invalid!(name => "Nom ou mot de passe incorrect.");

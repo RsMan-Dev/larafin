@@ -43,6 +43,7 @@ login:
   submit: 登录
   quick: 快速连接
   forgot: 忘记密码？
+  with: "使用 {name} 登录"
   failed: 用户名或密码错误。
   quickCode: 快速连接代码
   quickHelp: "请在已登录的设备上输入此代码（设置 > 快速连接）。"

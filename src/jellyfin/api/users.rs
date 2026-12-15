@@ -93,13 +93,19 @@ pub struct Credentials {
 pub async fn authenticate_by_name(input: ValidRequest<Credentials>) -> laravel::Result<Scoped<UserView, SignIn>> {
     let (credentials, request) = input.into_parts();
     let pw = credentials.pw.unwrap_or_default();
+    // an `auth` extension (a directory server) decides first, and may create the account
+    let decided = crate::extensions::calls::check_password(&credentials.username, &pw).await;
     let Some(mut user) = User::named(&credentials.username).await? else {
         return refused(&credentials.username, &request).await;
     };
-    if !verify(&mut user, &pw).await? {
+    let verified = match decided {
+        Some(ok) => ok,
+        None => verify(&mut user, &pw).await?,
+    };
+    if !verified {
         return refused(&user.name, &request).await;
     }
-    if hash::needs_rehash(&user.password) {
+    if decided.is_none() && hash::needs_rehash(&user.password) {
         update!(user { password: &pw, last_login_at: laravel::now(), last_activity_at: laravel::now() }).await?;
     } else {
         update!(user { last_login_at: laravel::now(), last_activity_at: laravel::now() }).await?;

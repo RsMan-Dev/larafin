@@ -14,7 +14,7 @@ import { t } from '../lib/i18n';
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-export default function Login() {
+export default function Login(props: { providers?: { id: string; name: string }[] }) {
     const form = useForm({ name: '', password: '', remember: false });
     const [error, setError] = createSignal('');
     const [quick, setQuick] = createSignal<Status | null>(null);
@@ -160,6 +160,15 @@ export default function Login() {
                 <a href="/web/forgotpasswordpin" data-nav class="btn w-full">
                     {t('app.login.forgot')}
                 </a>
+                <Show when={!tokenMode}>
+                    <For each={props.providers ?? []}>
+                        {(p) => (
+                            <a href={`/web/login/${p.id}/start`} data-nav class="btn w-full">
+                                {t('app.login.with', { name: p.name })}
+                            </a>
+                        )}
+                    </For>
+                </Show>
             </form>
             <Show when={quick()}>
                 {(s) => (

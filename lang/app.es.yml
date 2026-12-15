@@ -43,6 +43,7 @@ login:
   submit: Iniciar sesión
   quick: Inicio de sesión rápido
   forgot: "¿Has olvidado la contraseña?"
+  with: "Iniciar sesión con {name}"
   failed: Nombre de usuario o contraseña incorrectos.
   quickCode: Código de inicio de sesión rápido
   quickHelp: "Introduce este código en un dispositivo ya conectado (Ajustes > Inicio de sesión rápido)."

@@ -43,6 +43,7 @@ login:
   submit: 로그인
   quick: 빠른 연결
   forgot: 비밀번호를 잊으셨나요?
+  with: "{name}(으)로 로그인"
   failed: 사용자 이름 또는 비밀번호가 올바르지 않습니다.
   quickCode: 빠른 연결 코드
   quickHelp: "이미 로그인된 기기에서 이 코드를 입력하세요(설정 > 빠른 연결)."

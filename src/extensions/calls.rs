@@ -32,7 +32,8 @@ pub async fn handle(extension: Arc<Extension>, caller: Caller, request: Request)
 
 pub async fn handle_within(extension: Arc<Extension>, caller: Caller, request: Request, budget: Duration) -> Response {
     let refused = |status: u16, text: &str| Response { status, headers: vec![("content-type".into(), "text/plain".into())], body: text.as_bytes().to_vec() };
-    if !extension.has("routes") {
+    let hook = if caller.sign_in.is_some() { "login" } else { "routes" };
+    if !extension.has(hook) {
         return refused(404, "no routes");
     }
     let Some(server) = &extension.server else { return refused(404, "no server") };
@@ -43,7 +44,7 @@ pub async fn handle_within(extension: Arc<Extension>, caller: Caller, request: R
     match within(budget, answer).await {
         Ok(response) => response,
         Err(error) => {
-            failed(&extension, "routes", format!("{error:#}"));
+            failed(&extension, hook, format!("{error:#}"));
             refused(500, "the extension failed")
         }
     }
@@ -227,4 +228,25 @@ pub async fn playback_start(item: Uuid, user: Uuid) -> PlaybackDecision {
         }
     }
     PlaybackDecision::Allow
+}
+
+/// On the path of a sign-in: a directory server answers over the network.
+const AUTH_BUDGET: Duration = Duration::from_secs(10);
+
+/// `auth`: the first extension with an answer decides; one that fails or runs late leaves it to the next, then to larafin.
+pub async fn check_password(name: &str, password: &str) -> Option<bool> {
+    for extension in super::with_hook("auth") {
+        let Some(server) = &extension.server else { continue };
+        let answer = async {
+            let (mut store, bindings) = server.instance(&extension, Caller::default(), Some(AUTH_BUDGET)).await?;
+            bindings.larafin_extension_hooks().call_check_password(&mut store, name, password).await
+        };
+        match within(AUTH_BUDGET, answer).await {
+            Ok(Ok(Some(decided))) => return Some(decided),
+            Ok(Ok(None)) => {}
+            Ok(Err(error)) => failed(&extension, "auth", error),
+            Err(error) => failed(&extension, "auth", format!("{error:#}")),
+        }
+    }
+    None
 }

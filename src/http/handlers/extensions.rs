@@ -2,11 +2,13 @@
 //! API (`/extensions/{id}/api/...`, answered by its `routes` hook) and its tasks.
 
 use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
 
 use laravel::axum::body::to_bytes;
 
 use laravel::http::NoContent;
 use laravel::http::header::{CONTENT_TYPE, HeaderName, HeaderValue};
+use laravel::auth::Auth;
 use laravel::prelude::*;
 use laravel::validation::Valid;
 use serde::Serialize;
@@ -109,7 +111,32 @@ pub async fn call(Authenticated(me): Authenticated<User>, Params((id, path)): Pa
     let body = to_bytes(request.into_http().into_body(), BODY_LIMIT).await.map_err(|_| laravel::abort(413))?.to_vec();
     let user = Some(me.id.simple().to_string());
     let sent = HostRequest { method, path: format!("/{path}"), query, headers, body, user };
-    let answer = calls::handle(extension, Caller { user: Some(me.id), token, task: None }, sent).await;
+    let answer = calls::handle(extension, Caller { user: Some(me.id), token, ..Caller::default() }, sent).await;
+    Ok(answered(answer))
+}
+
+/// `GET /web/login/{id}/{*path}`: an extension's sign-in pages (hook `login`), open to anyone; the account its
+/// `sign-in` chose is signed in once it has answered, unless larafin refuses that account.
+pub async fn login(auth: Auth<User>, Params((id, path)): Params<(String, String)>, request: Request) -> laravel::Result<Response> {
+    let extension = extensions::get(&id).filter(|e| e.has("login")).ok_or_else(|| laravel::abort(404))?;
+    let chosen = Arc::new(Mutex::new(None));
+    let query = request.uri().query().unwrap_or_default().to_owned();
+    let headers = request.headers().iter().filter(|(n, _)| *n != "authorization" && *n != "cookie").filter_map(|(n, v)| Some((n.to_string(), v.to_str().ok()?.to_owned()))).collect();
+    let sent = HostRequest { method: "GET".into(), path: format!("/{path}"), query, headers, body: Vec::new(), user: None };
+    let answer = calls::handle(extension, Caller { sign_in: Some(chosen.clone()), ..Caller::default() }, sent).await;
+    let chosen = *chosen.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(id) = chosen {
+        let user = User::find(id).await?.ok_or_else(|| laravel::abort(403))?;
+        if crate::jellyfin::access::refusal(&user, request.ip()).await?.is_some() {
+            return Err(laravel::abort(403));
+        }
+        auth.login(&user).await?;
+    }
+    Ok(answered(answer))
+}
+
+/// An extension's answer as the HTTP response.
+fn answered(answer: extensions::HostResponse) -> Response {
     let mut response = answer.body.into_response();
     *response.status_mut() = StatusCode::from_u16(answer.status).unwrap_or(StatusCode::BAD_GATEWAY);
     for (name, value) in answer.headers {
@@ -122,7 +149,7 @@ pub async fn call(Authenticated(me): Authenticated<User>, Params((id, path)): Pa
             }
         }
     }
-    Ok(response)
+    response
 }
 
 /// `GET /extensions/{id}/youtube/{key}`: the YouTube video `key` as an MP4, for an extension with the `youtube` permission;

@@ -43,6 +43,7 @@ login:
   submit: Aanmelden
   quick: Snel aanmelden
   forgot: Wachtwoord vergeten?
+  with: "Aanmelden met {name}"
   failed: Onjuiste gebruikersnaam of wachtwoord.
   quickCode: Code voor snel aanmelden
   quickHelp: "Voer deze code in op een apparaat dat al is aangemeld (Instellingen > Snel verbinden)."

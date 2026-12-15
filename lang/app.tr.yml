@@ -43,6 +43,7 @@ login:
   submit: Oturum Aç
   quick: Hızlı bağlantı
   forgot: Şifrenizi mi unuttunuz?
+  with: "{name} ile oturum aç"
   failed: "Kullanıcı adı veya şifre hatalı."
   quickCode: Hızlı bağlantı kodu
   quickHelp: "Bu kodu zaten oturum açmış bir cihaza girin (Ayarlar > Hızlı bağlantı)."

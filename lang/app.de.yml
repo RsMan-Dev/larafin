@@ -43,6 +43,7 @@ login:
   submit: Anmelden
   quick: Schnellverbindung
   forgot: Passwort vergessen?
+  with: "Anmelden mit {name}"
   failed: Benutzername oder Passwort falsch.
   quickCode: Code für die Schnellverbindung
   quickHelp: "Gib diesen Code auf einem bereits angemeldeten Gerät ein (Einstellungen > Schnellverbindung)."

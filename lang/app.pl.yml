@@ -43,6 +43,7 @@ login:
   submit: Zaloguj się
   quick: Szybkie połączenie
   forgot: Nie pamiętasz hasła?
+  with: "Zaloguj się przez {name}"
   failed: Nieprawidłowa nazwa użytkownika lub hasło.
   quickCode: Kod szybkiego połączenia
   quickHelp: "Wpisz ten kod na urządzeniu, które jest już zalogowane (Ustawienia > Szybkie połączenie)."

@@ -146,13 +146,18 @@ interface host {
 
     /// Pushes a message to the web clients of one user, or all; the extension's front receives it.
     notify: func(user: option<string>, data: string);
+
+    /// While answering a request to `/web/login/<id>/...` (hook `login`), signs the browser in as this user,
+    /// a 32-digit id, once the extension's answer is sent. Permission `auth`.
+    sign-in: func(user: string) -> result<_, string>;
 }
 
 /// Hooks an extension may implement; each is called only when the manifest lists it.
 interface hooks {
     use types.{request, response, segment, event, remote-image, subtitle-info, subtitle-file, playback-decision, channel-entry, programme};
 
-    /// `routes`: requests to `/extensions/<id>/...`.
+    /// `routes`: requests of signed-in users to `/extensions/<id>/api/...`; `login`: anyone's requests to
+    /// `/web/login/<id>/...`, with the path below it (`/start`) and no user.
     handle: func(request: request) -> response;
 
     /// `events`: called from a queue after the fact, never on a request's path.
@@ -175,7 +180,8 @@ interface hooks {
     search-subtitles: func(item: string, language: string) -> result<list<subtitle-info>, string>;
     fetch-subtitle: func(id: string) -> result<subtitle-file, string>;
 
-    /// `auth`: whether this user name and password sign in; none leaves the decision to larafin.
+    /// `auth`: whether this user name and password sign in; none leaves the decision to larafin. An extension that
+    /// accepts a name larafin does not know creates the account first, through `api` (permission `admin`).
     check-password: func(name: string, password: string) -> result<option<bool>, string>;
 
     /// `playback`: before a stream starts; `item` and `user` are ids. Bounded by a short time budget.

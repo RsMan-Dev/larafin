@@ -1,4 +1,4 @@
-//! Answers `/extensions/hello/api/echo`, counts its calls in its store, reports a fixed intro, offers one subtitle and can refuse playback.
+//! Answers `/extensions/hello/api/echo`, counts its calls in its store, reports a fixed intro, offers one subtitle, can refuse playback, checks passwords and signs a browser in.
 
 use larafin_sdk::{Extension, PlaybackDecision, Request, Response, Segment, SegmentKind, SubtitleFile, SubtitleInfo, host};
 
@@ -24,6 +24,11 @@ impl Extension for Hello {
                 Ok(answer) => Response::new(answer.status, "application/json", answer.body),
                 Err(e) => Response::text(502, &e),
             },
+            // `login`: signs the browser in as `?user=`
+            "/start" => match host::sign_in(&request.param("user").unwrap_or_default()) {
+                Ok(()) => Response { status: 302, headers: vec![("location".into(), "/web".into())], body: Vec::new() },
+                Err(e) => Response::text(400, &e),
+            },
             "/spin" => loop {
                 std::hint::black_box(0);
             },
@@ -42,6 +47,15 @@ impl Extension for Hello {
     fn fetch_subtitle(id: String) -> Result<SubtitleFile, String> {
         let language = id.strip_prefix("s1:").ok_or("no such subtitle")?.to_owned();
         Ok(SubtitleFile { format: "srt".into(), language, data: b"1\n00:00:01,000 --> 00:00:02,000\nHi\n".to_vec() })
+    }
+
+    // `auth`: a directory that knows two passwords and leaves every other to larafin.
+    fn check_password(_name: String, password: String) -> Result<Option<bool>, String> {
+        Ok(match password.as_str() {
+            "directory-yes" => Some(true),
+            "directory-no" => Some(false),
+            _ => None,
+        })
     }
 
     // Refuses playback while the greeting setting is `stop`.

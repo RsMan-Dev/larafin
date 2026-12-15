@@ -43,6 +43,7 @@ login:
   submit: Se connecter
   quick: Connexion rapide
   forgot: Mot de passe oublié ?
+  with: "Se connecter avec {name}"
   failed: Nom d’utilisateur ou mot de passe incorrect.
   quickCode: Code de connexion rapide
   quickHelp: "Saisissez ce code dans un appareil déjà connecté (Paramètres > Connexion rapide)."
