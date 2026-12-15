@@ -65,7 +65,8 @@ export default function (host) {
         Promise.all(batches.map((b) => host.api(`/Users/${userId}/Items?Ids=${b.join(',')}&Fields=PrimaryImageAspectRatio,UserData,ProductionYear`).then(json).then((d) => d.Items)))
             .then((parts) => {
                 const found = new Map([].concat(...parts).map((i) => [i.Id, i]));
-                list.filter((e) => !found.has(e.id)).forEach((e) => send(`/list/${e.id}`, 'DELETE'));
+                const gone = list.filter((e) => !found.has(e.id)).map((e) => e.id);
+                if (gone.length) send('/remove', 'POST', { ids: gone });
                 const titles = list.filter((e) => found.has(e.id)).map((e) => ({ entry: e, item: found.get(e.id) }));
                 show(box, titles);
             }, () => box.append(tag('p', 'empty', t('failed'))));

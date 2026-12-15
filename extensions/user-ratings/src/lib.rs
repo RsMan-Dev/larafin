@@ -19,10 +19,15 @@ struct Body {
     stars: u64,
 }
 
+#[derive(Deserialize)]
+struct Ids {
+    ids: Vec<String>,
+}
+
 impl Extension for UserRatings {
     fn handle(request: Request) -> Response {
         let Some(user) = request.user.clone() else { return Response::text(401, "sign in first") };
-        answer(&request, &user).unwrap_or_else(|e| Response::text(500, &e))
+        store::migrate(&user).and_then(|_| answer(&request, &user)).unwrap_or_else(|e| Response::text(500, &e))
     }
 }
 
@@ -31,6 +36,7 @@ fn answer(request: &Request, user: &str) -> Result<Response, String> {
     let Some(id) = path.strip_prefix("/item/") else {
         return Ok(match (request.method.as_str(), path) {
             ("GET", "/mine") => Response::json(&ratings::mine(&store::notes(user)?)),
+            ("POST", "/remove") => return remove_many(request, user),
             _ => Response::text(404, "not found"),
         });
     };
@@ -39,17 +45,13 @@ fn answer(request: &Request, user: &str) -> Result<Response, String> {
     }
     Ok(match request.method.as_str() {
         "GET" => {
-            let mine = store::notes(user)?.get(id).map(|n| n.stars);
+            let mine = store::note(user, id)?.map(|n| n.stars);
             let total = store::total(id)?;
             Response::json(&json!({ "mine": mine, "average": ratings::average(&total), "count": total.count }))
         }
         "PUT" => return put(request, user, id),
         "DELETE" => {
-            let (mut notes, mut total) = (store::notes(user)?, store::total(id)?);
-            if ratings::remove(&mut notes, &mut total, id) {
-                store::save_notes(user, &notes)?;
-                store::save_total(id, &total)?;
-            }
+            remove(user, id)?;
             no_content()
         }
         _ => Response::text(404, "not found"),
@@ -66,13 +68,36 @@ fn put(request: &Request, user: &str, id: &str) -> Result<Response, String> {
     if !KINDS.contains(&found.kind.as_str()) {
         return Ok(Response::text(404, "only movies, series, episodes and albums can be rated"));
     }
-    let (mut notes, mut total) = (store::notes(user)?, store::total(id)?);
-    if let Err(e) = ratings::set(&mut notes, &mut total, id, stars, now()) {
-        return Ok(Response::text(409, e));
+    let old = store::note(user, id)?;
+    if old.is_none() && !ratings::room(store::count(user)) {
+        return Ok(Response::text(409, "the ratings are full"));
     }
-    store::save_notes(user, &notes)?;
+    let mut total = store::total(id)?;
+    ratings::set(&mut total, old, stars);
+    store::save_note(user, id, &ratings::Note { stars, at: now() })?;
     store::save_total(id, &total)?;
     Ok(no_content())
+}
+
+/// Removes the notes of several titles at once, as the library drops the ones it no longer has.
+fn remove_many(request: &Request, user: &str) -> Result<Response, String> {
+    let Ok(body) = request.json::<Ids>() else { return Ok(Response::text(400, "ids")) };
+    if !body.ids.iter().all(|id| ratings::is_id(id)) {
+        return Ok(Response::text(400, "not an id"));
+    }
+    for id in &body.ids {
+        remove(user, id)?;
+    }
+    Ok(no_content())
+}
+
+/// Drops the note of `id` and its share of the total; nothing is written when there is no note.
+fn remove(user: &str, id: &str) -> Result<(), String> {
+    let Some(old) = store::note(user, id)? else { return Ok(()) };
+    let mut total = store::total(id)?;
+    ratings::unlink(&mut total, old.stars);
+    store::delete_note(user, id);
+    store::save_total(id, &total)
 }
 
 fn no_content() -> Response {

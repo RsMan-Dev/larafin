@@ -6,6 +6,15 @@ use serde::{Deserialize, Serialize};
 
 /// The only Seerr paths the key is lent for.
 const READABLE: [&str; 6] = ["/discover/", "/search/", "/movie/", "/tv/", "/person/", "/genres/"];
+/// Seconds that larafin keeps a Seerr answer common to all users, and a caller's Seerr account id.
+const KEPT: u32 = 300;
+
+/// A Seerr answer as kept in larafin's cache.
+#[derive(Serialize, Deserialize)]
+struct Kept {
+    kind: String,
+    body: String,
+}
 
 #[derive(Deserialize, Default)]
 #[serde(default)]
@@ -100,14 +109,37 @@ fn seerr(settings: &Settings, mut request: Request) -> Result<Response, String> 
 /// Seerr's own refusal (unreachable, not set up) or a 403 when no account has the caller's name.
 fn account(settings: &Settings) -> Result<Result<u64, Response>, String> {
     let me: Me = host::api(&Request::get("/Users/Me"))?.parse()?;
+    let key = format!("seerr-account:{}", me.name.to_ascii_lowercase());
+    if let Some(id) = host::cache_get(&key).and_then(|id| id.parse().ok()) {
+        return Ok(Ok(id));
+    }
     let answer = seerr(settings, Request::get("/user?take=1000"))?;
     if answer.status != 200 {
         return Ok(Err(answer));
     }
     let users: Users = answer.parse()?;
     let same = |name: &Option<String>| name.as_deref().is_some_and(|n| n.eq_ignore_ascii_case(&me.name));
-    let found = users.results.iter().find(|u| same(&u.jellyfin_username) || same(&u.username) || same(&u.display_name));
-    Ok(found.map(|u| u.id).ok_or_else(|| Response::text(403, "no Seerr account has your name")))
+    let Some(found) = users.results.iter().find(|u| same(&u.jellyfin_username) || same(&u.username) || same(&u.display_name)) else {
+        return Ok(Err(Response::text(403, "no Seerr account has your name")));
+    };
+    host::cache_put(&key, &found.id.to_string(), KEPT);
+    Ok(Ok(found.id))
+}
+
+/// A readable Seerr answer, kept for every user alike: only a 200 with text is kept.
+fn shared(settings: &Settings, path: &str, query: &str) -> Result<Response, String> {
+    let key = format!("seerr:{}{path}?{query}", settings.url);
+    if let Some(kept) = host::cache_get(&key).and_then(|text| serde_json::from_str::<Kept>(&text).ok()) {
+        return Ok(Response::new(200, &kept.kind, kept.body.into_bytes()));
+    }
+    let answer = seerr(settings, Request::get(&format!("{path}?{query}")))?;
+    if let (200, Some(kind), Ok(body)) = (answer.status, answer.header("content-type"), std::str::from_utf8(&answer.body)) {
+        let kept = Kept { kind: kind.into(), body: body.into() };
+        if let Ok(text) = serde_json::to_string(&kept) {
+            host::cache_put(&key, &text, KEPT);
+        }
+    }
+    Ok(answer)
 }
 
 fn seasons(wanted: &Wanted) -> Option<Seasons> {
@@ -157,7 +189,7 @@ impl Extension for Seerr {
             ("POST", "/request") => file(&settings, &request),
             ("GET", "/my-requests") => mine(&settings),
             ("GET", path) if !plain(path) => Ok(Response::text(400, "the path has characters not allowed")),
-            ("GET", path) if readable(path) => seerr(&settings, Request::get(&format!("{path}?{}", request.query))),
+            ("GET", path) if readable(path) => shared(&settings, path, &request.query),
             _ => Ok(Response::text(404, "not found")),
         };
         let cache = cache_control(&request.path);

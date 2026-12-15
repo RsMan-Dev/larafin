@@ -4,7 +4,7 @@
 mod palette;
 
 use larafin_sdk::{Extension, Request, Response, host};
-use palette::PALETTES;
+use palette::{PALETTES, Palette};
 use serde::{Deserialize, Serialize};
 
 struct Themes;
@@ -58,22 +58,43 @@ fn key(user: &str) -> String {
     format!("user:{user}")
 }
 
-fn me(settings: &Settings, user: &str) -> Response {
+fn state(settings: &Settings, user: &str) -> Me {
     let stored = host::get(&key(user)).and_then(|b| String::from_utf8(b).ok());
     let default = admin(&settings.default_theme);
     let (theme, follows_admin) = effective(stored.as_deref(), default);
-    Response::json(&Me { theme: theme.into(), follows_admin, default: default.into() })
+    Me { theme: theme.into(), follows_admin, default: default.into() }
+}
+
+fn me(settings: &Settings, user: &str) -> Response {
+    Response::json(&state(settings, user))
+}
+
+/// Everything the page needs at once, the palettes, the user's state and the custom CSS; the browser keeps it 30 seconds.
+#[derive(Serialize)]
+struct Boot<'a> {
+    themes: &'static [Palette],
+    me: Me,
+    css: &'a str,
+}
+
+fn boot(settings: &Settings, user: &str) -> Response {
+    let mut response = Response::json(&Boot { themes: PALETTES, me: state(settings, user), css: &settings.custom_css });
+    response.headers.push(("cache-control".into(), "private, max-age=30".into()));
+    response
 }
 
 impl Extension for Themes {
     fn handle(request: Request) -> Response {
         let Some(user) = request.user.as_deref() else { return Response::text(401, "sign in first") };
+        if (request.method.as_str(), request.path.as_str()) == ("GET", "/themes") {
+            return Response::json(&PALETTES);
+        }
         let settings = match larafin_sdk::settings::<Settings>() {
             Ok(s) => s,
             Err(e) => return Response::text(500, &e),
         };
         match (request.method.as_str(), request.path.as_str()) {
-            ("GET", "/themes") => Response::json(&PALETTES),
+            ("GET", "/boot") => boot(&settings, user),
             ("GET", "/me") => me(&settings, user),
             ("POST", "/me") => match request.json::<Choice>().map(|c| parse_choice(&c.theme).map(|t| t.map(str::to_owned))) {
                 Ok(Ok(Some(theme))) => {

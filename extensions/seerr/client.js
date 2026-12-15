@@ -28,7 +28,7 @@ const seasonStatus = (d, n) => {
     const season = ((d.mediaInfo && d.mediaInfo.seasons) || []).find((x) => x.seasonNumber === n);
     return (season && season.status) || 0;
 };
-const json = (host, path) => host.fetch(path, { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : Promise.reject(r.status)));
+const json = (host, path) => host.fetch(path).then((r) => (r.ok ? r.json() : Promise.reject(r.status)));
 const flash = (text) => tag('div', 'alert', text);
 const pic = (path, alt) => Object.assign(tag('img', 'poster'), { src: POSTER + path, alt });
 const duration = (host, m) => [m >= 60 && host.t('duration.hours', { count: Math.floor(m / 60) }), m % 60 && host.t('duration.minutes', { count: m % 60 })].filter(Boolean).join(' ');

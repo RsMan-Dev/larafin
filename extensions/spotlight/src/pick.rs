@@ -31,7 +31,7 @@ pub fn hourly_seed(user: &str, now: u64) -> u64 {
     hash ^ (now / 3600).wrapping_mul(0x9E37_79B9_7F4A_7C15)
 }
 
-fn eligible(item: &Value, hide_played: bool) -> bool {
+pub fn eligible(item: &Value, hide_played: bool) -> bool {
     matches!(text(item, "Type"), "Movie" | "Series")
         && item["BackdropImageTags"].as_array().is_some_and(|tags| !tags.is_empty())
         && !(hide_played && item["UserData"]["Played"].as_bool() == Some(true))

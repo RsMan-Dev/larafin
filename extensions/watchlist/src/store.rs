@@ -1,4 +1,4 @@
-//! Each user's list and options, in the extension's own store.
+//! Each user's list, one key per title (`{user}:{id}`), and options, in the extension's own store.
 
 use larafin_sdk::host;
 use serde::{Deserialize, Serialize};
@@ -17,12 +17,42 @@ impl Default for Options {
     }
 }
 
+/// The list of a user, the first added first, read in one query.
 pub fn load(user: &str) -> Result<Vec<Entry>, String> {
-    host::get(&format!("list:{user}")).map_or(Ok(Vec::new()), |b| serde_json::from_slice(&b).map_err(|e| e.to_string()))
+    let mut list = host::values(&format!("{user}:"))
+        .iter()
+        .map(|(_, value)| serde_json::from_slice(value).map_err(|e| e.to_string()))
+        .collect::<Result<Vec<Entry>, String>>()?;
+    list.sort_by_key(|e| e.added);
+    Ok(list)
 }
 
-pub fn save(user: &str, list: &[Entry]) -> Result<(), String> {
-    host::set(&format!("list:{user}"), &serde_json::to_vec(list).map_err(|e| e.to_string())?);
+pub fn get(user: &str, id: &str) -> Result<Option<Entry>, String> {
+    host::get(&format!("{user}:{id}")).map(|b| serde_json::from_slice(&b).map_err(|e| e.to_string())).transpose()
+}
+
+pub fn put(user: &str, entry: &Entry) -> Result<(), String> {
+    host::set(&format!("{user}:{}", entry.id), &serde_json::to_vec(entry).map_err(|e| e.to_string())?);
+    Ok(())
+}
+
+pub fn remove(user: &str, id: &str) {
+    host::delete(&format!("{user}:{id}"));
+}
+
+pub fn count(user: &str) -> usize {
+    host::keys(&format!("{user}:")).len()
+}
+
+/// Moves the list of the former blob per user (`list:{user}`) to a key per title.
+pub fn migrate(user: &str) -> Result<(), String> {
+    let old = format!("list:{user}");
+    let Some(bytes) = host::get(&old) else { return Ok(()) };
+    let list: Vec<Entry> = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+    for entry in &list {
+        put(user, entry)?;
+    }
+    host::delete(&old);
     Ok(())
 }
 

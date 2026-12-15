@@ -7,7 +7,7 @@ export default async function (host) {
     const get = (path) => host.fetch(path).then((r) => (r.ok ? r : Promise.reject(r.status)));
     let themes, state, css;
     try {
-        [themes, state, css] = await Promise.all([get('/themes').then((r) => r.json()), get('/me').then((r) => r.json()), get('/custom.css').then((r) => r.text())]);
+        ({ themes, me: state, css } = await get('/boot').then((r) => r.json()));
     } catch (e) {
         return; // not signed in: the core's palette stays
     }

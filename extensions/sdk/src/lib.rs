@@ -209,12 +209,19 @@ pub fn cached_json<T: serde::Serialize + serde::de::DeserializeOwned>(
 }
 
 pub fn encode(text: &str) -> String {
-    text.bytes()
-        .map(|b| match b {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => (b as char).to_string(),
-            _ => format!("%{b:02X}"),
-        })
-        .collect()
+    const HEX: &[u8; 16] = b"0123456789ABCDEF";
+    let mut out = String::with_capacity(text.len() * 3);
+    for b in text.bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => out.push(b as char),
+            _ => {
+                out.push('%');
+                out.push(HEX[usize::from(b >> 4)] as char);
+                out.push(HEX[usize::from(b & 15)] as char);
+            }
+        }
+    }
+    out
 }
 
 pub fn decode(text: &str) -> String {
@@ -240,6 +247,14 @@ pub fn decode(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn encoding_keeps_unreserved_and_escapes_the_rest() {
+        assert_eq!(super::encode("AZaz09-_.~"), "AZaz09-_.~");
+        assert_eq!(super::encode("a b/c?d&e=f%"), "a%20b%2Fc%3Fd%26e%3Df%25");
+        assert_eq!(super::encode("é ü"), "%C3%A9%20%C3%BC");
+        assert_eq!(super::encode(""), "");
+    }
+
     #[test]
     fn decoding_reverses_encoding() {
         for text in ["a b", "é/ü?&=", "100%", "%zz", "%4"] {

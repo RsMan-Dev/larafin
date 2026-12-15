@@ -7,7 +7,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 const KEY: &str = "tabs";
+/// Holds the number each write of the tabs makes it count up to; the cached menus and pages carry it in their keys.
+const VERSION: &str = "version";
 const MAX_MARKDOWN: usize = 64 * 1024;
+const TTL: u32 = 3600;
 
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -164,10 +167,29 @@ fn load() -> Result<Vec<Tab>, String> {
     host::get(KEY).map_or(Ok(Vec::new()), |b| serde_json::from_slice(&b).map_err(|e| e.to_string()))
 }
 
-fn store(tabs: Vec<Tab>) -> Result<Value, Response> {
+fn stored_version() -> u64 {
+    host::get(VERSION).and_then(|b| String::from_utf8(b).ok()?.parse().ok()).unwrap_or(0)
+}
+
+/// Writes the tabs, then moves the version on, which empties the cached menus and pages.
+fn store(tabs: Vec<Tab>) -> Result<Response, Response> {
     let bytes = serde_json::to_vec(&tabs).map_err(|e| fail(500, e.to_string()))?;
     host::set(KEY, &bytes);
-    Ok(json!(sorted(tabs)))
+    host::set(VERSION, (stored_version() + 1).to_string().as_bytes());
+    Ok(Response::json(&sorted(tabs)))
+}
+
+/// The JSON kept under `key` for an hour; `make` runs only when nothing is kept.
+fn kept(key: &str, make: impl FnOnce() -> Result<Value, Response>) -> Result<Response, Response> {
+    let text = match host::cache_get(key) {
+        Some(text) => text,
+        None => {
+            let text = make()?.to_string();
+            host::cache_put(key, &text, TTL);
+            text
+        }
+    };
+    Ok(Response::new(200, "application/json", text.into_bytes()))
 }
 
 fn fail(status: u16, error: String) -> Response {
@@ -179,7 +201,7 @@ fn is_admin(user: &str) -> Result<bool, String> {
     Ok(found["Policy"]["IsAdministrator"].as_bool() == Some(true))
 }
 
-fn answer(request: &Request, user: &str) -> Result<Value, Response> {
+fn answer(request: &Request, user: &str) -> Result<Response, Response> {
     let (method, path) = (request.method.as_str(), request.path.as_str());
     if path.starts_with("/admin/") {
         match is_admin(user) {
@@ -188,16 +210,23 @@ fn answer(request: &Request, user: &str) -> Result<Value, Response> {
             Err(e) => return Err(fail(500, e)),
         }
     }
-    let mut tabs = load().map_err(|e| fail(500, e))?;
+    // Read before the tabs: a write in between leaves an entry under an old version, which nobody asks for again.
+    let version = stored_version();
+    let load_tabs = || load().map_err(|e| fail(500, e));
     match (method, path) {
-        ("GET", "/tabs") => Ok(json!(sorted(tabs).iter().filter(|t| visible(t, user)).map(public).collect::<Vec<_>>())),
+        ("GET", "/tabs") => kept(&format!("menu:{version}:{user}"), || Ok(json!(sorted(load_tabs()?).iter().filter(|t| visible(t, user)).map(public).collect::<Vec<_>>()))),
         ("GET", p) if p.starts_with("/tabs/") => {
-            let tab = tabs.iter().find(|t| t.id == p["/tabs/".len()..] && visible(t, user)).ok_or_else(|| Response::text(404, "no such tab"))?;
-            let html = if tab.kind == "page" { markdown(&tab.markdown) } else { String::new() };
-            Ok(json!({ "title": tab.title, "html": html }))
+            let id = &p["/tabs/".len()..];
+            kept(&format!("page:{version}:{user}:{id}"), || {
+                let tabs = load_tabs()?;
+                let tab = tabs.iter().find(|t| t.id == id && visible(t, user)).ok_or_else(|| Response::text(404, "no such tab"))?;
+                let html = if tab.kind == "page" { markdown(&tab.markdown) } else { String::new() };
+                Ok(json!({ "title": tab.title, "html": html }))
+            })
         }
-        ("GET", "/admin/tabs") => Ok(json!(sorted(tabs))),
+        ("GET", "/admin/tabs") => Ok(Response::json(&sorted(load_tabs()?))),
         ("POST", "/admin/tabs") => {
+            let mut tabs = load_tabs()?;
             let mut tab: Tab = request.json().map_err(|e| fail(400, e))?;
             check(&mut tab).map_err(|e| fail(400, e))?;
             match tabs.iter_mut().find(|t| t.id == tab.id) {
@@ -207,6 +236,7 @@ fn answer(request: &Request, user: &str) -> Result<Value, Response> {
             store(tabs)
         }
         ("DELETE", p) if p.starts_with("/admin/tabs/") => {
+            let mut tabs = load_tabs()?;
             let before = tabs.len();
             tabs.retain(|t| t.id != p["/admin/tabs/".len()..]);
             if tabs.len() == before {
@@ -215,6 +245,7 @@ fn answer(request: &Request, user: &str) -> Result<Value, Response> {
             store(tabs)
         }
         ("POST", "/admin/order") => {
+            let mut tabs = load_tabs()?;
             let ids: Vec<String> = request.json().map_err(|e| fail(400, e))?;
             for tab in &mut tabs {
                 if let Some(at) = ids.iter().position(|id| *id == tab.id) {
@@ -232,10 +263,7 @@ struct CustomTabs;
 impl Extension for CustomTabs {
     fn handle(request: Request) -> Response {
         let Some(user) = request.user.clone() else { return Response::text(401, "sign in first") };
-        match answer(&request, &user) {
-            Ok(value) => Response::json(&value),
-            Err(reply) => reply,
-        }
+        answer(&request, &user).unwrap_or_else(|reply| reply)
     }
 }
 

@@ -1,7 +1,6 @@
 //! Playback stopped: a movie, or an episode in the list, played past 90 % leaves the list when the user wants that.
 
 use crate::jellyfin;
-use crate::list;
 use crate::store;
 
 /// Share of the length, in percent, that counts as watched to the end.
@@ -18,8 +17,8 @@ pub fn leaves(kind: &str, watched: bool, remove_when_watched: bool) -> bool {
 }
 
 pub fn finished(user: &str, item: &str, position: u64) -> Result<(), String> {
-    let mut list = store::load(user)?;
-    if !list.iter().any(|e| e.id == item) {
+    store::migrate(user)?;
+    if store::get(user, item)?.is_none() {
         return Ok(());
     }
     let options = store::options(user)?;
@@ -28,8 +27,7 @@ pub fn finished(user: &str, item: &str, position: u64) -> Result<(), String> {
     }
     let found = jellyfin::item(item)?;
     if leaves(&found.kind, watched(position, found.run_time_ticks), true) {
-        list::remove(&mut list, item);
-        store::save(user, &list)?;
+        store::remove(user, item);
     }
     Ok(())
 }

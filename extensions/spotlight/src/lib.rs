@@ -57,10 +57,21 @@ fn spotlight(user: &str, settings: &Settings) -> Result<Vec<Value>, String> {
         },
     };
     let played = if settings.hide_played { "&IsPlayed=false" } else { "" };
-    let listing = api(&format!(
-        "/Users/{user}/Items?Recursive=true&IncludeItemTypes=Movie,Series&Fields={FIELDS}&EnableUserData=true&Limit={POOL}&{query}{played}"
-    ))?;
-    Ok(pick::pick(listing.items, order, settings.count as usize, settings.hide_played))
+    let count = settings.count as usize;
+    // A random pick shuffles the whole pool; the other sources read pages until `count` titles have a backdrop.
+    let page = if matches!(order, Order::Seeded(_)) { POOL } else { count.max(20) };
+    let mut found = Vec::new();
+    for start in (0..POOL).step_by(page) {
+        let listing = api(&format!(
+            "/Users/{user}/Items?Recursive=true&IncludeItemTypes=Movie,Series&Fields={FIELDS}&EnableUserData=true&StartIndex={start}&Limit={page}&{query}{played}"
+        ))?;
+        let last = listing.items.len() < page;
+        found.extend(listing.items.into_iter().filter(|i| pick::eligible(i, settings.hide_played)));
+        if last || found.len() >= count {
+            break;
+        }
+    }
+    Ok(pick::pick(found, order, count, settings.hide_played))
 }
 
 struct Spotlight;

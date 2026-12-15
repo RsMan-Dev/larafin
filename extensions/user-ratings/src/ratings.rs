@@ -38,24 +38,23 @@ pub fn is_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= 64 && id.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-')
 }
 
-/// Sets the note of `id`, and the total with it; refused when a new note would pass the limit.
-pub fn set(notes: &mut Notes, total: &mut Total, id: &str, stars: u8, at: u64) -> Result<(), &'static str> {
-    match notes.get(id) {
-        Some(old) => unlink(total, old.stars),
-        None if notes.len() >= LIMIT => return Err("the ratings are full"),
-        None => {}
-    }
-    notes.insert(id.into(), Note { stars, at });
-    total.sum += u64::from(stars);
-    total.count += 1;
-    Ok(())
+/// Whether a user with `count` notes may take one more.
+pub fn room(count: usize) -> bool {
+    count < LIMIT
 }
 
-/// Removes the note of `id`; true when it was there.
-pub fn remove(notes: &mut Notes, total: &mut Total, id: &str) -> bool {
-    let Some(old) = notes.remove(id) else { return false };
-    unlink(total, old.stars);
-    true
+/// Adds the stars of a new note to the total, replacing the `old` note's when there is one.
+pub fn set(total: &mut Total, old: Option<Note>, stars: u8) {
+    if let Some(old) = old {
+        unlink(total, old.stars);
+    }
+    total.sum += u64::from(stars);
+    total.count += 1;
+}
+
+pub fn unlink(total: &mut Total, stars: u8) {
+    total.sum = total.sum.saturating_sub(u64::from(stars));
+    total.count = total.count.saturating_sub(1);
 }
 
 /// The average in stars with one decimal; None without notes.
@@ -70,11 +69,6 @@ pub fn mine(notes: &Notes) -> Vec<Mine> {
     list
 }
 
-fn unlink(total: &mut Total, stars: u8) {
-    total.sum = total.sum.saturating_sub(u64::from(stars));
-    total.count = total.count.saturating_sub(1);
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -85,18 +79,18 @@ mod tests {
 
     #[test]
     fn the_average_follows_adds_changes_and_removals() {
-        let (mut notes, mut total) = (Notes::new(), Total::default());
-        set(&mut notes, &mut total, &id(1), 7, 1).unwrap();
+        let note = |stars| Note { stars, at: 0 };
+        let mut total = Total::default();
+        set(&mut total, None, 7);
         assert_eq!(average(&total), Some(3.5));
-        set(&mut notes, &mut total, &id(2), 8, 2).unwrap();
+        set(&mut total, None, 8);
         assert_eq!(average(&total), Some(3.8));
-        set(&mut notes, &mut total, &id(1), 3, 3).unwrap();
+        set(&mut total, Some(note(7)), 3);
         assert_eq!(total, Total { sum: 11, count: 2 });
         assert_eq!(average(&total), Some(2.8));
-        assert!(remove(&mut notes, &mut total, &id(1)));
+        unlink(&mut total, 3);
         assert_eq!(average(&total), Some(4.0));
-        assert!(!remove(&mut notes, &mut total, &id(1)));
-        assert!(remove(&mut notes, &mut total, &id(2)));
+        unlink(&mut total, 8);
         assert_eq!(total, Total::default());
         assert_eq!(average(&total), None);
     }
@@ -111,14 +105,8 @@ mod tests {
 
     #[test]
     fn a_user_keeps_at_most_the_limit() {
-        let (mut notes, mut total) = (Notes::new(), Total::default());
-        for n in 0..LIMIT {
-            set(&mut notes, &mut total, &id(n), 2, 0).unwrap();
-        }
-        assert_eq!(set(&mut notes, &mut total, &id(LIMIT), 2, 0), Err("the ratings are full"));
-        assert!(set(&mut notes, &mut total, &id(0), 9, 0).is_ok());
-        assert_eq!(notes.len(), LIMIT);
-        assert_eq!(total.count, LIMIT as u64);
+        assert!(room(LIMIT - 1));
+        assert!(!room(LIMIT));
     }
 
     #[test]
