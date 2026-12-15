@@ -1,0 +1,4 @@
+remove: "Rimuovi da «Continua a guardare»"
+manifest:
+  name: "Rimuovi da «Continua a guardare»"
+  description: "Aggiunge «Rimuovi da Continua a guardare» al menu di un titolo iniziato ma non finito: la posizione torna all’inizio e resta non visto."

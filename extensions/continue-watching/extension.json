@@ -1,0 +1,7 @@
+{
+    "id": "continue-watching",
+    "name": "Remove from Continue Watching",
+    "version": "1.0.0",
+    "api": 1,
+    "description": "Adds « Remove from Continue Watching » to the menu of a title started but not finished: its position goes back to the start, it stays unplayed."
+}

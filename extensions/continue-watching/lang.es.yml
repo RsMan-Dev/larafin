@@ -1,0 +1,4 @@
+remove: "Quitar de «Continuar viendo»"
+manifest:
+  name: "Quitar de «Continuar viendo»"
+  description: "Añade «Quitar de Continuar viendo» al menú de un título empezado y no terminado: su posición vuelve al inicio y sigue sin ver."

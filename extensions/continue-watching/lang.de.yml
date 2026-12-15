@@ -1,0 +1,4 @@
+remove: "Aus „Weiterschauen“ entfernen"
+manifest:
+  name: "Aus „Weiterschauen“ entfernen"
+  description: "Fügt dem Menü eines begonnenen, nicht beendeten Titels „Aus Weiterschauen entfernen“ hinzu: Die Position springt zum Anfang zurück, der Titel bleibt ungesehen."

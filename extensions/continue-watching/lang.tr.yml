@@ -1,0 +1,4 @@
+remove: "“İzlemeye devam et”ten kaldır"
+manifest:
+  name: "“İzlemeye devam et”ten kaldır"
+  description: "Başlanmış ama bitirilmemiş bir içeriğin menüsüne “İzlemeye devam et”ten kaldır ekler: konum başa döner, içerik izlenmemiş kalır."

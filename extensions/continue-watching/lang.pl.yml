@@ -1,0 +1,4 @@
+remove: "Usuń z „Kontynuuj oglądanie”"
+manifest:
+  name: "Usuń z „Kontynuuj oglądanie”"
+  description: "Dodaje „Usuń z Kontynuuj oglądanie” do menu tytułu rozpoczętego, ale nieukończonego: pozycja wraca na początek, tytuł pozostaje nieobejrzany."

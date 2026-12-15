@@ -1,0 +1,4 @@
+remove: "Retirer de « Reprendre »"
+manifest:
+  name: "Retirer de « Reprendre »"
+  description: "Ajoute « Retirer de Reprendre » au menu d’un titre commencé mais pas fini : sa position revient au début, il reste non vu."

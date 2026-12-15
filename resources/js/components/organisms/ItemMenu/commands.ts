@@ -3,7 +3,8 @@ import type { Entry } from '../../../lib/items';
 import { t } from '../../../lib/i18n';
 import type { Access } from './access';
 
-export type Command = { id: string; name: string; icon: string; danger?: boolean };
+/** `run` is an extension's own command, added by the `item.menu` filter. */
+export type Command = { id: string; name: string; icon: string; danger?: boolean; run?: () => Promise<'none' | 'changed' | 'removed' | void> | void };
 
 /** Where the menu opens: drives the entries that only make sense in a list, playlist or collection. */
 export type MenuContext = {
