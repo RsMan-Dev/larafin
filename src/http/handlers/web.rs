@@ -189,7 +189,7 @@ pub async fn item(me: Authenticated<User>, Params(id): Params<Uuid>, request: Re
     let sent = if visit(&request) { Sent::new() } else {
         let (item, similar) = tokio::join!(
             items::show(me.clone(), Query(users::UserChoice::default()), Params(id.clone()), request),
-            browse::similar(me.clone(), Query(users::UserChoice::default()), Params(id.clone()), Query(browse::Paging::first(12)), Query(Shape::default())),
+            browse::similar(me.clone(), Query(users::UserChoice::default()), Params(id.clone()), Query(browse::Paging::first(12)), Query(Shape::default()), Query(browse::SimilarQuery::default())),
         );
         sent([("item", answer(item).await), ("similar", answer(similar).await)])
     };

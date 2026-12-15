@@ -437,3 +437,25 @@ async fn genre_asked_by_slug_or_name_is_kept_as_jellyfin_creates_it(app: Applica
     assert!(Genre::query().filter(Genre::name.eq("Film-Noir")).exists().await?);
     Ok(())
 }
+
+#[laravel::test]
+async fn similar_tracks_leave_out_the_excluded_artists(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let library = create!(Library { name: "Music", kind: "music", paths: laravel::db::Json(vec!["music".into()]) }).await?;
+    let by = |name: &str| Some(LazyJson::from(vec![name.to_owned()]));
+    let rock = create!(Genre { name: "Rock" }).await?;
+    let artist = create!(Item { library_id: library.id, kind: "MusicArtist", name: "Björk", sort_name: "bjork" }).await?;
+    let track = create!(Item { library_id: library.id, kind: "Audio", name: "Track", sort_name: "track", artists: by("Björk") }).await?;
+    let same_artist = create!(Item { library_id: library.id, kind: "Audio", name: "Hyper", sort_name: "hyper", artists: by("Björk") }).await?;
+    let other = create!(Item { library_id: library.id, kind: "Audio", name: "Kept", sort_name: "kept", artists: by("Other") }).await?;
+    for item in [&track, &same_artist, &other] {
+        item.genres().attach(&rock).await?;
+    }
+    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
+    app.get(format!("/Items/{}/Similar", track.id.simple())).header("authorization", &auth).await.assert_ok()
+        .assert_json_count_at("Items", 2);
+    app.get(format!("/Items/{}/Similar?excludeArtistIds={}", track.id.simple(), artist.id.simple())).header("authorization", &auth).await.assert_ok()
+        .assert_json_count_at("Items", 1);
+    assert_eq!(app.get(format!("/Items/{}/Similar?excludeArtistIds={}", track.id.simple(), artist.id.simple())).header("authorization", &auth).await.assert_ok().json()["Items"][0]["Name"], "Kept");
+    Ok(())
+}

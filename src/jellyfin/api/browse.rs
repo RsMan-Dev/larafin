@@ -603,10 +603,18 @@ pub async fn person(Authenticated(me): Authenticated<User>, Query(choice): Query
     Ok(Scoped(view, person))
 }
 
+/// `excludeArtistIds` of the similar items: the artists whose albums and tracks are left out.
+#[laravel::query]
+#[derive(schemars::JsonSchema, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct SimilarQuery {
+    exclude_artist_ids: Option<String>,
+}
+
 /// `GET /items/{id}/similar`: as Jellyfin 12.4's local providers. A movie or trailer ranks items by shared genres,
 /// tags, studios, directors and actors; a series, album, artist or track takes random items of its kind that share
 /// a genre or a tag; anything else has none.
-pub async fn similar(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Params(id): Params<String>, Query(page): Query<Paging>, Query(shape): Query<Shape>) -> laravel::Result<Scoped<ItemView, Page<Item>>> {
+pub async fn similar(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Params(id): Params<String>, Query(page): Query<Paging>, Query(shape): Query<Shape>, Query(exclude): Query<SimilarQuery>) -> laravel::Result<Scoped<ItemView, Page<Item>>> {
     let user = choice.user(me).await?;
     let id = parse_id(&id).or_abort(404)?;
     let item = find_visible(id, &user).await?.or_abort(404)?;
@@ -624,6 +632,13 @@ pub async fn similar(Authenticated(me): Authenticated<User>, Query(choice): Quer
             }
             let Some(shared) = shared else { return Ok(Scoped(listing::view(&mut [], &user, server_id(), shape).await?, Page { items: Vec::<Item>::new(), total_record_count: 0, start_index: 0, owner_id: None })) };
             let mut query = Item::query().filter(Item::kind.eq(item.kind.as_str()) & Item::id.ne(id) & Item::primary_version_id.is_null() & shared);
+            // Jellyfin leaves out the tracks and albums whose artists or album artists are excluded; artists are kept by name here.
+            let artists = resources::csv_ids(exclude.exclude_artist_ids.as_deref().unwrap_or_default());
+            if !artists.is_empty() {
+                for name in Item::query().filter(Item::id.is_in(artists)).pluck(Item::name).await? {
+                    query = query.filter(!(Item::artists.json_contains(name.as_str()) | Item::album_artist_list.json_contains(name.as_str())));
+                }
+            }
             if restricted(&user) {
                 query = query.filter(visible(&user).await?);
             }
