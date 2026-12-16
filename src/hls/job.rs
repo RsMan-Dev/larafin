@@ -110,7 +110,8 @@ impl Job {
         if self.paused.load(Relaxed) || self.ended().is_some() {
             return false;
         }
-        let after_header = self.written() >= self.start;
+        // In fMP4 a run from a segment ≥ 0 follows a header the player already holds, even before its first segment.
+        let after_header = (climb.fmp4 && self.start >= 0) || self.written() >= self.start;
         let Some(speed) = self.rate.lock().unwrap().speed(after_header) else {
             return false;
         };
