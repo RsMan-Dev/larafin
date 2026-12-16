@@ -57,7 +57,7 @@ export default function (host) {
                 }
             });
         };
-        const arrow = (label, step) => Object.assign(el('button', { type: 'button', class: 'btn spotlight-arrow', 'data-nav': '', 'aria-label': label }, step < 0 ? '‹' : '›'), { onclick: () => show(at + step) });
+        const arrow = (label, step) => Object.assign(el('button', { type: 'button', class: 'icon icon-button spotlight-arrow', 'data-nav': '', 'aria-label': label }, el('span', { class: 'material-icons', 'aria-hidden': 'true' }, step < 0 ? 'chevron_left' : 'chevron_right')), { onclick: () => show(at + step) });
         root.append(...slides, arrow(host.t('previous'), -1), arrow(host.t('next'), 1));
         show(0);
         root.hidden = false;
