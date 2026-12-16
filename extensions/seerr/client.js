@@ -120,7 +120,7 @@ const send = (host, type, id, seasons) =>
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ mediaType: type, mediaId: id, seasons }),
     }).then(
-        (r) => (r.ok ? '' : r.status === 403 ? host.t('noAccount') : host.t('requestFailed')),
+        (r) => (r.ok ? '' : r.status === 403 ? host.t('noAccount') : r.status === 502 ? r.text().then((message) => host.t('seerrRefused', { message })) : host.t('requestFailed')),
         () => host.t('unreachable'),
     );
 

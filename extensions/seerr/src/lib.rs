@@ -52,6 +52,7 @@ struct Filed<'a> {
 #[derive(Deserialize)]
 #[serde(rename_all = "PascalCase")]
 struct Me {
+    id: String,
     name: String,
 }
 
@@ -64,6 +65,8 @@ struct Users {
 #[serde(rename_all = "camelCase")]
 struct SeerrUser {
     id: u64,
+    #[serde(rename = "jellyfinUserId")]
+    jellyfin_user_id: Option<String>,
     jellyfin_username: Option<String>,
     username: Option<String>,
     display_name: Option<String>,
@@ -105,22 +108,35 @@ fn seerr(settings: &Settings, mut request: Request) -> Result<Response, String> 
     })
 }
 
-/// The Seerr account whose name is the caller's.
-/// Seerr's own refusal (unreachable, not set up) or a 403 when no account has the caller's name.
+/// Seerr's refusal as a 502 with its message; 503 (Seerr down or not set up) stays as it is.
+fn refused(answer: Response) -> Response {
+    if answer.status == 503 {
+        return answer;
+    }
+    let text = String::from_utf8_lossy(&answer.body).into_owned();
+    let message = serde_json::from_str::<serde_json::Value>(&text).ok().and_then(|v| v["message"].as_str().map(str::to_owned)).unwrap_or(text);
+    Response::text(502, if message.is_empty() { "Seerr refused" } else { &message })
+}
+
+/// The Seerr account of the caller, linked by its Jellyfin id, else by its name.
+/// Seerr's own refusal (unreachable, not set up) or a 403 when no account is linked to the caller.
 fn account(settings: &Settings) -> Result<Result<u64, Response>, String> {
     let me: Me = host::api(&Request::get("/Users/Me"))?.parse()?;
-    let key = format!("seerr-account:{}", me.name.to_ascii_lowercase());
+    let key = format!("seerr-account:{}", me.id);
     if let Some(id) = host::cache_get(&key).and_then(|id| id.parse().ok()) {
         return Ok(Ok(id));
     }
     let answer = seerr(settings, Request::get("/user?take=1000"))?;
     if answer.status != 200 {
-        return Ok(Err(answer));
+        return Ok(Err(refused(answer)));
     }
     let users: Users = answer.parse()?;
+    let jellyfin = me.id.replace('-', "").to_lowercase();
+    let linked = |u: &&SeerrUser| u.jellyfin_user_id.as_deref().is_some_and(|j| j.replace('-', "").to_lowercase() == jellyfin);
     let same = |name: &Option<String>| name.as_deref().is_some_and(|n| n.eq_ignore_ascii_case(&me.name));
-    let Some(found) = users.results.iter().find(|u| same(&u.jellyfin_username) || same(&u.username) || same(&u.display_name)) else {
-        return Ok(Err(Response::text(403, "no Seerr account has your name")));
+    let by_name = |u: &&SeerrUser| same(&u.jellyfin_username) || same(&u.username) || same(&u.display_name);
+    let Some(found) = users.results.iter().find(linked).or_else(|| users.results.iter().find(by_name)) else {
+        return Ok(Err(Response::text(403, "no Seerr account is linked to your user")));
     };
     host::cache_put(&key, &found.id.to_string(), KEPT);
     Ok(Ok(found.id))
@@ -150,7 +166,7 @@ fn seasons(wanted: &Wanted) -> Option<Seasons> {
 fn mine(settings: &Settings) -> Result<Response, String> {
     let user = match account(settings)? {
         Ok(user) => user,
-        Err(refused) => return Ok(refused),
+        Err(refusal) => return Ok(refusal),
     };
     seerr(settings, Request::get(&format!("/request?take=50&skip=0&filter=all&sort=added&requestedBy={user}")))
 }
@@ -162,10 +178,11 @@ fn file(settings: &Settings, request: &Request) -> Result<Response, String> {
     }
     let user = match account(settings)? {
         Ok(user) => user,
-        Err(refused) => return Ok(refused),
+        Err(refusal) => return Ok(refusal),
     };
     let filed = Filed { media_type: &wanted.media_type, media_id: wanted.media_id, seasons: seasons(&wanted) };
-    seerr(settings, Request::post_json("/request", &filed).with_header("x-api-user", &user.to_string()))
+    let answer = seerr(settings, Request::post_json("/request", &filed).with_header("x-api-user", &user.to_string()))?;
+    Ok(if (200..300).contains(&answer.status) { answer } else { refused(answer) })
 }
 
 fn forwarded(answer: Response, cache: &str) -> Response {
