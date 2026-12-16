@@ -136,6 +136,10 @@ pub struct Video {
     dovi: bool,
     /// An interlaced source, deinterlaced first as Jellyfin always does when it encodes one.
     deinterlace: bool,
+    /// The software scaler's fast bilinear, for a stream that falls behind real time (`speed`).
+    pub fast_scale: bool,
+    /// The decoder skips its loop filter, for a stream that falls behind real time (`speed`).
+    pub skip_loop_filter: bool,
     options: Options,
 }
 
@@ -148,6 +152,8 @@ impl Video {
             transfer: String::new(),
             dovi: false,
             deinterlace: false,
+            fast_scale: false,
+            skip_loop_filter: false,
             options: Options::default(),
         }
     }
@@ -274,6 +280,8 @@ impl Video {
             transfer,
             dovi: hdr && range.1 == "DOVI",
             deinterlace,
+            fast_scale: false,
+            skip_loop_filter: false,
             options: options.clone(),
         }
     }
@@ -305,7 +313,11 @@ impl Video {
         } else {
             String::new()
         };
-        args.split_whitespace().map(str::to_owned).collect()
+        let mut args: Vec<String> = args.split_whitespace().map(str::to_owned).collect();
+        if self.skip_loop_filter && !self.cuda_frames {
+            args.extend(["-skip_loop_filter", "all"].map(str::to_owned));
+        }
+        args
     }
 
     /// The chain after any drawn subtitle: no larger than `width`×`height`, tone mapped, in the encoder's format.
@@ -372,7 +384,8 @@ impl Video {
         } else {
             "yuv420p"
         };
-        chain.push(format!("scale={size}"));
+        let flags = if self.fast_scale { ":flags=fast_bilinear" } else { "" };
+        chain.push(format!("scale={size}{flags}"));
         match self.tonemap {
             Tonemap::Placebo => {
                 let algorithm = if algorithm == "bt2390" { "bt.2390" } else { algorithm };

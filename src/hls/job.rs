@@ -13,6 +13,8 @@ use laravel::console::Signal;
 use crate::prelude::*;
 use laravel::process::{Process, RunningProcess};
 
+use super::speed::{self, Climb, Rate};
+
 /// `TranscodeManager`'s ping timeout for HLS.
 const IDLE: Duration = Duration::from_secs(60);
 /// How long a request waits for its segment while ffmpeg runs.
@@ -58,6 +60,8 @@ pub enum Made {
     Failed(String),
     /// Its run was stopped: the player seeked or left.
     Stopped,
+    /// Its run was stopped for a lighter level: ask again, the level is in the cache.
+    Relevel,
 }
 
 struct Job {
@@ -73,6 +77,12 @@ struct Job {
     asked: AtomicI64,
     touched: Mutex<Instant>,
     paused: AtomicBool,
+    /// The stream lightened when the run is below real time; none for a copy or a hardware encoder.
+    climb: Option<Climb>,
+    /// Read from the progress output of ffmpeg.
+    rate: Arc<Mutex<Rate>>,
+    /// Stopped for a lighter level: the requests that wait on it ask again.
+    releveled: AtomicBool,
 }
 
 impl Job {
@@ -82,6 +92,55 @@ impl Job {
 
     fn touch(&self) {
         *self.touched.lock().unwrap() = Instant::now();
+    }
+
+    /// Pauses or resumes ffmpeg, with the wall time it is paused left out of its speed.
+    async fn set_paused(&self, paused: bool) {
+        self.rate.lock().unwrap().pause(Instant::now(), paused);
+        self.paused.store(paused, Relaxed);
+        self.signal(if paused { SIGSTOP } else { SIGCONT }).await;
+    }
+
+    /// Stops a run below real time for a lighter level, when its speed says so: the segments it wrote stay readable,
+    /// and the requests that wait on the others ask again (`Made::Relevel`). True when it stopped.
+    async fn degrade(&self) -> bool {
+        let Some(climb) = &self.climb else {
+            return false;
+        };
+        if self.paused.load(Relaxed) || self.ended().is_some() {
+            return false;
+        }
+        let after_header = self.written() >= self.start;
+        let Some(speed) = self.rate.lock().unwrap().speed(after_header) else {
+            return false;
+        };
+        match speed::degrade(climb, speed, after_header).await {
+            Ok(true) => {
+                self.relevel().await;
+                true
+            }
+            Ok(false) => false,
+            Err(error) => {
+                tracing::warn!(error = %error, "speed level not saved");
+                false
+            }
+        }
+    }
+
+    async fn relevel(&self) {
+        self.releveled.store(true, Relaxed);
+        if let Some(process) = self.process.lock().await.take() {
+            // A paused ffmpeg must run again to handle the stop.
+            drop(process.signal(Signal::Unix(SIGCONT)));
+            drop(process.stop(2.seconds()).await);
+        }
+        self.ended.lock().unwrap().get_or_insert(None);
+        // The folder stays for the requests that still read its segments, then goes.
+        let dir = self.files.dir.clone();
+        laravel::task::spawn(async move {
+            tokio::time::sleep(WAIT).await;
+            drop(tokio::fs::remove_dir_all(dir).await);
+        });
     }
 
     /// The last whole segment on disk, probed on from the last one seen; ffmpeg's `temp_file` names a segment once whole.
@@ -145,6 +204,7 @@ pub async fn segment(
     n: i64,
     length: f64,
     throttle: Option<f64>,
+    climb: Option<Climb>,
     command: impl FnOnce(&Files, i64) -> laravel::Result<Vec<OsString>>,
 ) -> laravel::Result<Made> {
     // Jellyfin empties its transcode folder on start: runs of a former process are gone.
@@ -185,8 +245,21 @@ pub async fn segment(
                 ext,
             };
             tokio::fs::create_dir_all(&files.dir).await?;
-            let process = match command(&files, from).and_then(|args| Process::new(args).forever().start()) {
-                Ok(process) => process,
+            // The progress output is read as it comes (`quietly` keeps none of it, the chunks queue is dropped) and fed to the rate.
+            let rate = Arc::new(Mutex::new(Rate::new(Instant::now())));
+            let feed = rate.clone();
+            let started = command(&files, from).and_then(|args| {
+                Process::new(args)
+                    .forever()
+                    .quietly()
+                    .on_output(move |output| feed.lock().unwrap().feed(Instant::now(), &output.text()))
+                    .start()
+            });
+            let process = match started {
+                Ok(mut process) => {
+                    drop(process.chunks());
+                    process
+                }
                 Err(e) => {
                     drop(tokio::fs::remove_dir_all(&files.dir).await);
                     return Err(e);
@@ -203,6 +276,9 @@ pub async fn segment(
                 asked: AtomicI64::new(from),
                 touched: Mutex::new(Instant::now()),
                 paused: AtomicBool::new(false),
+                climb,
+                rate,
+                releveled: AtomicBool::new(false),
             });
             tracing::info!(segment = n, running = stale_count, "ffmpeg started for a stream");
             JOBS.lock().unwrap().insert(key.to_owned(), job.clone());
@@ -212,8 +288,8 @@ pub async fn segment(
     };
     drop(decided);
     job.asked.store(from, Relaxed);
-    if job.paused.swap(false, Relaxed) {
-        job.signal(SIGCONT).await;
+    if job.paused.load(Relaxed) {
+        job.set_paused(false).await;
     }
     let since = Instant::now();
     loop {
@@ -250,6 +326,7 @@ pub async fn segment(
         }
         match ended {
             Some(Some(error)) => return Ok(Made::Failed(error)),
+            Some(None) if job.releveled.load(Relaxed) => return Ok(Made::Relevel),
             // Restarted for a later segment: the header comes from the run that took its place.
             Some(None) => match JOBS
                 .lock()
@@ -286,9 +363,12 @@ async fn watch(key: String, job: Arc<Job>, length: f64, throttle: Option<f64>) {
         if let Some(delay) = throttle {
             let ahead = (job.written() - job.asked.load(Relaxed)) as f64 * length;
             let pause = ahead >= delay;
-            if pause != job.paused.swap(pause, Relaxed) {
-                job.signal(if pause { SIGSTOP } else { SIGCONT }).await;
+            if pause != job.paused.load(Relaxed) {
+                job.set_paused(pause).await;
             }
+        }
+        if job.degrade().await {
+            break;
         }
     }
     forget(&key, &job);

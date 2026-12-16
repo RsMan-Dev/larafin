@@ -102,9 +102,22 @@ pub(super) fn continuous(
 ) -> laravel::Result<Vec<OsString>> {
     let cut = &cuts[usize::try_from(from).unwrap_or_default()];
     let length = plan.segment_ms as f64 / 1000.0;
-    let mut args: Vec<OsString> = [ffmpeg, "-nostdin", "-v", "error", "-copyts", "-start_at_zero"]
-        .map(OsString::from)
-        .into();
+    // The progress on stdout, every 100 ms, is what `speed` reads to know the run's speed; nothing else goes to stdout.
+    let mut args: Vec<OsString> = [
+        ffmpeg,
+        "-nostdin",
+        "-v",
+        "error",
+        "-progress",
+        "pipe:1",
+        "-stats_period",
+        "0.1",
+        "-nostats",
+        "-copyts",
+        "-start_at_zero",
+    ]
+    .map(OsString::from)
+    .into();
     args.extend(plan.video.input().into_iter().map(OsString::from));
     args.extend([
         "-ss".into(),

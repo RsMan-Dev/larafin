@@ -12,7 +12,7 @@ use sha2::{Digest, Sha256};
 use super::job::{self, Made};
 use super::turn::turn;
 use super::{
-    CACHED_SEGMENT_LIMIT, Cut, HARDWARE_FAILED, MAKING, Output, Plan, args, cuts, hardware, plan, runtime_of, stamp,
+    CACHED_SEGMENT_LIMIT, Cut, HARDWARE_FAILED, MAKING, Output, Plan, args, cuts, hardware, plan, runtime_of, speed, stamp,
 };
 use crate::config::transcoding::Transcoding;
 use crate::models::Item;
@@ -37,6 +37,9 @@ pub async fn segment(
         plan.video = hardware::Video::choose(&options, &caps, source, plan.hevc, plan.burn.is_some(), failed);
     }
     let file = item.local_path()?;
+    // The plan as chosen names the stream's speed level; `fit` may then lighten the plan that gets the segments.
+    let speed_key = format!("{plan:?}");
+    speed::fit(item.id, &speed_key, &mut plan).await?;
     let (ext, mime) = if plan.fmp4 {
         ("mp4", "video/mp4")
     } else {
@@ -65,7 +68,13 @@ pub async fn segment(
         .filter(|_| n >= 0 || plan.fmp4)
         .or_abort(404)?;
     if !plan.copy_video {
-        let mut made = transcode(transcoding, &dir, item, &plan, &cuts, n, output).await?;
+        let mut made = transcode(transcoding, &dir, item, &plan, &speed_key, &cuts, n, output).await?;
+        // A run stopped below real time: the level it was lightened to is in the cache, and the request asks again with it.
+        while matches!(made, Made::Relevel) {
+            speed::fit(item.id, &speed_key, &mut plan).await?;
+            dir = shape(item, &plan, &file).await;
+            made = transcode(transcoding, &dir, item, &plan, &speed_key, &cuts, n, output).await?;
+        }
         if let (Made::Failed(error), true) = (&made, plan.video.hardware()) {
             // Not in Jellyfin: after a hardware failure, encode in software for an hour.
             // shortcut: an fMP4 header sent from the hardware encoder is not resent; a player that rejects the mix reloads.
@@ -81,12 +90,12 @@ pub async fn segment(
                 true,
             );
             dir = shape(item, &plan, &file).await;
-            made = transcode(transcoding, &dir, item, &plan, &cuts, n, output).await?;
+            made = transcode(transcoding, &dir, item, &plan, &speed_key, &cuts, n, output).await?;
         }
         let bytes = match made {
             Made::Segment(bytes) => bytes,
             Made::Failed(error) => return Err(laravel::Error::msg(error)),
-            Made::Stopped => return Err(laravel::abort(503)),
+            Made::Stopped | Made::Relevel => return Err(laravel::abort(503)),
         };
         cache.put(&key(&dir, n), bytes.clone()).await?;
         purge(&cache).await?;
@@ -94,11 +103,11 @@ pub async fn segment(
     }
     // A copied video is cut by a run of the whole file too: the fMP4 header is the head of the run's first segment, so
     // a request for it joins the running run (`job::segment`) instead of starting one at segment 0.
-    let made = transcode(transcoding, &dir, item, &plan, &cuts, n, output).await?;
+    let made = transcode(transcoding, &dir, item, &plan, &speed_key, &cuts, n, output).await?;
     let bytes = match made {
         Made::Segment(bytes) => bytes,
         Made::Failed(error) => return Err(laravel::Error::msg(error)),
-        Made::Stopped => return Err(laravel::abort(503)),
+        Made::Stopped | Made::Relevel => return Err(laravel::abort(503)),
     };
     let (header, body) = if plan.fmp4 {
         let at = moof(&bytes).or_abort(500)?;
@@ -118,17 +127,25 @@ pub async fn segment(
 }
 
 /// Segment `n` of a transcoded `plan`: from the run of its stream that gets there, else from a new run (`job::segment`).
+/// `speed_key` is the plan as chosen, before its speed level: the run is lightened under that key when below real time.
+#[allow(clippy::too_many_arguments)]
 async fn transcode(
     transcoding: &Transcoding,
     dir: &str,
     item: &Item,
     plan: &Plan,
+    speed_key: &str,
     cuts: &[Cut],
     n: i64,
     output: &Output,
 ) -> laravel::Result<job::Made> {
     let file = item.local_path()?;
     let options = hardware::options().await?;
+    let climb = (!plan.copy_video && !plan.video.hardware()).then(|| speed::Climb {
+        item: item.id,
+        plan_key: speed_key.to_owned(),
+        fmp4: plan.fmp4,
+    });
     let runtime =
         runtime_of(item.media_data().and_then(|m| m.duration_ticks), item.runtime_seconds).unwrap_or_default();
     // TranscodingThrottler: a run of five minutes or more pauses while it is ahead of the player.
@@ -154,6 +171,7 @@ async fn transcode(
         n,
         length,
         throttle,
+        climb,
         |files, from| match plan.copy_video {
             true => args::copy_run(&transcoding.ffmpeg, &file, plan, cuts, from, files),
             false => args::continuous(&transcoding.ffmpeg, &file, plan, cuts, from, files),

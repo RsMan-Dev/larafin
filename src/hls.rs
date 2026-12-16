@@ -21,6 +21,7 @@ mod hardware;
 pub mod job;
 mod master;
 mod segment;
+mod speed;
 mod subtitles;
 mod turn;
 mod vtt;
@@ -110,7 +111,7 @@ pub struct Output {
 }
 
 /// The ffmpeg settings an `Output` comes to for one file; its `Debug` form names the cached segments.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 struct Plan {
     copy_video: bool,
     hevc: bool,
