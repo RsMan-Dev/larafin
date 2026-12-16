@@ -16,15 +16,15 @@ function add<T>(map: Map<string, Entry<T>[]>, name: string, entry: Entry<T>) {
 }
 
 // The emplacements drawn so far: an extension declaring one loads when it is drawn, even before the loader came.
-const wanted = new Set<string>();
-let onWanted: (name: string) => void = () => undefined;
+const wanted = new Map<string, Promise<unknown>>();
+let onWanted: (name: string) => Promise<unknown> = () => Promise.resolve();
 export const isWanted = (name: string) => wanted.has(name);
-export const onWant = (fn: (name: string) => void) => (onWanted = fn);
-/** Asked by a slot's first mount: the loader starts the extensions that draw into it. */
+export const onWant = (fn: (name: string) => Promise<unknown>) => (onWanted = fn);
+/** Asked by a slot's first mount: the loader starts the extensions that draw into it; resolves once they have run. */
 export function want(name: string) {
-    if (wanted.has(name)) return;
-    wanted.add(name);
-    onWanted(name);
+    let started = wanted.get(name);
+    if (!started) wanted.set(name, (started = onWanted(name)));
+    return started;
 }
 
 export const addSlot = (id: string, name: string, use: Render, order = 0) => add(slots, name, { id, use, order });

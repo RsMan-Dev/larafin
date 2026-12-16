@@ -91,33 +91,30 @@ function unload(id: string) {
 }
 
 /** Starts an extension once: its css, then its module with its texts. */
-function start(client: Client) {
-    if (started.has(client.id) || loaded.get(client.id) !== client) return;
+function start(client: Client): Promise<unknown> {
+    if (started.has(client.id) || loaded.get(client.id) !== client) return Promise.resolve();
     started.add(client.id);
     if (client.style) {
         const link = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: client.style });
         link.dataset.extension = client.id;
         document.head.append(link);
     }
-    if (client.module) {
-        const texts = extensionTexts(client.texts, client.strings);
-        Promise.all([import(/* @vite-ignore */ client.module), texts.ready]).then(
-            ([m]: [{ default?: (host: Host) => void }, unknown]) => {
-                // One extension throwing at start must not stop the others.
-                try {
-                    m.default?.(hostFor(client.id, client.settings, texts));
-                } catch (error) {
-                    console.error(`extension ${client.id}`, error);
-                }
-            },
-            (error) => console.error(`extension ${client.id}`, error),
-        );
-    }
+    if (!client.module) return Promise.resolve();
+    const texts = extensionTexts(client.texts, client.strings);
+    return Promise.all([import(/* @vite-ignore */ client.module), texts.ready]).then(
+        ([m]: [{ default?: (host: Host) => void }, unknown]) => {
+            // One extension throwing at start must not stop the others.
+            try {
+                m.default?.(hostFor(client.id, client.settings, texts));
+            } catch (error) {
+                console.error(`extension ${client.id}`, error);
+            }
+        },
+        (error) => console.error(`extension ${client.id}`, error),
+    );
 }
 
-onWant((name) => {
-    for (const client of loaded.values()) if (client.slots.includes(name)) start(client);
-});
+onWant((name) => Promise.all([...loaded.values()].filter((client) => client.slots.includes(name)).map(start)));
 
 /** Once the page has drawn: `requestIdleCallback` where it exists, a timer in Chrome 61's WebView. */
 const later = (fn: () => void) => ('requestIdleCallback' in window ? requestIdleCallback(fn) : setTimeout(fn, 1));

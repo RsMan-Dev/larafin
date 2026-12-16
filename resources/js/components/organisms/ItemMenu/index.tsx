@@ -7,7 +7,7 @@ import { access } from './access';
 import { runCommand, type Outcome } from './actions';
 import { getCommands, type Command, type MenuContext } from './commands';
 import { openLayer } from './host';
-import { applyFilter } from '../../../extensions/slots';
+import { applyFilter, want } from '../../../extensions/slots';
 
 export type { MenuContext } from './commands';
 export type { Outcome } from './actions';
@@ -37,7 +37,8 @@ function Sheet(props: { item: Entry; commands: Command[]; onPick: (id?: string) 
 
 /** The one item context menu (cards, item page, lists): resolves once the chosen command has finished. */
 export async function openItemMenu(item: Entry, ctx: MenuContext = {}): Promise<Outcome> {
-    const rights = await access();
+    // The extensions filtering this menu start on its first opening: their filters are in place before it reads them.
+    const [rights] = await Promise.all([access(), want('item.menu')]);
     const commands = applyFilter('item.menu', getCommands(item, rights, { playerActive: !!player.state.itemId, canQueue: !!player.state.itemId, ...ctx }), { item, ctx });
     if (!commands.length) return 'none';
     const id = await openLayer<string | undefined>((done) => <Sheet item={item} commands={commands} onPick={done} />);
