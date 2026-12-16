@@ -295,6 +295,20 @@ async fn a_collection_is_not_hidden_by_the_blocked_tags_of_its_members(app: Appl
 }
 
 #[laravel::test]
+async fn items_filter_by_ancestor_and_episode_number(app: Application) -> laravel::Result<()> {
+    let (user, library, _movie, series, _episode) = seed().await?;
+    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
+    let base = format!("/items?recursive=true&include_item_types=Episode&ancestor_ids={}", series.id.simple());
+    app.get(format!("{base}&parent_index_number=1&index_number=1")).header("authorization", &auth).await.assert_ok()
+        .assert_json_path("TotalRecordCount", 1)
+        .assert_json_path("Items.0.Name", "Good News");
+    app.get(format!("{base}&index_number=2")).header("authorization", &auth).await.assert_ok().assert_json_path("TotalRecordCount", 0);
+    app.get(format!("/items?recursive=true&include_item_types=Episode&ancestor_ids={},{}&index_number=1", library.id.simple(), series.id.simple())).header("authorization", &auth).await.assert_ok()
+        .assert_json_path("TotalRecordCount", 1);
+    Ok(())
+}
+
+#[laravel::test]
 async fn items_filter_by_type_and_parent_with_total(app: Application) -> laravel::Result<()> {
     let (user, library, _movie, series, _episode) = seed().await?;
     let token = token(&app, &user).await;

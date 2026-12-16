@@ -1,12 +1,15 @@
 // Orders the home: the pinned sections first (my media, the way to everything, then what is in progress), then the server's plan of the day, where the libraries' own
 // shelves sit among the recommendations; "Voir plus" (or reaching the end) brings the next page.
 
-/** Library items by id, in the plan's order. */
+/** Library items by id, one request for all the shelves of a page; a failure is no items. */
 const items = (host, ids) =>
-    host
-        .api(`/Items?ids=${ids.join(',')}&enableUserData=true&fields=PrimaryImageAspectRatio,ProductionYear&imageTypeLimit=1`)
-        .then((r) => (r.ok ? r.json() : { Items: [] }))
-        .then(({ Items }) => ids.map((id) => Items.find((i) => i.Id === id)).filter(Boolean));
+    !ids.length
+        ? Promise.resolve(new Map())
+        : host
+              .api(`/Items?ids=${ids.join(',')}&enableUserData=true&fields=PrimaryImageAspectRatio,ProductionYear&imageTypeLimit=1`)
+              .then((r) => (r.ok ? r.json() : { Items: [] }))
+              .then(({ Items }) => new Map(Items.map((i) => [i.Id, i])))
+              .catch(() => new Map());
 
 // Offline or refused: the answer is "not ok", never an unhandled rejection.
 const post = (host, path, body) =>
@@ -52,6 +55,8 @@ export default function (host) {
     const [state, setState] = createSignal('idle');
     const [pinned, setPinned] = createSignal();
     const kept = new Map();
+    // Each shelf's items, from the one request its page makes.
+    const ready = new Map();
     let views;
 
     // Unreadable settings: the home shows without pinned sections rather than not at all.
@@ -70,6 +75,8 @@ export default function (host) {
         get(false)
             .then(({ shelves, more }) => {
                 if (state() !== 'loading' || asked !== views) return;
+                const got = items(host, [...new Set([].concat(...shelves.map((s) => s.items)))]);
+                for (const s of shelves) ready.set(s.key, got.then((m) => s.items.map((id) => m.get(id)).filter(Boolean)));
                 setPages((p) => [...p, shelves]);
                 setState(more ? 'idle' : 'end');
                 const ids = [].concat(...shelves.map((s) => s.items.slice(0, 8)));
@@ -80,7 +87,7 @@ export default function (host) {
 
     const shelf = (s) => {
         if (!kept.has(s.key))
-            kept.set(s.key, { key: `rec:${s.key}`, section: 'recommendations', view: () => createComponent(host.ui.Shelf, { title: titleOf(host, s.title), shape: 'portrait', load: () => items(host, s.items) }) });
+            kept.set(s.key, { key: `rec:${s.key}`, section: 'recommendations', view: () => createComponent(host.ui.Shelf, { title: titleOf(host, s.title), shape: 'portrait', load: () => ready.get(s.key) || Promise.resolve([]) }) });
         return kept.get(s.key);
     };
     // One button for the session: drawn again after each page, a new one would drop the remote's focus to the top of the page.

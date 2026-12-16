@@ -210,6 +210,9 @@ pub struct ItemQuery {
     pub(crate) name_less_than: Option<String>,
     years: Option<String>,
     exclude_item_ids: Option<String>,
+    ancestor_ids: Option<String>,
+    parent_index_number: Option<i32>,
+    index_number: Option<i32>,
     is_movie: Option<bool>,
     is_series: Option<bool>,
     is_missing: Option<bool>,
@@ -229,7 +232,7 @@ impl Default for ItemQuery {
         Self { parent_id: None, include_item_types: None, search_term: None, genres: None, tags: None, ids: None, studios: None, studio_ids: None, is_favorite: None, is_played: None, is_locked: None, filters: None, recursive: None,
             sort_by: None, sort_order: None, start_index: 0, limit: None, media_types: None, exclude_item_types: None, group_items: true, person_ids: None, artist_ids: None, album_artist_ids: None,
             contributing_artist_ids: None, album_ids: None, artists: None, audio_languages: None, subtitle_languages: None, name_starts_with: None, name_starts_with_or_greater: None, name_less_than: None,
-            years: None, exclude_item_ids: None, is_movie: None, is_series: None, is_missing: None, location_types: None,
+            years: None, exclude_item_ids: None, ancestor_ids: None, parent_index_number: None, index_number: None, is_movie: None, is_series: None, is_missing: None, location_types: None,
             is_hd: None, is_4k: None, min_width: None, min_height: None, max_width: None, max_height: None }
     }
 }
@@ -249,6 +252,7 @@ impl ItemQuery {
             .into_iter()
             .any(some)
             || self.is_favorite.is_some() || self.is_played.is_some() || self.is_locked.is_some() || self.is_movie.is_some() || self.is_series.is_some()
+            || self.ancestor_ids.is_some() || self.parent_index_number.is_some() || self.index_number.is_some()
             || self.is_missing.is_some() || self.location_types.is_some() || self.is_hd.is_some() || self.is_4k.is_some()
             || self.min_width.is_some() || self.min_height.is_some() || self.max_width.is_some() || self.max_height.is_some()
     }
@@ -670,7 +674,18 @@ async fn split_conditions(user: &User, query: &ItemQuery, parent: Option<Parent>
     if let Some(ids) = query.exclude_item_ids.as_deref() {
         both(&mut conds, &mut engine, Item::id.is_not_in(csv_ids(ids)));
     }
-    let letter = |bound: &str| initial_of(bound).filter(|_| dedicated);
+    // SQL only: the search documents index these numbers as sortable alone, so the engine is left out (`complete` is false).
+    if let Some(ids) = query.ancestor_ids.as_deref() {
+        let ids = csv_ids(ids);
+        conds.push(Item::series_id.is_in(ids.clone()) | Item::parent_id.is_in(ids.clone()) | Item::library_id.is_in(ids));
+    }
+    if let Some(n) = query.parent_index_number {
+        conds.push(Item::parent_index_number.eq(n));
+    }
+    if let Some(n) = query.index_number {
+        conds.push(Item::index_number.eq(n));
+    }
+    let letter =|bound: &str| initial_of(bound).filter(|_| dedicated);
     if let Some(prefix) = query.name_starts_with.as_deref() {
         conds.push(Item::sort_name.starts_with(Item::sort_filter(prefix)) | Item::sort_name.starts_with(prefix.to_lowercase()));
         if let Some(code) = letter(prefix) {

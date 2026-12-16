@@ -45,14 +45,39 @@ async function flush() {
     for (const [id, resolve] of batch) resolve(byId.get(id) || null);
 }
 
-// A Series or Season card shows the first episode's data in the families that set `episode`.
+// A Series or Season card shows the first episode's data in the families that set `episode`. The cards built within 200 ms
+// share one request for their S01E01; a series or season without one asks for its own first episode.
+let firstWaiting = new Map();
 function firstEpisode(c, id) {
     if (!episodes.has(id)) {
-        episodes.set(id, c.host.api(`/Items?ParentId=${id}&Recursive=true&IncludeItemTypes=Episode&SortBy=ParentIndexNumber,IndexNumber&Limit=1&Fields=${c.fields}&EnableImages=false`)
-            .then((r) => (r.ok ? r.json() : { Items: [] }))
-            .then((body) => (body.Items || [])[0] || null));
+        episodes.set(id, new Promise((resolve) => {
+            if (firstWaiting.size === 0) setTimeout(flushFirst, 200, c);
+            firstWaiting.set(id, resolve);
+        }));
     }
     return episodes.get(id);
+}
+
+async function flushFirst(c) {
+    const batch = firstWaiting;
+    firstWaiting = new Map();
+    let items = null;
+    try {
+        const r = await c.host.api(`/Items?AncestorIds=${[...batch.keys()].join(',')}&IncludeItemTypes=Episode&ParentIndexNumber=1&IndexNumber=1&Recursive=true&Fields=${c.fields}&EnableImages=false`);
+        if (r.ok) items = (await r.json()).Items || [];
+    } catch (error) {
+        console.error('badges', error);
+    }
+    for (const [id, resolve] of batch) {
+        const found = items && items.find((e) => e.SeriesId === id || e.ParentId === id);
+        resolve(items && !found ? ownFirst(c, id) : found || null);
+    }
+}
+
+function ownFirst(c, id) {
+    return c.host.api(`/Items?ParentId=${id}&Recursive=true&IncludeItemTypes=Episode&SortBy=ParentIndexNumber,IndexNumber&Limit=1&Fields=${c.fields}&EnableImages=false`)
+        .then((r) => (r.ok ? r.json() : { Items: [] }))
+        .then((body) => (body.Items || [])[0] || null);
 }
 
 // A family that fails is logged; the others still draw on the card.
