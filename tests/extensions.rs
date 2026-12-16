@@ -458,6 +458,17 @@ async fn a_route_streams_its_body_and_the_extension_learns_when_the_client_left(
     Ok(())
 }
 
+#[laravel::test(app = extensions_app)]
+async fn the_brief_sent_to_a_hook_carries_the_genres_of_the_item(_app: Application) -> laravel::Result<()> {
+    let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["movies".into()]) }).await?;
+    let film = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat", path: "movies/heat.mkv" }).await?;
+    let drama = create!(app::models::Genre { name: "Drama" }).await?;
+    film.genres().attach(&drama).await?;
+    let brief = serde_json::to_value(extensions::calls::brief(&film).await?)?;
+    assert_eq!(brief["Genres"], json!(["Drama"]));
+    Ok(())
+}
+
 /// Waits for the instances prepared off the calls.
 async fn settle(server: &extensions::Server) {
     for _ in 0..1000 {

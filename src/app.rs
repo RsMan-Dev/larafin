@@ -63,7 +63,7 @@ pub fn configure() -> ApplicationBuilder {
         .with_ticks(|ticks, _| {
             ticks.every(10.seconds(), crate::jellyfin::api::tasks::boot).name("startup-tasks").immediately().when(|host| host.is_server());
             ticks.every(10.seconds(), crate::monitor::start).name("realtime-monitor").immediately().when(|host| host.is_server());
-            ticks.every(10.seconds(), crate::extensions::start).name("extensions").immediately().when(|host| host.is_server());
+            ticks.every(10.seconds(), crate::extensions::start).name("extensions").immediately().when(|host| host.is_server() || host.is_worker());
             ticks.every(1.hours(), crate::extensions::schedule).name("extension-tasks").when(|host| host.is_server());
             ticks.every(10.seconds(), crate::jellyfin::discovery::start).name("udp-discovery").immediately().when(|host| host.is_server());
             ticks.every(10.seconds(), crate::jellyfin::live_tv::recorder::tick).name("live-recorder").immediately().when(|host| host.is_server());

@@ -170,6 +170,7 @@ pub struct Brief {
     run_time_ticks: Option<i64>,
     provider_ids: BTreeMap<String, String>,
     series_provider_ids: BTreeMap<String, String>,
+    genres: Vec<String>,
     chapters: Vec<BriefChapter>,
 }
 
@@ -202,6 +203,7 @@ pub async fn brief(item: &Item) -> laravel::Result<Brief> {
         run_time_ticks: item.duration_ticks,
         provider_ids: item.provider_ids.clone().map(|p| p.value().clone()).unwrap_or_default(),
         series_provider_ids,
+        genres: item.genres().get().await?.into_iter().map(|g| g.name).collect(),
         chapters: chapters.into_iter().map(|c| BriefChapter { start_position_ticks: (c.start_seconds * 10_000_000.0) as i64, name: c.name }).collect(),
     })
 }
