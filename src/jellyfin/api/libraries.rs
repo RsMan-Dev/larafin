@@ -14,7 +14,7 @@ use serde_json::{Map, Value};
 use crate::jellyfin::api::startup::open;
 use crate::jellyfin::configuration::LibraryOptions;
 use crate::jellyfin::resources;
-use crate::jobs::ScanLibrary;
+use crate::jobs::scan_library;
 use crate::models::{Library, User};
 use crate::policies::AdminPolicy;
 
@@ -57,7 +57,7 @@ async fn by_name(name: &str) -> laravel::Result<Library> {
 
 async fn scan(library: &Library, refresh: bool) -> laravel::Result<()> {
     if refresh {
-        ScanLibrary { library_id: library.id }.dispatch().await?;
+        scan_library::dispatch_once(library.id).await?;
     }
     Ok(())
 }
@@ -98,9 +98,7 @@ async fn refresh_status(library: &Library) -> laravel::Result<&'static str> {
     if crate::jobs::scan_library::scanning(library.id).await? {
         return Ok("Active");
     }
-    let payloads: Vec<String> = db::table("jobs").pluck("payload").await?;
-    let queued = payloads.iter().any(|p| p.contains("ScanLibrary") && p.contains(&library.id.to_string()));
-    Ok(if queued { "Queued" } else { "Idle" })
+    Ok(if scan_library::queued(library.id).await? { "Queued" } else { "Idle" })
 }
 
 /// A library's options as Jellyfin reports them: its defaults, then what the client sent, its paths and type lists.

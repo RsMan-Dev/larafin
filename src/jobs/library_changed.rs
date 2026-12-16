@@ -1,7 +1,7 @@
 use laravel::queue::{Queueable, job};
 use laravel::str::Uuid;
 
-use crate::jobs::ScanLibrary;
+use crate::jobs::scan_library;
 
 /// A file of a library changed: the scan runs once the folder has been quiet for a minute; later changes replace this job.
 #[derive(Queueable)]
@@ -16,7 +16,7 @@ impl LibraryChanged {
     }
 
     async fn handle(self) -> laravel::Result<()> {
-        ScanLibrary { library_id: self.library_id }.dispatch().await?;
+        scan_library::dispatch_once(self.library_id).await?;
         Ok(())
     }
 }

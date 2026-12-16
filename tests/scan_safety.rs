@@ -143,6 +143,28 @@ async fn a_library_is_not_scanned_twice_at_once(_app: Application) -> laravel::R
     Ok(())
 }
 
+fn queued_app() -> Application {
+    app::testing::configure().with_envs([("QUEUE_CONNECTION", "database")]).create()
+}
+
+#[laravel::test(app = queued_app)]
+async fn a_library_waits_for_one_scan_only_unless_its_scan_runs(_app: Application) -> laravel::Result<()> {
+    use app::jobs::scan_library::dispatch_once;
+    use laravel::db::{self, col};
+    let films = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["movies".into()]) }).await?;
+    let shows = create!(Library { name: "Shows", kind: "tvshows", paths: laravel::db::Json(vec!["tv".into()]) }).await?;
+    let waiting = || db::table("jobs").filter(col("payload").contains("ScanLibrary")).count();
+    dispatch_once(films.id).await?;
+    dispatch_once(films.id).await?;
+    assert_eq!(waiting().await?, 1, "a burst of changes queues one scan");
+    dispatch_once(shows.id).await?;
+    assert_eq!(waiting().await?, 2, "another library has its own scan");
+    db::table("jobs").filter(col("payload").contains(films.id.to_string())).update(db::values! { reserved_at: laravel::time::Timestamp::now() }).await?;
+    dispatch_once(films.id).await?;
+    assert_eq!(waiting().await?, 3, "a change during a running scan queues one more");
+    Ok(())
+}
+
 fn moves_app() -> Application {
     media_app("moves", &[("movies/Alien (1979)/Alien (1979).mkv", "alien"), ("tv/Show/Season 1/Show S01E01.mkv", "pilot")])
 }

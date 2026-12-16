@@ -14,7 +14,7 @@ use crate::jellyfin::configuration::{ScrollDirection, SortOrder};
 use crate::jellyfin::VERSION;
 use crate::jellyfin::case::snake;
 use crate::jellyfin::media;
-use crate::jobs::ScanLibrary;
+use crate::jobs::scan_library;
 use crate::models::{DisplayPreference, Library, User};
 use crate::policies::AdminPolicy;
 
@@ -284,7 +284,7 @@ pub async fn update_display_preferences(Authenticated(user): Authenticated<User>
 pub async fn refresh_libraries(user: Authenticated<User>) -> laravel::Result<NoContent> {
     user.authorize(AdminPolicy::manage, ()).await?;
     for library in Library::query().get().await? {
-        ScanLibrary { library_id: library.id }.dispatch().await?;
+        scan_library::dispatch_once(library.id).await?;
     }
     Ok(NoContent)
 }
@@ -346,7 +346,7 @@ async fn rescan_matching(kind: &str, ids: &[(&str, Option<String>)]) -> laravel:
 async fn rescan_paths(paths: &[String]) -> laravel::Result<NoContent> {
     for library in Library::query().get().await? {
         if paths.iter().any(|p| library.paths.iter().any(|root| std::path::Path::new(p).starts_with(root))) {
-            ScanLibrary { library_id: library.id }.dispatch().await?;
+            scan_library::dispatch_once(library.id).await?;
         }
     }
     Ok(NoContent)

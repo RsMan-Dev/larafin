@@ -1,5 +1,6 @@
 use laravel::config::Section;
 use laravel::cache;
+use laravel::db::{self, col};
 use laravel::queue::{Attempt, IntoMiddleware, Next, Queueable, job, middleware};
 use laravel::str::Uuid;
 use laravel::time::{Timestamp, ToSpan};
@@ -19,6 +20,20 @@ pub struct ScanLibrary {
 /// Whether a scan of the library runs now: its lock is held while `handle` works.
 pub async fn scanning(library_id: Uuid) -> laravel::Result<bool> {
     cache::lock(&format!("scan-library:{library_id}"), 12.hours())?.is_locked().await
+}
+
+/// Whether a scan of the library waits in the queue. A reserved job is running now and does not count.
+pub async fn queued(library_id: Uuid) -> laravel::Result<bool> {
+    let waiting = col("payload").contains("ScanLibrary") & col("payload").contains(library_id.to_string()) & col("reserved_at").is_null();
+    Ok(db::table("jobs").filter(waiting).count().await? > 0)
+}
+
+/// Queues a scan of the library unless one already waits: a change during a scan queues one more, a burst of changes one.
+pub async fn dispatch_once(library_id: Uuid) -> laravel::Result<()> {
+    if !queued(library_id).await? {
+        ScanLibrary { library_id }.dispatch().await?;
+    }
+    Ok(())
 }
 
 /// One scan of a library at a time: two would create the same items, whose ids come from their paths. The second
