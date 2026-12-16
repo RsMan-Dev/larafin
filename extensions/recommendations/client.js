@@ -104,7 +104,8 @@ export default function (host) {
             void Promise.resolve().then(() => (setPages([]), setState('idle'), load()));
         }
         const pin = pinned();
-        if (state() === 'failed' || !pin) return state() === 'failed' ? entries : [];
+        // Until the plan is here the home keeps its own list: dropping shelves already drawn would mount them again (their requests twice).
+        if (state() === 'failed' || !pin || !pages().length) return entries;
         const top = entries.filter((e) => pin.includes(e.section));
         const others = new Map(entries.map((e) => [e.key, e]));
         const placed = (page) => page.map((s) => (s.items.length ? shelf(s) : others.get(s.key))).filter(Boolean);
