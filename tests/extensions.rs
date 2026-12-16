@@ -538,6 +538,42 @@ async fn an_active_extension_links_the_provider_ids_it_declares_and_a_disabled_o
     Ok(())
 }
 
+#[laravel::test(app = extensions_app)]
+async fn a_disabled_by_default_extension_stays_off_without_a_setting(_app: Application) -> laravel::Result<()> {
+    let _turn = crate::EXTENSIONS.lock().await;
+    extensions::unload_all().await;
+    extensions::load_all().await?;
+    assert!(!extensions::get("standby").unwrap().enabled);
+    Ok(())
+}
+
+#[laravel::test(app = extensions_app)]
+async fn the_migration_turns_on_a_configured_extension_and_keeps_an_off_one_off(_app: Application) -> laravel::Result<()> {
+    let _turn = crate::EXTENSIONS.lock().await;
+    extensions::unload_all().await;
+    extensions::put("standby", extensions::SETTINGS, b"{}".to_vec()).await?;
+    extensions::put("hello", extensions::SETTINGS, b"{}".to_vec()).await?;
+    extensions::put("hello", ":enabled", b"0".to_vec()).await?;
+    laravel::db::transaction(async |tx| extensions::keep_configured_enabled(tx).await).await?;
+    assert_eq!(extensions::value("standby", ":enabled").await?, Some(b"1".to_vec()));
+    assert_eq!(extensions::value("hello", ":enabled").await?, Some(b"0".to_vec()));
+    extensions::load_all().await?;
+    assert!(extensions::get("standby").unwrap().enabled);
+    assert!(!extensions::get("hello").unwrap().enabled);
+    Ok(())
+}
+
+#[laravel::test(app = extensions_app)]
+async fn an_enabled_row_decides_over_a_configured_extension(_app: Application) -> laravel::Result<()> {
+    let _turn = crate::EXTENSIONS.lock().await;
+    extensions::unload_all().await;
+    extensions::put("standby", extensions::SETTINGS, b"{}".to_vec()).await?;
+    extensions::put("standby", ":enabled", b"0".to_vec()).await?;
+    extensions::load_all().await?;
+    assert!(!extensions::get("standby").unwrap().enabled);
+    Ok(())
+}
+
 /// Waits for the instances prepared off the calls.
 async fn settle(server: &extensions::Server) {
     for _ in 0..1000 {

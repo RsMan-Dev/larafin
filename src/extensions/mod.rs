@@ -485,6 +485,16 @@ pub async fn set_enabled(id: &str, enabled: bool) -> laravel::Result<()> {
     Ok(())
 }
 
+/// The migration that turns on the extensions an admin configured before `:enabled` was written on save.
+pub async fn keep_configured_enabled(tx: &mut laravel::db::Transaction<'_>) -> laravel::Result<()> {
+    let insert = if tx.driver() == laravel::db::Driver::Postgres { "INSERT INTO extension_values (extension, key, value, created_at, updated_at) VALUES ($1, ':enabled', $2, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)" } else { "INSERT INTO extension_values (extension, key, value, created_at, updated_at) VALUES (?, ':enabled', ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)" };
+    for row in tx.query("SELECT extension FROM extension_values WHERE key = ':settings' AND extension NOT IN (SELECT extension FROM extension_values WHERE key = ':enabled')").select().await? {
+        let extension: String = row.try_get("extension")?;
+        tx.query(insert).bind(extension).bind(b"1".to_vec()).statement().await?;
+    }
+    Ok(())
+}
+
 /// `fr` for `lang.fr.yml`; a file name that is not a translation gives `None`.
 pub fn lang_of(file: &str) -> Option<&str> {
     file.strip_prefix("lang.")?.strip_suffix(".yml").filter(|l| (2..=3).contains(&l.len()) && l.bytes().all(|b| b.is_ascii_lowercase()))
