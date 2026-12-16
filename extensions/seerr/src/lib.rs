@@ -56,6 +56,12 @@ struct Me {
     name: String,
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Import {
+    jellyfin_user_ids: Vec<String>,
+}
+
 #[derive(Deserialize)]
 struct Users {
     results: Vec<SeerrUser>,
@@ -132,14 +138,37 @@ fn account(settings: &Settings) -> Result<Result<u64, Response>, String> {
     }
     let users: Users = answer.parse()?;
     let jellyfin = me.id.replace('-', "").to_lowercase();
-    let linked = |u: &&SeerrUser| u.jellyfin_user_id.as_deref().is_some_and(|j| j.replace('-', "").to_lowercase() == jellyfin);
     let same = |name: &Option<String>| name.as_deref().is_some_and(|n| n.eq_ignore_ascii_case(&me.name));
     let by_name = |u: &&SeerrUser| same(&u.jellyfin_username) || same(&u.username) || same(&u.display_name);
-    let Some(found) = users.results.iter().find(linked).or_else(|| users.results.iter().find(by_name)) else {
-        return Ok(Err(Response::text(403, "no Seerr account is linked to your user")));
+    let found = users.results.iter().find(|u| linked(u, &jellyfin)).or_else(|| users.results.iter().find(by_name)).map(|u| u.id);
+    let id = match found {
+        Some(id) => id,
+        None => match imported(settings, &jellyfin)? {
+            Ok(id) => id,
+            Err(refusal) => return Ok(Err(refusal)),
+        },
     };
-    host::cache_put(&key, &found.id.to_string(), KEPT);
-    Ok(Ok(found.id))
+    host::cache_put(&key, &id.to_string(), KEPT);
+    Ok(Ok(id))
+}
+
+fn linked(user: &SeerrUser, jellyfin: &str) -> bool {
+    user.jellyfin_user_id.as_deref().is_some_and(|j| j.replace('-', "").to_lowercase() == jellyfin)
+}
+
+/// Seerr learns a Jellyfin user only when asked: the account it creates for the caller, else a 403.
+fn imported(settings: &Settings, jellyfin: &str) -> Result<Result<u64, Response>, String> {
+    let import = Import { jellyfin_user_ids: vec![jellyfin.to_owned()] };
+    let answer = seerr(settings, Request::post_json("/user/import-from-jellyfin", &import))?;
+    if !(200..300).contains(&answer.status) {
+        return Ok(Err(refused(answer)));
+    }
+    let created: Vec<SeerrUser> = answer.parse()?;
+    Ok(imported_id(&created, jellyfin).ok_or_else(|| Response::text(403, "no Seerr account is linked to your user")))
+}
+
+fn imported_id(created: &[SeerrUser], jellyfin: &str) -> Option<u64> {
+    created.iter().find(|u| linked(u, jellyfin)).map(|u| u.id)
 }
 
 /// A readable Seerr answer, kept for every user alike: only a 200 with text is kept.
@@ -249,5 +278,21 @@ mod tests {
         assert_eq!(super::seasons(&wanted("movie", vec![])), None);
         assert_eq!(super::seasons(&wanted("tv", vec![])), Some(super::Seasons::All("all")));
         assert_eq!(serde_json::to_string(&super::seasons(&wanted("tv", vec![1, 3]))).unwrap(), "[1,3]");
+    }
+
+    #[test]
+    fn the_import_asks_for_the_caller_by_jellyfin_id() {
+        let import = super::Import { jellyfin_user_ids: vec!["329a4cda".into()] };
+        assert_eq!(serde_json::to_string(&import).unwrap(), r#"{"jellyfinUserIds":["329a4cda"]}"#);
+    }
+
+    #[test]
+    fn the_imported_account_is_the_caller_s() {
+        let created: Vec<super::SeerrUser> = serde_json::from_str(
+            r#"[{"id":7,"jellyfinUserId":"aaaa","username":"x"},{"id":9,"jellyfinUserId":"329a4cda-0000","username":"me"}]"#,
+        )
+        .unwrap();
+        assert_eq!(super::imported_id(&created, "329a4cda0000"), Some(9));
+        assert_eq!(super::imported_id(&created, "bbbb"), None);
     }
 }
