@@ -125,6 +125,8 @@ export default function Row(props: {
         if (left < box.clientWidth / 3 && shown() >= want() && want() < props.items.length) setWant((n) => n + batch());
         setAtEnd(left <= 1 && shown() >= props.items.length);
     };
+    // Measured again as cards join: a wide screen the first batch does not overflow never scrolls, and would stop there.
+    createEffect(on(shown, () => frame || (frame = requestAnimationFrame(update)), { defer: true }));
     const step = (dir: number) => box.scrollBy({ left: dir * box.clientWidth, behavior: 'smooth' });
     onCleanup(() => (cancelAnimationFrame(frame), cancelAnimationFrame(grow), clearTimeout(popTimer)));
 
