@@ -69,3 +69,6 @@ manifest:
       label: "Taste: decade"
     half_life:
       label: "Days for a viewing to count half"
+  tasks:
+    plan: "Make the pending recommendation plans"
+    warm: "Fill the day's TMDB lists"

@@ -19,7 +19,7 @@ use crate::jellyfin::defaults;
 use crate::jellyfin::resources;
 use crate::jellyfin::strings;
 use crate::jobs::task_work::{self, Outcome};
-use crate::jobs::{GenerateTrickplay, RefreshGuide, RunTask, ScanLibrary};
+use crate::jobs::{GenerateTrickplay, RefreshGuide, RunTask, scan_library};
 use crate::models::{Item, Library, TunerHost, User};
 use crate::policies::AdminPolicy;
 
@@ -62,13 +62,13 @@ const TASKS: [Spec; 20] = [
     spec("PluginUpdates", "TaskUpdatePlugins", "PluginUpdates", "RunTask", "TasksApplicationCategory", STARTUP_AND_DAY),
     spec("scan", "TaskRefreshLibrary", "RefreshLibrary", "ScanLibrary", LIBRARY, &[Trigger::IntervalTrigger { interval_ticks: 12 * HOUR, max_runtime_ticks: None }]),
     spec("KeyframeExtraction", "TaskKeyframeExtractor", "KeyframeExtraction", "RunTask", LIBRARY, &[]),
-    // Jellyfin leaves the guide and TMDb tasks untranslated; an unknown key reads as itself.
+    // Jellyfin leaves the guide task untranslated; an unknown key reads as itself.
     Spec { description: "Downloads channel information from live tv services.", ..spec("guide", "Refresh Guide", "RefreshGuide", "RefreshGuide", "Live TV", DAY) },
     spec("RefreshInternetChannels", "TaskRefreshChannels", "RefreshInternetChannels", "RunTask", "TasksChannelsCategory", DAY),
     spec("DownloadLyrics", "TaskDownloadMissingLyrics", "DownloadLyrics", "RunTask", LIBRARY, DAY),
     Spec {
         description: "Checks TheMovieDb for newly announced episodes and creates virtual entries for unaired and missing episodes, according to the TMDb plugin settings. When both options are disabled, removes any virtual entries previously created.",
-        ..spec("TmdbRefreshUpcomingEpisodes", "Refresh upcoming and missing episodes (TheMovieDb)", "TmdbRefreshUpcomingEpisodes", "RunTask", "Library", &[Trigger::IntervalTrigger { interval_ticks: 168 * HOUR, max_runtime_ticks: None }])
+        ..spec("TmdbRefreshUpcomingEpisodes", "TaskTmdbRefreshUpcomingEpisodes", "TmdbRefreshUpcomingEpisodes", "RunTask", LIBRARY, &[Trigger::IntervalTrigger { interval_ticks: 168 * HOUR, max_runtime_ticks: None }])
     },
     spec("trickplay", "TaskRefreshTrickplayImages", "RefreshTrickplayImages", "GenerateTrickplay", LIBRARY, &[Trigger::DailyTrigger { time_of_day_ticks: 3 * HOUR, max_runtime_ticks: None }]),
     spec("MoveTrickplayImages", "TaskMoveTrickplayImages", "MoveTrickplayImages", "RunTask", MAINTENANCE, &[]),
@@ -400,7 +400,7 @@ pub async fn start(id: &str) -> laravel::Result<()> {
     match describe(id)?.id {
         "scan" => {
             for library in Library::query().get().await? {
-                ScanLibrary { library_id: library.id }.dispatch().await?;
+                scan_library::dispatch_once(library.id).await?;
             }
         }
         "trickplay" => {

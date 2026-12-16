@@ -69,3 +69,6 @@ manifest:
       label: "Beğeniler: on yıl"
     half_life:
       label: "Bir izlemenin yarım etki kazanması için gün"
+  tasks:
+    plan: "Bekleyen öneri planlarını oluştur"
+    warm: "Günün TMDB listelerini doldur"

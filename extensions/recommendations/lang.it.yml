@@ -69,3 +69,6 @@ manifest:
       label: "Gusti: decennio"
     half_life:
       label: "Giorni perché una visione conti per metà"
+  tasks:
+    plan: "Creare i piani di consigli in sospeso"
+    warm: "Riempire le liste TMDB del giorno"

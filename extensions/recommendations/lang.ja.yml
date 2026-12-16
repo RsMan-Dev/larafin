@@ -69,3 +69,6 @@ manifest:
       label: "好み：年代"
     half_life:
       label: "視聴が半分の重みになるまでの日数"
+  tasks:
+    plan: "保留中のおすすめプランを作成"
+    warm: "その日の TMDB リストを更新"

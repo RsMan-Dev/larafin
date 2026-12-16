@@ -69,3 +69,6 @@ manifest:
       label: "Gustos: década"
     half_life:
       label: "Días para que una reproducción cuente a la mitad"
+  tasks:
+    plan: "Crear los planes de recomendación pendientes"
+    warm: "Llenar las listas de TMDB del día"

@@ -69,3 +69,6 @@ manifest:
       label: "喜好：年代"
     half_life:
       label: "一次观看计入一半权重所需天数"
+  tasks:
+    plan: "生成待处理的推荐计划"
+    warm: "填充当天的 TMDB 列表"

@@ -69,3 +69,6 @@ manifest:
       label: "Gusta: dekada"
     half_life:
       label: "Dni, po których obejrzenie liczy się w połowie"
+  tasks:
+    plan: "Utwórz oczekujące plany rekomendacji"
+    warm: "Uzupełnij listy TMDB na dziś"

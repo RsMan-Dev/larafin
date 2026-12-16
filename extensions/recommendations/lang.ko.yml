@@ -69,3 +69,6 @@ manifest:
       label: "취향: 연대"
     half_life:
       label: "시청 기록의 절반 가중치가 남는 기간(일)"
+  tasks:
+    plan: "대기 중인 추천 계획 만들기"
+    warm: "오늘의 TMDB 목록 채우기"

@@ -69,3 +69,6 @@ manifest:
       label: "Goûts : décennie"
     half_life:
       label: "Jours pour qu'un visionnage compte pour moitié"
+  tasks:
+    plan: "Établir les plans de recommandation en attente"
+    warm: "Remplir les listes TMDB du jour"

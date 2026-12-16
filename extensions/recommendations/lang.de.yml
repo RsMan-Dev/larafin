@@ -69,3 +69,6 @@ manifest:
       label: "Vorlieben: Jahrzehnt"
     half_life:
       label: "Tage, bis ein Ansehen nur noch halb zählt"
+  tasks:
+    plan: "Ausstehende Empfehlungspläne erstellen"
+    warm: "Die TMDB-Listen des Tages füllen"

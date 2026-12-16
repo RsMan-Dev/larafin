@@ -69,3 +69,6 @@ manifest:
       label: "Smaak: decennium"
     half_life:
       label: "Dagen tot een bekijk-beurt telt voor de helft"
+  tasks:
+    plan: "Openstaande aanbevelingsplannen maken"
+    warm: "De TMDB-lijsten van de dag vullen"
