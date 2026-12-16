@@ -200,6 +200,7 @@ pub async fn youtube(Authenticated(_me): Authenticated<User>, Params((id, key)):
             Ok(response)
         }
         youtube::Video::Coming => Ok(StatusCode::ACCEPTED.into_response()),
+        youtube::Video::Failed => Ok(StatusCode::SERVICE_UNAVAILABLE.into_response()),
         youtube::Video::Missing => Err(laravel::abort(404)),
     }
 }

@@ -203,12 +203,18 @@ function park() {
 }
 
 /** The trailer as the server keeps it, a plain video in the card: none of the embed's chrome, no embed to boot. 'gone' when
- * YouTube no longer has it; null while the server is still fetching it or cannot, the embed then plays it; else the undo.
+ * YouTube no longer has it; null when the server cannot get it (or not within 30 s), the embed then plays it; else the undo.
  * `still` says the card still wants it. */
 async function local(host, media, key, still) {
     const path = `/extensions/${host.id}/youtube/${key}`;
     // HEAD only says whether it is there: the video reads it in ranges and starts on its first bytes, not after the whole file.
-    const answer = await host.api(path, { method: 'HEAD' }).catch(() => null);
+    // While yt-dlp fetches it (a few seconds), asked again every second: the embed only for a copy the server cannot get.
+    let answer = null;
+    for (let tries = 0; tries < 30 && still(); tries++) {
+        if (tries) await new Promise((done) => setTimeout(done, 1000));
+        answer = await host.api(path, { method: 'HEAD' }).catch(() => null);
+        if (!answer || answer.status !== 202) break;
+    }
     if (answer && answer.status === 404) return 'gone';
     if (!answer || answer.status !== 200 || !still()) return null;
     const video = playVideo(media, host.url(path));
@@ -268,9 +274,9 @@ function popup(host, id, first) {
     };
     const attempt = async (key) => {
         if (key.startsWith('local:')) return video(host.url(`/Videos/${key.slice(6)}/stream?static=true`), () => next(key));
-        // The server's copy while yt-dlp fetches it, for 20 s at most: past that, the embed.
-        for (let tries = 0; tries < 10 && !closed; tries++) {
-            if (tries) await new Promise((done) => setTimeout(done, 2000));
+        // The server's copy while yt-dlp fetches it, for 30 s at most: past that, or when it cannot, the embed.
+        for (let tries = 0; tries < 30 && !closed; tries++) {
+            if (tries) await new Promise((done) => setTimeout(done, 1000));
             const path = `/extensions/${host.id}/youtube/${key}`;
             const answer = await host.api(path, { method: 'HEAD' }).catch(() => null);
             if (closed || !answer || answer.status === 202) continue;

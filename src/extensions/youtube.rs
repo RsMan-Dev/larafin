@@ -26,6 +26,8 @@ const BACKOFF: [Duration; 3] = [Duration::from_secs(5), Duration::from_secs(15),
 pub enum Video {
     Ready(PathBuf),
     Coming,
+    /// yt-dlp could not fetch it within the day: the embed plays it.
+    Failed,
     Missing,
 }
 
@@ -95,7 +97,7 @@ pub async fn video(key: &str) -> Video {
     if tokio::fs::metadata(&file).await.is_ok() {
         return Video::Ready(file);
     }
-    for (mark, answer) in [("gone", Video::Missing), ("failed", Video::Coming)] {
+    for (mark, answer) in [("gone", Video::Missing), ("failed", Video::Failed)] {
         if let Ok(at) = tokio::fs::metadata(dir.join(format!("{key}.{mark}"))).await.and_then(|m| m.modified())
             && at.elapsed().is_ok_and(|age| age < RETRY)
         {
