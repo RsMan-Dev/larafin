@@ -187,7 +187,7 @@ fn plan(user: &str, settings: &Settings, views: &[String]) -> Result<(Vec<Vec<Sh
     let day = today();
     let hidden: HashSet<String> = marks("hidden", user).into_iter().map(|(id, _)| id).collect();
     let mut shown: HashMap<String, u32> = host::get(&format!("shown:{user}")).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
-    let listing: Listing = api(&format!("/Items?Recursive=true&IncludeItemTypes=Movie,Series&EnableImages=false&EnableUserData=true&Fields={FIELDS}"))?;
+    let listing: Listing = api(&format!("/Items?Recursive=true&IncludeItemTypes=Movie,Series&EnableImages=false&EnableUserData=true&Fields={FIELDS}&userId={user}"))?;
     let items: Vec<Item> = listing.items.into_iter().map(|d| Item::from(d, day, &hidden)).collect();
     let known: HashSet<&str> = items.iter().map(|i| i.id.as_str()).collect();
     let before = shown.len();
@@ -215,7 +215,7 @@ fn plan(user: &str, settings: &Settings, views: &[String]) -> Result<(Vec<Vec<Sh
     }
     let index: HashMap<&str, usize> = items.iter().enumerate().map(|(n, i)| (i.id.as_str(), n)).collect();
     for view in views {
-        let latest: Vec<Dto> = api(&format!("/Items/Latest?ParentId={view}&Limit=16&EnableImages=false")).unwrap_or_default();
+        let latest: Vec<Dto> = api(&format!("/Items/Latest?ParentId={view}&Limit=16&EnableImages=false&userId={user}")).unwrap_or_default();
         let picked: Vec<usize> = latest.iter().filter_map(|d| index.get(d.id.as_str()).copied()).collect();
         let score = if picked.is_empty() { 0.0 } else { builder.rank(&picked) };
         all.push(Shelf { key: format!("latest:{view}"), title: String::new(), items: Vec::new(), picked: Vec::new(), score });

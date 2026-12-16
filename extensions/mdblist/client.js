@@ -5,6 +5,14 @@ const refill = (el, ...nodes) => {
 };
 
 const tag = (name, text, className) => Object.assign(document.createElement(name), className ? { className } : {}, text ? { textContent: text } : {});
+const navLink = (href, icon, label) => {
+    const a = Object.assign(document.createElement('a'), { className: 'drawer-entry', href });
+    a.dataset.nav = '';
+    const i = Object.assign(document.createElement('span'), { className: 'material-icons mr-4 text-muted', textContent: icon });
+    i.setAttribute('aria-hidden', 'true');
+    a.append(i, Object.assign(document.createElement('span'), { className: 'truncate', textContent: label }));
+    return a;
+};
 const button = (text, onClick) => {
     const b = Object.assign(tag('button', text, 'focusable'), { type: 'button', onclick: onClick });
     b.dataset.nav = '';
@@ -14,13 +22,13 @@ const button = (text, onClick) => {
 export default function (host) {
     const t = (key) => host.t(key);
     host.slot('admin.links', (el) => {
-        const link = Object.assign(document.createElement('a'), { className: 'menu-item', href: '/web/extensions/mdblist/', textContent: t('title') });
-        link.dataset.nav = '';
+        const link = navLink('/web/extensions/mdblist/', 'format_list_numbered', t('title'));
         el.append(link);
+        return () => link.remove();
     });
     host.page((el) => {
         const box = tag('div', 'mx-auto max-w-6xl px-4 py-6');
-        const note = tag('p');
+        const note = tag('p', '', 'wide');
         const request = (method, path, body) =>
             host.fetch(path, { method, headers: body === undefined ? {} : { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) })
                 .then((r) => (r.ok ? (r.status === 204 ? null : r.json()) : r.text().then((m) => Promise.reject(m))));
@@ -30,7 +38,7 @@ export default function (host) {
             refill(box, tag('p', t('loading')));
             request('GET', '/lists').then((all) => {
                 refill(box, 
-                    tag('h1', 'section-title', t('title')),
+                    tag('h1', t('title'), 'section-title'),
                     tag('p', t('ownNote')),
                     button(t('new'), () => editor(null)),
                     button(t('syncNow'), () => request('POST', '/sync').then(() => { note.textContent = t('syncing'); list(); }, failed)),
@@ -54,18 +62,18 @@ export default function (host) {
         function editor(item) {
             note.textContent = '';
             const draft = item ? { ...item } : { id: '', source: '', name: '' };
-            const field = (key, label) => [
-                tag('label', label),
-                Object.assign(tag('input', '', 'focusable'), { type: 'text', value: draft[key], oninput: (e) => (draft[key] = e.target.value) }),
-            ];
+            const field = (key, label, ...more) => {
+                const el = tag('label', label, 'form-field');
+                el.append(Object.assign(tag('input', '', 'focusable'), { type: 'text', value: draft[key], oninput: (e) => (draft[key] = e.target.value) }), ...more);
+                return el;
+            };
+            const actions = tag('div', '', 'form-actions');
+            actions.append(button(t('save'), () => request('POST', '/lists', { id: draft.id, source: draft.source, name: draft.name }).then(list, failed)), button(t('cancel'), list));
+            const grid = tag('div', '', 'form-grid');
+            grid.append(field('source', t('source'), tag('small', t('sourceHelp'))), field('name', t('name')), actions, note);
             refill(box, 
-                tag('h1', 'section-title', t('title')),
-                tag('p', t('sourceHelp')),
-                ...field('source', t('source')),
-                ...field('name', t('name')),
-                button(t('save'), () => request('POST', '/lists', { id: draft.id, source: draft.source, name: draft.name }).then(list, failed)),
-                button(t('cancel'), list),
-                note,
+                tag('h1', t('title'), 'section-title'),
+                grid,
             );
         }
 

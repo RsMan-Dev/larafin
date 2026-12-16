@@ -10,6 +10,14 @@ const DAYS = [7, 30, 90, 365];
 const WEEK = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 
 const tag = (name, className, text) => Object.assign(document.createElement(name), className ? { className } : {}, text == null ? {} : { textContent: text });
+const navLink = (href, icon, label) => {
+    const a = Object.assign(document.createElement('a'), { className: 'drawer-entry', href });
+    a.dataset.nav = '';
+    const i = Object.assign(document.createElement('span'), { className: 'material-icons mr-4 text-muted', textContent: icon });
+    i.setAttribute('aria-hidden', 'true');
+    a.append(i, Object.assign(document.createElement('span'), { className: 'truncate', textContent: label }));
+    return a;
+};
 
 const hours = (h) => `${h.toFixed(1)} h`;
 
@@ -17,10 +25,12 @@ function bars(rows) {
     const max = Math.max(0, ...rows.map((r) => r.hours));
     const list = tag('div');
     for (const r of rows) {
-        const line = tag('div');
+        const line = tag('div', 'flex items-center gap-3 py-0.5 text-sm');
+        const track = tag('div', 'flex-1');
         const fill = tag('div');
         fill.style.cssText = `height:.6rem;border-radius:.3rem;opacity:.6;background:currentColor;width:${max ? (r.hours / max) * 100 : 0}%`;
-        line.append(tag('span', '', r.label), fill, tag('span', '', `${hours(r.hours)} · ${r.plays}`));
+        track.append(fill);
+        line.append(tag('span', 'w-32 shrink-0 truncate', r.label), track, tag('span', 'w-28 shrink-0 text-right text-muted', `${hours(r.hours)} · ${r.plays}`));
         list.append(line);
     }
     return list;
@@ -65,7 +75,7 @@ function page(host, s, h, state, reload) {
         select([['', t('allUsers')], ...s.users.map((u) => [u.id, u.name])], state.user, (v) => reload(state.days, v)),
         tag('p', '', `${t('total')}: ${hours(s.total.hours)} · ${s.total.plays}`),
         ...section(host, 'byUser', bars(s.users.map((u) => ({ label: u.name, hours: u.hours, plays: u.plays })))),
-        ...section(host, 'topItems', table(['', 'hours', 'plays'], s.items.map((i) => [i.series ? `${i.series} · ${i.name}` : i.name, hours(i.hours), i.plays]))),
+        ...section(host, 'topItems', table(['', t('hours'), t('plays')], s.items.map((i) => [i.series ? `${i.series} · ${i.name}` : i.name, hours(i.hours), i.plays]))),
         ...section(host, 'byDay', bars(s.days.map((d) => ({ label: d.date, hours: d.hours, plays: d.plays })))),
         ...section(host, 'byHour', bars(s.hours.map((d) => ({ label: `${d.hour}h`, hours: d.hours, plays: d.plays })))),
         ...section(host, 'byWeekday', bars(s.weekdays.map((d) => ({ label: t(WEEK[d.weekday]), hours: d.hours, plays: d.plays })))),
@@ -85,9 +95,9 @@ function page(host, s, h, state, reload) {
 
 export default function (host) {
     host.slot('admin.links', (el) => {
-        const link = Object.assign(document.createElement('a'), { className: 'menu-item', href: '/web/extensions/playback-stats/', textContent: host.t('title') });
-        link.dataset.nav = '';
+        const link = navLink('/web/extensions/playback-stats/', 'insights', host.t('title'));
         el.append(link);
+        return () => link.remove();
     });
     host.page((el) => {
         const box = tag('div', 'mx-auto max-w-5xl px-4 py-6');

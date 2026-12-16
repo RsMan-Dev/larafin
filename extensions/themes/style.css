@@ -1,0 +1,4 @@
+button[aria-pressed='true'] {
+    background: rgb(var(--c-accent));
+    color: rgb(var(--c-on-accent));
+}

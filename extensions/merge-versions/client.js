@@ -7,12 +7,20 @@ const refill = (el, ...nodes) => {
 };
 
 const tag = (name, className, text) => Object.assign(document.createElement(name), className ? { className } : {}, text == null ? {} : { textContent: text });
+const navLink = (href, icon, label) => {
+    const a = Object.assign(document.createElement('a'), { className: 'drawer-entry', href });
+    a.dataset.nav = '';
+    const i = Object.assign(document.createElement('span'), { className: 'material-icons mr-4 text-muted', textContent: icon });
+    i.setAttribute('aria-hidden', 'true');
+    a.append(i, Object.assign(document.createElement('span'), { className: 'truncate', textContent: label }));
+    return a;
+};
 
 export default function (host) {
     host.slot('admin.links', (el) => {
-        const link = Object.assign(document.createElement('a'), { className: 'menu-item', href: '/web/extensions/merge-versions/', textContent: host.t('title') });
-        link.dataset.nav = '';
+        const link = navLink('/web/extensions/merge-versions/', 'merge_type', host.t('title'));
         el.append(link);
+        return () => link.remove();
     });
     host.page((el) => {
         const box = tag('div', 'mx-auto max-w-5xl px-4 py-6');

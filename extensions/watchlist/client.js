@@ -5,6 +5,14 @@ const SORTS = ['added', 'title'];
 const BATCH = 100;
 
 const tag = (name, className, text) => Object.assign(document.createElement(name), className ? { className } : {}, text == null ? {} : { textContent: text });
+const navLink = (href, icon, label) => {
+    const a = Object.assign(document.createElement('a'), { className: 'drawer-entry', href });
+    a.dataset.nav = '';
+    const i = Object.assign(document.createElement('span'), { className: 'material-icons mr-4 text-muted', textContent: icon });
+    i.setAttribute('aria-hidden', 'true');
+    a.append(i, Object.assign(document.createElement('span'), { className: 'truncate', textContent: label }));
+    return a;
+};
 
 export default function (host) {
     const t = host.t;
@@ -13,8 +21,7 @@ export default function (host) {
     const json = (r) => (r.ok ? r.json() : Promise.reject(r.status));
 
     host.slot('nav.links', (el) => {
-        const link = Object.assign(tag('a', 'menu-item', t('title')), { href: '/web/extensions/watchlist/' });
-        link.dataset.nav = '';
+        const link = navLink('/web/extensions/watchlist/', 'bookmark', t('title'));
         el.append(link);
         return () => link.remove();
     });
@@ -50,7 +57,7 @@ export default function (host) {
     host.page((el) => {
         const box = tag('div', 'mx-auto max-w-5xl px-4 py-6');
         el.append(box);
-        box.append(tag('h1', '', t('title')));
+        box.append(tag('h1', 'section-title', t('title')));
         Promise.all([host.fetch('/list').then(json), host.api('/Users/Me').then(json)]).then(
             ([list, me]) => library(box, list, me.Id),
             () => box.append(tag('p', 'empty', t('failed'))),
@@ -74,12 +81,12 @@ export default function (host) {
 
     function show(box, titles) {
         const grid = tag('div', 'wl-grid');
-        const sort = tag('select');
+        const sort = tag('select', 'mb-6');
         for (const s of SORTS) sort.append(Object.assign(tag('option', '', t(s === 'added' ? 'sortAdded' : 'sortTitle')), { value: s }));
         const option = Object.assign(tag('input'), { type: 'checkbox' });
         option.onchange = () => send('/options', 'PUT', { remove_when_watched: option.checked }).then((r) => r.ok || alert(t('failed')));
         send('/options').then(json).then((o) => (option.checked = o.remove_when_watched), () => undefined);
-        const label = tag('label', '', t('removeWatched'));
+        const label = tag('label', 'check mb-4', t('removeWatched'));
         label.prepend(option);
         const card = ({ entry, item }) => {
             const wrap = tag('div', 'wl-card');
@@ -106,6 +113,6 @@ export default function (host) {
         sort.onchange = draw;
         draw();
         box.textContent = '';
-        box.append(tag('h1', '', t('title')), label, sort, grid);
+        box.append(tag('h1', 'section-title', t('title')), label, sort, grid);
     }
 }

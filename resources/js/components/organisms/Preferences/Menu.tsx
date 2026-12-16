@@ -2,6 +2,7 @@ import { Link, router } from '../../../lib/inertia';
 import { createSignal, For } from 'solid-js';
 import { t } from '../../../lib/i18n';
 import Icon from '../../atoms/Icon';
+import Slot from '../../../extensions/Slot';
 
 const SECTIONS: [string, string, string][] = [
     ['profile', 'prefs.menu.profile', 'person'],
@@ -32,6 +33,8 @@ export default function Menu(props: { name: string; isAdmin: boolean }) {
                         </li>
                     )}
                 </For>
+                {/* extensions' own settings pages, one `a.menu-item` each */}
+                <Slot name="settings.links" />
                 {/* the Android app's own settings (video player type...), as jellyfin-web's "Client settings" */}
                 {shell()?.openClientSettings && (
                     <li>

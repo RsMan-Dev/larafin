@@ -2,7 +2,7 @@ import { defineConfig, presetWind3, transformerDirectives } from 'unocss';
 
 export default defineConfig({
     // Lazy page chunks are transformed after the CSS is emitted: scan the sources directly.
-    content: { filesystem: ['resources/js/**/*.{ts,tsx}'] },
+    content: { filesystem: ['resources/js/**/*.{ts,tsx}', 'extensions/*/client.js'] },
     presets: [presetWind3()],
     transformers: [transformerDirectives()],
     // Old Android WebViews (Jellyfin app): no `inset` shorthand before Chromium 87, no `in oklch` interpolation before 111.

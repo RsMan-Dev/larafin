@@ -252,6 +252,10 @@ pub async fn extension(_: Authenticated<User>, Params((id, path)): Params<(Strin
     inertia::render("Extension", props! { id => id, path => path })
 }
 
+pub async fn extension_home(_: Authenticated<User>, Params(id): Params<String>) -> Page {
+    inertia::render("Extension", props! { id => id, path => String::new() })
+}
+
 /// The queue and lyrics pages read the playing item client-side, so they take no props.
 pub async fn queue(_: Authenticated<User>) -> Page {
     inertia::render("Queue", ())

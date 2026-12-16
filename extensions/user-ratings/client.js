@@ -6,6 +6,14 @@ const BATCH = 100;
 const STEPS = { ArrowRight: 1, ArrowLeft: -1 };
 
 const tag = (name, className, text) => Object.assign(document.createElement(name), className ? { className } : {}, text == null ? {} : { textContent: text });
+const navLink = (href, icon, label) => {
+    const a = Object.assign(document.createElement('a'), { className: 'drawer-entry', href });
+    a.dataset.nav = '';
+    const i = Object.assign(document.createElement('span'), { className: 'material-icons mr-4 text-muted', textContent: icon });
+    i.setAttribute('aria-hidden', 'true');
+    a.append(i, Object.assign(document.createElement('span'), { className: 'truncate', textContent: label }));
+    return a;
+};
 const num = (v) => v.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const starClass = (value, i) => 'ur-star' + (value >= 2 * i + 2 ? ' ur-on' : value === 2 * i + 1 ? ' ur-half' : '');
 const stars = (value) => [0, 1, 2, 3, 4].map((i) => tag('span', starClass(value, i), '★'));
@@ -18,8 +26,7 @@ export default function (host) {
     const fail = (status) => alert(t(status === 409 ? 'full' : 'failed'));
 
     host.slot('nav.links', (el) => {
-        const link = Object.assign(tag('a', 'menu-item', t('title')), { href: '/web/extensions/user-ratings/' });
-        link.dataset.nav = '';
+        const link = navLink('/web/extensions/user-ratings/', 'star', t('title'));
         el.append(link);
         return () => link.remove();
     });
@@ -84,7 +91,7 @@ export default function (host) {
     host.page((el) => {
         const box = tag('div', 'mx-auto max-w-5xl px-4 py-6');
         el.append(box);
-        box.append(tag('h1', '', t('title')));
+        box.append(tag('h1', 'section-title', t('title')));
         Promise.all([host.fetch('/mine').then(json), host.api('/Users/Me').then(json)]).then(
             ([list, me]) => library(box, list, me.Id),
             () => box.append(tag('p', 'empty', t('failed'))),
@@ -106,7 +113,7 @@ export default function (host) {
 
     function show(box, rated) {
         const grid = tag('div', 'ur-grid');
-        const sort = tag('select');
+        const sort = tag('select', 'mb-6');
         for (const s of SORTS) sort.append(Object.assign(tag('option', '', t(s === 'rating' ? 'sortRating' : 'sortDate')), { value: s }));
         const card = ({ entry, item }) => {
             const wrap = tag('div', 'ur-card');
@@ -132,6 +139,6 @@ export default function (host) {
         sort.onchange = draw;
         draw();
         box.textContent = '';
-        box.append(tag('h1', '', t('title')), sort, grid);
+        box.append(tag('h1', 'section-title', t('title')), sort, grid);
     }
 }

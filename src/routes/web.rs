@@ -31,6 +31,8 @@ pub fn routes(route: &mut Router) {
         route.post("/web/items/{id}/progress", web::progress);
         route.get("/web/search", web::search);
         route.get("/web/extensions/{id}/{*path}", web::extension);
+        // `{*path}` needs a segment: the page's own address, `/web/extensions/{id}/`, has none.
+        route.get("/web/extensions/{id}/", web::extension_home);
         route.get("/web/queue", web::queue);
         route.get("/web/lyrics", web::lyrics);
         route.get("/web/livetv", async || Redirect::to("/web/livetv/programs"));

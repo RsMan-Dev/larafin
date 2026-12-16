@@ -2,19 +2,26 @@
 
 const tag = (name, text, className) => Object.assign(document.createElement(name), className ? { className } : {}, text ? { textContent: text } : {});
 const json = (r) => (r.ok ? r.json() : Promise.reject(r.status));
+const navLink = (href, icon, label) => {
+    const a = Object.assign(document.createElement('a'), { className: 'drawer-entry', href });
+    a.dataset.nav = '';
+    const i = Object.assign(document.createElement('span'), { className: 'material-icons mr-4 text-muted', textContent: icon });
+    i.setAttribute('aria-hidden', 'true');
+    a.append(i, Object.assign(document.createElement('span'), { className: 'truncate', textContent: label }));
+    return a;
+};
 
 export default function (host) {
     const t = host.t;
 
     host.slot('admin.links', (el) => {
-        const link = Object.assign(tag('a', t('title'), 'menu-item'), { href: '/web/extensions/cinema-mode/' });
-        link.dataset.nav = '';
+        const link = navLink('/web/extensions/cinema-mode/', 'theaters', t('title'));
         el.append(link);
         return () => link.remove();
     });
 
     host.page((el) => {
-        const box = tag('div', '', 'mx-auto max-w-2xl px-4 py-6');
+        const box = tag('div', '', 'mx-auto max-w-6xl px-4 py-6');
         el.append(box);
         box.append(tag('h1', t('title'), 'section-title'));
         Promise.all([
@@ -28,7 +35,7 @@ export default function (host) {
     });
 
     function form(box, saved, sets, folders) {
-        const note = tag('p', '', 'mt-4');
+        const note = tag('p', '', 'wide');
         const number = Object.assign(tag('input', '', 'focusable'), { type: 'number', min: 0, max: 5, step: 1, value: saved.trailers });
         const unwatched = Object.assign(tag('input', '', 'focusable'), { type: 'checkbox', checked: saved.unwatched_only });
         const episodes = Object.assign(tag('input', '', 'focusable'), { type: 'checkbox', checked: saved.episodes });
@@ -53,21 +60,24 @@ export default function (host) {
             );
         };
 
-        box.append(
-            tag('p', t('help'), 'text-soft'),
-            row(t('trailers'), number),
-            row(t('unwatchedOnly'), unwatched),
-            row(t('episodes'), episodes),
-            row(t('preroll'), select),
-            tag('p', t('prerollHelp'), 'text-soft'),
-            save,
-            note,
-        );
+        const checks = tag('div', '', 'form-checks');
+        checks.append(check(unwatched, t('unwatchedOnly')), check(episodes, t('episodes')));
+        const actions = tag('div', '', 'form-actions');
+        actions.append(save);
+        const grid = tag('div', '', 'form-grid');
+        grid.append(field(t('trailers'), number), checks, field(t('preroll'), select, tag('small', t('prerollHelp'))), actions, note);
+        box.append(tag('p', t('help'), 'text-soft'), grid);
     }
 }
 
-function row(text, input) {
-    const label = tag('label', '', 'form-field');
-    label.append(tag('span', text), input);
+function field(text, ...controls) {
+    const label = tag('label', text, 'form-field');
+    label.append(...controls);
+    return label;
+}
+
+function check(input, text) {
+    const label = tag('label', '', 'check');
+    label.append(input, text);
     return label;
 }

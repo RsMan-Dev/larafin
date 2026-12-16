@@ -1,4 +1,4 @@
-// Simkl in the preferences: the user links the account with the code shown here, or unlinks it.
+// Simkl, linked from the preferences: the user links the account with the code shown here, or unlinks it.
 const tag = (name, text, className) => Object.assign(document.createElement(name), className ? { className } : {}, text ? { textContent: text } : {});
 const button = (text, onClick) => {
     const b = Object.assign(tag('button', text, 'focusable'), { type: 'button', onclick: onClick });
@@ -7,7 +7,19 @@ const button = (text, onClick) => {
 };
 
 export default async function (host) {
-    host.slot('settings.sections', (el) => {
+    host.slot('settings.links', (el) => {
+        const link = Object.assign(tag('a', '', 'menu-item'), { href: '/web/extensions/simkl/' });
+        link.dataset.nav = '';
+        const icon = tag('span', 'sync', 'material-icons mr-4 text-muted');
+        icon.setAttribute('aria-hidden', 'true');
+        link.append(icon, host.t('title'));
+        el.append(link);
+        return () => link.remove();
+    });
+    function settings(view) {
+        const el = tag('div', '', 'mx-auto max-w-2xl px-4 py-6');
+        view.append(el);
+        el.append(tag('h1', host.t('title'), 'section-title'));
         const box = tag('section', '', 'contents');
         el.append(box);
         let open = true;
@@ -18,12 +30,11 @@ export default async function (host) {
         };
         const failed = () => show(tag('div', host.t('failed'), 'alert'));
         const call = (method, path) => host.fetch(path, { method }).then((r) => (r.ok ? r.json() : Promise.reject(r.status)));
-        const heading = () => tag('h2', host.t('title'));
         function linked() {
-            show(heading(), tag('p', host.t('linked')), button(host.t('unlink'), unlink));
+            show(tag('p', host.t('linked')), button(host.t('unlink'), unlink));
         }
         function unlinked() {
-            show(heading(), tag('p', host.t('unlinked')), button(host.t('link'), link));
+            show(tag('p', host.t('unlinked')), button(host.t('link'), link));
         }
         function unlink() {
             call('POST', '/unlink').then(unlinked, failed);
@@ -31,7 +42,7 @@ export default async function (host) {
         function link() {
             call('POST', '/link').then((d) => {
                 const address = Object.assign(tag('a', d.verification_url), { href: d.verification_url, target: '_blank', rel: 'noopener' });
-                show(heading(), tag('p', host.t('enter')), address, tag('strong', d.user_code), tag('p', host.t('waiting')));
+                show(tag('p', host.t('enter')), address, tag('strong', d.user_code), tag('p', host.t('waiting')));
                 poll(Math.max(d.interval || 5, 1) * 1000);
             }, failed);
         }
@@ -48,5 +59,6 @@ export default async function (host) {
             open = false;
             clearTimeout(timer);
         };
-    });
+    }
+    host.page(settings);
 }

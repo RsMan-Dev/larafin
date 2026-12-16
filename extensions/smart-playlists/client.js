@@ -1,4 +1,4 @@
-// Smart playlists in the preferences: each list's rules, sort and limit; its playlist is refreshed on demand.
+// Smart playlists, linked from the preferences: each list's rules, sort and limit; its playlist is refreshed on demand.
 const tag = (name, text, className) => Object.assign(document.createElement(name), className ? { className } : {}, text ? { textContent: text } : {});
 const button = (text, onClick) => {
     const b = Object.assign(tag('button', text, 'focusable'), { type: 'button', onclick: onClick });
@@ -10,6 +10,12 @@ const select = (options, current, label, onChange) => {
     s.append(...options.map((o) => Object.assign(tag('option', label(o)), { value: o, selected: o === current })));
     s.onchange = (e) => onChange(e.target.value);
     return s;
+};
+
+const field = (text, ...controls) => {
+    const label = tag('label', text, 'form-field');
+    label.append(...controls);
+    return label;
 };
 
 const FIELDS = {
@@ -28,7 +34,19 @@ const SORTABLE = Object.keys(FIELDS).filter((f) => ['text', 'number', 'date'].in
 const MEDIA = ['Movie', 'Series', 'Episode', 'Audio'];
 
 export default async function (host) {
-    host.slot('settings.sections', (el) => {
+    host.slot('settings.links', (el) => {
+        const link = Object.assign(tag('a', '', 'menu-item'), { href: '/web/extensions/smart-playlists/' });
+        link.dataset.nav = '';
+        const icon = tag('span', 'playlist_add_check', 'material-icons mr-4 text-muted');
+        icon.setAttribute('aria-hidden', 'true');
+        link.append(icon, host.t('title'));
+        el.append(link);
+        return () => link.remove();
+    });
+    function settings(view) {
+        const el = tag('div', '', 'mx-auto max-w-6xl px-4 py-6');
+        view.append(el);
+        el.append(tag('h1', host.t('title'), 'section-title'));
         const box = tag('section', '', 'contents');
         el.append(box);
         let open = true;
@@ -37,8 +55,7 @@ export default async function (host) {
             box.textContent = '';
             box.append(...nodes);
         };
-        const heading = () => tag('h2', host.t('title'));
-        const failed = () => show(heading(), tag('div', host.t('failed'), 'alert'));
+        const failed = () => show(tag('div', host.t('failed'), 'alert'));
         const request = (method, path, body) =>
             host.fetch(path, { method, headers: body === undefined ? {} : { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) })
                 .then((r) => (r.ok ? (r.status === 204 ? null : r.json()) : r.text().then((t) => Promise.reject(t))));
@@ -46,7 +63,7 @@ export default async function (host) {
         function lists() {
             request('GET', '/lists').then((all) => {
                 const note = tag('p');
-                show(heading(), button(host.t('new'), () => editor(null)), note, ...(all.length ? all.map((d) => row(d, note)) : [tag('p', host.t('empty'))]));
+                show(button(host.t('new'), () => editor(null)), note, ...(all.length ? all.map((d) => row(d, note)) : [tag('p', host.t('empty'))]));
             }, failed);
         }
 
@@ -63,8 +80,8 @@ export default async function (host) {
 
         function editor(def) {
             const draft = def ? JSON.parse(JSON.stringify(def)) : { id: '', name: '', media: 'Movie', rules: [], match: 'all', sort: { field: 'Name', order: 'asc' }, limit: null };
-            const message = tag('div', '', 'alert');
-            const rulesBox = tag('div');
+            const message = Object.assign(tag('div', '', 'alert'), { hidden: true });
+            const rulesBox = tag('div', '', 'wide');
             const redraw = () => {
                 rulesBox.textContent = '';
                 rulesBox.append(...draft.rules.map((rule, i) => ruleRow(rule, i)), button(host.t('ruleAdd'), () => (draft.rules.push({ field: 'Name', op: 'equals', value: '' }), redraw())));
@@ -87,28 +104,24 @@ export default async function (host) {
             };
             const save = () => {
                 const limit = draft.limit === null || draft.limit === '' ? null : Number(draft.limit);
-                request('POST', '/lists', { ...draft, limit }).then(lists, (text) => (message.textContent = `${host.t('failed')} ${text}`));
+                request('POST', '/lists', { ...draft, limit }).then(lists, (text) => Object.assign(message, { hidden: false, textContent: `${host.t('failed')} ${text}` }));
             };
             redraw();
-            show(
-                heading(),
-                tag('p', host.t('name')),
-                Object.assign(tag('input', '', 'focusable'), { type: 'text', value: draft.name, oninput: (e) => (draft.name = e.target.value) }),
-                tag('p', host.t('media')),
-                select(MEDIA, draft.media, (m) => host.t('media_' + m), (m) => (draft.media = m)),
-                tag('p', host.t('rules')),
+            const actions = tag('div', '', 'form-actions');
+            actions.append(button(host.t('save'), save), button(host.t('cancel'), lists));
+            const form = tag('div', '', 'form-grid');
+            form.append(
+                field(host.t('name'), Object.assign(tag('input', '', 'focusable'), { type: 'text', value: draft.name, oninput: (e) => (draft.name = e.target.value) })),
+                field(host.t('media'), select(MEDIA, draft.media, (m) => host.t('media_' + m), (m) => (draft.media = m))),
+                tag('h2', host.t('rules'), 'form-section'),
                 rulesBox,
-                tag('p', host.t('match')),
-                select(['all', 'any'], draft.match, (m) => host.t('match_' + m), (m) => (draft.match = m)),
-                tag('p', host.t('sort')),
-                select(SORTABLE, draft.sort.field, (f) => host.t('field_' + f), (f) => (draft.sort.field = f)),
-                select(['asc', 'desc'], draft.sort.order, (o) => host.t(o), (o) => (draft.sort.order = o)),
-                tag('p', host.t('limit')),
-                Object.assign(tag('input', '', 'focusable'), { type: 'number', min: 1, value: draft.limit == null ? '' : draft.limit, oninput: (e) => (draft.limit = e.target.value) }),
+                field(host.t('match'), select(['all', 'any'], draft.match, (m) => host.t('match_' + m), (m) => (draft.match = m))),
+                field(host.t('sort'), select(SORTABLE, draft.sort.field, (f) => host.t('field_' + f), (f) => (draft.sort.field = f)), select(['asc', 'desc'], draft.sort.order, (o) => host.t(o), (o) => (draft.sort.order = o))),
+                field(host.t('limit'), Object.assign(tag('input', '', 'focusable'), { type: 'number', min: 1, value: draft.limit == null ? '' : draft.limit, oninput: (e) => (draft.limit = e.target.value) })),
                 message,
-                button(host.t('save'), save),
-                button(host.t('cancel'), lists),
+                actions,
             );
+            show(form);
         }
 
         show(tag('p', host.t('loading')));
@@ -116,5 +129,6 @@ export default async function (host) {
         return () => {
             open = false;
         };
-    });
+    }
+    host.page(settings);
 }

@@ -1,4 +1,4 @@
-// Keyboard shortcuts and a random title button, each switched on by the user under Improvements in the preferences.
+// Keyboard shortcuts and a random title button, each switched on by the user on the Improvements page, linked from the preferences.
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 3.5, 4]; // the speeds of the player's menu
 const FRAME = 1 / 30; // seconds a paused frame step moves
 const EDITABLE = 'input, textarea, select, [contenteditable]';
@@ -96,16 +96,18 @@ function navLink(el) {
 }
 
 function settings(el) {
-    const box = tag('section', '', 'contents enhanced-prefs');
+    const box = tag('section', '', 'form-grid enhanced-prefs');
+    const checks = tag('div', '', 'form-checks');
     const switches = [['shortcuts', 'shortcuts'], ['random', 'randomSwitch']].map(([key, name]) => {
-        const input = Object.assign(tag('input'), { type: 'checkbox', checked: prefs[key] });
+        const input = Object.assign(tag('input', '', 'focusable'), { type: 'checkbox', checked: prefs[key] });
         input.dataset.nav = '';
         input.addEventListener('change', () => save(key, input.checked, input));
-        const label = tag('label', '', 'focusable');
+        const label = tag('label', '', 'check');
         label.append(input, t(name));
         return label;
     });
-    box.append(tag('h2', t('title')), ...switches);
+    checks.append(...switches);
+    box.append(checks);
     el.append(box);
     return () => box.remove();
 }
@@ -116,7 +118,21 @@ export default function (host) {
     host.fetch('/prefs').then((r) => (r.ok ? r.json() : prefs)).then(apply, () => undefined);
     window.addEventListener('keydown', onKey);
     host.slot('nav.links', navLink);
-    host.slot('settings.sections', settings);
+    host.slot('settings.links', (el) => {
+        const link = Object.assign(tag('a', '', 'menu-item'), { href: '/web/extensions/enhanced/' });
+        link.dataset.nav = '';
+        const icon = tag('span', 'tune', 'material-icons mr-4 text-muted');
+        icon.setAttribute('aria-hidden', 'true');
+        link.append(icon, t('title'));
+        el.append(link);
+        return () => link.remove();
+    });
+    host.page((view) => {
+        const el = tag('div', '', 'mx-auto max-w-6xl px-4 py-6');
+        view.append(el);
+        el.append(tag('h1', t('title'), 'section-title'));
+        return settings(el);
+    });
     host.slot('player.controls', (el, ctx) => {
         video = ctx && ctx.video ? ctx.video() : null;
         window.addEventListener('keydown', onPlayerKey);

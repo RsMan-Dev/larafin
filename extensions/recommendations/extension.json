@@ -4,7 +4,7 @@
     "version": "1.0.0",
     "api": 1,
     "description": "Shelves picked for each user from what they watched, liked and left, mixed with the library's own shelves; outside popularity from TMDB.",
-    "permissions": ["http", "api"],
+    "permissions": ["http", "api", "admin"],
     "hooks": ["routes", "events", "tasks"],
     "events": ["playback-stop"],
     "tasks": [

@@ -1,4 +1,4 @@
-// Last.fm in the preferences: the user links the account on Last.fm's page, unlinks it, or imports the tracks they loved.
+// Last.fm, linked from the preferences: the user links the account on Last.fm's page, unlinks it, or imports the tracks they loved.
 const refill = (el, ...nodes) => {
     while (el.firstChild) el.removeChild(el.firstChild);
     nodes.forEach((n) => el.appendChild(n));
@@ -12,7 +12,19 @@ const button = (text, onClick) => {
 };
 
 export default async function (host) {
-    host.slot('settings.sections', (el) => {
+    host.slot('settings.links', (el) => {
+        const link = Object.assign(tag('a', '', 'menu-item'), { href: '/web/extensions/lastfm/' });
+        link.dataset.nav = '';
+        const icon = tag('span', 'music_note', 'material-icons mr-4 text-muted');
+        icon.setAttribute('aria-hidden', 'true');
+        link.append(icon, host.t('title'));
+        el.append(link);
+        return () => link.remove();
+    });
+    function settings(view) {
+        const el = tag('div', '', 'mx-auto max-w-6xl px-4 py-6');
+        view.append(el);
+        el.append(tag('h1', host.t('title'), 'section-title'));
         const box = tag('section', '', 'contents');
         el.append(box);
         let open = true;
@@ -25,15 +37,18 @@ export default async function (host) {
         const failed = () => show(tag('div', host.t('failed'), 'alert'));
         const call = (method, path, body) =>
             host.fetch(path, { method, headers: { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) }).then((r) => (r.ok ? r.json() : Promise.reject(r.status)));
-        const heading = () => tag('h2', host.t('title'));
         function linked(s) {
-            const loved = Object.assign(tag('input'), { type: 'checkbox', checked: s.import_loved, onchange: (e) => call('POST', '/options', { import_loved: e.target.checked }).catch(failed) });
-            const option = tag('label', host.t('loved'));
+            const loved = Object.assign(tag('input', '', 'focusable'), { type: 'checkbox', checked: s.import_loved, onchange: (e) => call('POST', '/options', { import_loved: e.target.checked }).catch(failed) });
+            const option = tag('label', host.t('loved'), 'check');
             option.prepend(loved);
-            show(heading(), tag('p', host.t('linked')), tag('strong', s.name), option, button(host.t('unlink'), unlink));
+            const actions = tag('div', '', 'form-actions');
+            actions.append(button(host.t('unlink'), unlink));
+            const grid = tag('div', '', 'form-grid');
+            grid.append(tag('p', host.t('linked'), 'wide'), tag('strong', s.name, 'wide'), option, actions);
+            show(grid);
         }
         function unlinked() {
-            show(heading(), tag('p', host.t('unlinked')), button(host.t('link'), link));
+            show(tag('p', host.t('unlinked')), button(host.t('link'), link));
         }
         function unlink() {
             call('POST', '/unlink').then(unlinked, failed);
@@ -44,7 +59,7 @@ export default async function (host) {
             call('POST', '/link').then((d) => {
                 if (page) page.location = d.url;
                 const address = Object.assign(tag('a', host.t('open')), { href: d.url, target: '_blank', rel: 'noopener' });
-                show(heading(), tag('p', host.t('approve')), address);
+                show(tag('p', host.t('approve')), address);
                 tries = 0;
                 poll();
             }, () => {
@@ -66,10 +81,12 @@ export default async function (host) {
             open = false;
             clearTimeout(timer);
         };
-    });
+    }
     // Last.fm's return: the page takes the state and token from its address, asks larafin to finish the link, and drops them from the address.
     host.page((el, path) => {
-        if (path.replace(/\/$/, '') !== 'callback') return;
+        const sub = path.replace(/\/$/, '');
+        if (sub === '') return settings(el);
+        if (sub !== 'callback') return;
         const box = tag('div', 'mx-auto max-w-5xl px-4 py-6');
         refill(el, box);
         const params = new URLSearchParams(location.search);

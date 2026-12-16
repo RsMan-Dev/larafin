@@ -14,6 +14,14 @@ const DAYS = [7, 30, 90, 365];
 const PAGE = 100;
 
 const tag = (name, className, text) => Object.assign(document.createElement(name), className ? { className } : {}, text == null ? {} : { textContent: text });
+const navLink = (href, icon, label) => {
+    const a = Object.assign(document.createElement('a'), { className: 'drawer-entry', href });
+    a.dataset.nav = '';
+    const i = Object.assign(document.createElement('span'), { className: 'material-icons mr-4 text-muted', textContent: icon });
+    i.setAttribute('aria-hidden', 'true');
+    a.append(i, Object.assign(document.createElement('span'), { className: 'truncate', textContent: label }));
+    return a;
+};
 
 const button = (label, onclick) => Object.assign(tag('button', '', label), { onclick });
 
@@ -35,9 +43,9 @@ function select(options, value, onchange) {
 export default function (host) {
     const t = (key) => host.t(key);
     host.slot('admin.links', (el) => {
-        const link = Object.assign(document.createElement('a'), { className: 'menu-item', href: '/web/extensions/reports/', textContent: t('title') });
-        link.dataset.nav = '';
+        const link = navLink('/web/extensions/reports/', 'assessment', t('title'));
         el.append(link);
+        return () => link.remove();
     });
     host.page((el) => {
         const box = tag('div', 'mx-auto max-w-6xl px-4 py-6');

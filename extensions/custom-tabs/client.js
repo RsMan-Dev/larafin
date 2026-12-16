@@ -4,6 +4,14 @@ const KINDS = ['link', 'page'];
 
 const tag = (name, className, text) => Object.assign(document.createElement(name), className ? { className } : {}, text == null ? {} : { textContent: text });
 const isLink = (url) => /^https?:\/\//.test(url);
+const navLink = (href, icon, label) => {
+    const a = Object.assign(document.createElement('a'), { className: 'drawer-entry', href });
+    a.dataset.nav = '';
+    const i = Object.assign(document.createElement('span'), { className: 'material-icons mr-4 text-muted', textContent: icon });
+    i.setAttribute('aria-hidden', 'true');
+    a.append(i, Object.assign(document.createElement('span'), { className: 'truncate', textContent: label }));
+    return a;
+};
 
 export default function (host) {
     const t = host.t;
@@ -16,9 +24,9 @@ export default function (host) {
     };
 
     host.slot('admin.links', (el) => {
-        const link = Object.assign(tag('a', 'menu-item', t('title')), { href: '/web/extensions/custom-tabs/' });
-        link.dataset.nav = '';
+        const link = navLink('/web/extensions/custom-tabs/', 'tab', t('title'));
         el.append(link);
+        return () => link.remove();
     });
 
     host.slot('nav.links', (el) => {
@@ -27,8 +35,7 @@ export default function (host) {
         host.fetch('/tabs').then((r) => (r.ok ? r.json() : [])).then((list) => {
             if (gone) return;
             for (const tab of list) {
-                const a = tag('a', 'menu-item', tab.title);
-                a.dataset.nav = '';
+                const a = navLink('', 'tab', tab.title);
                 if (tab.kind === 'link') {
                     if (!isLink(tab.url)) continue;
                     Object.assign(a, { href: tab.url, target: '_blank', rel: 'noopener noreferrer' });
@@ -52,7 +59,7 @@ export default function (host) {
             host.fetch(`/tabs/${encodeURIComponent(path)}`).then((r) => (r.ok ? r.json() : Promise.reject(r.status))).then((tab) => {
                 const body = tag('div');
                 body.innerHTML = tab.html;
-                box.append(tag('h1', '', tab.title), body);
+                box.append(tag('h1', 'section-title', tab.title), body);
             }, () => box.append(tag('p', 'empty', t('missing'))));
         } else {
             admin(box);
@@ -82,15 +89,16 @@ export default function (host) {
             const markdown = Object.assign(tag('textarea'), { value: edit.markdown });
             const boxes = people.map((p) => Object.assign(tag('input'), { type: 'checkbox', value: p.Id, checked: edit.users.includes(p.Id) }));
             const field = (name, control) => {
-                const label = tag('label');
-                label.append(t(name), control);
+                const label = tag('label', 'form-field', t(name));
+                label.append(control);
                 return label;
             };
-            const picks = people.map((p, i) => {
-                const label = tag('label');
+            const picks = tag('div', 'form-checks');
+            picks.append(...people.map((p, i) => {
+                const label = tag('label', 'check');
                 label.append(boxes[i], p.Name);
                 return label;
-            });
+            }));
             const submit = () =>
                 send('/admin/tabs', 'POST', {
                     id: edit.id,
@@ -101,17 +109,18 @@ export default function (host) {
                     order: edit.order,
                     users: people.filter((_, i) => boxes[i].checked).map((p) => p.Id),
                 }).then(saved);
-            const panel = tag('div');
+            const panel = tag('div', 'form-grid');
+            const actions = tag('div', 'form-actions');
+            actions.append(button('save', submit), button('cancel', reload));
             panel.append(
                 field('name', title),
                 field('kind', kind),
                 field('url', url),
                 field('markdown', markdown),
-                tag('p', '', t('users')),
-                ...picks,
-                tag('p', '', t('usersHelp')),
-                button('save', submit),
-                button('cancel', reload),
+                tag('h2', 'form-section', t('users')),
+                picks,
+                tag('p', 'wide text-soft', t('usersHelp')),
+                actions,
             );
             return panel;
         };
@@ -153,7 +162,9 @@ export default function (host) {
                 );
                 root.append(row);
             });
-            root.append(button('add', () => show(form(null, tabs, people))));
+            const add = Object.assign(tag('button', 'focusable', t('add')), { type: 'button', onclick: () => show(form(null, tabs, people)) });
+            add.dataset.nav = '';
+            root.append(add);
             return root;
         };
 

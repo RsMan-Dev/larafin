@@ -111,14 +111,20 @@ function overlay(el, ctx) {
 
 function settings(el) {
     const stored = localStorage.getItem(KEY);
-    const on = Object.assign(tag('input'), { type: 'checkbox', checked: stored !== 'off' });
-    const seconds = Object.assign(tag('input'), { type: 'number', min: MIN, max: MAX, value: delayOf(stored) });
+    const on = Object.assign(tag('input', '', 'focusable'), { type: 'checkbox', checked: stored !== 'off' });
+    const seconds = Object.assign(tag('input', '', 'focusable'), { type: 'number', min: MIN, max: MAX, value: delayOf(stored) });
     seconds.disabled = !on.checked;
     const save = () => localStorage.setItem(KEY, on.checked ? String(delayOf(seconds.value)) : 'off');
-    const row = (input, name) => {
+    const check = (input, name) => {
         input.dataset.nav = '';
-        const label = tag('label', '', 'focusable');
+        const label = tag('label', '', 'check');
         label.append(input, name);
+        return label;
+    };
+    const field = (input, name) => {
+        input.dataset.nav = '';
+        const label = tag('label', name, 'form-field');
+        label.append(input);
         return label;
     };
     on.addEventListener('change', () => {
@@ -126,8 +132,8 @@ function settings(el) {
         save();
     });
     seconds.addEventListener('change', save);
-    const box = tag('section', '', 'contents pause-screen-prefs');
-    box.append(tag('h2', t('title')), row(on, t('on')), row(seconds, t('delay')));
+    const box = tag('section', '', 'form-grid pause-screen-prefs');
+    box.append(check(on, t('on')), field(seconds, t('delay')));
     el.append(box);
     return () => box.remove();
 }
@@ -135,6 +141,20 @@ function settings(el) {
 export default function (host) {
     app = host;
     t = host.t;
-    host.slot('settings.sections', settings);
+    host.slot('settings.links', (el) => {
+        const link = Object.assign(tag('a', '', 'menu-item'), { href: '/web/extensions/pause-screen/' });
+        link.dataset.nav = '';
+        const icon = tag('span', 'pause_presentation', 'material-icons mr-4 text-muted');
+        icon.setAttribute('aria-hidden', 'true');
+        link.append(icon, t('title'));
+        el.append(link);
+        return () => link.remove();
+    });
+    host.page((view) => {
+        const el = tag('div', '', 'mx-auto max-w-6xl px-4 py-6');
+        view.append(el);
+        el.append(tag('h1', t('title'), 'section-title'));
+        return settings(el);
+    });
     host.slot('player.overlay', overlay);
 }

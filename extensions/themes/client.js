@@ -1,4 +1,4 @@
-// Themes in the preferences: the user's palette on the page (else the admin's default), the admin's custom CSS after it.
+// Themes, linked from the preferences: the user's palette on the page (else the admin's default), the admin's custom CSS after it.
 const tag = (name, text, className) => Object.assign(document.createElement(name), className ? { className } : {}, text ? { textContent: text } : {});
 const SWATCH = ['--c-ink', '--c-panel', '--c-soft'];
 
@@ -28,7 +28,19 @@ export default async function (host) {
     apply(find(state.theme));
     if (css) document.head.append(Object.assign(tag('style'), { id: 'themes-custom', textContent: css }));
 
-    host.slot('settings.sections', (el) => {
+    host.slot('settings.links', (el) => {
+        const link = Object.assign(tag('a', '', 'menu-item'), { href: '/web/extensions/themes/' });
+        link.dataset.nav = '';
+        const icon = tag('span', 'palette', 'material-icons mr-4 text-muted');
+        icon.setAttribute('aria-hidden', 'true');
+        link.append(icon, host.t('title'));
+        el.append(link);
+        return () => link.remove();
+    });
+    function settings(view) {
+        const el = tag('div', '', 'mx-auto max-w-2xl px-4 py-6');
+        view.append(el);
+        el.append(tag('h1', host.t('title'), 'section-title'));
         const box = tag('section', '', 'contents');
         el.append(box);
         const failed = () => box.append(tag('div', host.t('failed'), 'alert'));
@@ -61,11 +73,11 @@ export default async function (host) {
             box.textContent = '';
             const followed = find(state.default);
             box.append(
-                tag('h2', host.t('title')),
                 option(host.t('follow', { name: host.t(`theme.${followed.id}`) }), followed, state.follows_admin, 'default'),
                 ...themes.map((t) => option(host.t(`theme.${t.id}`), t, !state.follows_admin && t.id === state.theme, t.id)),
             );
         };
         draw();
-    });
+    }
+    host.page(settings);
 }
