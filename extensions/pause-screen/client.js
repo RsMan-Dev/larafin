@@ -56,7 +56,13 @@ function overlay(el, ctx) {
         clearTimeout(timer);
         veil.hidden = true;
     };
-    const load = () => (info = info || app.api(`/Items/${item.Id}`).then((r) => (r.ok ? r.json() : {})).catch(() => ({})));
+    // An episode has no genres of its own: like Jellyfin, it shows its series'. Fetched only when missing.
+    const seriesGenres = (full) => {
+        const it = Object.assign({}, item, full);
+        if (it.Type !== 'Episode' || (it.Genres && it.Genres.length > 0) || !it.SeriesId) return full;
+        return app.api(`/Items/${it.SeriesId}`).then((r) => (r.ok ? r.json() : {})).catch(() => ({})).then((s) => Object.assign({}, full, { Genres: s.Genres || [] }));
+    };
+    const load = () => (info = info || app.api(`/Items/${item.Id}`).then((r) => (r.ok ? r.json() : {})).catch(() => ({})).then(seriesGenres));
 
     function fill(it) {
         const { title, sub } = titles(it);
