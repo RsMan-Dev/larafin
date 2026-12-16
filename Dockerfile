@@ -42,9 +42,11 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     sh extensions/build.sh --locked
 
 # yt-dlp's standalone build, for the trailers the extensions keep: YouTube changes often, Debian's package lags behind it.
+# Unpacked (the .zip build): the single-file one unpacks itself at every run, 1.3 s of a trailer's wait instead of 0.6.
 FROM alpine AS ytdlp
 ARG TARGETARCH
-RUN wget -qO /yt-dlp "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_linux$([ "$TARGETARCH" = arm64 ] && echo _aarch64)"
+RUN wget -qO /yt-dlp.zip "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_linux$([ "$TARGETARCH" = arm64 ] && echo _aarch64).zip" \
+    && unzip -q /yt-dlp.zip -d /yt-dlp && mv /yt-dlp/yt-dlp_linux* /yt-dlp/yt-dlp && chmod 755 /yt-dlp/yt-dlp
 
 # Debian with jellyfin-ffmpeg alone, from Jellyfin's apt repository: the ffmpeg its clients expect, without the .NET server.
 FROM debian:trixie-slim
@@ -53,7 +55,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
     && printf 'Types: deb\nURIs: https://repo.jellyfin.org/debian\nSuites: trixie\nComponents: main\nSigned-By: /etc/apt/keyrings/jellyfin.asc\n' > /etc/apt/sources.list.d/jellyfin.sources \
     && apt-get update && apt-get install -y --no-install-recommends jellyfin-ffmpeg7 \
     && rm -rf /var/lib/apt/lists/*
-COPY --from=ytdlp --chmod=755 /yt-dlp /usr/local/bin/yt-dlp
+COPY --from=ytdlp /yt-dlp /opt/yt-dlp
+RUN ln -s /opt/yt-dlp/yt-dlp /usr/local/bin/yt-dlp
 WORKDIR /app
 COPY --from=back /usr/local/bin/larafin /usr/local/bin/larafin
 COPY --from=front /src/public public

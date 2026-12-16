@@ -208,10 +208,10 @@ function park() {
 async function local(host, media, key, still) {
     const path = `/extensions/${host.id}/youtube/${key}`;
     // HEAD only says whether it is there: the video reads it in ranges and starts on its first bytes, not after the whole file.
-    // While yt-dlp fetches it (a few seconds), asked again every second: the embed only for a copy the server cannot get.
+    // While yt-dlp fetches it (a few seconds), asked again every 250 ms (it shows up when ready, not up to a second later): the embed only for a copy the server cannot get.
     let answer = null;
-    for (let tries = 0; tries < 30 && still(); tries++) {
-        if (tries) await new Promise((done) => setTimeout(done, 1000));
+    for (let tries = 0; tries < 120 && still(); tries++) {
+        if (tries) await new Promise((done) => setTimeout(done, 250));
         answer = await host.api(path, { method: 'HEAD' }).catch(() => null);
         if (!answer || answer.status !== 202) break;
     }
@@ -275,8 +275,8 @@ function popup(host, id, first) {
     const attempt = async (key) => {
         if (key.startsWith('local:')) return video(host.url(`/Videos/${key.slice(6)}/stream?static=true`), () => next(key));
         // The server's copy while yt-dlp fetches it, for 30 s at most: past that, or when it cannot, the embed.
-        for (let tries = 0; tries < 30 && !closed; tries++) {
-            if (tries) await new Promise((done) => setTimeout(done, 1000));
+        for (let tries = 0; tries < 120 && !closed; tries++) {
+            if (tries) await new Promise((done) => setTimeout(done, 250));
             const path = `/extensions/${host.id}/youtube/${key}`;
             const answer = await host.api(path, { method: 'HEAD' }).catch(() => null);
             if (closed || !answer || answer.status === 202) continue;
