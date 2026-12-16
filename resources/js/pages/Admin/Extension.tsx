@@ -19,7 +19,7 @@ export default function Extension(props: { id: string }) {
                             <p class="mb-4 text-soft">{manifestText(e(), 'manifest.description', e().description)}</p>
                         </Show>
                         <Show when={e().settings.length}>
-                            <ConfigForm value={e().values} fields={fields(e())} save={(values) => call(`/extensions/${e().id}`, { values })} onSaved={() => void refetch()} />
+                            <ConfigForm value={e().values} fields={fields(e())} save={(values, clear) => call(`/extensions/${e().id}`, { values, clear })} onSaved={() => void refetch()} />
                         </Show>
                         <Show when={e().enabled && e().tasks.length}>
                             <h2 class="mt-8 mb-2 text-xl">{t('admin.extensions.tasks')}</h2>

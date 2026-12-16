@@ -117,6 +117,19 @@ async fn an_extension_answers_its_routes_keeps_its_data_and_detects_segments(app
     assert_eq!(echo.json()["settings"], r#"{"greeting":"hi","password":""}"#);
     app.post("/extensions/hello").header("authorization", &root).json(json!({ "values": { "greeting": "yo" } })).await.assert_status(204);
 
+    // A secret: null keeps it, clear erases it (a non-secret key in clear is ignored).
+    app.post("/extensions/hello").header("authorization", &root).json(json!({ "values": { "password": "s3cret" } })).await.assert_status(204);
+    app.post("/extensions/hello").header("authorization", &root).json(json!({ "values": { "greeting": "yo", "password": null } })).await.assert_status(204);
+    let echo = app.get("/extensions/hello/api/echo").header("authorization", &guest).await;
+    assert_eq!(echo.json()["settings"], r#"{"greeting":"yo","password":"s3cret"}"#);
+    app.post("/extensions/hello").header("authorization", &root).json(json!({ "values": { "greeting": "yo", "password": "" }, "clear": ["password", "greeting"] })).await.assert_status(204);
+    let echo = app.get("/extensions/hello/api/echo").header("authorization", &guest).await;
+    assert_eq!(echo.json()["settings"], r#"{"greeting":"yo","password":""}"#);
+    let listed = app.get("/extensions").header("authorization", &root).await.json();
+    let hello_listed = listed.as_array().unwrap().iter().find(|e| e["id"] == "hello").unwrap();
+    assert_eq!(hello_listed["filled"], json!([]));
+    app.post("/extensions/hello").header("authorization", &root).json(json!({ "values": { "greeting": "yo" } })).await.assert_status(204);
+
     // Its web client reads the settings, never a secret one.
     let public = app.get("/extensions/hello/settings").header("authorization", &guest).await;
     assert_eq!(public.json()["greeting"], "yo");

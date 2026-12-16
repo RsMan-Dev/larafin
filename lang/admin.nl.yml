@@ -82,6 +82,7 @@ extensions:
   enabled: Ingeschakeld
   disabled: Uitgeschakeld
   unchanged: Ongewijzigd
+  clear: Wissen
   settings: Instellingen
   builtin: Ingebouwd
   tasks: Taken

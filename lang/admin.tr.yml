@@ -82,6 +82,7 @@ extensions:
   enabled: Etkin
   disabled: Devre dışı
   unchanged: Değiştirilmedi
+  clear: Temizle
   settings: Ayarlar
   builtin: Yerleşik
   tasks: Görevler

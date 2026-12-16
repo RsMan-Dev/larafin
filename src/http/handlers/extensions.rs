@@ -71,21 +71,26 @@ pub async fn index(Authenticated(me): Authenticated<User>) -> laravel::Result<Js
 pub struct Update {
     enabled: Option<bool>,
     values: Option<BTreeMap<String, Value>>,
+    /// Secret settings to erase: unlike an empty value, which keeps the saved one.
+    clear: Option<Vec<String>>,
 }
 
 /// `POST /extensions/{id}`: turns an extension on or off, or saves its settings.
 pub async fn update(Authenticated(me): Authenticated<User>, Params(id): Params<String>, Valid(update): Valid<Update>) -> laravel::Result<NoContent> {
     me.authorize(AdminPolicy::manage, ()).await?;
     let extension = extensions::get(&id).ok_or_else(|| laravel::abort(404))?;
-    if let Some(values) = update.values {
+    if update.values.is_some() || update.clear.is_some() {
         let current = extensions::settings(&id).await?;
+        let values = update.values.unwrap_or_else(|| current.clone());
+        let clear = update.clear.unwrap_or_default();
+        let secret = |k: &str| extension.manifest.settings.iter().any(|s| s.key == k && s.kind == "secret");
         // An empty secret leaves the saved one in place: the form never receives it.
         let known: BTreeMap<String, Value> = values
             .into_iter()
             .filter(|(k, _)| extension.manifest.settings.iter().any(|s| &s.key == k))
+            .filter(|(k, _)| !(clear.contains(k) && secret(k)))
             .map(|(k, v)| {
-                let secret = extension.manifest.settings.iter().any(|s| s.key == k && s.kind == "secret");
-                let v = if secret && (v.is_null() || v.as_str() == Some("")) { current.get(&k).cloned().unwrap_or(v) } else { v };
+                let v = if secret(&k) && (v.is_null() || v.as_str() == Some("")) { current.get(&k).cloned().unwrap_or(v) } else { v };
                 (k, v)
             })
             .collect();

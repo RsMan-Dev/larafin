@@ -55,4 +55,5 @@ export const fields = (e: Listed): Field[] =>
         kind: (['select', 'bool', 'number', 'area', 'secret'].includes(s.kind) ? s.kind : 'text') as Field['kind'],
         options: s.options.map((o) => [o, manifestText(e, `manifest.settings.${s.key}.options.${o}`, o)]),
         placeholder: e.filled.includes(s.key) ? t('admin.extensions.unchanged') : undefined,
+        clearable: e.filled.includes(s.key),
     }));

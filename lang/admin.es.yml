@@ -82,6 +82,7 @@ extensions:
   enabled: Activada
   disabled: Desactivada
   unchanged: Sin cambios
+  clear: Borrar
   settings: Ajustes
   builtin: Integrada
   tasks: Tareas

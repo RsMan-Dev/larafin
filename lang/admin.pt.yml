@@ -82,6 +82,7 @@ extensions:
   enabled: "Ativada"
   disabled: "Desativada"
   unchanged: "Sem alterações"
+  clear: Limpar
   settings: "Configurações"
   builtin: "Integrada"
   tasks: "Tarefas"

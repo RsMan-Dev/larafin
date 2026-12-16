@@ -82,6 +82,7 @@ extensions:
   enabled: Включено
   disabled: Выключено
   unchanged: Без изменений
+  clear: Очистить
   settings: Настройки
   builtin: Встроенное
   tasks: Задачи

@@ -16,10 +16,12 @@ export type Field = {
     /** The number that means "automatic" or "unlimited": shown empty with `placeholder`, sent back when the field is cleared. */
     empty?: number;
     placeholder?: string;
+    /** A saved secret: a button erases it, sent as `clear` on save. */
+    clearable?: boolean;
 };
 
 type Props = {
-    save: (draft: Obj) => Promise<unknown>;
+    save: (draft: Obj, clear: string[]) => Promise<unknown>;
     value?: Obj;
     error?: unknown;
     sub?: string;
@@ -59,6 +61,7 @@ function Fields(props: Props & { value: Obj }) {
     const [saved, setSaved] = createSignal(false);
     const clearSaved = debounce(() => setSaved(false), 2500);
     const [error, setError] = createSignal('');
+    const [cleared, setCleared] = createSignal<string[]>([]);
     const part = () => (props.sub ? (draft()[props.sub] ?? {}) : draft());
     const set = (key: string, v: unknown) =>
         setDraft((d) => (props.sub ? { ...d, [props.sub]: { ...d[props.sub], [key]: v } } : { ...d, [key]: v }));
@@ -73,7 +76,8 @@ function Fields(props: Props & { value: Obj }) {
         setBusy(true);
         setError('');
         try {
-            await props.save(draft());
+            await props.save(draft(), cleared());
+            setCleared([]);
             props.onSaved(draft());
             setSaved(true);
             clearSaved();
@@ -111,7 +115,14 @@ function Fields(props: Props & { value: Obj }) {
                     onChange={(e) => set(f.key, e.currentTarget.value === '' ? (f.empty ?? null) : Number(e.currentTarget.value))}
                 />
             ) : kind === 'secret' ? (
-                <input type="password" autocomplete="off" class="w-full min-w-0" data-nav placeholder={f.placeholder} value={v() ?? ''} onInput={(e) => set(f.key, e.currentTarget.value)} />
+                <div class="flex gap-2">
+                    <input type="password" autocomplete="off" class="w-full min-w-0" data-nav placeholder={f.placeholder} value={v() ?? ''} onInput={(e) => (set(f.key, e.currentTarget.value), setCleared((c) => c.filter((k) => k !== f.key)))} />
+                    <Show when={f.clearable && !cleared().includes(f.key)}>
+                        <button type="button" class="btn" data-nav onClick={() => (set(f.key, ''), setCleared((c) => [...c, f.key]))}>
+                            {t('admin.extensions.clear')}
+                        </button>
+                    </Show>
+                </div>
             ) : kind === 'list' || kind === 'nums' ? (
                 <input class="w-full min-w-0" data-nav value={(v() ?? []).join(', ')} onChange={(e) => set(f.key, e.currentTarget.value.split(',').map((s) => s.trim()).filter(Boolean).map((s) => (kind === 'nums' ? Number(s) : s)))} />
             ) : (

@@ -82,6 +82,7 @@ extensions:
   enabled: 사용
   disabled: 미사용
   unchanged: 변경 없음
+  clear: 지우기
   settings: 설정
   builtin: 내장
   tasks: 작업

@@ -82,6 +82,7 @@ extensions:
   enabled: Enabled
   disabled: Disabled
   unchanged: Unchanged
+  clear: Clear
   settings: Settings
   builtin: Built-in
   tasks: Tasks

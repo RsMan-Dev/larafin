@@ -82,6 +82,7 @@ extensions:
   enabled: 有効
   disabled: 無効
   unchanged: 変更なし
+  clear: 削除
   settings: 設定
   builtin: 組み込み
   tasks: タスク

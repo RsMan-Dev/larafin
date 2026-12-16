@@ -82,6 +82,7 @@ extensions:
   enabled: Attiva
   disabled: Disattiva
   unchanged: Invariato
+  clear: Cancella
   settings: Impostazioni
   builtin: Integrata
   tasks: Attività
