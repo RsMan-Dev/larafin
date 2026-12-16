@@ -23,6 +23,8 @@ pub struct Item {
     pub index_number_end: Option<i64>,
     pub parent_index_number: Option<i64>,
     pub media_source_count: Option<u64>,
+    pub production_year: Option<i64>,
+    pub series_name: Option<String>,
     pub library: String,
 }
 

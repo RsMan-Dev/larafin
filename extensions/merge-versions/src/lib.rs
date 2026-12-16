@@ -36,6 +36,10 @@ struct Entry<'a> {
     name: &'a str,
     path: Option<&'a str>,
     library: &'a str,
+    production_year: Option<i64>,
+    series_name: Option<&'a str>,
+    parent_index_number: Option<i64>,
+    index_number: Option<i64>,
 }
 
 fn is_admin(user: &str) -> Result<bool, String> {
@@ -69,7 +73,20 @@ fn preview() -> Result<Response, String> {
         .iter()
         .map(|g| Preview {
             key: &g.key,
-            items: g.items.iter().map(|i| Entry { id: &i.id, name: &i.name, path: i.path.as_deref(), library: &i.library }).collect(),
+            items: g
+                .items
+                .iter()
+                .map(|i| Entry {
+                    id: &i.id,
+                    name: &i.name,
+                    path: i.path.as_deref(),
+                    library: &i.library,
+                    production_year: i.production_year,
+                    series_name: i.series_name.as_deref(),
+                    parent_index_number: i.parent_index_number,
+                    index_number: i.index_number,
+                })
+                .collect(),
         })
         .collect();
     Ok(Response::json(&view))
