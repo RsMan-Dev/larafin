@@ -81,6 +81,11 @@ pub fn retried(status: u16) -> bool {
     status == 429 || status >= 500
 }
 
+/// Whether Simkl refuses the client ID itself: its answer to a call that carries it.
+pub fn key_refused(status: u16) -> bool {
+    matches!(status, 401 | 403)
+}
+
 /// Posts a `/sync/history` body. A network failure, a 429 or a 5xx may be sent again; any other refusal is final.
 pub fn send_history(settings: &Settings, token: &str, body: &Value) -> Outcome {
     match call(settings, "POST", "/sync/history", Some(token), Some(body)) {

@@ -12,6 +12,8 @@ const button = (text, onClick) => {
 };
 
 export default async function (host) {
+    // what the status of a refused call says: not set up (503), key refused (400), sign-in refused (403), else no answer
+    const reason = (status) => host.t(status === 503 ? 'unset' : status === 400 ? 'keyRefused' : status === 403 ? 'signInRefused' : 'failed');
     host.slot('settings.links', (el) => {
         const link = Object.assign(tag('a', '', 'menu-item'), { href: '/web/extensions/lastfm/' });
         link.dataset.nav = '';
@@ -34,7 +36,7 @@ export default async function (host) {
             box.textContent = '';
             box.append(...nodes);
         };
-        const failed = () => show(tag('div', host.t('failed'), 'alert'));
+        const failed = (status) => show(tag('div', reason(status), 'alert'));
         const call = (method, path, body) =>
             host.fetch(path, { method, headers: { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) }).then((r) => (r.ok ? r.json() : Promise.reject(r.status)));
         function linked(s) {
@@ -62,9 +64,9 @@ export default async function (host) {
                 show(tag('p', host.t('approve')), address);
                 tries = 0;
                 poll();
-            }, () => {
+            }, (status) => {
                 if (page) page.close();
-                failed();
+                failed(status);
             });
         }
         function poll() {
@@ -96,6 +98,6 @@ export default async function (host) {
         if (!state || !token) return box.append(tag('p', host.t('failed')));
         host.fetch('/callback', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ state, token }) })
             .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
-            .then((d) => refill(box, tag('p', `${host.t('linked')} ${d.name}`)), () => refill(box, tag('p', host.t('failed'))));
+            .then((d) => refill(box, tag('p', `${host.t('linked')} ${d.name}`)), (status) => refill(box, tag('p', reason(status))));
     });
 }

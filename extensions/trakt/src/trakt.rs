@@ -102,6 +102,11 @@ pub fn call(settings: &Settings, method: &str, path: &str, token: Option<&str>, 
     host::fetch(&request)
 }
 
+/// Whether Trakt refuses the client ID or secret itself: its answer to a call that carries them.
+pub fn key_refused(status: u16) -> bool {
+    matches!(status, 401 | 403)
+}
+
 /// The JSON of a successful answer; any other status is an error naming only that status.
 pub fn read<T: DeserializeOwned>(answer: Response) -> Result<T, String> {
     if answer.status != 200 {

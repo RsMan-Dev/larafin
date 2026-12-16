@@ -81,7 +81,12 @@ pub fn callback(settings: &Settings, user: &str, answer: Callback) -> Response {
         }
         Err(failure) => {
             host::log(LogLevel::Warn, &format!("lastfm session: {failure}"));
-            Response::text(502, "Last.fm refused the sign-in")
+            let status = match failure {
+                Failure::Key(_) => 400,
+                Failure::Unreachable(_) => 502,
+                _ => 403,
+            };
+            Response::text(status, "Last.fm sign-in failed")
         }
     }
 }

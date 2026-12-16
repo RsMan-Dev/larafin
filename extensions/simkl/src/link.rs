@@ -38,7 +38,11 @@ fn pending(user: &str) -> Option<Pending> {
 /// Asks Simkl for a PIN the user enters on its site; the answer is the code to show and how often to poll.
 pub fn start(settings: &Settings, user: &str) -> Result<Response, String> {
     let path = format!("/oauth/pin?client_id={}", encode(&settings.client_id));
-    let pin: Pin = simkl::read(simkl::call(settings, "GET", &path, None, None)?)?;
+    let answer = simkl::call(settings, "GET", &path, None, None)?;
+    if simkl::key_refused(answer.status) {
+        return Ok(Response::text(400, "Simkl does not take this client ID"));
+    }
+    let pin: Pin = simkl::read(answer)?;
     let waiting = Pending { user_code: pin.user_code.clone(), expires_at: now() + pin.expires_in };
     host::set(&pending_key(user), &serde_json::to_vec(&waiting).map_err(|e| e.to_string())?);
     Ok(Response::json(&json!({ "user_code": pin.user_code, "verification_url": pin.verification_url, "interval": pin.interval })))
@@ -68,9 +72,13 @@ pub fn poll(settings: &Settings, user: &str) -> Result<Response, String> {
     if simkl::retried(answer.status) {
         return Ok(awaiting());
     }
+    if simkl::key_refused(answer.status) {
+        host::delete(&pending_key(user));
+        return Ok(Response::text(400, "Simkl does not take this client ID"));
+    }
     if answer.status != 200 {
         host::delete(&pending_key(user));
-        return Ok(Response::text(502, &format!("Simkl HTTP {}", answer.status)));
+        return Ok(Response::text(403, &format!("Simkl HTTP {}", answer.status)));
     }
     match approved(&answer.body)? {
         Some(token) => {

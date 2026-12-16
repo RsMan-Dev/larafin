@@ -33,7 +33,11 @@ fn pending(user: &str) -> Option<Pending> {
 /// Asks Trakt for a code the user enters on its site; the answer is the code to show and how often to poll.
 pub fn start(settings: &Settings, user: &str) -> Result<Response, String> {
     let body = json!({ "client_id": settings.client_id });
-    let device: Device = trakt::read(trakt::call(settings, "POST", "/oauth/device/code", None, Some(&body))?)?;
+    let answer = trakt::call(settings, "POST", "/oauth/device/code", None, Some(&body))?;
+    if trakt::key_refused(answer.status) {
+        return Ok(Response::text(400, "Trakt does not take this client ID"));
+    }
+    let device: Device = trakt::read(answer)?;
     let waiting = Pending { device_code: device.device_code, expires_at: now() + device.expires_in };
     host::set(&pending_key(user), &serde_json::to_vec(&waiting).map_err(|e| e.to_string())?);
     Ok(Response::json(&json!({ "user_code": device.user_code, "verification_url": device.verification_url, "interval": device.interval })))
@@ -59,7 +63,8 @@ pub fn poll(settings: &Settings, user: &str) -> Result<Response, String> {
         429 => Ok(Response::json(&json!({ "pending": true, "slow_down": true }))),
         status => {
             host::delete(&pending_key(user));
-            Ok(Response::text(502, &format!("Trakt HTTP {status}")))
+            let code = if trakt::key_refused(status) { 400 } else if status >= 500 { 502 } else { 403 };
+            Ok(Response::text(code, &format!("Trakt HTTP {status}")))
         }
     }
 }

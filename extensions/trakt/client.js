@@ -7,6 +7,8 @@ const button = (text, onClick) => {
 };
 
 export default async function (host) {
+    // what the status of a refused call says: not set up (503), client ID refused (400), link refused (403), else no answer
+    const reason = (status) => host.t(status === 503 ? 'unset' : status === 400 ? 'keyRefused' : status === 403 ? 'signInRefused' : 'failed');
     host.slot('settings.links', (el) => {
         const link = Object.assign(tag('a', '', 'menu-item'), { href: '/web/extensions/trakt/' });
         link.dataset.nav = '';
@@ -28,7 +30,7 @@ export default async function (host) {
             box.textContent = '';
             box.append(...nodes);
         };
-        const failed = () => show(tag('div', host.t('failed'), 'alert'));
+        const failed = (status) => show(tag('div', reason(status), 'alert'));
         const call = (method, path) => host.fetch(path, { method }).then((r) => (r.ok ? r.json() : Promise.reject(r.status)));
         function linked() {
             show(tag('p', host.t('linked')), button(host.t('unlink'), unlink));

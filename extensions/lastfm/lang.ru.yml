@@ -19,4 +19,7 @@ loved: "Импортировать любимые треки Last.fm как из
 approve: "Подтвердите larafin в открывшемся окне Last.fm и вернитесь сюда."
 open: "Открыть страницу Last.fm"
 failed: "Last.fm не ответил."
+unset: "Администратор ещё не настроил Last.fm."
+keyRefused: "Ключ API Last.fm отклонён."
+signInRefused: "Last.fm отклонил вход."
 loading: "Загрузка..."

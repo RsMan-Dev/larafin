@@ -25,18 +25,19 @@ impl Settings {
     }
 }
 
-/// Why a call failed: `Unreachable` when it may be sent again, `Revoked` when the session is no longer valid, `Refused` when Last.fm answered no.
+/// Why a call failed: `Unreachable` when it may be sent again, `Revoked` when the session is no longer valid, `Key` when Last.fm refuses the API key, `Refused` when Last.fm answered no.
 #[derive(Debug)]
 pub enum Failure {
     Unreachable(String),
     Revoked(String),
+    Key(String),
     Refused(String),
 }
 
 impl fmt::Display for Failure {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Failure::Unreachable(m) | Failure::Revoked(m) | Failure::Refused(m) => f.write_str(m),
+            Failure::Unreachable(m) | Failure::Revoked(m) | Failure::Key(m) | Failure::Refused(m) => f.write_str(m),
         }
     }
 }
@@ -83,6 +84,7 @@ fn reply(status: u16, bytes: &[u8]) -> Result<Value, Failure> {
     match (code, status) {
         (None, 200..=299) => Ok(body),
         (Some(9), _) => Err(Failure::Revoked(message)),
+        (Some(10 | 26), _) => Err(Failure::Key(message)),
         (Some(11 | 16 | 29), _) | (_, 500..=599) => Err(Failure::Unreachable(message)),
         _ => Err(Failure::Refused(message)),
     }
@@ -111,6 +113,8 @@ mod tests {
         assert!(matches!(code(200, 11), Err(Failure::Unreachable(_))));
         assert!(matches!(code(503, 16), Err(Failure::Unreachable(_))));
         assert!(matches!(code(200, 29), Err(Failure::Unreachable(_))));
+        assert!(matches!(code(200, 10), Err(Failure::Key(_))));
+        assert!(matches!(code(200, 26), Err(Failure::Key(_))));
         assert!(matches!(code(200, 6), Err(Failure::Refused(_))));
         assert!(matches!(reply(502, b""), Err(Failure::Unreachable(_))));
         assert!(matches!(reply(404, b""), Err(Failure::Refused(_))));
