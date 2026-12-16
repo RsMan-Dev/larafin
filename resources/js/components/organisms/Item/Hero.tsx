@@ -12,6 +12,8 @@ import type { Outcome } from '../ItemMenu';
 import { openItemMenu } from '../ItemMenu/open';
 import Slot from '../../../extensions/Slot';
 import '../../../platform/playLink';
+import tomatoFresh from '../../../../images/fresh.svg';
+import tomatoRotten from '../../../../images/rotten.svg';
 
 const PLAY = 'focusable flex h-12 items-center rounded-full border border-line bg-soft px-6.5 font-semibold text-black';
 const TITLE = 'pb-4.5 text-6xl leading-tight font-extralight text-white max-md:text-4xl';
@@ -140,7 +142,12 @@ export default function Hero(props: {
                         )}
                     </Show>
                     <Show when={item()?.CriticRating}>
-                        {(r) => <span aria-label={t('item.details.hero.critics')}>🍅 {Math.round(r())} %</span>}
+                        {(r) => (
+                            <span class="flex items-center" aria-label={t('item.details.hero.critics')}>
+                                <img src={r() >= 60 ? tomatoFresh : tomatoRotten} alt="" class="mr-1 h-4.5 w-4.5" />
+                                {Math.round(r())} %
+                            </span>
+                        )}
                     </Show>
                     <Show when={it().MediaType === 'Video' ? endsAt(item()?.RunTimeTicks, it().UserData?.PlaybackPositionTicks) : null}>{(e) => <span>{e()}</span>}</Show>
                 </p>
