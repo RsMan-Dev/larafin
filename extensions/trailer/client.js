@@ -143,9 +143,9 @@ function show(box, key, failed) {
             const on = player.started > 0 && (info.currentTime === undefined ? frame.classList.contains('on') : info.currentTime >= REVEAL);
             // Sound and picture together: the sound comes on with the video.
             if (on && !frame.classList.contains('on') && conf.sound) {
-                command(frame, 'unMute');
-                // Without a gesture yet YouTube stays muted: unmuted again at the first one.
-                if (!activated()) onGesture(() => frame.classList.contains('on') && command(frame, 'unMute'), frame);
+                // Unmuted before any gesture, YouTube pauses the video for good (the endless wait): the sound waits for the first one.
+                if (activated()) command(frame, 'unMute');
+                else onGesture(() => frame.classList.contains('on') && command(frame, 'unMute'), frame);
             }
             frame.classList.toggle('on', on);
             if (target) target.classList.toggle('trailer-wait', !on);
@@ -206,17 +206,16 @@ function park() {
  * YouTube no longer has it; null while the server is still fetching it or cannot, the embed then plays it; else the undo.
  * `still` says the card still wants it. */
 async function local(host, media, key, still) {
-    const answer = await host.api(`/extensions/${host.id}/youtube/${key}`).catch(() => null);
+    const path = `/extensions/${host.id}/youtube/${key}`;
+    // HEAD only says whether it is there: the video reads it in ranges and starts on its first bytes, not after the whole file.
+    const answer = await host.api(path, { method: 'HEAD' }).catch(() => null);
     if (answer && answer.status === 404) return 'gone';
     if (!answer || answer.status !== 200 || !still()) return null;
-    const blob = await answer.blob().catch(() => null);
-    if (!blob || !still()) return null;
-    const url = URL.createObjectURL(blob);
-    const video = playVideo(media, url);
-    return () => (video.remove(), URL.revokeObjectURL(url));
+    const video = playVideo(media, host.url(path));
+    return () => video.remove();
 }
 
-/** A video playing in the card at once, as the server or a blob gives it; sound needs a gesture on the page, else muted. */
+/** A video playing in the card at once, as the server streams it; sound needs a gesture on the page, else muted. */
 function playVideo(media, src) {
     const video = document.createElement('video');
     Object.assign(video, { src, loop: true, muted: !conf.sound, playsInline: true, className: 'trailer-video' });
@@ -245,8 +244,7 @@ function popup(host, id, first) {
     const button = Object.assign(document.createElement('button'), { type: 'button', className: 'btn', textContent: host.t('close'), autofocus: true });
     let closed = false;
     let undo = () => {};
-    let url = '';
-    const close = () => ((closed = true), undo(), url && URL.revokeObjectURL(url), el.remove());
+    const close = () => ((closed = true), undo(), el.remove());
     button.addEventListener('click', close);
     undo = host.mount(el, host.ui.Dialog, { label: host.t('popup'), wide: true, onClose: close, children: box, footer: button });
     const dialog = el.querySelector('dialog');
@@ -273,13 +271,12 @@ function popup(host, id, first) {
         // The server's copy while yt-dlp fetches it, for 20 s at most: past that, the embed.
         for (let tries = 0; tries < 10 && !closed; tries++) {
             if (tries) await new Promise((done) => setTimeout(done, 2000));
-            const answer = await host.api(`/extensions/${host.id}/youtube/${key}`).catch(() => null);
+            const path = `/extensions/${host.id}/youtube/${key}`;
+            const answer = await host.api(path, { method: 'HEAD' }).catch(() => null);
             if (closed || !answer || answer.status === 202) continue;
             if (answer.status === 404) return next(key);
-            const blob = answer.status === 200 ? await answer.blob().catch(() => null) : null;
-            if (!blob || closed) break;
-            url = URL.createObjectURL(blob);
-            return video(url, () => embed(key));
+            if (answer.status !== 200) break;
+            return video(host.url(path), () => embed(key));
         }
         if (!closed) embed(key);
     };

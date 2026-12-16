@@ -192,9 +192,12 @@ fn answered(answer: calls::Answer) -> Response {
 pub async fn youtube(Authenticated(_me): Authenticated<User>, Params((id, key)): Params<(String, String)>) -> laravel::Result<Response> {
     extensions::get(&id).filter(|e| e.enabled && e.may("youtube")).filter(|_| youtube::valid(&key)).ok_or_else(|| laravel::abort(404))?;
     match youtube::video(&key).await {
+        // Served in ranges: the card's video starts on its first bytes instead of after the whole file.
         youtube::Video::Ready(file) => {
-            let bytes = tokio::fs::read(file).await.map_err(|_| laravel::abort(404))?;
-            Ok(laravel::axum::body::Bytes::from(bytes).with_header("content-type", "video/mp4").with_header("cache-control", "private, max-age=86400").into_response())
+            let (Some(folder), Some(name)) = (file.parent(), file.file_name().and_then(|n| n.to_str())) else { return Err(laravel::abort(404)) };
+            let mut response = laravel::storage::build(laravel::config::filesystems::LocalDisk::new(folder))?.response(name)?.content_type("video/mp4").into_response();
+            response.headers_mut().insert(laravel::http::header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=86400"));
+            Ok(response)
         }
         youtube::Video::Coming => Ok(StatusCode::ACCEPTED.into_response()),
         youtube::Video::Missing => Err(laravel::abort(404)),
