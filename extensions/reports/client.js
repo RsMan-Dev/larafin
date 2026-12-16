@@ -38,7 +38,9 @@ function select(options, value, onchange, name) {
         sel.append(Object.assign(tag('option', '', label), { value: String(v), selected: String(v) === String(value) }));
     }
     sel.onchange = () => onchange(sel.value);
-    return sel;
+    const lab = tag('label', 'form-field', name);
+    lab.append(sel);
+    return lab;
 }
 
 export default function (host) {
@@ -117,7 +119,7 @@ export default function (host) {
         };
         const folders = host.api('/Library/VirtualFolders').then((r) => (r.ok ? r.json() : [])).catch(() => []);
         folders.then((list) => {
-            const controls = tag('div', 'flex flex-wrap');
+            const controls = tag('div', 'flex flex-wrap items-end');
             controls.append(
                 select([['', t('allTypes')], ...TYPES.map((k) => [k, t(`kind${k}`)])], '', (v) => reset('type', v), t('filterType')),
                 select([['', t('allLibraries')], ...list.map((f) => [f.ItemId, f.Name])], '', (v) => reset('library', v), t('filterLibrary')),
