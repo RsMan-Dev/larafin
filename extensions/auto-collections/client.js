@@ -13,9 +13,17 @@ const navLink = (href, icon, label) => {
     a.append(i, Object.assign(document.createElement('span'), { className: 'truncate', textContent: label }));
     return a;
 };
-const button = (text, onClick) => {
-    const b = Object.assign(tag('button', text, 'focusable'), { type: 'button', onclick: onClick });
+const button = (text, onClick, className = '') => {
+    const b = Object.assign(tag('button', text, `focusable ${className}`), { type: 'button', onclick: onClick });
     b.dataset.nav = '';
+    return b;
+};
+const iconButton = (icon, label, onClick) => {
+    const b = button('', onClick, 'icon');
+    b.setAttribute('aria-label', label);
+    const i = tag('span', icon, 'material-icons');
+    i.setAttribute('aria-hidden', 'true');
+    b.append(i);
     return b;
 };
 const select = (options, current, label, onChange) => {
@@ -49,49 +57,67 @@ export default function (host) {
     host.page((el) => {
         const box = tag('div', 'mx-auto max-w-6xl px-4 py-6');
         const note = tag('p', '', 'wide');
+        const say = (msg, className) => {
+            note.className = `wide ${className}`;
+            note.textContent = msg;
+        };
         const request = (method, path, body) =>
             host.fetch(path, { method, headers: body === undefined ? {} : { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) })
-                .then((r) => (r.ok ? (r.status === 204 ? null : r.json()) : r.text().then((m) => Promise.reject(m))));
-        const failed = (m) => (note.textContent = typeof m === 'string' && m ? m : t('failed'));
+                .then((r) => (r.ok ? ([202, 204].includes(r.status) ? null : r.json()) : r.text().then((m) => Promise.reject(m))));
+        const failed = (m, fallback = t('failed')) => say(typeof m === 'string' && m ? m : fallback, 'alert');
 
         function list() {
-            refill(box, tag('p', t('loading')));
+            refill(box, tag('p', t('loading'), 'text-muted'));
             request('GET', '/rules').then((all) => {
-                refill(box, 
+                const bar = tag('div', '', 'mb-4 flex flex-wrap items-center space-x-3');
+                bar.append(
+                    button(t('new'), () => editor(null), 'primary'),
+                    button(t('syncNow'), () => request('POST', '/sync').then(() => say(t('synced'), 'text-sm text-accent'), (m) => failed(m, t('syncFailed')))),
+                );
+                const rules = tag('ul', '', 'surface grid divide-y divide-line');
+                rules.append(...all.map(row));
+                refill(box,
                     tag('h1', t('title'), 'section-title'),
-                    tag('p', t('ownNote')),
-                    button(t('new'), () => editor(null)),
-                    button(t('syncNow'), () => request('POST', '/sync').then(() => (note.textContent = t('synced')), failed)),
+                    tag('p', t('ownNote'), 'mb-4 text-sm text-muted'),
+                    bar,
                     note,
-                    ...(all.length ? all.map(row) : [tag('p', t('empty'))]),
+                    all.length ? rules : tag('p', t('empty'), 'text-muted'),
                 );
             }, failed);
         }
 
+        function preview(rule, details) {
+            request('GET', `/rules/${rule.id}/preview`).then((p) => {
+                refill(details, tag('p', `${t('previewCount')}: ${p.count}`, 'mt-2 text-soft'), ...(p.names.length ? p.names.map((n) => tag('div', n, 'truncate text-muted')) : [tag('p', t('noMatch'), 'text-muted')]));
+            }, (m) => refill(details, tag('div', typeof m === 'string' && m ? m : t('failed'), 'alert')));
+        }
+
         function row(rule) {
-            const details = tag('div');
-            const line = tag('div', '', 'contents');
-            line.append(
-                tag('span', rule.name),
-                ...(rule.error ? [tag('div', rule.error, 'alert')] : []),
-                button(t('preview'), () => request('GET', `/rules/${rule.id}/preview`).then((p) => {
-                    refill(details, tag('p', `${t('previewCount')}: ${p.count}`), ...(p.names.length ? p.names.map((n) => tag('div', n)) : [tag('p', t('noMatch'))]));
-                }, (m) => refill(details, tag('div', typeof m === 'string' && m ? m : t('failed'), 'alert')))),
-                button(t('edit'), () => editor(rule)),
-                button(t('delete'), () => window.confirm(t('confirmDelete')) && request('DELETE', `/rules/${rule.id}`).then(list, failed)),
+            const details = tag('div', '', 'min-w-0 text-sm');
+            const arrow = tag('span', 'chevron_right', 'material-icons text-muted');
+            arrow.setAttribute('aria-hidden', 'true');
+            const label = tag('span', '', 'flex items-center space-x-2');
+            label.append(tag('span', rule.name, 'min-w-0 flex-1 truncate'), arrow);
+            const name = button('', () => preview(rule, details), 'bare min-w-0 flex-1 text-left');
+            name.append(label);
+            const head = tag('div', '', 'flex items-center space-x-2');
+            head.append(
+                name,
+                iconButton('edit', t('edit'), () => editor(rule)),
+                iconButton('delete', t('delete'), () => window.confirm(t('confirmDelete')) && request('DELETE', `/rules/${rule.id}`).then(list, failed)),
             );
-            const wrap = tag('div');
-            wrap.append(line, details);
-            return wrap;
+            const item = tag('li', '', 'grid gap-2 px-4 py-3');
+            item.append(head, ...(rule.error ? [tag('div', rule.error, 'alert')] : []), details);
+            return item;
         }
 
         function editor(rule) {
-            note.textContent = '';
+            say('', '');
             const draft = rule ? JSON.parse(JSON.stringify(rule)) : { id: '', name: '', match: 'all', kinds: ['Movie'], conditions: [] };
             const conditions = tag('div', '', 'wide');
             const conditionRow = (c) => {
                 const value = Object.assign(tag('input', '', 'focusable'), { type: NUMBERS.includes(c.field) ? 'number' : 'text', value: c.value, oninput: (e) => (c.value = e.target.value) });
-                const line = tag('div', '', 'contents');
+                const line = tag('div', '', 'condition');
                 line.append(
                     select(FIELDS, c.field, (f) => t('field_' + f), (f) => Object.assign(c, { field: f, op: OPS[f][0], value: '' }) && redraw()),
                     select(OPS[c.field], c.op, (o) => t('op_' + o), (o) => (c.op = o)),
@@ -117,7 +143,7 @@ export default function (host) {
             redraw();
             const grid = tag('div', '', 'form-grid');
             const actions = tag('div', '', 'form-actions');
-            actions.append(button(t('save'), () => request('POST', '/rules', draft).then(list, failed)), button(t('cancel'), list));
+            actions.append(button(t('save'), () => request('POST', '/rules', draft).then(list, failed), 'primary'), button(t('cancel'), list));
             grid.append(
                 field(t('name'), name),
                 field(t('match'), matching),
@@ -128,7 +154,7 @@ export default function (host) {
                 actions,
                 note,
             );
-            refill(box, 
+            refill(box,
                 tag('h1', t('title'), 'section-title'),
                 grid,
             );

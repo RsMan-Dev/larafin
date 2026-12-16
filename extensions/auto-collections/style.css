@@ -1,0 +1,15 @@
+/* A condition: field, operator, value and remove on one line, wrapping on a phone (390 px). */
+.condition {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    margin-top: 0.5rem;
+}
+.condition > * {
+    margin: 0 0.5rem 0.5rem 0;
+}
+.condition input,
+.condition select {
+    min-width: 0;
+    max-width: 100%;
+}
