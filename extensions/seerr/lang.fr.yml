@@ -26,10 +26,12 @@ duration:
   minutes: "{count} min"
 seasonCount:
   one: "{count} saison"
+  many: "{count} saisons"
   other: "{count} saisons"
 seasonNumber: "Saison {number}"
 episodeCount:
   one: "{count} épisode"
+  many: "{count} épisodes"
   other: "{count} épisodes"
 seasonsOf: "saisons {list}"
 allSeasons: "Toutes les saisons"

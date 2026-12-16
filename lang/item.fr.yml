@@ -12,6 +12,7 @@ details:
   info:
     genre:
       one: Genre
+      many: Genres
       other: Genres
     albumArtists: Artistes
     director: Réalisateur
@@ -88,6 +89,7 @@ menu:
   deleteSeries: Cela supprimera la série, tous ses épisodes et leurs fichiers du disque et de votre bibliothèque. Continuer ?
   deleteCount:
     one: "Cela supprimera {count} élément du disque et de votre bibliothèque. Continuer ?"
+    many: "Cela supprimera {count} éléments du disque et de votre bibliothèque. Continuer ?"
     other: "Cela supprimera {count} éléments du disque et de votre bibliothèque. Continuer ?"
   editPlaylist: Modifier la playlist
   editMetadata: Modifier les métadonnées
@@ -203,6 +205,7 @@ editor:
     merge: Fusionner les versions
     count:
       one: "Cet élément regroupe {count} version."
+      many: "Cet élément regroupe {count} versions."
       other: "Cet élément regroupe {count} versions."
     split: Séparer les versions
     hint: Cherchez les autres fichiers à regrouper avec cet élément.
