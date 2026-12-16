@@ -103,8 +103,10 @@ function navLink(el) {
 function settings(el) {
     const box = tag('section', '', 'form-grid enhanced-prefs');
     const checks = tag('div', '', 'form-checks');
+    const inputs = [];
     const switches = [['shortcuts', 'shortcuts', 'shortcutsHelp'], ['random', 'randomSwitch', 'randomHelp']].map(([key, name, help]) => {
         const input = Object.assign(tag('input', '', 'focusable'), { type: 'checkbox', checked: prefs[key] });
+        inputs.push([key, input]);
         input.dataset.nav = '';
         input.addEventListener('change', () => save(key, input.checked, input));
         const label = tag('label', '', 'check');
@@ -116,7 +118,14 @@ function settings(el) {
     checks.append(...switches);
     box.append(checks);
     el.append(box);
-    return () => box.remove();
+    // The answer to the load may come after the page is drawn: the boxes follow the switches then.
+    const refresh = () => inputs.forEach(([key, input]) => (input.checked = prefs[key]));
+    refresh();
+    drawn.add(refresh);
+    return () => {
+        drawn.delete(refresh);
+        box.remove();
+    };
 }
 
 export default function (host) {
