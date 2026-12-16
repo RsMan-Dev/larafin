@@ -55,7 +55,7 @@ export default function (host) {
         return () => link.remove();
     });
     host.page((el) => {
-        const box = tag('div', 'mx-auto max-w-6xl px-4 py-6');
+        const box = tag('div', '', 'mx-auto max-w-6xl px-4 py-6');
         const note = tag('p', '', 'wide');
         const say = (msg, className) => {
             note.className = `wide ${className}`;

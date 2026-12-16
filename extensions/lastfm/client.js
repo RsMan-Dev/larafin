@@ -89,7 +89,7 @@ export default async function (host) {
         const sub = path.replace(/\/$/, '');
         if (sub === '') return settings(el);
         if (sub !== 'callback') return;
-        const box = tag('div', 'mx-auto max-w-5xl px-4 py-6');
+        const box = tag('div', '', 'mx-auto max-w-5xl px-4 py-6');
         refill(el, box);
         const params = new URLSearchParams(location.search);
         const state = params.get('state');
