@@ -1,15 +1,16 @@
-import quality from './quality.js';
-import status from './status.js';
-import playback from './playback.js';
-import languages from './languages.js';
-import genres from './genres.js';
-import ratings from './ratings.js';
-import age from './age.js';
-import people from './people.js';
-import logos from './logos.js';
-import custom from './custom.js';
-
-const FAMILIES = [quality, languages, genres, ratings, age, people, logos, custom, status, playback];
+// Each family is its own module, imported only once its setting is on.
+const FAMILIES = [
+    ['quality', () => import('./quality.js')],
+    ['languages', () => import('./languages.js')],
+    ['genres', () => import('./genres.js')],
+    ['ratings', () => import('./ratings.js')],
+    ['age', () => import('./age.js')],
+    ['people', () => import('./people.js')],
+    ['logos', () => import('./logos.js')],
+    ['custom', () => import('./custom.js')],
+    ['status', () => import('./status.js')],
+    ['playback', () => import('./playback.js')],
+];
 const CORNERS = ['tl', 'tr', 'bl', 'br'];
 
 // The cards built within 200 ms are asked for in one request: a TV builds a card per frame, and one request per
@@ -82,13 +83,12 @@ function corner(el, settings, f) {
 }
 
 export default function (host) {
-    config = host.settings().then((settings) => {
-        const families = FAMILIES.filter((f) => settings[f.key]);
+    config = host.settings().then((settings) => Promise.all(FAMILIES.filter(([key]) => settings[key]).map(([, load]) => load().then((m) => m.default))).then((families) => {
         // Badges in the top right corner: style.css moves the card's played mark onto the card's corner.
         document.documentElement.classList.toggle('badges-tr', families.some((f) => cornerOf(settings, f) === 'tr'));
         const fields = [...new Set([].concat(...families.map((f) => f.fields)))].join(',');
         return { host, settings, families, fields };
-    });
+    }));
     host.slot('card.badges', (el, item) => {
         if (!item || !item.Id) return;
         let gone = false;

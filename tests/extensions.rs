@@ -204,6 +204,26 @@ async fn a_secret_setting_is_never_sent_back_and_stays_when_left_empty(app: Appl
     Ok(())
 }
 
+#[laravel::test(app = extensions_app)]
+async fn the_client_list_carries_public_settings_only(app: Application) -> laravel::Result<()> {
+    create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let _turn = crate::EXTENSIONS.lock().await;
+    extensions::unload_all().await;
+    extensions::route_in_process(app.clone().into_router());
+    extensions::load_all().await?;
+    let root = token(&app, "root").await;
+    app.post("/extensions/hello").header("authorization", &root).json(json!({ "values": { "password": "s3cret", "greeting": "yo" } })).await.assert_status(204);
+    let listed = serde_json::to_value(extensions::clients(Some("en")).await?)?;
+    let hello = listed.as_array().unwrap().iter().find(|c| c["id"] == "hello").unwrap();
+    assert_eq!(hello["settings"], json!({ "greeting": "yo" }));
+    assert_eq!(hello["strings"], json!({ "en": { "greeting": "Hello {name}" } }));
+    assert_eq!(hello["texts"].as_array().unwrap().len(), 2);
+    let listed = serde_json::to_value(extensions::clients(Some("de")).await?)?;
+    let hello = listed.as_array().unwrap().iter().find(|c| c["id"] == "hello").unwrap();
+    assert_eq!(hello["strings"], json!({}));
+    Ok(())
+}
+
 // Shares the process-wide registry with the test above.
 #[laravel::test(app = extensions_app)]
 async fn a_route_sends_mail_to_a_valid_address_only(app: Application) -> laravel::Result<()> {

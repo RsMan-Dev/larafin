@@ -31,8 +31,16 @@ const loadViews = () =>
         },
     ));
 
-/** The client side bar: home, media, admin dashboard for admins, user. */
-export default function ClientNav() {
+/** Starts the modules of the extensions that draw into the side bar, before it opens: the menu's pointer or focus. */
+export function preloadNav() {
+    for (const c of usePage<SharedProps>().props.extensions) {
+        if (!c.module || !c.slots.includes('nav.links') || document.querySelector(`link[href="${c.module}"]`)) continue;
+        document.head.append(Object.assign(document.createElement('link'), { rel: 'modulepreload', href: c.module }));
+    }
+}
+
+/** The client side bar: home, media, admin dashboard for admins, user. `opened` tells when it is seen: its extensions load then. */
+export default function ClientNav(props: { opened?: () => boolean }) {
     const page = usePage<SharedProps>();
     const [mediaViews, setViews] = createSignal<View[]>([]);
     onMount(() => void loadViews().then(setViews));
@@ -53,7 +61,7 @@ export default function ClientNav() {
                     )}
                 </For>
             </section>
-            <Slot name="nav.links" />
+            <Slot name="nav.links" when={props.opened} />
             <Show when={page.props.is_admin}>
                 <section>
                     <h2 class="label px-4 pt-4 pb-1">{t('app.shell.admin')}</h2>

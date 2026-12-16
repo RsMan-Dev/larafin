@@ -26,8 +26,9 @@ function Mount(props: { id: string; use: Render; ctx: unknown; class?: string })
     return <div ref={el} class={props.class ?? 'contents'} data-extension={props.id} />;
 }
 
-/** A named emplacement the extensions draw into; renders nothing while none does. */
-export default function Slot(props: { name: string; ctx?: unknown; class?: string }) {
-    want(props.name);
+/** A named emplacement the extensions draw into; renders nothing while none does. `when` asks for them once it is true (a hidden drawer). */
+export default function Slot(props: { name: string; ctx?: unknown; class?: string; when?: () => boolean }) {
+    if (props.when) createEffect(() => props.when!() && want(props.name));
+    else want(props.name);
     return <For each={registered(props.name)}>{(e) => <Mount id={e.id} use={e.use} ctx={props.ctx} class={props.class} />}</For>;
 }

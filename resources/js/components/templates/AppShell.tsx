@@ -3,7 +3,7 @@ import { For, Show, createEffect, createSignal, lazy, on, onMount } from 'solid-
 import { makeEventListener } from '@solid-primitives/event-listener';
 import type { JSX } from 'solid-js';
 import Logo from '../atoms/Logo';
-import ClientNav from '../organisms/ClientNav';
+import ClientNav, { preloadNav } from '../organisms/ClientNav';
 import UserMenu from '../organisms/UserMenu';
 // Out of the entry: they render after the first paint.
 const Screensaver = lazy(() => import('../organisms/Library/Screensaver'));
@@ -90,7 +90,7 @@ export default function AppShell(props: {
                     if ((e.target as Element).closest('a,button')) setOpen(false);
                 }}
             >
-                {props.nav ?? <ClientNav />}
+                {props.nav ?? <ClientNav opened={() => open() || !!props.pinned} />}
             </aside>
             <main class="shell-main">
                 <header class={`relative z-40 flex-none ${props.transparent ? 'fade' : ''}`} style={props.transparent ? { '--fade': 'rgba(0,0,0,.6)' } : { background: 'rgba(var(--c-header),.95)' }}>
@@ -109,7 +109,7 @@ export default function AppShell(props: {
                                     </Link>
                                 </>
                             )}
-                            <button type="button" class={`icon mx-1 ${isTv() ? 'hidden' : ''} ${props.pinned ? 'md:hidden' : ''}`} data-nav data-drawer-open aria-label={t('app.shell.menu')} onClick={() => setOpen(true)}>
+                            <button type="button" class={`icon mx-1 ${isTv() ? 'hidden' : ''} ${props.pinned ? 'md:hidden' : ''}`} data-nav data-drawer-open aria-label={t('app.shell.menu')} onClick={() => setOpen(true)} onPointerEnter={preloadNav} onFocus={preloadNav}>
                                 <Icon name="menu" />
                             </button>
                             <Show

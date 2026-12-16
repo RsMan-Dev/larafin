@@ -53,7 +53,17 @@ export default defineConfig({
         target: 'chrome120',
         cssTarget: 'chrome61',
         // The entry lists every lazy chunk it may preload: bare hashes keep it under 14 kB in brotli.
-        rollupOptions: { output: { chunkFileNames: 'assets/[hash].js' } },
+        // Small shared modules are grouped: one chunk per API call or atom would cost a request each on the first render.
+        rollupOptions: {
+            output: {
+                chunkFileNames: 'assets/[hash].js',
+                manualChunks(id) {
+                    if (id.includes('/node_modules/solid-js/') || id.includes('/node_modules/@solid-primitives/')) return 'solid';
+                    if (/\/resources\/js\/(api\/|lib\/api)/.test(id)) return 'api';
+                    if (id.includes('/resources/js/components/atoms/')) return 'atoms';
+                },
+            },
+        },
     },
     server: {
         host: 'localhost',

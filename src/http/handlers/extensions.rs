@@ -100,9 +100,7 @@ pub async fn update(Authenticated(me): Authenticated<User>, Params(id): Params<S
 /// `GET /extensions/{id}/settings`: what its web client may read, `secret` fields left out.
 pub async fn settings(Authenticated(_me): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Json<BTreeMap<String, Value>>> {
     let extension = extensions::get(&id).filter(|e| e.enabled).ok_or_else(|| laravel::abort(404))?;
-    let mut values = extensions::settings(&id).await?;
-    values.retain(|k, _| extension.manifest.settings.iter().any(|s| &s.key == k && s.kind != "secret"));
-    Ok(Json(values))
+    Ok(Json(extensions::public_settings(&extension).await?))
 }
 
 /// `GET /extensions/{id}/{stamp}/{file}`: `client.js` and the modules it imports, `style.css` or a `lang.<language>.yml`,

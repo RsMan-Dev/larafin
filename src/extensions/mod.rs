@@ -78,6 +78,8 @@ pub struct Extension {
     pub style: bool,
     /// Its translations, `lang.<language>.yml`: the languages found.
     pub langs: Vec<String>,
+    /// The same files parsed as JSON, sent to the web client in its language.
+    pub strings: BTreeMap<String, serde_json::Value>,
     pub server: Option<Server>,
     pub error: Option<String>,
 }
@@ -100,7 +102,11 @@ pub struct Client {
     style: Option<String>,
     /// `lang.<language>.yml` URLs, one per language it ships.
     texts: Vec<String>,
+    /// Its texts in the request's language only, parsed; the URL of `texts` is the fallback.
+    strings: BTreeMap<String, serde_json::Value>,
     slots: Vec<String>,
+    /// Its public settings, the `secret` ones left out: read without a request of its own.
+    settings: BTreeMap<String, serde_json::Value>,
 }
 
 static LOADED: LazyLock<RwLock<BTreeMap<String, Arc<Extension>>>> = LazyLock::new(Default::default);
@@ -127,12 +133,22 @@ pub fn with_hook(hook: &str) -> Vec<Arc<Extension>> {
     all().into_iter().filter(|e| e.has(hook)).collect()
 }
 
-pub fn clients() -> Vec<Client> {
-    all()
-        .iter()
-        .filter(|e| e.enabled && (e.client || e.style))
-        .map(|e| Client { id: e.manifest.id.clone(), module: e.client.then(|| shown(e, "client.js")), style: e.style.then(|| shown(e, "style.css")), texts: texts(e), slots: e.manifest.slots.clone() })
-        .collect()
+/// The web clients, with their texts in `lang` (when they ship it) and their public settings.
+pub async fn clients(lang: Option<&str>) -> laravel::Result<Vec<Client>> {
+    let mut clients = Vec::new();
+    for e in all().iter().filter(|e| e.enabled && (e.client || e.style)) {
+        let settings = public_settings(e).await?;
+        let strings = lang.and_then(|l| e.strings.get(l).map(|v| (l.to_owned(), v.clone()))).into_iter().collect();
+        clients.push(Client { id: e.manifest.id.clone(), module: e.client.then(|| shown(e, "client.js")), style: e.style.then(|| shown(e, "style.css")), texts: texts(e), strings, slots: e.manifest.slots.clone(), settings });
+    }
+    Ok(clients)
+}
+
+/// The language an extension's texts are sent in: the `larafin-language` cookie the user chose, else the first `Accept-Language` tag.
+pub fn wanted_language(cookie: Option<&str>, accept: Option<&str>) -> Option<String> {
+    let tag = cookie.filter(|c| !c.is_empty()).or(accept)?;
+    let lang = tag.split(['-', '_']).next()?.trim().to_ascii_lowercase();
+    (!lang.is_empty() && lang != "*").then_some(lang)
 }
 
 /// The URL of one file of an extension, its stamp in the path: the cache never serves a stale file.
@@ -181,7 +197,10 @@ pub async fn start() -> laravel::Result<()> {
                     tracing::error!(%error, extension = id, "extension not reloaded");
                 }
             }
-            crate::jellyfin::socket::send_all("ExtensionsChanged", clients());
+            match clients(None).await {
+                Ok(clients) => crate::jellyfin::socket::send_all("ExtensionsChanged", clients),
+                Err(error) => tracing::error!(%error, "extensions not sent"),
+            }
         }
     });
     *watching = true;
@@ -257,9 +276,9 @@ async fn load(folder: &str, dir: PathBuf) -> Extension {
     // Kept under its folder: a manifest naming another id must not take that extension's place.
     manifest.id = folder.to_owned();
     let files = dir.clone();
-    let (stamp, langs, texts, client, style) = laravel::task::spawn_blocking(move || {
-        let (langs, texts) = translations(&files);
-        (stamp(&files), langs, Arc::new(texts), files.join("client.js").exists(), files.join("style.css").exists())
+    let (stamp, langs, texts, strings, client, style) = laravel::task::spawn_blocking(move || {
+        let (langs, texts, strings) = translations(&files);
+        (stamp(&files), langs, Arc::new(texts), strings, files.join("client.js").exists(), files.join("style.css").exists())
     })
     .await
     .unwrap_or_default();
@@ -275,14 +294,15 @@ async fn load(folder: &str, dir: PathBuf) -> Extension {
         None => None,
     };
     let enabled = error.is_none() && value(&manifest.id, ENABLED).await.ok().flatten().map_or(!manifest.disabled_by_default, |v| v != b"0");
-    Extension { stamp, langs, builtin: false, client, style, manifest, dir, enabled, server, error }
+    Extension { stamp, langs, strings, builtin: false, client, style, manifest, dir, enabled, server, error }
 }
 
 /// The languages an extension ships, and its texts: each `lang.<language>.yml` flattened to dotted keys
 /// (`title`, `manifest.settings.key.label`). A file that does not parse is ignored, with a log line.
-fn translations(dir: &Path) -> (Vec<String>, host::Texts) {
+fn translations(dir: &Path) -> (Vec<String>, host::Texts, BTreeMap<String, serde_json::Value>) {
     let mut langs = Vec::new();
     let mut texts = host::Texts::new();
+    let mut strings = BTreeMap::new();
     for file in std::fs::read_dir(dir).into_iter().flatten().flatten() {
         let name = file.file_name();
         let Some(lang) = name.to_str().and_then(lang_of) else { continue };
@@ -293,11 +313,14 @@ fn translations(dir: &Path) -> (Vec<String>, host::Texts) {
                 let mut flat = HashMap::new();
                 flatten("", &value, &mut flat);
                 texts.insert(lang.to_owned(), flat);
+                if let Ok(json) = serde_json::to_value(&value) {
+                    strings.insert(lang.to_owned(), json);
+                }
             }
             Err(e) => tracing::error!(file = %file.path().display(), "translation ignored: {e}"),
         }
     }
-    (langs, texts)
+    (langs, texts, strings)
 }
 
 fn flatten(prefix: &str, value: &serde_yaml_ng::Value, out: &mut HashMap<String, String>) {
@@ -369,6 +392,13 @@ pub async fn settings(id: &str) -> laravel::Result<BTreeMap<String, serde_json::
     Ok(merged)
 }
 
+/// The settings an extension's web client reads: `secret` fields left out.
+pub async fn public_settings(e: &Extension) -> laravel::Result<BTreeMap<String, serde_json::Value>> {
+    let mut values = settings(&e.manifest.id).await?;
+    values.retain(|k, _| e.manifest.settings.iter().any(|s| &s.key == k && s.kind != "secret"));
+    Ok(values)
+}
+
 /// The tasks running, by progress key: one run of each at a time, however it was started.
 static RUNNING: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(Default::default);
 
@@ -414,7 +444,7 @@ pub async fn schedule() -> laravel::Result<()> {
 pub async fn set_enabled(id: &str, enabled: bool) -> laravel::Result<()> {
     put(id, ENABLED, if enabled { b"1".to_vec() } else { b"0".to_vec() }).await?;
     reload(id).await?;
-    crate::jellyfin::socket::send_all("ExtensionsChanged", clients());
+    crate::jellyfin::socket::send_all("ExtensionsChanged", clients(None).await?);
     Ok(())
 }
 
@@ -431,6 +461,14 @@ pub fn is_module(file: &str) -> bool {
 #[cfg(test)]
 mod lang_tests {
     #[test]
+    fn the_texts_sent_follow_the_cookie_then_the_browser() {
+        assert_eq!(super::wanted_language(Some("en-US"), Some("fr-FR")), Some("en".into()));
+        assert_eq!(super::wanted_language(Some(""), Some("fr-FR")), Some("fr".into()));
+        assert_eq!(super::wanted_language(None, Some("*")), None);
+        assert_eq!(super::wanted_language(None, None), None);
+    }
+
+    #[test]
     fn lang_of_reads_only_translation_files() {
         assert_eq!(super::lang_of("lang.fr.yml"), Some("fr"));
         assert_eq!(super::lang_of("lang.../x.yml"), None);
@@ -445,7 +483,7 @@ mod slot_tests {
     #[test]
     fn manifest_slots_reach_the_client() {
         let manifest: super::Manifest = serde_json::from_str(r#"{"id":"x","slots":["player.controls","page:x"]}"#).unwrap();
-        let client = super::Client { id: manifest.id.clone(), module: None, style: None, texts: vec![], slots: manifest.slots.clone() };
+        let client = super::Client { id: manifest.id.clone(), module: None, style: None, texts: vec![], strings: Default::default(), slots: manifest.slots.clone(), settings: Default::default() };
         assert_eq!(serde_json::to_value(&client).unwrap()["slots"], serde_json::json!(["player.controls", "page:x"]));
     }
 }

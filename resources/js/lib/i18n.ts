@@ -36,6 +36,8 @@ export const locale = state.locale;
 /** Switches the language from the user's display preference (`''` = auto), remembered for the next start. */
 export function setLanguage(tag: string) {
     localStorage.setItem(CACHE, tag);
+    // The server reads it to send the extensions' texts in this language with the first page.
+    document.cookie = `${CACHE}=${encodeURIComponent(tag)}; path=/; max-age=31536000; SameSite=Lax`;
     state.setLocale(resolve(tag));
 }
 
@@ -80,9 +82,11 @@ export const number = (value: number, options?: Intl.NumberFormatOptions) => val
  * An extension's `t`, over its own `lang.<language>.yml` (the URLs its server announces): same rules as `t`.
  * YAML is parsed here, so js-yaml loads only when an extension ships translations.
  */
-export function extensionTexts(urls: string[]): { t: (key: string, params?: Params) => string; has: (key: string) => boolean; ready: Promise<unknown> } {
+export function extensionTexts(urls: string[], strings: Record<string, unknown> = {}): { t: (key: string, params?: Params) => string; has: (key: string) => boolean; ready: Promise<unknown> } {
     const fetched = new Map<string, Promise<Dict>>();
     const get = (lang: string): Promise<Dict> => {
+        // Sent with the extension's list in the request's language: no request then.
+        if (strings[lang]) return Promise.resolve(strings[lang] as Dict);
         const url = urls.find((u) => u.includes(`/lang.${lang}.yml`));
         if (!url) return Promise.resolve({});
         const load = () => Promise.all([fetch(url).then((r) => r.text()), import('js-yaml')]).then(([text, yaml]) => (yaml.load(text) ?? {}) as Dict);

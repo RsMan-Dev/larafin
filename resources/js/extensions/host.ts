@@ -12,7 +12,7 @@ import Dialog from '../components/molecules/Dialog';
 import { date, extensionTexts, type Params } from '../lib/i18n';
 import { addFilter, addSlot, isWanted, onWant, removeAll, type Filter, type Render } from './slots';
 
-export type Client = { id: string; module: string | null; style: string | null; texts: string[]; slots: string[] };
+export type Client = { id: string; module: string | null; style: string | null; texts: string[]; strings: Record<string, unknown>; slots: string[]; settings: Record<string, unknown> };
 
 /** A failing extension cleanup is logged: thrown, it would stop the page change that runs it. */
 const onCleanup = (fn: () => void) =>
@@ -46,7 +46,7 @@ function toast(text: string, kind: 'info' | 'error' = 'info') {
 }
 
 /** What an extension's `client.js` default export receives. */
-function hostFor(id: string, texts: { t: (key: string, params?: Params) => string }) {
+function hostFor(id: string, settings: Record<string, unknown>, texts: { t: (key: string, params?: Params) => string }) {
     const headers = (init?: RequestInit) => ({ Authorization: authorization(), ...(init?.headers as Record<string, string>) });
     return {
         id,
@@ -66,8 +66,8 @@ function hostFor(id: string, texts: { t: (key: string, params?: Params) => strin
         api: (path: string, init?: RequestInit) => fetch(path, { ...init, headers: headers(init) }),
         /** A URL the browser loads itself (video, image), with the signed-in user's token as `ApiKey`. */
         url: (path: string) => `${path}${path.includes('?') ? '&' : '?'}ApiKey=${encodeURIComponent(authToken())}`,
-        /** Its settings, those of kind `secret` left out. */
-        settings: () => fetch(`/extensions/${id}/settings`, { headers: headers() }).then((r) => (r.ok ? r.json() : {})),
+        /** Its settings, those of kind `secret` left out: they come with the extension's list, no request. */
+        settings: () => Promise.resolve({ ...settings }),
         /** This screen's device profile, as the player sends it with `PlaybackInfo`: Jellyfin then answers how each item would play here. */
         deviceProfile: async () => {
             const [{ deviceProfile }, { playbackSettings }] = await Promise.all([import('../player/profile'), import('../player/prefs')]);
@@ -100,12 +100,12 @@ function start(client: Client) {
         document.head.append(link);
     }
     if (client.module) {
-        const texts = extensionTexts(client.texts);
+        const texts = extensionTexts(client.texts, client.strings);
         Promise.all([import(/* @vite-ignore */ client.module), texts.ready]).then(
             ([m]: [{ default?: (host: Host) => void }, unknown]) => {
                 // One extension throwing at start must not stop the others.
                 try {
-                    m.default?.(hostFor(client.id, texts));
+                    m.default?.(hostFor(client.id, client.settings, texts));
                 } catch (error) {
                     console.error(`extension ${client.id}`, error);
                 }
