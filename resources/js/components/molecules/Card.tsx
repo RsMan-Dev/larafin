@@ -8,7 +8,7 @@ import type { CardShape } from '../../types';
 import Icon from '../atoms/Icon';
 import { loadItemMenu, openItemMenu } from '../organisms/ItemMenu/open';
 import { isTv } from '../../hooks/appearance';
-import { isHeld } from '../../input/nav';
+import { isHeld, popWidth } from '../../input/nav';
 import { createLongPress } from '../../hooks/longPress';
 import type { MenuContext } from '../organisms/ItemMenu/commands';
 import { active, gone as isGone, has, mountSelectionBar, patched, register, start, toggle as toggleSelect } from '../organisms/Library/selectionStore';
@@ -114,6 +114,8 @@ export default function Card(props: {
     };
     const openPop = () => {
         if (pop() === 'open' || !pops() || !el.parentElement?.classList.contains('scroller')) return;
+        // The last card opens to the left when its panel needs room there: a margin on it would widen the row past its end (card.css).
+        el.toggleAttribute('data-end', !el.nextElementSibling && el.offsetLeft >= popWidth(el) - el.offsetWidth);
         // One panel at a time, whichever opened it: the pointer on a card folds the one the keys left open, and the other way round.
         if (shown && shown !== closeSelf) shown(el);
         shown = closeSelf;

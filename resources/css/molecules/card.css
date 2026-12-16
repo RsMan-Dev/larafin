@@ -72,9 +72,19 @@ html[data-layout='tv'] .group:focus-within .poster {
 }
 /* The open card makes room for its panel, whether the focus or the pointer opened it (Card.tsx). A margin on it alone: a step along the row
    restyles two cards, where a rule on every card after it restyled them all at each step. A margin also counts in the scrollable overflow
-   of Chrome 61, so the last card's panel fits. */
-.scroller > [data-pops][data-open] {
+   of Chrome 61, so the last card's panel fits. The last card opens to the left instead (data-end): a margin there widened the row, and
+   the scroll snap jumped with it. */
+.scroller > [data-pops][data-open]:not([data-end]) {
     margin-right: var(--pop-grow, 0);
+}
+.scroller > [data-pops][data-end] > .focusable,
+.scroller > [data-pops][data-end] .card-actions {
+    left: auto;
+}
+.scroller > [data-pops][data-end] > .card-pop {
+    left: auto;
+    right: 0;
+    transform-origin: 100% 0;
 }
 /* Moved by the pointer, the room goes from card to card at the pace of the panels, so the card under the pointer stays under it; moved by
    the keys, Row.tsx slides the cards instead. */
@@ -109,7 +119,7 @@ html[data-layout='tv'] .group:focus-within .poster {
 .scroller > [data-pops] > .card-caption {
     text-align: left;
 }
-.scroller > [data-pops][data-open] > .card-caption {
+.scroller > [data-pops][data-open]:not([data-end]) > .card-caption {
     width: var(--pop-w);
 }
 .card-pop {
@@ -132,9 +142,11 @@ html[data-layout='tv'] .group:focus-within .poster {
         transform: scale(var(--pop-from), 1);
     }
 }
+/* Shrinks evenly and fades: a squeeze to one side distorted the picture and the video in the panel. */
 @keyframes pop-close {
     to {
-        transform: scale(var(--pop-from), 1);
+        transform: scale(var(--pop-from));
+        opacity: 0;
     }
 }
 .card-pop-media {
