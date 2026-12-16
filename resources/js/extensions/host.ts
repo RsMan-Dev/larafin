@@ -10,7 +10,7 @@ import Grid from '../components/atoms/Grid';
 import { Shelf } from '../components/organisms/Home/Shelf';
 import Dialog from '../components/molecules/Dialog';
 import { date, extensionTexts, type Params } from '../lib/i18n';
-import { addFilter, addSlot, isWanted, onWant, removeAll, type Filter, type Render } from './slots';
+import { addFilter, addSlot, isWanted, onWant, removeAll, want, type Filter, type Render } from './slots';
 
 export type Client = { id: string; module: string | null; style: string | null; texts: string[]; strings: Record<string, unknown>; slots: string[]; settings: Record<string, unknown> };
 
@@ -133,5 +133,8 @@ export function load(clients: Client[]) {
         if (!client.slots.length) bare.push(client);
         else if (client.slots.some(isWanted)) start(client);
     }
-    if (bare.length) later(() => bare.forEach(start));
+    later(() => {
+        want('app'); // extensions declaring `app` start with the page, not with an emplacement
+        bare.forEach(start);
+    });
 }
