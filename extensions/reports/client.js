@@ -50,11 +50,12 @@ export default function (host) {
     });
     host.page((el) => {
         const box = tag('div', 'mx-auto max-w-6xl px-4 py-6');
-        const status = tag('p', 'empty');
+        const status = tag('p', 'text-muted', t('loading'));
         const table = tag('div', 'report-table');
         table.tabIndex = 0;
         const pager = tag('div');
         refill(el, box);
+        refill(box, status);
         const state = { type: '', library: '', missing: '', days: 30, sort: 'Name', desc: false, page: 0, total: 0 };
         const query = () => `type=${state.type}&parent=${state.library}&missing=${state.missing}`;
         const save = async (path, name) => {
@@ -88,7 +89,7 @@ export default function (host) {
             const grid = tag('table');
             grid.append(head, ...rows.map((r) => {
                 const tr = tag('tr');
-                tr.append(...COLUMNS.map((c) => tag('td', '', shown(r[c]))));
+                tr.append(...COLUMNS.map((c) => tag('td', '', c === 'Type' && TYPES.includes(r[c]) ? t(`kind${r[c]}`) : shown(r[c]))));
                 return tr;
             }));
             refill(table, grid);
