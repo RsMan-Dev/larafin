@@ -156,7 +156,7 @@ pub async fn search(Authenticated(user): Authenticated<User>, Params(kind): Para
     let wanted = query.search_provider_name.as_deref().filter(|p| !p.is_empty());
     let mut found: Vec<RemoteSearchResult> = vec![];
     for name in providers(kind).iter().copied() {
-        if wanted.is_some_and(|w| !w.eq_ignore_ascii_case(name)) || (name == TMDB && tmdb.key.is_none()) {
+        if wanted.is_some_and(|w| !w.eq_ignore_ascii_case(name)) {
             continue;
         }
         if let Some(options) = &options
@@ -401,7 +401,7 @@ pub async fn apply(Authenticated(user): Authenticated<User>, Params(id): Params<
     if matches!(item.kind.as_str(), "MusicArtist" | "MusicAlbum") {
         music_providers::refresh(item, &language, true, replace).await
     } else {
-        match metadata::path(&item.kind).filter(|_| tmdb.key.is_some()) {
+        match metadata::path(&item.kind) {
             Some(path) => match metadata::tmdb_id_of(&tmdb, path, Some(&ids)).await? {
                 Some(tmdb_id) => metadata::apply_details(&mut item, &tmdb, path, &tmdb_id, language, replace, false).await,
                 None => Ok(()),

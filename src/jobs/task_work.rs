@@ -246,9 +246,6 @@ async fn refresh_people(tmdb: &Tmdb, progress: &mut Progress) -> laravel::Result
     Person::query().filter(credited()).delete().await?;
     laravel::search::sync(&orphans).await?;
     progress.report(66.0).await?;
-    if tmdb.key.is_none() {
-        return progress.report(100.0).await;
-    }
     // shortcut: no refresh date is kept, so a person TMDB has no photo for is asked again each run (weekly); add one if TMDB complains.
     let mut missing = Person::query().filter(Person::images.is_null()).get().await?;
     let count = missing.len();

@@ -150,13 +150,13 @@ async fn refresh_with_replace_all_metadata_keeps_existing_images(app: Applicatio
 }
 
 #[laravel::test]
-async fn without_a_key_searches_are_empty(app: Application) -> laravel::Result<()> {
-    let http = client::fake();
+async fn without_a_key_jellyfins_public_key_is_sent(app: Application) -> laravel::Result<()> {
+    let http = client::fake().with("tmdb.test/3/search/tv*", json!({ "results": [] })).prevent_stray_requests();
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
     let t = token(&app, &admin).await;
     let query = json!({ "SearchInfo": { "Name": "Alien" } });
     app.post("/Items/RemoteSearch/Series").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(query).await.assert_ok().assert_json_path("", json!([]));
-    http.assert_not_sent(|r| r.url().contains("tmdb.test"));
+    http.assert_sent(|r| r.url().contains("api_key=4219e299c89411838049ab0dab19ebd5"));
     Ok(())
 }
 

@@ -525,7 +525,7 @@ WebAssembly components with declared permissions, reloaded live when their folde
 | `user-ratings` (User ratings) | Half-star ratings per user on movies, series, episodes and albums, with the server's average and a page of one's own |
 | `watchlist` (Watchlist) | Movies and series to watch later, apart from the favorites, on a page of their own; a movie watched to the end leaves the list |
 | `webhooks` (Webhooks) | New items, and optionally playback and user events, posted to Discord, Slack, ntfy, Gotify, Telegram or any URL. Disabled by default |
-| `where-to-watch` (Where to watch) | The streaming services offering a movie or series in the user's country, from TMDB and JustWatch (needs a TMDB key) |
+| `where-to-watch` (Where to watch) | The streaming services offering a movie or series in the user's country, from TMDB and JustWatch |
 
 </details>
 

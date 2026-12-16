@@ -20,9 +20,6 @@ pub struct IdentifyItem {
 #[job(timeout = 30.minutes())]
 impl IdentifyItem {
     async fn handle(self, tmdb: Section<Tmdb>, server: Section<Server>) -> laravel::Result<()> {
-        if tmdb.key.is_none() {
-            return Ok(());
-        }
         match identify(self.item_id, &tmdb, &server).await {
             Ok(()) => {
                 Item::query().filter(Item::id.eq(self.item_id)).update().refreshed_at(Some(laravel::now().timestamp())).await?;

@@ -1,5 +1,5 @@
 //! Identification against TheMovieDb: remote search, apply a match, external ids and remote images.
-//! Without `TMDB_API_KEY` every search is empty, as Jellyfin with its provider disabled.
+//! Without `TMDB_API_KEY`, Jellyfin's public key is used.
 
 use std::borrow::Cow;
 use std::net::IpAddr;
@@ -42,7 +42,7 @@ pub(crate) fn path(kind: &str) -> Option<&'static str> {
 
 // Value: a TMDB response read field by field, most of them optional.
 pub(crate) async fn fetch(tmdb: &Tmdb, path: &str, query: &[(&str, String)]) -> laravel::Result<Value> {
-    let key = tmdb.key.as_deref().or_abort(404)?;
+    let key = tmdb.key.as_str();
     let mut request = client::get(format!("{}/{path}", tmdb.url.trim_end_matches('/'))).query(query);
     // A v4 read token is a JWT; a v3 key goes in the query string.
     request = if key.starts_with("eyJ") { request.token(key) } else { request.query([("api_key", key)]) };
@@ -73,19 +73,6 @@ struct ClientConfig {
 }
 
 pub async fn client_configuration(Authenticated(_): Authenticated<User>, tmdb: Section<Tmdb>) -> laravel::Result<Json<ImageConfig>> {
-    if tmdb.key.is_none() {
-        // Jellyfin's plugin ships its own key, so it always answers: without one, serve TMDB's (stable) image configuration.
-        let sizes = |list: &[&str]| list.iter().map(|s| (*s).to_owned()).collect();
-        return Ok(Json(ImageConfig {
-            base_url: "http://image.tmdb.org/t/p/".into(),
-            secure_base_url: "https://image.tmdb.org/t/p/".into(),
-            backdrop_sizes: sizes(&["w300", "w780", "w1280", "original"]),
-            logo_sizes: sizes(&["w45", "w92", "w154", "w185", "w300", "w500", "original"]),
-            poster_sizes: sizes(&["w92", "w154", "w185", "w342", "w500", "w780", "original"]),
-            profile_sizes: sizes(&["w45", "w185", "h632", "original"]),
-            still_sizes: sizes(&["w92", "w185", "w300", "original"]),
-        }));
-    }
     let config: ClientConfig = serde_json::from_value(fetch(&tmdb, "configuration", &[]).await?).map_err(|_| laravel::abort(502))?;
     Ok(Json(config.images))
 }

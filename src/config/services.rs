@@ -6,10 +6,14 @@ pub struct Sentry {
     pub dsn: Option<String>,
 }
 
+/// Jellyfin's public key (TmdbUtils.ApiKey), used when none is configured.
+pub const JELLYFIN_TMDB_KEY: &str = "4219e299c89411838049ab0dab19ebd5";
+
 #[derive(Debug, Clone, Section)]
 pub struct Tmdb {
-    #[env("TMDB_API_KEY")]
-    pub key: Option<String>,
+    /// Optional: unset or blank, Jellyfin's public key is used.
+    #[env("TMDB_API_KEY", default = JELLYFIN_TMDB_KEY.to_string())]
+    pub key: String,
     #[env("TMDB_URL", default = "https://api.themoviedb.org/3")]
     pub url: String,
 }

@@ -23,6 +23,7 @@ pub fn configure() -> ApplicationBuilder {
             ("SEARCH_ENGINE", "database"),
             ("SESSION_DRIVER", "memory"),
             ("SMS_SENDER", "log"),
+            ("TMDB_URL", "https://tmdb.test/3"),
             ("WORKFLOW_STORE", "memory"),
         ])
         .refresh_database()
