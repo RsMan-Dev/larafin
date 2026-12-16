@@ -40,5 +40,4 @@ manifest:
       label: "保留的历史天数"
       help: "0 表示全部保留"
   tasks:
-    purge:
-      title: "删除超过保留期的播放记录"
+    purge: "删除超过保留期的播放记录"

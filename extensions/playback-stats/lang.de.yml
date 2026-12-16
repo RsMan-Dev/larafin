@@ -40,5 +40,4 @@ manifest:
       label: "Aufbewahrte Tage"
       help: "0 behält alles"
   tasks:
-    purge:
-      title: "Wiedergaben löschen, die älter als die Aufbewahrungsdauer sind"
+    purge: "Wiedergaben löschen, die älter als die Aufbewahrungsdauer sind"

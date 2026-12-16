@@ -40,5 +40,4 @@ manifest:
       label: "Giorni di cronologia conservati"
       help: "0 conserva tutto"
   tasks:
-    purge:
-      title: "Elimina le riproduzioni più vecchie della conservazione"
+    purge: "Elimina le riproduzioni più vecchie della conservazione"

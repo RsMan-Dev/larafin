@@ -40,5 +40,4 @@ manifest:
       label: "보관할 기록 일수"
       help: "0이면 모두 보관합니다"
   tasks:
-    purge:
-      title: "보관 기간이 지난 재생 삭제"
+    purge: "보관 기간이 지난 재생 삭제"

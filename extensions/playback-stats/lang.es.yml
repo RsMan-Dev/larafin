@@ -40,5 +40,4 @@ manifest:
       label: "Días de historial conservados"
       help: "0 conserva todo"
   tasks:
-    purge:
-      title: "Borrar las reproducciones más antiguas que la retención"
+    purge: "Borrar las reproducciones más antiguas que la retención"

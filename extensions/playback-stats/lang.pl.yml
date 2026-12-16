@@ -40,5 +40,4 @@ manifest:
       label: "Dni zachowanej historii"
       help: "0 zachowuje wszystko"
   tasks:
-    purge:
-      title: "Usuń odtworzenia starsze niż okres przechowywania"
+    purge: "Usuń odtworzenia starsze niż okres przechowywania"

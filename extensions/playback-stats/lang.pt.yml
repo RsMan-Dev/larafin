@@ -40,5 +40,4 @@ manifest:
       label: "Dias de histórico guardados"
       help: "0 guarda tudo"
   tasks:
-    purge:
-      title: "Apagar as reproduções mais antigas que a retenção"
+    purge: "Apagar as reproduções mais antigas que a retenção"

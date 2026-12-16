@@ -40,5 +40,4 @@ manifest:
       label: "Bewaarde dagen geschiedenis"
       help: "0 bewaart alles"
   tasks:
-    purge:
-      title: "Weergaven ouder dan de bewaartermijn verwijderen"
+    purge: "Weergaven ouder dan de bewaartermijn verwijderen"

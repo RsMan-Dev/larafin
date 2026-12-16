@@ -40,5 +40,4 @@ manifest:
       label: "Days of history kept"
       help: "0 keeps everything"
   tasks:
-    purge:
-      title: "Delete the plays older than the retention"
+    purge: "Delete the plays older than the retention"

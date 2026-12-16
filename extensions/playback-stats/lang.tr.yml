@@ -40,5 +40,4 @@ manifest:
       label: "Saklanan geçmiş gün sayısı"
       help: "0 her şeyi saklar"
   tasks:
-    purge:
-      title: "Saklama süresinden eski oynatmaları sil"
+    purge: "Saklama süresinden eski oynatmaları sil"

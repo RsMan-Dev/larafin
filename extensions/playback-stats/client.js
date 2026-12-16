@@ -25,10 +25,10 @@ function bars(rows, plays) {
     const max = Math.max(0, ...rows.map((r) => r.hours));
     const list = tag('div');
     for (const r of rows) {
-        const line = tag('div', 'flex items-center gap-3 py-0.5 text-sm');
-        const track = tag('div', 'flex-1');
-        const fill = tag('div');
-        fill.style.cssText = `height:.6rem;border-radius:.3rem;opacity:.6;background:currentColor;width:${max ? (r.hours / max) * 100 : 0}%`;
+        const line = tag('div', 'flex items-center gap-3 py-1 text-sm');
+        const track = tag('div', 'flex-1 rounded-full bg-raised');
+        const fill = tag('div', 'h-2 rounded-full bg-accent');
+        fill.style.width = `${max ? (r.hours / max) * 100 : 0}%`;
         track.append(fill);
         line.append(tag('span', 'w-32 shrink-0 truncate', r.label), track, tag('span', 'w-28 shrink-0 text-right text-muted', `${hours(r.hours)} · ${plays(r.plays)}`));
         list.append(line);
@@ -37,13 +37,13 @@ function bars(rows, plays) {
 }
 
 function table(head, rows) {
-    const t = tag('table');
-    const row = (cells, name) => {
-        const tr = tag('tr');
-        cells.forEach((c) => tr.append(tag(name, '', String(c))));
+    const t = tag('table', 'w-full text-left text-sm');
+    const row = (cells, name, cls) => {
+        const tr = tag('tr', 'border-b border-line');
+        cells.forEach((c) => tr.append(tag(name, cls, String(c))));
         return tr;
     };
-    t.append(row(head, 'th'), ...rows.map((r) => row(r, 'td')));
+    t.append(row(head, 'th', 'px-3 py-2 font-medium text-muted'), ...rows.map((r) => row(r, 'td', 'px-3 py-2')));
     const wrap = tag('div', 'overflow-x-auto');
     wrap.append(t);
     return wrap;
@@ -68,7 +68,9 @@ function field(label, control) {
 }
 
 function section(host, title, rows, node) {
-    return [tag('h2', 'section-title', host.t(title)), rows.length ? node : tag('p', 'text-muted', host.t('empty'))];
+    const card = tag('section', 'dashboard-card mt-6');
+    card.append(tag('h2', 'section-title', host.t(title)), rows.length ? node : tag('p', 'text-muted', host.t('empty')));
+    return card;
 }
 
 function page(host, s, h, state, reload) {
@@ -78,19 +80,21 @@ function page(host, s, h, state, reload) {
     const when = (ms) => host.date(ms, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
     const name = (p) => (p.series ? `${p.series} · ${p.name}` : p.name);
     const root = tag('div');
+    const filters = tag('div', 'form-grid');
+    filters.append(field(t('period'), select(DAYS.map((d) => [d, `${d} ${t('days')}`]), state.days, (v) => reload(Number(v), state.user))), field(t('user'), select([['', t('allUsers')], ...s.users.map((u) => [u.id, u.name])], state.user, (v) => reload(state.days, v))));
+    const total = tag('div', 'dashboard-card mt-6 font-semibold', `${t('total')}: ${hours(s.total.hours)} · ${plays(s.total.plays)}`);
     root.append(
         tag('h1', 'section-title', t('title')),
-        field(t('period'), select(DAYS.map((d) => [d, `${d} ${t('days')}`]), state.days, (v) => reload(Number(v), state.user))),
-        field(t('user'), select([['', t('allUsers')], ...s.users.map((u) => [u.id, u.name])], state.user, (v) => reload(state.days, v))),
-        tag('p', '', `${t('total')}: ${hours(s.total.hours)} · ${plays(s.total.plays)}`),
-        ...section(host, 'byUser', s.users, bars(s.users.map((u) => ({ label: u.name, hours: u.hours, plays: u.plays })), plays)),
-        ...section(host, 'topItems', s.items, table(['', t('hours'), t('plays')], s.items.map((i) => [i.series ? `${i.series} · ${i.name}` : i.name, hours(i.hours), i.plays]))),
-        ...section(host, 'byDay', s.days, bars(s.days.map((d) => ({ label: d.date, hours: d.hours, plays: d.plays })), plays)),
-        ...section(host, 'byHour', s.hours, bars(s.hours.map((d) => ({ label: `${d.hour}h`, hours: d.hours, plays: d.plays })), plays)),
-        ...section(host, 'byWeekday', s.weekdays, bars(s.weekdays.map((d) => ({ label: t(WEEK[d.weekday]), hours: d.hours, plays: d.plays })), plays)),
-        ...section(host, 'byKind', s.kinds, bars(s.kinds.map((k) => ({ label: k.kind, hours: k.hours, plays: k.plays })), plays)),
-        ...section(host, 'byClient', s.clients, bars(s.clients.map((c) => ({ label: c.client || '-', hours: c.hours, plays: c.plays })), plays)),
-        ...section(
+        filters,
+        total,
+        section(host, 'byUser', s.users, bars(s.users.map((u) => ({ label: u.name, hours: u.hours, plays: u.plays })), plays)),
+        section(host, 'topItems', s.items, table(['', t('hours'), t('plays')], s.items.map((i) => [i.series ? `${i.series} · ${i.name}` : i.name, hours(i.hours), i.plays]))),
+        section(host, 'byDay', s.days, bars(s.days.map((d) => ({ label: d.date, hours: d.hours, plays: d.plays })), plays)),
+        section(host, 'byHour', s.hours, bars(s.hours.map((d) => ({ label: `${d.hour}h`, hours: d.hours, plays: d.plays })), plays)),
+        section(host, 'byWeekday', s.weekdays, bars(s.weekdays.map((d) => ({ label: t(WEEK[d.weekday]), hours: d.hours, plays: d.plays })), plays)),
+        section(host, 'byKind', s.kinds, bars(s.kinds.map((k) => ({ label: k.kind, hours: k.hours, plays: k.plays })), plays)),
+        section(host, 'byClient', s.clients, bars(s.clients.map((c) => ({ label: c.client || '-', hours: c.hours, plays: c.plays })), plays)),
+        section(
             host,
             'history',
             h,

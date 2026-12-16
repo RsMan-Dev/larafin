@@ -40,5 +40,4 @@ manifest:
       label: "保存する履歴の日数"
       help: "0 にするとすべて保存します"
   tasks:
-    purge:
-      title: "保存期間を過ぎた再生を削除"
+    purge: "保存期間を過ぎた再生を削除"

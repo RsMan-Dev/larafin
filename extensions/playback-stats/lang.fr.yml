@@ -40,5 +40,4 @@ manifest:
       label: "Jours d'historique conservés"
       help: "0 garde tout"
   tasks:
-    purge:
-      title: "Supprimer les lectures plus anciennes que la durée conservée"
+    purge: "Supprimer les lectures plus anciennes que la durée conservée"
