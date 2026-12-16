@@ -103,13 +103,21 @@ pub fn unlink(user: &str) -> Response {
     Response::json(&json!({ "linked": false }))
 }
 
-pub fn status(user: &str) -> Response {
+pub fn status(user: &str, settings: &Settings) -> Response {
+    if !settings.configured() {
+        return Response::text(503, "Simkl is not set up");
+    }
     Response::json(&json!({ "linked": simkl::token(user).is_some() }))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn status_when_unset() {
+        assert_eq!(status("u", &Settings::default()).status, 503);
+    }
 
     #[test]
     fn the_poll_is_pending_until_simkl_answers_ok() {

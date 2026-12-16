@@ -23,7 +23,7 @@ impl Extension for Simkl {
             ("POST", "/link") => link::start(&settings, &user),
             ("POST", "/link/poll") => link::poll(&settings, &user),
             ("POST", "/unlink") => Ok(link::unlink(&user)),
-            ("GET", "/status") => Ok(link::status(&user)),
+            ("GET", "/status") => Ok(link::status(&user, &settings)),
             _ => Ok(Response::text(404, "not found")),
         };
         answer.unwrap_or_else(|e| Response::text(502, &e))
