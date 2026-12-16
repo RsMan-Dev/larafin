@@ -27,41 +27,47 @@ export default function (host) {
         return () => link.remove();
     });
     host.page((el) => {
-        const box = tag('div', '', 'mx-auto max-w-6xl px-4 py-6');
+        const box = tag('div', '', 'mdblist mx-auto max-w-6xl px-4 py-6');
         const note = tag('p', '', 'wide');
+        const say = (text, error) => Object.assign(note, { textContent: text, className: text ? `wide mt-3 ${error ? 'alert' : 'text-sm text-muted'}` : 'wide' });
         const request = (method, path, body) =>
             host.fetch(path, { method, headers: body === undefined ? {} : { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) })
                 .then((r) => (r.ok ? r.text().then((text) => (text ? JSON.parse(text) : null)) : r.text().then((m) => Promise.reject(m))));
         const reason = (m) => (typeof m === 'string' && m ? m : t('failed'));
-        const failed = (m) => (note.textContent = reason(m));
+        const failed = (m) => say(reason(m), true);
 
         function list() {
-            refill(box, tag('p', t('loading')));
+            refill(box, tag('p', t('loading'), 'text-muted'));
             request('GET', '/lists').then((all) => {
-                refill(box, 
+                const bar = tag('div', '', 'flex flex-wrap items-center space-x-3 mt-4');
+                bar.append(button(t('new'), () => editor(null)), button(t('syncNow'), () => request('POST', '/sync').then(() => { say(t('syncing')); list(); }, failed)));
+                const rows = tag('ul', '', 'surface grid divide-y divide-line mt-6');
+                rows.append(...all.map(row));
+                refill(box,
                     tag('h1', t('title'), 'section-title'),
-                    tag('p', t('ownNote')),
-                    button(t('new'), () => editor(null)),
-                    button(t('syncNow'), () => request('POST', '/sync').then(() => { note.textContent = t('syncing'); list(); }, failed)),
+                    tag('p', t('ownNote'), 'text-sm text-muted'),
+                    bar,
                     note,
-                    ...(all.length ? all.map(row) : [tag('p', t('empty'))]),
+                    all.length ? rows : tag('p', t('empty'), 'empty'),
                 );
-            }, (m) => refill(box, tag('p', reason(m))));
+            }, (m) => refill(box, tag('p', reason(m), 'alert')));
         }
 
         function row(item) {
-            const line = tag('div');
-            line.append(
-                tag('span', `${item.name} (${item.source})`),
-                ...(item.error ? [tag('div', item.error, 'alert')] : []),
-                button(t('edit'), () => editor(item)),
-                button(t('delete'), () => window.confirm(t('confirmDelete')) && request('DELETE', `/lists/${item.id}`).then(list, failed)),
-            );
+            const line = tag('li', '', 'flex flex-wrap items-center space-x-3 px-4 py-3');
+            const text = tag('div', '', 'min-w-0 flex-1');
+            const del = button(t('delete'), () => window.confirm(t('confirmDelete')) && request('DELETE', `/lists/${item.id}`).then(list, failed));
+            del.classList.add('danger');
+            text.append(tag('span', `${item.name} (${item.source})`, 'block truncate'));
+            if (item.error) text.append(tag('div', item.error, 'alert mt-2'));
+            const actions = tag('div', '', 'flex shrink-0 space-x-2');
+            actions.append(button(t('edit'), () => editor(item)), del);
+            line.append(text, actions);
             return line;
         }
 
         function editor(item) {
-            note.textContent = '';
+            say('');
             const draft = item ? { ...item } : { id: '', source: '', name: '' };
             const field = (key, label, ...more) => {
                 const el = tag('label', label, 'form-field');

@@ -6,7 +6,7 @@ const button = (text, onClick) => {
     return b;
 };
 const select = (options, current, label, onChange) => {
-    const s = tag('select', '', 'focusable');
+    const s = tag('select', '', 'focusable w-full min-w-0');
     s.append(...options.map((o) => Object.assign(tag('option', label(o)), { value: o, selected: o === current })));
     s.onchange = (e) => onChange(e.target.value);
     return s;
@@ -47,7 +47,7 @@ export default async function (host) {
         const el = tag('div', '', 'mx-auto max-w-6xl px-4 py-6 smart-playlists');
         view.append(el);
         el.append(tag('h1', host.t('title'), 'section-title'));
-        const box = tag('section', '', 'contents');
+        const box = tag('section', '', 'mt-6');
         el.append(box);
         let open = true;
         const show = (...nodes) => {
@@ -62,8 +62,12 @@ export default async function (host) {
 
         function lists() {
             request('GET', '/lists').then((all) => {
-                const note = tag('p');
-                show(button(host.t('new'), () => editor(null)), note, ...(all.length ? all.map((d) => row(d, note)) : [tag('p', host.t('empty'))]));
+                const note = tag('p', '', 'text-sm text-muted mt-3');
+                const rows = tag('ul', '', 'surface grid divide-y divide-line');
+                rows.append(...all.map((d) => row(d, note)));
+                const add = tag('div', '', 'mb-4');
+                add.append(button(host.t('new'), () => editor(null)));
+                show(add, note, all.length ? rows : tag('p', host.t('empty'), 'empty'));
             }, failed);
         }
 
@@ -87,13 +91,16 @@ export default async function (host) {
         }
 
         function row(d, note) {
-            const line = tag('div', '', 'contents');
-            line.append(
-                tag('span', `${d.name} · ${host.t('media_' + d.media)}`),
+            const line = tag('li', '', 'flex flex-wrap items-center space-x-3 px-4 py-3');
+            const del = button(host.t('delete'), () => ask(host.t('confirmDelete'), () => request('DELETE', `/lists/${d.id}`).then(lists, failed)));
+            del.classList.add('danger');
+            const actions = tag('div', '', 'flex shrink-0 space-x-2');
+            actions.append(
                 button(host.t('edit'), () => editor(d)),
                 button(host.t('refresh'), () => request('POST', `/lists/${d.id}/refresh`).then((r) => (note.textContent = host.t('refreshed', r)), () => (note.textContent = host.t('failed')))),
-                button(host.t('delete'), () => ask(host.t('confirmDelete'), () => request('DELETE', `/lists/${d.id}`).then(lists, failed))),
+                del,
             );
+            line.append(tag('span', `${d.name} · ${host.t('media_' + d.media)}`, 'min-w-0 flex-1 truncate'), actions);
             return line;
         }
 
@@ -108,8 +115,8 @@ export default async function (host) {
             const ruleRow = (rule, i) => {
                 const value = FIELDS[rule.field] === 'flag'
                     ? select(['true', 'false'], rule.value, (v) => host.t(v === 'true' ? 'yes' : 'no'), (v) => (rule.value = v))
-                    : Object.assign(tag('input', '', 'focusable'), { type: FIELDS[rule.field] === 'number' ? 'number' : 'text', value: rule.value, oninput: (e) => (rule.value = e.target.value) });
-                const line = tag('div', '', 'contents');
+                    : Object.assign(tag('input', '', 'focusable w-full min-w-0'), { type: FIELDS[rule.field] === 'number' ? 'number' : 'text', value: rule.value, oninput: (e) => (rule.value = e.target.value) });
+                const line = tag('div', '', 'grid gap-2 md:grid-cols-4 mb-3');
                 line.append(
                     named(select(Object.keys(FIELDS), rule.field, (f) => host.t('field_' + f), (f) => {
                         Object.assign(rule, { field: f, op: OPS[FIELDS[f]][0], value: FIELDS[f] === 'flag' ? 'true' : '' });
@@ -130,20 +137,20 @@ export default async function (host) {
             actions.append(button(host.t('save'), save), button(host.t('cancel'), lists));
             const form = tag('div', '', 'form-grid');
             form.append(
-                field(host.t('name'), Object.assign(tag('input', '', 'focusable'), { type: 'text', value: draft.name, oninput: (e) => (draft.name = e.target.value) })),
+                field(host.t('name'), Object.assign(tag('input', '', 'focusable w-full min-w-0'), { type: 'text', value: draft.name, oninput: (e) => (draft.name = e.target.value) })),
                 field(host.t('media'), select(MEDIA, draft.media, (m) => host.t('media_' + m), (m) => (draft.media = m))),
                 tag('h2', host.t('rules'), 'form-section'),
                 rulesBox,
                 field(host.t('match'), select(['all', 'any'], draft.match, (m) => host.t('match_' + m), (m) => (draft.match = m))),
                 field(host.t('sort'), select(SORTABLE, draft.sort.field, (f) => host.t('field_' + f), (f) => (draft.sort.field = f)), select(['asc', 'desc'], draft.sort.order, (o) => host.t(o), (o) => (draft.sort.order = o))),
-                field(host.t('limit'), Object.assign(tag('input', '', 'focusable'), { type: 'number', min: 1, value: draft.limit == null ? '' : draft.limit, oninput: (e) => (draft.limit = e.target.value) })),
+                field(host.t('limit'), Object.assign(tag('input', '', 'focusable w-full min-w-0'), { type: 'number', min: 1, value: draft.limit == null ? '' : draft.limit, oninput: (e) => (draft.limit = e.target.value) })),
                 message,
                 actions,
             );
             show(form);
         }
 
-        show(tag('p', host.t('loading')));
+        show(tag('p', host.t('loading'), 'text-muted'));
         lists();
         return () => {
             open = false;
