@@ -1,6 +1,6 @@
 import { createSignal } from 'solid-js';
 import { authorization } from './api';
-import { extensionTexts } from './i18n';
+import { extensionTexts, t } from './i18n';
 import type { Field, Obj } from '../components/organisms/Admin/ConfigForm';
 
 export type Setting = { key: string; label: string; kind: string; help: string; options: string[] };
@@ -16,6 +16,7 @@ export type Listed = {
     tasks: { name: string; title: string }[];
     settings: Setting[];
     values: Obj;
+    filled: string[];
 };
 
 // The /extensions routes sit outside the generated client: they are not part of Jellyfin's API.
@@ -51,6 +52,7 @@ export const fields = (e: Listed): Field[] =>
         key: s.key,
         label: manifestText(e, `manifest.settings.${s.key}.label`, s.label),
         hint: manifestText(e, `manifest.settings.${s.key}.help`, s.help),
-        kind: (['select', 'bool', 'number', 'area'].includes(s.kind) ? s.kind : 'text') as Field['kind'],
-        options: s.options.map((o) => [o, o]),
+        kind: (['select', 'bool', 'number', 'area', 'secret'].includes(s.kind) ? s.kind : 'text') as Field['kind'],
+        options: s.options.map((o) => [o, manifestText(e, `manifest.settings.${s.key}.options.${o}`, o)]),
+        placeholder: e.filled.includes(s.key) ? t('admin.extensions.unchanged') : undefined,
     }));

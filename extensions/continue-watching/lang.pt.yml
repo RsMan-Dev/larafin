@@ -1,4 +1,5 @@
 remove: "Remover de «Continuar a ver»"
+failed: "Não foi possível remover o título."
 manifest:
   name: "Remover de «Continuar a ver»"
   description: "Adiciona «Remover de Continuar a ver» ao menu de um título começado mas não terminado: a posição volta ao início e continua por ver."

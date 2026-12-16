@@ -3,6 +3,7 @@
     "name": "User ratings",
     "version": "1.0.0",
     "api": 1,
+    "slots": ["nav.links", "item.actions", "page:user-ratings"],
     "description": "Personal ratings from half a star to five stars on movies, series, episodes and albums, with the average of the server and a page of the ratings of the user.",
     "permissions": ["api"],
     "hooks": ["routes"]

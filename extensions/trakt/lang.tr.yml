@@ -9,6 +9,7 @@ manifest:
       label: "İstemci sırrı"
   tasks:
     sync: "Trakt'taki izlenen başlıkları içe aktar"
+    flush: "Bekleyen izlemeleri Trakt'a gönder"
 title: "Trakt"
 linked: "Bağlandı: oynatma Trakt'a gönderilir, izlenen başlıklar altı saatte bir içe aktarılır."
 unlinked: "Bağlı değil."

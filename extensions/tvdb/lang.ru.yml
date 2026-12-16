@@ -15,5 +15,10 @@ manifest:
       label: "Страна возрастного рейтинга"
       help: "Страна, рейтинг которой становится официальным"
     order:
+      options:
+        default: "По умолчанию"
+        dvd: "DVD"
+        absolute: "Абсолютная"
+        official: "Официальная"
       label: "Порядок серий"
       help: "default, dvd, absolute или official: серия ищется по сезону и номеру в этом порядке"

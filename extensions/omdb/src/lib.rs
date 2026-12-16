@@ -28,6 +28,7 @@ pub struct Brief {
     #[serde(rename = "Type")]
     kind: String,
     production_year: Option<i32>,
+    official_rating: Option<String>,
     #[serde(default)]
     provider_ids: HashMap<String, String>,
 }

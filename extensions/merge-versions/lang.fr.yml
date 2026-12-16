@@ -22,5 +22,4 @@ manifest:
       label: "Fusionner après chaque scan et chaque jour"
       help: "Désactivé : seul le bouton de la page fusionne"
   tasks:
-    merge:
-      title: "Fusionner les versions des mêmes films et épisodes"
+    merge: "Fusionner les versions des mêmes films et épisodes"

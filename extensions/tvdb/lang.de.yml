@@ -15,5 +15,10 @@ manifest:
       label: "Land der Altersfreigabe"
       help: "Land, dessen Altersfreigabe zur offiziellen wird"
     order:
+      options:
+        default: "Standard"
+        dvd: "DVD"
+        absolute: "Absolut"
+        official: "Offiziell"
       label: "Episodenreihenfolge"
       help: "default, dvd, absolute oder official: Episoden werden in dieser Reihenfolge über Staffel und Nummer gesucht"

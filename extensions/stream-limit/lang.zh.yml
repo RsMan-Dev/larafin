@@ -10,3 +10,7 @@ manifest:
       help: "0：无限制"
     exempt_admins:
       label: "管理员不受限制"
+
+refusal:
+  account: "同时播放的流过多：此账户允许 {allowed} 个，已有 {own} 个"
+  server: "服务器已在播放其允许的 {allowed} 个流"

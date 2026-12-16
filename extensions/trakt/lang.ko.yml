@@ -9,6 +9,7 @@ manifest:
       label: "클라이언트 시크릿"
   tasks:
     sync: "Trakt에서 본 작품 가져오기"
+    flush: "대기 중인 재생 기록을 Trakt로 보내기"
 title: "Trakt"
 linked: "연결됨: 재생 기록은 Trakt로 전송되고, 본 작품은 6시간마다 가져옵니다."
 unlinked: "연결되지 않음"

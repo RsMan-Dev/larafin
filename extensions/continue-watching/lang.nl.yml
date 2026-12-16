@@ -1,4 +1,5 @@
 remove: "Verwijderen uit ‘Verder kijken’"
+failed: "De titel kon niet worden verwijderd."
 manifest:
   name: "Verwijderen uit ‘Verder kijken’"
   description: "Voegt ‘Verwijderen uit Verder kijken’ toe aan het menu van een begonnen maar niet afgemaakte titel: de positie gaat terug naar het begin, de titel blijft onbekeken."

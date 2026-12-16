@@ -71,3 +71,7 @@
 .form-actions > * {
     flex: 1 1 auto;
 }
+/* Touch and remote targets: at least 44 px high. */
+.form-actions button {
+    min-height: 44px;
+}

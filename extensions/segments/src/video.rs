@@ -139,12 +139,16 @@ fn season(episodes: &[Episode], settings: &Settings) -> Result<(), String> {
             }
         }
         crate::fingerprinted(&episode.id, segments);
-        // A failed frame read is tried again next run.
-        if !frames[i].is_empty() {
+        if finished(&frames[i], end) {
             host::set(&format!("{DONE}:{}", episode.id), b"1");
         }
     }
     Ok(())
+}
+
+/// A failed frame read is tried again next run; an episode of unknown length has no frames to read, so it is done.
+fn finished(frames: &[Frame], length: f64) -> bool {
+    !frames.is_empty() || length == 0.0
 }
 
 /// The `detect` task: every season with an episode not looked at yet.
@@ -221,6 +225,13 @@ mod tests {
         }
         let found = shared(&frames(&a, 100), &frames(&b, 100), 15).unwrap();
         assert_eq!(found.a, (3.0, 33.0));
+    }
+
+    #[test]
+    fn an_unknown_length_is_done_without_frames() {
+        assert!(finished(&[], 0.0));
+        assert!(!finished(&[], 1400.0));
+        assert!(finished(&frames(&[1], 100), 1400.0));
     }
 
     #[test]

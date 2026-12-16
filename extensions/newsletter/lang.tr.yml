@@ -6,8 +6,19 @@ manifest:
       label: "Alıcılar"
       help: "Virgülle ayrılmış e-posta adresleri"
     frequency:
+      options:
+        daily: "Her gün"
+        weekly: "Haftalık"
       label: "Sıklık"
     weekday:
+      options:
+        monday: "Pazartesi"
+        tuesday: "Salı"
+        wednesday: "Çarşamba"
+        thursday: "Perşembe"
+        friday: "Cuma"
+        saturday: "Cumartesi"
+        sunday: "Pazar"
       label: "Haftalık bültenin günü"
       help: "Yalnızca haftalık"
     public_url:
@@ -23,3 +34,13 @@ manifest:
       label: "Konu öneki"
   tasks:
     send: "Bülteni gönder"
+
+mail:
+  title: "Kitaplığınızdaki yeniler"
+  nothing: "Yeni bir şey yok."
+  movies: "Filmler"
+  series: "Diziler"
+  albums: "Albümler"
+  subject: "Kitaplığınızda {count} yeni öğe"
+  summary_one: "{name} — 1 yeni bölüm"
+  summary_many: "{name} — {count} yeni bölüm"

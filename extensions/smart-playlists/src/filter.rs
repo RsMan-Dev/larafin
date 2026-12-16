@@ -6,7 +6,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::Deserialize;
 
-use crate::rules::{Def, Field, Kind, Matching, Op, Order, Rule};
+use crate::rules::{Def, Field, Kind, Matching, Op, Order, Rule, Sort};
 
 #[derive(Clone, Deserialize)]
 #[serde(rename_all = "PascalCase")]
@@ -149,21 +149,26 @@ fn keeps(item: &Candidate, def: &Def, today: i64) -> bool {
     }
 }
 
-fn order(a: &Candidate, b: &Candidate, field: Field) -> Ordering {
-    match field.kind() {
-        Kind::Text => a.text(field).map(str::to_lowercase).cmp(&b.text(field).map(str::to_lowercase)),
-        _ => a.number(field).partial_cmp(&b.number(field)).unwrap_or(Ordering::Equal),
+/// Missing values go last in either order; present ones compare with `cmp`, reversed when `desc`.
+fn ordered<T>(a: Option<T>, b: Option<T>, desc: bool, cmp: impl Fn(&T, &T) -> Ordering) -> Ordering {
+    match (a, b) {
+        (Some(x), Some(y)) => if desc { cmp(&y, &x) } else { cmp(&x, &y) },
+        (x, y) => x.is_none().cmp(&y.is_none()),
+    }
+}
+
+fn order(a: &Candidate, b: &Candidate, sort: &Sort) -> Ordering {
+    let desc = sort.order == Order::Desc;
+    match sort.field.kind() {
+        Kind::Text => ordered(a.text(sort.field).map(str::to_lowercase), b.text(sort.field).map(str::to_lowercase), desc, String::cmp),
+        _ => ordered(a.number(sort.field), b.number(sort.field), desc, f64::total_cmp),
     }
 }
 
 /// The ids the list holds: kept by its rules, sorted, each once, at most its limit.
 pub fn select(items: Vec<Candidate>, def: &Def, today: i64) -> Vec<String> {
     let mut kept: Vec<Candidate> = items.into_iter().filter(|c| keeps(c, def, today)).collect();
-    kept.sort_by(|a, b| {
-        let by = order(a, b, def.sort.field);
-        let by = if def.sort.order == Order::Desc { by.reverse() } else { by };
-        by.then_with(|| a.id.cmp(&b.id))
-    });
+    kept.sort_by(|a, b| order(a, b, &def.sort).then_with(|| a.id.cmp(&b.id)));
     let mut seen = HashSet::new();
     kept.into_iter().map(|c| c.id).filter(|id| seen.insert(id.clone())).take(def.limit.unwrap_or(usize::MAX)).collect()
 }
@@ -270,6 +275,16 @@ mod tests {
         d.sort = Sort { field: Field::Name, order: Order::Asc };
         d.limit = None;
         assert_eq!(select(library(), &d, 0), ["2", "1", "3", "4"]);
+    }
+
+    #[test]
+    fn missing_values_sort_last_in_both_orders() {
+        let library = || vec![item(r#"{"Id":"1","Name":"x","ProductionYear":2000}"#), item(r#"{"Id":"2","Name":"x"}"#), item(r#"{"Id":"3","Name":"x","ProductionYear":1990}"#)];
+        let mut d = def(vec![], Matching::All);
+        d.sort = Sort { field: Field::ProductionYear, order: Order::Asc };
+        assert_eq!(select(library(), &d, 0), ["3", "1", "2"]);
+        d.sort = Sort { field: Field::ProductionYear, order: Order::Desc };
+        assert_eq!(select(library(), &d, 0), ["1", "3", "2"]);
     }
 
     #[test]

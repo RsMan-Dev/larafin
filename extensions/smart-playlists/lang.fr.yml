@@ -1,3 +1,6 @@
+ruleField: "Champ de la règle"
+ruleOp: "Opérateur de la règle"
+ruleValue: "Valeur de la règle"
 manifest:
   name: "Listes intelligentes"
   description: "Les règles de chaque utilisateur remplissent une playlist qui suit la bibliothèque : rafraîchie à chaque analyse, à chaque lecture et toutes les six heures."

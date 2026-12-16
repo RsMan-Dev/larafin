@@ -22,5 +22,4 @@ manifest:
       label: "Mesclar após cada varredura e todo dia"
       help: "Desligado: só o botão da página mescla"
   tasks:
-    merge:
-      title: "Mesclar as versões dos mesmos filmes e episódios"
+    merge: "Mesclar as versões dos mesmos filmes e episódios"

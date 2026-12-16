@@ -191,6 +191,18 @@ interface host {
 
     /// Sends an e-mail through the server's mail settings (`MAIL_*`, a logged mailer included). Permission `mail`.
     send-mail: func(mail: mail) -> result<_, string>;
+
+    /// The extension's text `key` (a dotted path into its `lang.<language>.yml`, `title` or `manifest.name`) in the
+    /// language `locale` names (`fr-FR` gives `fr`); else the request's, then the server's. `{name}` in the text takes
+    /// the parameter `name`. The key itself when no language has it.
+    translate: func(key: string, params: list<tuple<string, string>>, locale: option<string>) -> string;
+
+    /// Starts the streamed answer to the request being handled: the status and headers go out now, the body
+    /// follows through `body-write`. Only while answering a route; once open, the `response` the handler returns is
+    /// not sent.
+    stream-open: func(status: u16, headers: list<tuple<string, string>>) -> result<_, string>;
+    /// Writes one chunk of the streamed body, waiting while the client is behind. An error once the client has gone.
+    body-write: func(chunk: list<u8>) -> result<_, string>;
 }
 
 /// Hooks an extension may implement; each is called only when the manifest lists it.
@@ -225,8 +237,9 @@ interface hooks {
     /// accepts a name larafin does not know creates the account first, through `api` (permission `admin`).
     check-password: func(name: string, password: string) -> result<option<bool>, string>;
 
-    /// `playback`: before a stream starts; `item` and `user` are ids. Bounded by a short time budget.
-    playback-start: func(item: string, user: string) -> playback-decision;
+    /// `playback`: before a stream starts; `item` and `user` are ids, `device` the client's DeviceId when it sent one.
+    /// Bounded by a short time budget.
+    playback-start: func(item: string, user: string, device: option<string>) -> playback-decision;
 
     /// `intros`: ids of the videos to play before `item` for `user` (both ids), as Jellyfin's intro providers.
     intros: func(item: string, user: string) -> result<list<string>, string>;

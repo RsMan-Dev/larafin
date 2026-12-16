@@ -10,3 +10,7 @@ manifest:
       help: "0: 제한 없음"
     exempt_admins:
       label: "관리자는 제한되지 않음"
+
+refusal:
+  account: "동시 스트림이 너무 많습니다: 이 계정에 허용된 {allowed}개 중 {own}개 사용 중"
+  server: "서버가 이미 허용된 {allowed}개의 스트림을 재생 중입니다"

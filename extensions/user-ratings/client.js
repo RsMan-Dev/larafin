@@ -23,7 +23,6 @@ export default function (host) {
     const send = (path, method, body) =>
         host.fetch(path, { method, headers: { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
     const json = (r) => (r.ok ? r.json() : Promise.reject(r.status));
-    const fail = (status) => alert(t(status === 409 ? 'full' : 'failed'));
 
     host.slot('nav.links', (el) => {
         const link = navLink('/web/extensions/user-ratings/', 'star', t('title'));
@@ -38,6 +37,8 @@ export default function (host) {
         const spans = stars(0);
         const row = tag('span', 'ur-row');
         const average = tag('span', 'ur-average');
+        const note = Object.assign(tag('div', '', 'alert ur-note'), { hidden: true });
+        const fail = (status) => Object.assign(note, { textContent: t(status === 409 ? 'full' : 'failed'), hidden: false });
         row.setAttribute('role', 'slider');
         row.setAttribute('aria-valuemin', '1');
         row.setAttribute('aria-valuemax', '10');
@@ -61,7 +62,11 @@ export default function (host) {
         // Rating the current value again clears it.
         const rate = (value) => {
             const same = value === mine;
-            send(`/item/${item.Id}`, same ? 'DELETE' : 'PUT', same ? undefined : { stars: value }).then((r) => (r.ok ? load() : fail(r.status)), () => fail());
+            send(`/item/${item.Id}`, same ? 'DELETE' : 'PUT', same ? undefined : { stars: value }).then((r) => {
+                note.hidden = true;
+                if (r.ok) load();
+                else fail(r.status);
+            }, () => fail());
         };
 
         spans.forEach((s, i) => {
@@ -78,13 +83,14 @@ export default function (host) {
             rate(next);
         };
 
-        el.append(row, average);
+        el.append(row, average, note);
         paint(null);
         load();
         return () => {
             gone = true;
             row.remove();
             average.remove();
+            note.remove();
         };
     });
 
@@ -98,15 +104,13 @@ export default function (host) {
         );
     });
 
-    // The rated titles the library still has; the others left it and lose their rating. A failed lookup shows the failure, never removes.
+    // The rated titles the library still has; the others are hidden, not removed: a missing answer is not a deletion. A failed lookup shows the failure.
     function library(box, list, userId) {
         const batches = [];
         for (let i = 0; i < list.length; i += BATCH) batches.push(list.slice(i, i + BATCH).map((e) => e.id));
         Promise.all(batches.map((ids) => host.api(`/Users/${userId}/Items?Ids=${ids.join(',')}&Fields=PrimaryImageAspectRatio,ProductionYear`).then(json).then((d) => d.Items)))
             .then((parts) => {
                 const found = new Map([].concat(...parts).map((i) => [i.Id, i]));
-                const gone = list.filter((e) => !found.has(e.id)).map((e) => e.id);
-                if (gone.length) send('/remove', 'POST', { ids: gone });
                 show(box, list.filter((e) => found.has(e.id)).map((entry) => ({ entry, item: found.get(entry.id) })));
             }, () => box.append(tag('p', 'empty', t('failed'))));
     }
@@ -137,6 +141,7 @@ export default function (host) {
         };
         sort.value = 'date';
         sort.onchange = draw;
+        sort.hidden = !rated.length;
         draw();
         box.textContent = '';
         box.append(tag('h1', 'section-title', t('title')), sort, grid);

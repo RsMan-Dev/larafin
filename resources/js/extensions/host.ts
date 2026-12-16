@@ -10,9 +10,9 @@ import Grid from '../components/atoms/Grid';
 import { Shelf } from '../components/organisms/Home/Shelf';
 import Dialog from '../components/molecules/Dialog';
 import { date, extensionTexts, type Params } from '../lib/i18n';
-import { addFilter, addSlot, removeAll, type Filter, type Render } from './slots';
+import { addFilter, addSlot, isWanted, onWant, removeAll, type Filter, type Render } from './slots';
 
-export type Client = { id: string; module: string | null; style: string | null; texts: string[] };
+export type Client = { id: string; module: string | null; style: string | null; texts: string[]; slots: string[] };
 
 /** A failing extension cleanup is logged: thrown, it would stop the page change that runs it. */
 const onCleanup = (fn: () => void) =>
@@ -29,7 +29,21 @@ const solid = { core: { ...core, onCleanup }, web, store };
 const ui = { Card, Row, Grid, Icon, Link, Shelf, Dialog };
 (globalThis as { larafin?: unknown }).larafin = { solid };
 
-const loaded = new Map<string, Client>();
+const loaded = new Map<string, Client>(); // the page's clients, as last given
+const started = new Set<string>();
+
+const toastBox = Object.assign(document.createElement('p'), { className: 'toast', hidden: true });
+toastBox.setAttribute('role', 'status');
+toastBox.setAttribute('aria-live', 'polite');
+let toastTimer = 0;
+/** A short message over the page, one at a time: a newer one replaces it and restarts the 4 s. */
+function toast(text: string, kind: 'info' | 'error' = 'info') {
+    if (!toastBox.isConnected) document.body.append(toastBox);
+    clearTimeout(toastTimer);
+    Object.assign(toastBox, { textContent: text, hidden: false });
+    toastBox.dataset.kind = kind;
+    toastTimer = window.setTimeout(() => Object.assign(toastBox, { textContent: '', hidden: true }), 4000);
+}
 
 /** What an extension's `client.js` default export receives. */
 function hostFor(id: string, texts: { t: (key: string, params?: Params) => string }) {
@@ -44,6 +58,8 @@ function hostFor(id: string, texts: { t: (key: string, params?: Params) => strin
         /** Renders `component` with `props` into `el`, in the app's runtime; returns the undo. */
         mount: <P extends Record<string, unknown>>(el: Element, component: core.Component<P>, props: P) => web.render(() => web.createComponent(component, props), el),
         filter: (name: string, filter: Filter, order?: number) => addFilter(id, name, filter, order),
+        /** A short message over the page, gone after 4 s: `kind` `error` for a failure. */
+        toast,
         /** Its own server routes, `/extensions/<id>/api<path>`. */ // i18n-ignore
         fetch: (path: string, init?: RequestInit) => fetch(`/extensions/${id}/api${path}`, { ...init, headers: headers(init) }),
         /** Jellyfin's API as the signed-in user. */
@@ -71,36 +87,54 @@ function unload(id: string) {
     removeAll(id);
     document.querySelector(`link[data-extension="${CSS.escape(id)}"]`)?.remove();
     loaded.delete(id);
+    started.delete(id);
 }
 
-/** Brings the page to `clients`: drops what left or changed, then loads what is new; one failing does not stop the others. */
+/** Starts an extension once: its css, then its module with its texts. */
+function start(client: Client) {
+    if (started.has(client.id) || loaded.get(client.id) !== client) return;
+    started.add(client.id);
+    if (client.style) {
+        const link = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: client.style });
+        link.dataset.extension = client.id;
+        document.head.append(link);
+    }
+    if (client.module) {
+        const texts = extensionTexts(client.texts);
+        Promise.all([import(/* @vite-ignore */ client.module), texts.ready]).then(
+            ([m]: [{ default?: (host: Host) => void }, unknown]) => {
+                // One extension throwing at start must not stop the others.
+                try {
+                    m.default?.(hostFor(client.id, texts));
+                } catch (error) {
+                    console.error(`extension ${client.id}`, error);
+                }
+            },
+            (error) => console.error(`extension ${client.id}`, error),
+        );
+    }
+}
+
+onWant((name) => {
+    for (const client of loaded.values()) if (client.slots.includes(name)) start(client);
+});
+
+/** Once the page has drawn: `requestIdleCallback` where it exists, a timer in Chrome 61's WebView. */
+const later = (fn: () => void) => ('requestIdleCallback' in window ? requestIdleCallback(fn) : setTimeout(fn, 1));
+
+/** Brings the page to `clients`: drops what left or changed, starts those whose emplacement is drawn; the others start after the first render. */
 export function load(clients: Client[]) {
     const next = new Map(clients.map((c) => [c.id, c]));
     for (const [id, was] of loaded) {
         const now = next.get(id);
-        if (!now || now.module !== was.module || now.style !== was.style) unload(id);
+        if (!now || now.module !== was.module || now.style !== was.style || now.slots.join() !== was.slots.join()) unload(id);
     }
+    const bare: Client[] = [];
     for (const client of clients) {
         if (loaded.has(client.id)) continue;
         loaded.set(client.id, client);
-        if (client.style) {
-            const link = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: client.style });
-            link.dataset.extension = client.id;
-            document.head.append(link);
-        }
-        if (client.module) {
-            const texts = extensionTexts(client.texts);
-            Promise.all([import(/* @vite-ignore */ client.module), texts.ready]).then(
-                ([m]: [{ default?: (host: Host) => void }, unknown]) => {
-                    // One extension throwing at start must not stop the others.
-                    try {
-                        m.default?.(hostFor(client.id, texts));
-                    } catch (error) {
-                        console.error(`extension ${client.id}`, error);
-                    }
-                },
-                (error) => console.error(`extension ${client.id}`, error),
-            );
-        }
+        if (!client.slots.length) bare.push(client);
+        else if (client.slots.some(isWanted)) start(client);
     }
+    if (bare.length) later(() => bare.forEach(start));
 }

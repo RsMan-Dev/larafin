@@ -67,6 +67,9 @@ pub struct Rule {
     pub matching: Matching,
     pub conditions: Vec<Condition>,
     pub kinds: Vec<Kind>,
+    /// The `error` the listing adds: read and dropped, so a listed rule can be saved again.
+    #[serde(default, rename = "error", skip_serializing)]
+    _error: Option<serde::de::IgnoredAny>,
 }
 
 /// A title regex, case-insensitive and size-limited so a hostile pattern cannot exhaust the extension.
@@ -284,5 +287,13 @@ mod tests {
         let json = r#"{"id":"a1","name":"Comedies","match":"any","conditions":[{"field":"Title","op":"regex","value":"^The"}],"kinds":["Movie","Series"]}"#;
         let parsed: Rule = serde_json::from_str(json).unwrap();
         assert_eq!(serde_json::to_string(&parsed).unwrap(), json);
+    }
+
+    #[test]
+    fn a_listed_rule_with_its_error_is_read_without_it() {
+        let json = r#"{"id":"a1","name":"Comedies","match":"all","conditions":[],"kinds":["Movie"],"error":"regex: bad"}"#;
+        let parsed: Rule = serde_json::from_str(json).unwrap();
+        assert_eq!(parsed.name, "Comedies");
+        assert!(!serde_json::to_string(&parsed).unwrap().contains("error"));
     }
 }

@@ -3,13 +3,20 @@ manifest:
   description: "Arayüz renkleri: herkes için varsayılan bir tema, her kullanıcının seçebildiği bir tema ve isteğe bağlı özel bir CSS."
   settings:
     default_theme:
+      options:
+        original: "Orijinal"
+        midnight: "Gece yarısı"
+        oled: "OLED"
+        light: "Açık"
+        sepia: "Sepya"
+        high-contrast: "Yüksek kontrast"
       label: "Varsayılan tema"
       help: "Tema seçmeyen kullanıcılara uygulanır"
     custom_css:
       label: "Özel CSS"
       help: "Temadan sonra herkese uygulanır"
 title: "Tema"
-follow: "Varsayılan ({name})"
+follow: "Yöneticiyi izle ({name})"
 failed: "Tema kaydedilemedi."
 theme:
   original: "Orijinal"

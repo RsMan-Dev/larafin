@@ -9,6 +9,7 @@ manifest:
       label: "客户端密钥"
   tasks:
     sync: "从 Trakt 导入已观看的内容"
+    flush: "将排队的观看记录发送到 Trakt"
 title: "Trakt"
 linked: "已绑定：播放记录会同步到 Trakt，已观看的内容每六小时导入一次。"
 unlinked: "未绑定"

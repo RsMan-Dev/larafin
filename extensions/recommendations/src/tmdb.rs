@@ -19,8 +19,15 @@ const SERVICES: [(&str, u32, &str); 8] = [
     ("crunchyroll", 283, "Crunchyroll"),
 ];
 
-/// Once a call fails (outage, rate limit, bad key), TMDB is left alone for this long, in seconds.
+/// Once TMDB is down or limits the calls (no answer, 429, 5xx), it is left alone for this long, in seconds.
 const PAUSE: u32 = 900;
+/// Seconds an empty list is kept: shorter than a day, so TMDB is asked again sooner than for a full one.
+const EMPTY: u32 = 3600;
+
+/// Statuses that mean TMDB is down or limiting the calls; any other failure is about one title.
+fn outage(status: u16) -> bool {
+    status == 429 || status >= 500
+}
 
 /// Where the pause is kept: per key, so a corrected key is tried at once.
 fn down(key: &str) -> String {
@@ -81,12 +88,10 @@ impl Source {
             .or_else(|| self.name.parse().ok().map(|id| (id, format!("service {id}"))))
     }
 
-    /// What a shelf of this source is called.
+    /// What a shelf of this source is called: the name of a generic source (the client translates it), else the service's label.
     pub fn label(&self) -> String {
         match self.name.as_str() {
-            "trending" => "Tendances".into(),
-            "popular" => "Populaires".into(),
-            "top" => "Les mieux notés".into(),
+            "trending" | "popular" | "top" => self.name.clone(),
             _ => self.service().map_or_else(|| self.name.clone(), |(_, label)| label),
         }
     }
@@ -109,15 +114,25 @@ impl Tmdb {
         if bearer {
             request = request.with_header("authorization", &format!("Bearer {}", self.key));
         }
-        match host::fetch(&request).and_then(|r| r.parse::<Page>()) {
-            Ok(page) => page.results,
-            Err(e) => {
-                self.down.set(now() + u64::from(PAUSE));
-                host::cache_put(&down(&self.key), &self.down.get().to_string(), PAUSE);
+        let response = match host::fetch(&request) {
+            Ok(r) if !outage(r.status) => r,
+            Ok(r) => return self.pause(path, &format!("HTTP {}", r.status)),
+            Err(e) => return self.pause(path, &e),
+        };
+        response.parse::<Page>().map_or_else(
+            |e| {
                 host::log(larafin_sdk::LogLevel::Warn, &format!("TMDB {path}: {e}"));
                 Vec::new()
-            }
-        }
+            },
+            |page| page.results,
+        )
+    }
+
+    fn pause(&self, path: &str, error: &str) -> Vec<Entry> {
+        self.down.set(now() + u64::from(PAUSE));
+        host::cache_put(&down(&self.key), &self.down.get().to_string(), PAUSE);
+        host::log(larafin_sdk::LogLevel::Warn, &format!("TMDB {path}: {error}"));
+        Vec::new()
     }
 
     /// Three pages of a list, movies and shows tagged; `kind` when the list holds one kind only.
@@ -141,12 +156,18 @@ impl Tmdb {
         if let Some(kept) = kept.as_ref().filter(|k| k.day == self.day) {
             return kept.ids.clone();
         }
+        let empty = format!("{key}:empty");
+        if host::cache_get(&empty).is_some() {
+            return Vec::new();
+        }
         let ids = fetch();
         if self.down.get() > 0 {
             // A list cut short is not kept; an older one beats none.
             return kept.map_or(ids, |k| k.ids);
         }
-        if !ids.is_empty() {
+        if ids.is_empty() {
+            host::cache_put(&empty, "1", EMPTY);
+        } else {
             host::set(&key, &serde_json::to_vec(&Kept { day: self.day, ids: ids.clone() }).unwrap_or_default());
         }
         ids
@@ -213,7 +234,13 @@ mod tests {
         let s = Source::parse("Netflix*2");
         assert_eq!((s.service(), s.weight), (Some((8, "Netflix".into())), 2.0));
         assert_eq!(Source::parse("provider:119").label(), "Prime Video");
-        assert_eq!(Source::parse("trending").label(), "Tendances");
+        assert_eq!(Source::parse("trending").label(), "trending");
+    }
+
+    #[test]
+    fn only_outages_pause_tmdb() {
+        assert!(outage(429) && outage(503) && outage(500));
+        assert!(!outage(200) && !outage(401) && !outage(404));
     }
 
     #[test]

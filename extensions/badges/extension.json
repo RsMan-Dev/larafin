@@ -3,6 +3,7 @@
     "name": "Poster badges",
     "version": "2.0.0",
     "api": 1,
+    "slots": ["card.badges"],
     "description": "Every poster badge of Jellyfin Enhanced: quality, languages, genres, ratings, age rating, people, studios, custom tags, status and direct play, each in the corner you choose.",
     "settings": [
         { "key": "quality", "label": "Quality", "kind": "bool", "default": true },

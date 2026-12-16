@@ -11,6 +11,7 @@
         { "key": "api_key", "label": "TheTVDB API key", "kind": "secret", "default": "", "help": "Project key from thetvdb.com; the extension stays idle without it" },
         { "key": "pin", "label": "TheTVDB PIN", "kind": "secret", "default": "", "help": "Optional: subscriber PIN, for a user-supported key" },
         { "key": "language", "label": "Language", "kind": "text", "default": "eng", "help": "ISO 639-2 code, such as fra or eng; English is the fallback" },
-        { "key": "country", "label": "Rating country", "kind": "text", "default": "usa", "help": "Country whose content rating becomes the official rating" }
+        { "key": "country", "label": "Rating country", "kind": "text", "default": "usa", "help": "Country whose content rating becomes the official rating" },
+        { "key": "order", "label": "Episode order", "kind": "select", "default": "default", "options": ["default", "dvd", "absolute", "official"], "help": "Episodes are looked up by the item's season and number in this order" }
     ]
 }

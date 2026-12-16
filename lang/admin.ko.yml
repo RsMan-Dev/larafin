@@ -80,6 +80,8 @@ extensions:
   title: 확장 기능
   none: 설치된 확장 기능이 없습니다.
   enabled: 사용
+  disabled: 미사용
+  unchanged: 변경 없음
   settings: 설정
   builtin: 내장
   tasks: 작업

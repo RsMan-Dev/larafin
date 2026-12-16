@@ -1,8 +1,11 @@
 .sleep-timer-wrap {
     position: relative;
 }
+/* A 44 px touch target: the host's icon is 36 px in the mobile layout (root font 90%). */
 .sleep-timer-button {
     position: relative;
+    min-width: 44px;
+    min-height: 44px;
 }
 .sleep-timer-badge {
     position: absolute;

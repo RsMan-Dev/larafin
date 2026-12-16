@@ -3,6 +3,7 @@
     "name": "Themes",
     "version": "1.0.0",
     "api": 1,
+    "slots": ["settings.links", "page:themes"],
     "description": "Colour themes of the web client: a default for everyone, a choice per user in the preferences, and an optional custom stylesheet.",
     "hooks": ["routes"],
     "settings": [

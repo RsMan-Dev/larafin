@@ -1,3 +1,6 @@
+ruleField: "Campo della regola"
+ruleOp: "Operatore della regola"
+ruleValue: "Valore della regola"
 manifest:
   name: "Playlist intelligenti"
   description: "Le regole di ogni utente riempiono una playlist che segue la libreria: aggiornata a ogni scansione, a ogni riproduzione e ogni sei ore."

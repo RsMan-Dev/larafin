@@ -82,28 +82,45 @@ fn merged(bodies: &[Value]) -> Value {
     Value::Object(all)
 }
 
-/// Sends the queue oldest first in batches of `BATCH`; a batch's keys go once `send` accepts it. An error stops, keeping the rest.
-fn send_batches<E>(user: &str, mut send: impl FnMut(&[Value]) -> Result<(), E>) -> Result<(), E> {
+/// Sends the queue oldest first in batches of `BATCH`, each with its key; a batch's keys go once `send` accepts it. An error stops, keeping the rest.
+fn send_batches<E>(user: &str, mut send: impl FnMut(&[(String, Value)]) -> Result<(), E>) -> Result<(), E> {
     migrate(user);
     for chunk in keys(user).chunks(BATCH) {
-        let bodies: Vec<Value> = chunk.iter().filter_map(|key| load(key)).collect();
-        if !bodies.is_empty() {
-            send(&bodies)?;
+        let entries: Vec<(String, Value)> = chunk.iter().filter_map(|key| load(key).map(|body| (key.clone(), body))).collect();
+        if !entries.is_empty() {
+            send(&entries)?;
         }
         chunk.iter().for_each(|key| host::delete(key));
     }
     Ok(())
 }
 
-/// Sends a user's queue in batches. A network failure or a 5xx keeps the rest queued; a refusal drops its batch.
+/// After a 422 on a whole batch, sends its bodies one by one: the refused ones are dropped, a failure keeps the rest queued.
+fn one_by_one(entries: &[(String, Value)], send: impl Fn(&Value) -> Outcome) -> Result<(), String> {
+    for (key, body) in entries {
+        match send(body) {
+            Outcome::Sent => {}
+            Outcome::Retry(e) => return Err(e),
+            Outcome::Refused(status) => host::log(LogLevel::Warn, &format!("mark dropped: Simkl HTTP {status}")),
+        }
+        host::delete(key);
+    }
+    Ok(())
+}
+
+/// Sends a user's queue in batches. A network failure or a 5xx keeps the rest queued; a refusal drops its batch, or only its refused bodies after a 422.
 fn flush(settings: &Settings, user: &str) -> Result<(), String> {
     let Some(token) = simkl::token(user) else { return Ok(()) };
-    send_batches(user, |bodies| match simkl::send_history(settings, &token, &merged(bodies)) {
-        Outcome::Sent => Ok(()),
-        Outcome::Retry(e) => Err(e),
-        Outcome::Refused(status) => {
-            host::log(LogLevel::Warn, &format!("marks dropped: Simkl HTTP {status}"));
-            Ok(())
+    send_batches(user, |entries| {
+        let bodies: Vec<Value> = entries.iter().map(|(_, body)| body.clone()).collect();
+        match simkl::send_history(settings, &token, &merged(&bodies)) {
+            Outcome::Sent => Ok(()),
+            Outcome::Retry(e) => Err(e),
+            Outcome::Refused(422) if entries.len() > 1 => one_by_one(entries, |body| simkl::send_history(settings, &token, body)),
+            Outcome::Refused(status) => {
+                host::log(LogLevel::Warn, &format!("marks dropped: Simkl HTTP {status}"));
+                Ok(())
+            }
         }
     })
 }
@@ -201,12 +218,29 @@ mod tests {
     }
 
     #[test]
+    fn after_a_422_a_refusal_drops_its_body_and_a_failure_keeps_the_rest() {
+        let entries: Vec<(String, Value)> = (1..=3).map(|i| (format!("queue:o:{i}"), json!({ "shows": [{ "n": i }] }))).collect();
+        entries.iter().for_each(|(key, body)| host::set(key, &serde_json::to_vec(body).unwrap()));
+        let calls = std::cell::Cell::new(0);
+        let result = one_by_one(&entries, |_| {
+            calls.set(calls.get() + 1);
+            match calls.get() {
+                1 => Outcome::Sent,
+                2 => Outcome::Refused(422),
+                _ => Outcome::Retry("down".into()),
+            }
+        });
+        assert_eq!(result, Err("down".to_string()));
+        assert_eq!(host::keys("queue:o:"), ["queue:o:3"]);
+    }
+
+    #[test]
     fn the_old_single_key_list_becomes_one_key_per_body() {
         let old = json!([{ "shows": [{ "n": 1 }] }, { "shows": [{ "n": 2 }] }]);
         host::set("queue:m", &serde_json::to_vec(&old).unwrap());
         let mut order = Vec::new();
         send_batches::<()>("m", |bodies| {
-            order.extend(bodies.iter().cloned());
+            order.extend(bodies.iter().map(|(_, body)| body.clone()));
             Ok(())
         })
         .unwrap();

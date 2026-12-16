@@ -15,5 +15,10 @@ manifest:
       label: "Derecelendirme ülkesi"
       help: "Resmi derecelendirme olacak ülkenin sınıflandırması"
     order:
+      options:
+        default: "Varsayılan"
+        dvd: "DVD"
+        absolute: "Mutlak"
+        official: "Resmi"
       label: "Bölüm sırası"
       help: "default, dvd, absolute veya official: bölüm, bu sıradaki sezon ve numarasıyla bulunur"

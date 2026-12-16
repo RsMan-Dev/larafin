@@ -80,6 +80,8 @@ extensions:
   title: Extensions
   none: No extension installed.
   enabled: Enabled
+  disabled: Disabled
+  unchanged: Unchanged
   settings: Settings
   builtin: Built-in
   tasks: Tasks

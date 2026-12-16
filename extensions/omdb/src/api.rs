@@ -39,6 +39,9 @@ pub fn lookup(settings: &Settings, item: &Brief) -> Result<Option<Answer>, Strin
         missing(&key);
         return Ok(None);
     }
+    if imdb.is_none() {
+        store(&key, &body, WEEK);
+    }
     if let Some(id) = &answer.imdb_id {
         store(&format!("imdb:{id}:{plot}"), &body, WEEK);
     }

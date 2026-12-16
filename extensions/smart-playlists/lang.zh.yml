@@ -1,3 +1,6 @@
+ruleField: "规则字段"
+ruleOp: "规则运算符"
+ruleValue: "规则值"
 manifest:
   name: "智能播放列表"
   description: "每位用户的规则会填充一个跟随媒体库的播放列表：每次扫描、每次播放以及每六小时自动更新。"

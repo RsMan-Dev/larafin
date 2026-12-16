@@ -136,12 +136,12 @@ fn sync() -> Result<(), String> {
     }
     let tmdb = Tmdb::new(&s.tmdb_key);
     let movies = movies()?;
-    let mut found: Vec<(String, Collection)> = Vec::new();
+    let mut found: Vec<(String, String, Collection)> = Vec::new();
     let mut failed = 0;
     for (i, (item, movie)) in movies.iter().enumerate() {
         host::progress(i as f64 * 100.0 / movies.len() as f64);
         match tmdb.collection(movie) {
-            Ok(Some(collection)) => found.push((item.clone(), collection)),
+            Ok(Some(collection)) => found.push((item.clone(), movie.clone(), collection)),
             Ok(None) => {}
             Err(e) => {
                 host::log(LogLevel::Warn, &format!("tmdb-collections: {movie}: {e}"));

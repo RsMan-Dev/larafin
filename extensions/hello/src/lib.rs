@@ -1,4 +1,4 @@
-//! Answers `/extensions/hello/api/echo`, counts its calls in its store, reports a fixed intro, offers one subtitle, can refuse playback, checks passwords, signs a browser in and sends a mail.
+//! Answers `/extensions/hello/api/echo`, counts its calls in its store, reports a fixed intro, offers one subtitle, can refuse playback, checks passwords, signs a browser in, sends a mail, translates and streams a body.
 
 use larafin_sdk::{Extension, Mail, PlaybackDecision, Request, Response, Segment, SegmentKind, SubtitleFile, SubtitleInfo, host};
 
@@ -76,6 +76,45 @@ impl Extension for Hello {
                 Ok(()) => Response { status: 302, headers: vec![("location".into(), "/web".into())], body: Vec::new() },
                 Err(e) => Response::text(400, &e),
             },
+            // `translate`: `?name=` fills `{name}` in the request's language; an absent key is answered as itself
+            "/translate" => {
+                let name = request.param("name").unwrap_or_default();
+                Response::text(200, &format!("{}|{}", larafin_sdk::t("greeting", &[("name", name.as_str())]), larafin_sdk::t("absent", &[])))
+            }
+            // `stream`: three chunks, sent as they are written; `stream/many`: 64 KiB, stopped once the client is gone
+            "/stream" => Response::stream("text/plain; charset=utf-8", |w| {
+                for part in ["one\n", "two\n", "three\n"] {
+                    if w.write(part.as_bytes()).is_err() {
+                        return;
+                    }
+                }
+            }),
+            "/stream/many" => Response::stream("text/plain; charset=utf-8", |w| {
+                for _ in 0..64 {
+                    if w.write(&[b'x'; 1024]).is_err() {
+                        host::set("cut", b"yes");
+                        return;
+                    }
+                }
+            }),
+            // `stream/paced`: eight chunks, a tenth of a second apart; `stream/stall`: one chunk, then nothing
+            "/stream/paced" => Response::stream("text/plain; charset=utf-8", |w| {
+                for i in 0..8 {
+                    let started = std::time::Instant::now();
+                    while started.elapsed() < std::time::Duration::from_millis(100) {
+                        std::hint::black_box(0);
+                    }
+                    if w.write(format!("tick {i}\n").as_bytes()).is_err() {
+                        return;
+                    }
+                }
+            }),
+            "/stream/stall" => Response::stream("text/plain; charset=utf-8", |w| {
+                let _ = w.write(b"first\n");
+                loop {
+                    std::hint::black_box(0);
+                }
+            }),
             "/spin" => loop {
                 std::hint::black_box(0);
             },
@@ -114,7 +153,7 @@ impl Extension for Hello {
     }
 
     // Refuses playback while the greeting setting is `stop`.
-    fn playback_start(_item: String, _user: String) -> PlaybackDecision {
+    fn playback_start(_item: String, _user: String, _device: Option<String>) -> PlaybackDecision {
         if host::settings().contains(r#""greeting":"stop""#) { PlaybackDecision::Deny("hello says stop".into()) } else { PlaybackDecision::Allow }
     }
 }

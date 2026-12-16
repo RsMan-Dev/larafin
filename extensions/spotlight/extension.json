@@ -3,6 +3,7 @@
     "name": "Spotlight",
     "version": "1.0.0",
     "api": 1,
+    "slots": ["home.sections"],
     "description": "A carousel of featured movies and series at the top of the home page, from the backdrops of the library.",
     "permissions": ["api"],
     "hooks": ["routes"],

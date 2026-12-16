@@ -10,3 +10,7 @@ manifest:
       help: "0: sin límite"
     exempt_admins:
       label: "Los administradores no tienen límite"
+
+refusal:
+  account: "Demasiados flujos simultáneos: {own} de {allowed} permitidos para esta cuenta"
+  server: "El servidor ya reproduce sus {allowed} flujos permitidos"

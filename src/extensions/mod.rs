@@ -34,6 +34,8 @@ pub struct Manifest {
     pub permissions: Vec<String>,
     /// Server hooks the component implements: `routes`, `events`, `tasks`, `segments`, `metadata`...
     pub hooks: Vec<String>,
+    /// The web emplacements its `client.js` draws into (`player.controls`, `page:<id>`...): its module loads on the first one mounted.
+    pub slots: Vec<String>,
     /// The events `events` delivers, by their WIT names (`playback-stop`...); empty takes them all.
     pub events: Vec<String>,
     pub tasks: Vec<TaskSpec>,
@@ -98,6 +100,7 @@ pub struct Client {
     style: Option<String>,
     /// `lang.<language>.yml` URLs, one per language it ships.
     texts: Vec<String>,
+    slots: Vec<String>,
 }
 
 static LOADED: LazyLock<RwLock<BTreeMap<String, Arc<Extension>>>> = LazyLock::new(Default::default);
@@ -128,7 +131,7 @@ pub fn clients() -> Vec<Client> {
     all()
         .iter()
         .filter(|e| e.enabled && (e.client || e.style))
-        .map(|e| Client { id: e.manifest.id.clone(), module: e.client.then(|| shown(e, "client.js")), style: e.style.then(|| shown(e, "style.css")), texts: texts(e) })
+        .map(|e| Client { id: e.manifest.id.clone(), module: e.client.then(|| shown(e, "client.js")), style: e.style.then(|| shown(e, "style.css")), texts: texts(e), slots: e.manifest.slots.clone() })
         .collect()
 }
 
@@ -213,6 +216,13 @@ pub async fn load_all() -> laravel::Result<()> {
     Ok(())
 }
 
+/// Forgets every loaded extension and its merged settings: the tests start from an empty registry.
+#[doc(hidden)]
+pub async fn unload_all() {
+    LOADED.write().unwrap().clear();
+    SETTINGS_CACHE.lock().unwrap().clear();
+}
+
 /// Loads or unloads the extension of one folder; a broken one stays listed with its error.
 pub async fn reload(folder: &str) -> laravel::Result<()> {
     let local = dir().join(folder);
@@ -246,8 +256,15 @@ async fn load(folder: &str, dir: PathBuf) -> Extension {
     }
     // Kept under its folder: a manifest naming another id must not take that extension's place.
     manifest.id = folder.to_owned();
+    let files = dir.clone();
+    let (stamp, langs, texts, client, style) = laravel::task::spawn_blocking(move || {
+        let (langs, texts) = translations(&files);
+        (stamp(&files), langs, Arc::new(texts), files.join("client.js").exists(), files.join("style.css").exists())
+    })
+    .await
+    .unwrap_or_default();
     let wasm = dir.join("server.wasm");
-    let server = match (error.is_none() && wasm.exists()).then(|| host::Server::compile(wasm, &manifest)) {
+    let server = match (error.is_none() && wasm.exists()).then(|| host::Server::compile(wasm, &manifest, texts)) {
         Some(compiling) => match compiling.await {
             Ok(server) => Some(server),
             Err(e) => {
@@ -258,14 +275,45 @@ async fn load(folder: &str, dir: PathBuf) -> Extension {
         None => None,
     };
     let enabled = error.is_none() && value(&manifest.id, ENABLED).await.ok().flatten().map_or(!manifest.disabled_by_default, |v| v != b"0");
-    let files = dir.clone();
-    let (stamp, langs, client, style) = laravel::task::spawn_blocking(move || {
-        let langs = std::fs::read_dir(&files).into_iter().flatten().flatten().filter_map(|f| lang_of(f.file_name().to_str()?).map(str::to_owned)).collect();
-        (stamp(&files), langs, files.join("client.js").exists(), files.join("style.css").exists())
-    })
-    .await
-    .unwrap_or_default();
     Extension { stamp, langs, builtin: false, client, style, manifest, dir, enabled, server, error }
+}
+
+/// The languages an extension ships, and its texts: each `lang.<language>.yml` flattened to dotted keys
+/// (`title`, `manifest.settings.key.label`). A file that does not parse is ignored, with a log line.
+fn translations(dir: &Path) -> (Vec<String>, host::Texts) {
+    let mut langs = Vec::new();
+    let mut texts = host::Texts::new();
+    for file in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let name = file.file_name();
+        let Some(lang) = name.to_str().and_then(lang_of) else { continue };
+        langs.push(lang.to_owned());
+        let parsed = std::fs::read_to_string(file.path()).map_err(|e| e.to_string()).and_then(|text| serde_yaml_ng::from_str::<serde_yaml_ng::Value>(&text).map_err(|e| e.to_string()));
+        match parsed {
+            Ok(value) => {
+                let mut flat = HashMap::new();
+                flatten("", &value, &mut flat);
+                texts.insert(lang.to_owned(), flat);
+            }
+            Err(e) => tracing::error!(file = %file.path().display(), "translation ignored: {e}"),
+        }
+    }
+    (langs, texts)
+}
+
+fn flatten(prefix: &str, value: &serde_yaml_ng::Value, out: &mut HashMap<String, String>) {
+    match value {
+        serde_yaml_ng::Value::String(text) => {
+            out.insert(prefix.to_owned(), text.clone());
+        }
+        serde_yaml_ng::Value::Mapping(map) => {
+            for (key, value) in map {
+                let Some(key) = key.as_str() else { continue };
+                let path = if prefix.is_empty() { key.to_owned() } else { format!("{prefix}.{key}") };
+                flatten(&path, value, out);
+            }
+        }
+        _ => {}
+    }
 }
 
 fn stamp(dir: &Path) -> u64 {
@@ -389,5 +437,15 @@ mod lang_tests {
         assert_eq!(super::lang_of("client.js"), None);
         assert!(super::is_module("client.js") && super::is_module("quality-tags.js"));
         assert!(!super::is_module("../x.js") && !super::is_module(".js") && !super::is_module("a.js.map"));
+    }
+}
+
+#[cfg(test)]
+mod slot_tests {
+    #[test]
+    fn manifest_slots_reach_the_client() {
+        let manifest: super::Manifest = serde_json::from_str(r#"{"id":"x","slots":["player.controls","page:x"]}"#).unwrap();
+        let client = super::Client { id: manifest.id.clone(), module: None, style: None, texts: vec![], slots: manifest.slots.clone() };
+        assert_eq!(serde_json::to_value(&client).unwrap()["slots"], serde_json::json!(["player.controls", "page:x"]));
     }
 }

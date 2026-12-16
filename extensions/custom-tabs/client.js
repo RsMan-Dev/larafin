@@ -170,11 +170,11 @@ export default function (host) {
 
         const get = (path) => host.fetch(path).catch(() => ({ ok: false, status: 0 }));
         const reload = () =>
-            Promise.all([get('/admin/tabs'), host.api('/Users').then((r) => (r.ok ? r.json() : [])).catch(() => [])])
-                .then(([r, people]) => {
+            get('/admin/tabs')
+                .then((r) => {
                     if (r.status === 403) return show(tag('p', 'empty', t('forbidden')));
                     if (!r.ok) return show(tag('p', 'empty', t('failed')));
-                    return r.json().then((tabs) => show(list(tabs, people)));
+                    return Promise.all([r.json(), host.api('/Users').then((u) => (u.ok ? u.json() : [])).catch(() => [])]).then(([tabs, people]) => show(list(tabs, people)));
                 })
                 .catch(() => show(tag('p', 'empty', t('failed'))));
         reload();

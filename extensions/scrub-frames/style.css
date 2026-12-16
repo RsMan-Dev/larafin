@@ -25,3 +25,27 @@
 .scrub-frames-side {
     opacity: 0.6;
 }
+/* Until the sheet comes: a ring turning in the empty box. */
+.scrub-frames-loading {
+    position: relative;
+}
+.scrub-frames-loading::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    margin: auto;
+    width: 1.25rem;
+    height: 1.25rem;
+    border: 3px solid rgba(255, 255, 255, 0.3);
+    border-top-color: #fff;
+    border-radius: 50%;
+    animation: scrub-frames-spin 900ms linear infinite;
+}
+@keyframes scrub-frames-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}

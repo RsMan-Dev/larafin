@@ -142,7 +142,7 @@ impl Item {
         let directors = dto.people.iter().filter(|p| p.kind == "Director");
         let people: Vec<String> = actors.chain(directors).map(|p| p.name.clone()).collect();
         let mut features: Vec<String> = dto.genres.iter().map(|g| format!("g:{g}")).collect();
-        features.extend(dto.tags.iter().take(10).map(|t| format!("t:{t}")));
+        features.extend(dto.tags.iter().filter(|t| !technical(t)).take(10).map(|t| format!("t:{t}")));
         features.extend(people.iter().map(|p| format!("p:{p}")));
         features.extend(dto.studios.iter().take(2).map(|s| format!("s:{}", s.name)));
         features.extend(dto.production_year.map(|y| format!("d:{}", y / 10 * 10)));
@@ -251,9 +251,22 @@ impl Profile {
     }
 }
 
+/// TMDB keywords about the file, not the story (`aftercreditsstinger`, `post-credits scene`...): no shelf is about them.
+fn technical(tag: &str) -> bool {
+    let key: String = tag.chars().filter(|c| c.is_alphanumeric()).collect::<String>().to_lowercase();
+    ["stinger", "creditsscene", "postcredit", "midcredit"].iter().any(|word| key.contains(word))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn credit_scenes_are_technical_tags() {
+        assert!(technical("aftercreditsstinger"));
+        assert!(technical("Post-Credits Scene"));
+        assert!(!technical("heist"));
+    }
 
     fn item(id: &str, genres: &[&str], taste: f64) -> Item {
         let dto = Dto { id: id.into(), name: id.into(), kind: "Movie".into(), genres: genres.iter().map(|g| g.to_string()).collect(), ..Dto::default() };

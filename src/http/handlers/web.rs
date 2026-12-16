@@ -248,12 +248,14 @@ pub async fn search(_: Authenticated<User>, Query(query): Query<SearchQuery>) ->
 }
 
 /// A page an extension draws: its client fills the page for `path`.
-pub async fn extension(_: Authenticated<User>, Params((id, path)): Params<(String, String)>) -> Page {
-    inertia::render("Extension", props! { id => id, path => path })
+pub async fn extension(_: Authenticated<User>, Params((id, path)): Params<(String, String)>) -> laravel::Result<Page> {
+    crate::extensions::get(&id).filter(|e| e.enabled).or_abort(404)?;
+    Ok(inertia::render("Extension", props! { id => id, path => path }))
 }
 
-pub async fn extension_home(_: Authenticated<User>, Params(id): Params<String>) -> Page {
-    inertia::render("Extension", props! { id => id, path => String::new() })
+pub async fn extension_home(_: Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Page> {
+    crate::extensions::get(&id).filter(|e| e.enabled).or_abort(404)?;
+    Ok(inertia::render("Extension", props! { id => id, path => String::new() }))
 }
 
 /// The queue and lyrics pages read the playing item client-side, so they take no props.

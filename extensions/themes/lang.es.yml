@@ -3,13 +3,20 @@ manifest:
   description: "Colores de la interfaz: un tema por defecto para todos, que cada usuario puede cambiar, y una hoja de estilos personalizada."
   settings:
     default_theme:
+      options:
+        original: "Original"
+        midnight: "Medianoche"
+        oled: "OLED"
+        light: "Claro"
+        sepia: "Sepia"
+        high-contrast: "Alto contraste"
       label: "Tema por defecto"
       help: "Se aplica a quien no ha elegido uno"
     custom_css:
       label: "CSS personalizado"
       help: "Se aplica a todos, después del tema"
 title: "Tema"
-follow: "Predeterminado ({name})"
+follow: "Seguir al administrador ({name})"
 failed: "No se pudo guardar el tema."
 theme:
   original: "Original"

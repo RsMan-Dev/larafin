@@ -1,4 +1,5 @@
 remove: "Remove from Continue Watching"
+failed: "The title could not be removed."
 manifest:
   name: "Remove from Continue Watching"
   description: "Adds “Remove from Continue Watching” to the menu of a title started but not finished: its position goes back to the start, it stays unplayed."

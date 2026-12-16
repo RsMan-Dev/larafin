@@ -30,8 +30,9 @@ export default function (host) {
         if (!item || !KINDS.includes(item.Type)) return;
         let gone = false;
         let on = false;
-        const button = Object.assign(tag('button', 'btn'), { type: 'button' });
+        const button = Object.assign(tag('button', 'icon action'), { type: 'button' });
         button.dataset.nav = '';
+        const note = Object.assign(tag('div', '', 'alert wl-note'), { hidden: true });
         const paint = (state) => {
             on = state;
             const label = t(on ? 'removeFromList' : 'addToList');
@@ -42,15 +43,18 @@ export default function (host) {
         };
         paint(false);
         host.fetch(`/has/${item.Id}`).then(json).then((d) => !gone && paint(d.in), () => undefined);
+        const fail = (text) => Object.assign(note, { textContent: text, hidden: false });
         button.onclick = () =>
             send(`/list/${item.Id}`, on ? 'DELETE' : 'PUT').then((r) => {
+                note.hidden = true;
                 if (r.ok) paint(!on);
-                else alert(t(r.status === 409 ? 'full' : 'failed'));
-            }, () => alert(t('failed')));
-        el.append(button);
+                else fail(t(r.status === 409 ? 'full' : 'failed'));
+            }, () => fail(t('failed')));
+        el.append(button, note);
         return () => {
             gone = true;
             button.remove();
+            note.remove();
         };
     });
 
@@ -64,7 +68,7 @@ export default function (host) {
         );
     });
 
-    // The titles the library still has; the others left it and leave the list too. A failed lookup shows the failure, never removes.
+    // The titles the library still has; the others are hidden, not removed: a missing answer is not a deletion. A failed lookup shows the failure.
     function library(box, list, userId) {
         const ids = list.map((e) => e.id);
         const batches = [];
@@ -72,8 +76,6 @@ export default function (host) {
         Promise.all(batches.map((b) => host.api(`/Users/${userId}/Items?Ids=${b.join(',')}&Fields=PrimaryImageAspectRatio,UserData,ProductionYear`).then(json).then((d) => d.Items)))
             .then((parts) => {
                 const found = new Map([].concat(...parts).map((i) => [i.Id, i]));
-                const gone = list.filter((e) => !found.has(e.id)).map((e) => e.id);
-                if (gone.length) send('/remove', 'POST', { ids: gone });
                 const titles = list.filter((e) => found.has(e.id)).map((e) => ({ entry: e, item: found.get(e.id) }));
                 show(box, titles);
             }, () => box.append(tag('p', 'empty', t('failed'))));
@@ -83,8 +85,10 @@ export default function (host) {
         const grid = tag('div', 'wl-grid');
         const sort = tag('select', 'mb-6');
         for (const s of SORTS) sort.append(Object.assign(tag('option', '', t(s === 'added' ? 'sortAdded' : 'sortTitle')), { value: s }));
+        const note = Object.assign(tag('div', '', 'alert wl-note'), { hidden: true });
+        const fail = () => Object.assign(note, { textContent: t('failed'), hidden: false });
         const option = Object.assign(tag('input'), { type: 'checkbox' });
-        option.onchange = () => send('/options', 'PUT', { remove_when_watched: option.checked }).then((r) => r.ok || alert(t('failed')));
+        option.onchange = () => send('/options', 'PUT', { remove_when_watched: option.checked }).then((r) => r.ok || fail(), fail);
         send('/options').then(json).then((o) => (option.checked = o.remove_when_watched), () => undefined);
         const label = tag('label', 'check mb-4', t('removeWatched'));
         label.prepend(option);
@@ -99,7 +103,7 @@ export default function (host) {
             link.append(image, tag('span', 'wl-title', item.Name + (item.ProductionYear ? ` (${item.ProductionYear})` : '')));
             const remove = Object.assign(tag('button', 'btn', t('removeCard')), { type: 'button' });
             remove.dataset.nav = '';
-            remove.onclick = () => send(`/list/${entry.id}`, 'DELETE').then((r) => (r.ok ? wrap.remove() : alert(t('failed'))));
+            remove.onclick = () => send(`/list/${entry.id}`, 'DELETE').then((r) => (r.ok ? wrap.remove() : fail()), fail);
             wrap.append(link, remove);
             return wrap;
         };
@@ -113,6 +117,6 @@ export default function (host) {
         sort.onchange = draw;
         draw();
         box.textContent = '';
-        box.append(tag('h1', 'section-title', t('title')), label, sort, grid);
+        box.append(tag('h1', 'section-title', t('title')), note, label, sort, grid);
     }
 }

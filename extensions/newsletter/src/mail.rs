@@ -1,6 +1,8 @@
-//! The newsletter's subject, text and HTML. Pure: the host is called in `lib.rs`.
+//! The newsletter's subject, text and HTML. Pure: the host is called in `lib.rs`, which passes its translations in.
 
 use crate::plan::{Digest, Line, Show};
+
+pub type Translate = dyn Fn(&str, &[(&str, &str)]) -> String;
 
 /// The public address without its trailing slash, when one is set.
 pub fn base(public_url: &str) -> Option<&str> {
@@ -11,8 +13,8 @@ pub fn esc(text: &str) -> String {
     text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;").replace('\'', "&#39;")
 }
 
-pub fn subject(prefix: &str, digest: &Digest) -> String {
-    format!("{prefix}{} new in your library", digest.len())
+pub fn subject(prefix: &str, digest: &Digest, tr: &Translate) -> String {
+    format!("{prefix}{}", tr("mail.subject", &[("count", &digest.len().to_string())]))
 }
 
 /// One line of the mail: its title, and its link and poster when the public address is set.
@@ -23,7 +25,7 @@ struct Row {
 }
 
 struct Section {
-    heading: &'static str,
+    heading: String,
     rows: Vec<Row>,
 }
 
@@ -39,32 +41,32 @@ fn lines(base: Option<&str>, lines: &[Line]) -> Vec<Row> {
     lines.iter().map(|line| row(base, &line.id, line.title.clone())).collect()
 }
 
-fn summary(show: &Show) -> String {
+fn summary(show: &Show, tr: &Translate) -> String {
     match show.episodes.len() {
-        1 => format!("{} — 1 new episode", show.name),
-        count => format!("{} — {count} new episodes", show.name),
+        1 => tr("mail.summary_one", &[("name", &show.name)]),
+        count => tr("mail.summary_many", &[("name", &show.name), ("count", &count.to_string())]),
     }
 }
 
 /// The sections that have something in them, in the order of the mail.
-fn sections(digest: &Digest, base: Option<&str>) -> Vec<Section> {
-    let shows = digest.series.iter().map(|show| row(base, &show.id, summary(show))).collect();
+fn sections(digest: &Digest, base: Option<&str>, tr: &Translate) -> Vec<Section> {
+    let shows = digest.series.iter().map(|show| row(base, &show.id, summary(show, tr))).collect();
     vec![
-        Section { heading: "Movies", rows: lines(base, &digest.movies) },
-        Section { heading: "Series", rows: shows },
-        Section { heading: "Albums", rows: lines(base, &digest.albums) },
+        Section { heading: tr("mail.movies", &[]), rows: lines(base, &digest.movies) },
+        Section { heading: tr("mail.series", &[]), rows: shows },
+        Section { heading: tr("mail.albums", &[]), rows: lines(base, &digest.albums) },
     ]
     .into_iter()
     .filter(|section| !section.rows.is_empty())
     .collect()
 }
 
-pub fn text(digest: &Digest, base: Option<&str>) -> String {
-    let mut out = String::from("New in your library\n");
+pub fn text(digest: &Digest, base: Option<&str>, tr: &Translate) -> String {
+    let mut out = format!("{}\n", tr("mail.title", &[]));
     if digest.is_empty() {
-        out.push_str("\nNothing new.\n");
+        out.push_str(&format!("\n{}\n", tr("mail.nothing", &[])));
     }
-    for section in sections(digest, base) {
+    for section in sections(digest, base, tr) {
         out.push_str(&format!("\n{}\n", section.heading));
         for row in section.rows {
             out.push_str(&format!("- {}", row.title));
@@ -77,14 +79,15 @@ pub fn text(digest: &Digest, base: Option<&str>) -> String {
     out
 }
 
-pub fn html(digest: &Digest, base: Option<&str>) -> String {
-    let mut out = String::from(
-        "<!doctype html><html><body style=\"font-family:sans-serif;color:#222\"><h1 style=\"font-size:20px\">New in your library</h1>",
+pub fn html(digest: &Digest, base: Option<&str>, tr: &Translate) -> String {
+    let mut out = format!(
+        "<!doctype html><html><body style=\"font-family:sans-serif;color:#222\"><h1 style=\"font-size:20px\">{}</h1>",
+        tr("mail.title", &[])
     );
     if digest.is_empty() {
-        out.push_str("<p>Nothing new.</p>");
+        out.push_str(&format!("<p>{}</p>", tr("mail.nothing", &[])));
     }
-    for section in sections(digest, base) {
+    for section in sections(digest, base, tr) {
         out.push_str(&format!("<h2 style=\"font-size:16px\">{}</h2><table style=\"border-collapse:collapse\">", section.heading));
         for row in section.rows {
             let image = row.image.map_or(String::new(), |src| {
@@ -106,6 +109,22 @@ pub fn html(digest: &Digest, base: Option<&str>) -> String {
 mod tests {
     use super::*;
 
+    /// The English texts, so the tests read the mail as a reader of the English file does.
+    fn english(key: &str, params: &[(&str, &str)]) -> String {
+        let text = match key {
+            "mail.title" => "New in your library",
+            "mail.nothing" => "Nothing new.",
+            "mail.movies" => "Movies",
+            "mail.series" => "Series",
+            "mail.albums" => "Albums",
+            "mail.subject" => "{count} new in your library",
+            "mail.summary_one" => "{name} — 1 new episode",
+            "mail.summary_many" => "{name} — {count} new episodes",
+            _ => key,
+        };
+        params.iter().fold(text.to_string(), |text, (name, value)| text.replace(&format!("{{{name}}}"), value))
+    }
+
     fn digest() -> Digest {
         Digest {
             movies: vec![Line { id: "m".into(), title: "<b>Film</b> (2026)".into() }],
@@ -121,16 +140,16 @@ mod tests {
 
     #[test]
     fn text_groups_episodes_and_links_when_public() {
-        let public = text(&digest(), Some("https://l.example"));
+        let public = text(&digest(), Some("https://l.example"), &english);
         assert!(public.contains("- <b>Film</b> (2026) https://l.example/web/items/m\n"));
         assert!(public.contains("- Tom & Jerry — 2 new episodes https://l.example/web/items/s\n"));
         assert!(!public.contains("Albums"));
-        assert!(!text(&digest(), None).contains("http"));
+        assert!(!text(&digest(), None, &english).contains("http"));
     }
 
     #[test]
     fn html_escapes_names_and_has_posters() {
-        let html = html(&digest(), Some("https://l.example"));
+        let html = html(&digest(), Some("https://l.example"), &english);
         assert!(html.contains("&lt;b&gt;Film&lt;/b&gt; (2026)"));
         assert!(html.contains("Tom &amp; Jerry — 2 new episodes"));
         assert!(html.contains("<img src=\"https://l.example/Items/m/Images/Primary?maxWidth=200\""));
@@ -139,7 +158,7 @@ mod tests {
 
     #[test]
     fn empty_digest_says_nothing_new() {
-        assert!(html(&Digest::default(), None).contains("Nothing new."));
-        assert_eq!(subject("[L] ", &digest()), "[L] 3 new in your library");
+        assert!(html(&Digest::default(), None, &english).contains("Nothing new."));
+        assert_eq!(subject("[L] ", &digest(), &english), "[L] 3 new in your library");
     }
 }

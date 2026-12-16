@@ -22,5 +22,4 @@ manifest:
       label: "Samenvoegen na elke scan en elke dag"
       help: "Uit: alleen de knop op de pagina voegt samen"
   tasks:
-    merge:
-      title: "Versies van dezelfde films en afleveringen samenvoegen"
+    merge: "Versies van dezelfde films en afleveringen samenvoegen"

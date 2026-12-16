@@ -10,3 +10,7 @@ manifest:
       help: "0: 制限なし"
     exempt_admins:
       label: "管理者は制限されない"
+
+refusal:
+  account: "同時ストリーム数が上限に達しています：このアカウントの上限 {allowed} のうち {own} 件使用中"
+  server: "サーバーは許可された {allowed} 件のストリームをすでに再生しています"

@@ -6,8 +6,19 @@ manifest:
       label: "Получатели"
       help: "Адреса e-mail через запятую"
     frequency:
+      options:
+        daily: "Ежедневно"
+        weekly: "Еженедельно"
       label: "Периодичность"
     weekday:
+      options:
+        monday: "понедельник"
+        tuesday: "вторник"
+        wednesday: "среда"
+        thursday: "четверг"
+        friday: "пятница"
+        saturday: "суббота"
+        sunday: "воскресенье"
       label: "День еженедельной рассылки"
       help: "Только для еженедельной"
     public_url:
@@ -23,3 +34,13 @@ manifest:
       label: "Префикс темы"
   tasks:
     send: "Отправить рассылку"
+
+mail:
+  title: "Новое в вашей медиатеке"
+  nothing: "Ничего нового."
+  movies: "Фильмы"
+  series: "Сериалы"
+  albums: "Альбомы"
+  subject: "Новинок в медиатеке: {count}"
+  summary_one: "{name} — 1 новая серия"
+  summary_many: "{name} — новых серий: {count}"

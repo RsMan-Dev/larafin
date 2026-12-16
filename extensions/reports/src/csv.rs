@@ -1,13 +1,14 @@
 //! CSV as spreadsheets read it: RFC 4180 quoting, a BOM for Excel, and no cell a formula could start with.
 
-pub fn document(header: &[&str], rows: &[Vec<String>]) -> Vec<u8> {
-    let mut out = String::from("\u{feff}");
-    let head: Vec<String> = header.iter().map(|h| h.to_string()).collect();
-    for line in std::iter::once(&head).chain(rows) {
-        out.push_str(&line.iter().map(|c| cell(c)).collect::<Vec<_>>().join(","));
-        out.push_str("\r\n");
-    }
-    out.into_bytes()
+pub fn record<S: AsRef<str>>(cells: &[S]) -> String {
+    let mut line = cells.iter().map(|c| cell(c.as_ref())).collect::<Vec<_>>().join(",");
+    line.push_str("\r\n");
+    line
+}
+
+/// The first bytes of a file: the BOM, then the header line.
+pub fn head(header: &[&str]) -> String {
+    format!("\u{feff}{}", record(header))
 }
 
 /// A negative number such as `-12` or `-12.5`: a value, not a formula, so it is left as it is.
@@ -26,7 +27,7 @@ fn cell(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{cell, document};
+    use super::{cell, head};
 
     #[test]
     fn quotes_what_needs_it() {
@@ -53,8 +54,7 @@ mod tests {
     }
 
     #[test]
-    fn document_has_bom_header_and_crlf() {
-        let body = String::from_utf8(document(&["Name", "Year"], &[vec!["Heat".into(), "1995".into()]])).unwrap();
-        assert_eq!(body, "\u{feff}Name,Year\r\nHeat,1995\r\n");
+    fn head_has_bom_and_header_with_crlf() {
+        assert_eq!(head(&["Name", "Year"]), "\u{feff}Name,Year\r\n");
     }
 }

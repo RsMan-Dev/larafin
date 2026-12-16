@@ -51,7 +51,11 @@ export default async function (host) {
                 if (!open) return;
                 if (d.pending) poll(delay);
                 else linked();
-            }, failed), delay);
+            }, (e) => {
+                if (!open) return;
+                if (e instanceof TypeError) poll(delay);
+                else failed();
+            }), delay);
         }
         show(tag('p', host.t('loading')));
         call('GET', '/status').then((s) => open && (s.linked ? linked() : unlinked()), failed);

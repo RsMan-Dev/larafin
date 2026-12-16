@@ -18,11 +18,12 @@ pub struct Settings {
     pin: String,
     language: String,
     country: String,
+    order: String,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { api_key: String::new(), pin: String::new(), language: "eng".into(), country: "usa".into() }
+        Settings { api_key: String::new(), pin: String::new(), language: "eng".into(), country: "usa".into(), order: "default".into() }
     }
 }
 
@@ -64,7 +65,7 @@ fn resolve(text: &str, settings: &Settings) -> Result<Option<Found>, String> {
         "Episode" => {
             let Some(series) = known_id(&item.series_provider_ids, settings)? else { return Ok(None) };
             let (Some(season), Some(number)) = (item.parent_index_number, item.index_number) else { return Ok(None) };
-            let Some(id) = api::episode_id(settings, series, "default", season, number)? else { return Ok(None) };
+            let Some(id) = api::episode_id(settings, series, &settings.order, season, number)? else { return Ok(None) };
             let Some(episode) = api::episode(settings, id)? else { return Ok(None) };
             Ok(Some(Found { fields: model::episode_fields(&episode, id, &language), images: model::single("Thumb", episode.image.as_deref()) }))
         }

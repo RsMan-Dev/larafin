@@ -19,15 +19,20 @@ function apply(next) {
     drawn.forEach((refresh) => refresh());
 }
 
+// The switch is set at once, so that a second switch sent before the answer keeps the first.
 function save(key, on, input) {
-    const body = JSON.stringify(Object.assign({}, prefs, { [key]: on }));
-    app.fetch('/prefs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body })
+    const before = prefs[key];
+    apply(Object.assign({}, prefs, { [key]: on }));
+    app.fetch('/prefs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(prefs) })
         .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
-        .then(apply, () => (input.checked = prefs[key]));
+        .then(apply, () => {
+            apply(Object.assign({}, prefs, { [key]: before }));
+            input.checked = before;
+        });
 }
 
 function randomTitle() {
-    app.fetch('/random?type=Any').then((r) => (r.ok ? r.json() : Promise.reject(r.status))).then((d) => app.visit(`/web/items/${d.Id}`), () => undefined);
+    app.fetch('/random?type=Any').then((r) => (r.ok ? r.json() : Promise.reject(r.status))).then((d) => app.visit(`/web/items/${d.Id}`), (status) => app.toast(t(status === 404 ? 'none' : 'failed'), 'error'));
 }
 
 function list() {
@@ -53,7 +58,7 @@ function help() {
 // The page's own keys stay on the player, where `h` moves the subtitles.
 function onKey(e) {
     if (e.defaultPrevented || !prefs.shortcuts || e.ctrlKey || e.altKey || e.metaKey || typing(e) || onPlayer() || document.querySelector('dialog[open]')) return;
-    const action = { '/': () => app.visit('/web/search'), h: () => app.visit('/web'), r: randomTitle, '?': help }[e.key];
+    const action = { '/': () => app.visit('/web/search'), h: () => app.visit('/web'), r: prefs.random ? randomTitle : null, '?': help }[e.key];
     if (!action) return;
     e.preventDefault();
     action();
@@ -98,13 +103,15 @@ function navLink(el) {
 function settings(el) {
     const box = tag('section', '', 'form-grid enhanced-prefs');
     const checks = tag('div', '', 'form-checks');
-    const switches = [['shortcuts', 'shortcuts'], ['random', 'randomSwitch']].map(([key, name]) => {
+    const switches = [['shortcuts', 'shortcuts', 'shortcutsHelp'], ['random', 'randomSwitch', 'randomHelp']].map(([key, name, help]) => {
         const input = Object.assign(tag('input', '', 'focusable'), { type: 'checkbox', checked: prefs[key] });
         input.dataset.nav = '';
         input.addEventListener('change', () => save(key, input.checked, input));
         const label = tag('label', '', 'check');
         label.append(input, t(name));
-        return label;
+        const row = tag('div');
+        row.append(label, tag('p', t(help), 'enhanced-help'));
+        return row;
     });
     checks.append(...switches);
     box.append(checks);

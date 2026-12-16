@@ -80,6 +80,8 @@ extensions:
   title: Extensies
   none: Geen extensies geïnstalleerd.
   enabled: Ingeschakeld
+  disabled: Uitgeschakeld
+  unchanged: Ongewijzigd
   settings: Instellingen
   builtin: Ingebouwd
   tasks: Taken

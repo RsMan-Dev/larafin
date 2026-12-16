@@ -6,7 +6,7 @@ mod flow;
 use std::fmt::Display;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use flow::{authorize_url, base_url, form, identity, page, pkce_challenge, random, same_issuer, secure_url};
+use flow::{authorize_url, base_url, form, id_token_nonce, identity, page, pkce_challenge, random, same_issuer, secure_url};
 use larafin_sdk::{Extension, LogLevel, Request, Response, cached_json, host};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -59,6 +59,7 @@ struct Endpoints {
 #[derive(Deserialize)]
 struct Pending {
     verifier: String,
+    nonce: String,
     at: u64,
 }
 
@@ -114,13 +115,15 @@ fn start(request: &Request, settings: &Settings) -> Step<Response> {
     }
     let state = random(16).map_err(|e| fail("starting the sign-in", e))?;
     let verifier = random(32).map_err(|e| fail("starting the sign-in", e))?;
-    host::set(&format!("state:{state}"), json!({"verifier": verifier, "at": now()}).to_string().as_bytes());
+    let nonce = random(16).map_err(|e| fail("starting the sign-in", e))?;
+    host::set(&format!("state:{state}"), json!({"verifier": verifier, "nonce": nonce, "at": now()}).to_string().as_bytes());
     let url = authorize_url(
         &endpoints.authorization_endpoint,
         &settings.client_id,
         &redirect_uri(request, settings),
         &settings.scopes,
         &state,
+        &nonce,
         &pkce_challenge(&verifier),
     );
     // binds the sign-in to this browser: a callback link made in another one is refused
@@ -169,6 +172,9 @@ fn callback(request: &Request, settings: &Settings) -> Step<Response> {
     let token = Request { method: "POST".into(), body: form(&pairs).into_bytes(), ..Request::get(&endpoints.token_endpoint) }
         .with_header("content-type", "application/x-www-form-urlencoded");
     let tokens: Value = answer(host::fetch(&token)).map_err(|e| fail("exchanging the code", e))?;
+    if tokens["id_token"].as_str().is_some_and(|id| id_token_nonce(id).as_deref() != Some(pending.nonce.as_str())) {
+        return Err(fail("exchanging the code", "the ID token nonce does not match"));
+    }
     let access = field(&tokens, "access_token").map_err(|e| fail("exchanging the code", e))?;
     let userinfo = Request::get(&endpoints.userinfo_endpoint).with_header("authorization", &format!("Bearer {access}"));
     let info: Value = answer(host::fetch(&userinfo)).map_err(|e| fail("reading the user", e))?;
@@ -188,14 +194,17 @@ fn callback(request: &Request, settings: &Settings) -> Step<Response> {
         Link::Create => {
             let id = create_account(&name)?;
             host::set(&key, id.as_bytes());
-            host::set(&format!("created:{id}"), b"1");
             id
         }
         Link::Refuse(message) => return Err(page(403, message)),
     };
-    // only the accounts this extension created take their administrator right from the provider
-    if !settings.admin_group.is_empty() && host::get(&format!("created:{id}")).is_some() {
-        set_admin(&id, groups.contains(&settings.admin_group)).map_err(|e| fail("updating the rights", e))?;
+    // the administrator right follows the provider's admin group at every sign-in, linked accounts included
+    if !settings.admin_group.is_empty() {
+        let claimed = !info[settings.groups_claim.as_str()].is_null();
+        if !claimed {
+            host::log(LogLevel::Warn, &format!("oidc: no {} claim, the administrator right is left as it is", settings.groups_claim));
+        }
+        set_admin(&id, groups.contains(&settings.admin_group), claimed).map_err(|e| fail("updating the rights", e))?;
     }
     host::sign_in(&id).map_err(|e| fail("signing in", e))?;
     Ok(redirect("/web"))
@@ -221,7 +230,6 @@ fn evict(mut pending: Vec<(u64, String)>, now: u64, keep: usize) -> Vec<String> 
 }
 
 /// Links a subject that an earlier version bound as `subject:{id}`: moves the link to `sub:{sub}` and returns its id.
-/// The account is not marked as created here: the earlier version linked local accounts by name, so its rights stay local.
 fn migrate(subject: &str, key: &str) -> Option<String> {
     let linked: Vec<(String, String)> =
         host::values("subject:").into_iter().map(|(k, v)| (k, String::from_utf8(v).unwrap_or_default())).collect();
@@ -275,16 +283,24 @@ fn create_account(name: &str) -> Step<String> {
     field(&created, "Id").map_err(|e| fail("creating the account", e))
 }
 
+/// Whether the account's administrator right changes to `wanted`: never taken from the last administrator,
+/// never changed when the provider sent no groups claim (`claimed` false) at all.
+fn admin_change(current: bool, wanted: bool, other_admins: usize, claimed: bool) -> bool {
+    claimed && current != wanted && (wanted || other_admins > 0)
+}
+
 /// Sets the account's `IsAdministrator` to `admin`, sending its whole policy back when it changes.
-fn set_admin(id: &str, admin: bool) -> Result<(), String> {
-    if host::user(id).is_some_and(|account| account.is_admin == admin) {
+fn set_admin(id: &str, admin: bool, claimed: bool) -> Result<(), String> {
+    let users: Value = answer(host::api(&Request::get("/Users")))?;
+    let list = users.as_array().map_or(&[][..], Vec::as_slice);
+    let is_admin = |u: &Value| u["Policy"]["IsAdministrator"].as_bool() == Some(true);
+    let current = list.iter().find(|u| u["Id"].as_str() == Some(id)).is_some_and(is_admin);
+    let others = list.iter().filter(|u| u["Id"].as_str() != Some(id) && is_admin(u)).count();
+    if !admin_change(current, admin, others, claimed) {
         return Ok(());
     }
     let user: Value = answer(host::api(&Request::get(&format!("/Users/{id}"))))?;
     let mut policy = user["Policy"].clone();
-    if policy["IsAdministrator"].as_bool() == Some(admin) {
-        return Ok(());
-    }
     policy["IsAdministrator"] = json!(admin);
     ok(host::api(&Request::post_json(&format!("/Users/{id}/Policy"), &policy))).map(|_| ())
 }
@@ -340,6 +356,21 @@ mod tests {
         assert_eq!(link(Some("u1".into()), true, false), Link::Known("u1".into()));
         assert_eq!(link(None, false, true), Link::Create);
         assert_eq!(link(None, false, false), Link::Refuse("No account matches your user name, and creating accounts is off."));
+    }
+
+    #[test]
+    fn the_last_administrator_keeps_the_right() {
+        assert!(admin_change(false, true, 0, true));
+        assert!(admin_change(true, false, 1, true));
+        assert!(!admin_change(true, false, 0, true));
+        assert!(!admin_change(true, true, 0, true));
+    }
+
+    #[test]
+    fn an_absent_groups_claim_leaves_the_right_alone() {
+        assert!(!admin_change(true, false, 1, false));
+        assert!(!admin_change(true, false, 0, false));
+        assert!(!admin_change(false, true, 0, false));
     }
 
     #[test]

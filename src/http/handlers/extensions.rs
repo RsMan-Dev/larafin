@@ -35,6 +35,8 @@ pub struct Listed {
     client: bool,
     texts: Vec<String>,
     values: BTreeMap<String, Value>,
+    /// The secret settings that hold a value: their `values` come back empty.
+    filled: Vec<String>,
 }
 
 /// `GET /extensions`
@@ -42,8 +44,15 @@ pub async fn index(Authenticated(me): Authenticated<User>) -> laravel::Result<Js
     me.authorize(AdminPolicy::manage, ()).await?;
     let mut listed = Vec::new();
     for e in extensions::all() {
+        let mut values = extensions::settings(&e.manifest.id).await?;
+        let secrets: Vec<String> = e.manifest.settings.iter().filter(|s| s.kind == "secret").map(|s| s.key.clone()).collect();
+        let filled: Vec<String> = secrets.iter().filter(|k| values.get(*k).and_then(Value::as_str).is_some_and(|v| !v.is_empty())).cloned().collect();
+        for key in secrets {
+            values.insert(key, Value::String(String::new()));
+        }
         listed.push(Listed {
-            values: extensions::settings(&e.manifest.id).await?,
+            values,
+            filled,
             manifest: e.manifest.clone(),
             enabled: e.enabled,
             builtin: e.builtin,
@@ -69,7 +78,17 @@ pub async fn update(Authenticated(me): Authenticated<User>, Params(id): Params<S
     me.authorize(AdminPolicy::manage, ()).await?;
     let extension = extensions::get(&id).ok_or_else(|| laravel::abort(404))?;
     if let Some(values) = update.values {
-        let known: BTreeMap<String, Value> = values.into_iter().filter(|(k, _)| extension.manifest.settings.iter().any(|s| &s.key == k)).collect();
+        let current = extensions::settings(&id).await?;
+        // An empty secret leaves the saved one in place: the form never receives it.
+        let known: BTreeMap<String, Value> = values
+            .into_iter()
+            .filter(|(k, _)| extension.manifest.settings.iter().any(|s| &s.key == k))
+            .map(|(k, v)| {
+                let secret = extension.manifest.settings.iter().any(|s| s.key == k && s.kind == "secret");
+                let v = if secret && (v.is_null() || v.as_str() == Some("")) { current.get(&k).cloned().unwrap_or(v) } else { v };
+                (k, v)
+            })
+            .collect();
         extensions::put(&id, extensions::SETTINGS, serde_json::to_vec(&known)?).await?;
     }
     if let Some(enabled) = update.enabled {
@@ -143,11 +162,21 @@ pub async fn login(auth: Auth<User>, Params((id, path)): Params<(String, String)
     Ok(answered(answer))
 }
 
-/// An extension's answer as the HTTP response.
-fn answered(answer: extensions::HostResponse) -> Response {
-    let mut response = answer.body.into_response();
-    *response.status_mut() = StatusCode::from_u16(answer.status).unwrap_or(StatusCode::BAD_GATEWAY);
-    for (name, value) in answer.headers {
+/// An extension's answer as the HTTP response: a whole body, or a streamed one as its chunks come.
+fn answered(answer: calls::Answer) -> Response {
+    let (status, headers, mut response) = match answer {
+        calls::Answer::Whole(answer) => (answer.status, answer.headers, answer.body.into_response()),
+        calls::Answer::Streamed { status, headers, mut chunks } => {
+            let body = laravel::stream::stream! {
+                while let Some(chunk) = chunks.recv().await {
+                    yield chunk;
+                }
+            };
+            (status, headers, laravel::axum::body::Body::from_stream(body).into_response())
+        }
+    };
+    *response.status_mut() = StatusCode::from_u16(status).unwrap_or(StatusCode::BAD_GATEWAY);
+    for (name, value) in headers {
         if let (Ok(name), Ok(value)) = (HeaderName::try_from(name), HeaderValue::try_from(value)) {
             // The body's default type is replaced, not joined; other headers such as Set-Cookie may repeat.
             if name == CONTENT_TYPE {

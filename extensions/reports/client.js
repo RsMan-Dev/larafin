@@ -31,8 +31,9 @@ const shown = (value) => {
     return String(value);
 };
 
-function select(options, value, onchange) {
+function select(options, value, onchange, name) {
     const sel = tag('select');
+    sel.setAttribute('aria-label', name);
     for (const [v, label] of options) {
         sel.append(Object.assign(tag('option', '', label), { value: String(v), selected: String(v) === String(value) }));
     }
@@ -50,7 +51,8 @@ export default function (host) {
     host.page((el) => {
         const box = tag('div', 'mx-auto max-w-6xl px-4 py-6');
         const status = tag('p', 'empty');
-        const table = tag('div');
+        const table = tag('div', 'report-table');
+        table.tabIndex = 0;
         const pager = tag('div');
         refill(el, box);
         const state = { type: '', library: '', missing: '', days: 30, sort: 'Name', desc: false, page: 0, total: 0 };
@@ -66,15 +68,20 @@ export default function (host) {
             const pages = Math.max(1, Math.ceil(state.total / PAGE));
             const head = tag('tr');
             for (const c of COLUMNS) {
-                const mark = c === state.sort ? (state.desc ? ' ▼' : ' ▲') : '';
-                const th = tag('th', '', t(`col${c}`) + mark);
-                if (SORTABLE.includes(c)) {
-                    th.onclick = () => {
-                        state.desc = c === state.sort && !state.desc;
+                const th = tag('th');
+                if (!SORTABLE.includes(c)) {
+                    th.textContent = t(`col${c}`);
+                } else {
+                    const sorted = c === state.sort;
+                    const sort = button(t(`col${c}`) + (sorted ? (state.desc ? ' ▼' : ' ▲') : ''), () => {
+                        state.desc = sorted && !state.desc;
                         state.sort = c;
                         state.page = 0;
                         reload();
-                    };
+                    });
+                    sort.className = 'bare';
+                    if (sorted) th.setAttribute('aria-sort', state.desc ? 'descending' : 'ascending');
+                    th.append(sort);
                 }
                 head.append(th);
             }
@@ -111,11 +118,11 @@ export default function (host) {
         folders.then((list) => {
             const controls = tag('div', 'flex flex-wrap');
             controls.append(
-                select([['', t('allTypes')], ...TYPES.map((k) => [k, t(`kind${k}`)])], '', (v) => reset('type', v)),
-                select([['', t('allLibraries')], ...list.map((f) => [f.ItemId, f.Name])], '', (v) => reset('library', v)),
-                select([['', t('missingNone')], ...MISSING.map((m) => [m, t(`missing${m}`)])], '', (v) => reset('missing', v)),
+                select([['', t('allTypes')], ...TYPES.map((k) => [k, t(`kind${k}`)])], '', (v) => reset('type', v), t('filterType')),
+                select([['', t('allLibraries')], ...list.map((f) => [f.ItemId, f.Name])], '', (v) => reset('library', v), t('filterLibrary')),
+                select([['', t('missingNone')], ...MISSING.map((m) => [m, t(`missing${m}`)])], '', (v) => reset('missing', v), t('filterMissing')),
                 button(t('exportCsv'), () => save(`/items.csv?${query()}&sort=${state.sort}&order=${state.desc ? 'desc' : 'asc'}`, 'items.csv')),
-                select(DAYS.map((d) => [d, d]), state.days, (v) => { state.days = Number(v); }),
+                select(DAYS.map((d) => [d, d]), state.days, (v) => { state.days = Number(v); }, t('periodDays')),
                 button(t('activityCsv'), () => save(`/activity.csv?days=${state.days}`, 'activity.csv')),
             );
             for (const c of controls.children) c.style.margin = '0 0.5rem 0.5rem 0';

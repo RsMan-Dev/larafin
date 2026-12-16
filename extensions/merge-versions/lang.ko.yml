@@ -22,5 +22,4 @@ manifest:
       label: "스캔 후와 매일 병합"
       help: "끔: 페이지의 버튼으로만 병합합니다"
   tasks:
-    merge:
-      title: "같은 영화와 에피소드의 버전 병합"
+    merge: "같은 영화와 에피소드의 버전 병합"

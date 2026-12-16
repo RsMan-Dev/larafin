@@ -166,6 +166,7 @@ struct Shared {
     id: Arc<str>,
     name: Arc<str>,
     permissions: Arc<[String]>,
+    texts: Arc<Texts>,
     /// Instances whose last call ended well, kept for the next calls instead of instantiating each time.
     idle: Mutex<Vec<Warm>>,
     /// Calls running now, and the most at once since start: the instances it keeps ready at rest.
@@ -264,7 +265,7 @@ hooks! {
     call_search_subtitles "search-subtitles" (item: &str, language: &str) -> Result<Vec<SubtitleInfo>, String>;
     call_fetch_subtitle "fetch-subtitle" (id: &str) -> Result<SubtitleFile, String>;
     call_check_password "check-password" (name: &str, password: &str) -> Result<Option<bool>, String>;
-    call_playback_start "playback-start" (item: &str, user: &str) -> PlaybackDecision;
+    call_playback_start "playback-start" (item: &str, user: &str, device: Option<&str>) -> PlaybackDecision;
     call_intros "intros" (item: &str, user: &str) -> Result<Vec<String>, String>;
 }
 
@@ -281,7 +282,28 @@ pub struct Caller {
     pub task: Option<String>,
     /// On a `login` request: the account `sign-in` chose, signed in once the answer is sent.
     pub sign_in: Option<Arc<Mutex<Option<Uuid>>>>,
+    /// The request's language (its first `Accept-Language` tag), for `translate`.
+    pub locale: Option<String>,
+    /// Where a route's streamed answer goes (`stream-open`, `body-write`).
+    pub stream: Option<Arc<Port>>,
 }
+
+/// A route's streamed answer: its head goes out once, then its chunks through a bounded channel.
+pub struct Port {
+    pub head: Mutex<Option<tokio::sync::oneshot::Sender<(u16, Vec<(String, String)>)>>>,
+    pub body: tokio::sync::mpsc::Sender<Result<Vec<u8>, String>>,
+    pub pace: Mutex<Pace>,
+}
+
+/// Where a streamed answer stands: its head not out yet, idle since its last write, or a write waiting for the client.
+pub enum Pace {
+    Head,
+    Idle(Instant),
+    Sending,
+}
+
+/// The extensions' texts, `lang.<language>.yml` flattened to dotted keys: language, then key, then text.
+pub type Texts = std::collections::HashMap<String, std::collections::HashMap<String, String>>;
 
 pub struct State {
     wasi: WasiCtx,
@@ -290,6 +312,7 @@ pub struct State {
     id: Arc<str>,
     name: Arc<str>,
     permissions: Arc<[String]>,
+    texts: Arc<Texts>,
     caller: Caller,
     /// When a budgeted call is cut off: its requests give up a second before.
     deadline: Option<Instant>,
@@ -302,7 +325,7 @@ impl WasiView for State {
 }
 
 impl Server {
-    pub async fn compile(path: PathBuf, manifest: &super::Manifest) -> Result<Self, String> {
+    pub async fn compile(path: PathBuf, manifest: &super::Manifest, texts: Arc<Texts>) -> Result<Self, String> {
         let (id, name, permissions) = (manifest.id.as_str().into(), manifest.name.as_str().into(), manifest.permissions.as_slice().into());
         let compiled = tokio::task::spawn_blocking(move || -> wasmtime::Result<Shared> {
             let component = Component::from_file(&ENGINE, &path)?;
@@ -310,7 +333,7 @@ impl Server {
             let hooks = component.get_export_index(None, "larafin:extension/hooks@1.0.0").ok_or_else(|| wasmtime::format_err!("no hooks"))?;
             let pre = ExtensionPre::new(LINKER.instantiate_pre(&component)?)?;
             let (busy, peak, seconds, second, priority) = Default::default();
-            Ok(Shared { pre, hooks, id, name, permissions, idle: Mutex::default(), busy, peak, seconds, second, cost: 1, priority, refilling: false.into(), made: 0.into() })
+            Ok(Shared { pre, hooks, id, name, permissions, texts, idle: Mutex::default(), busy, peak, seconds, second, cost: 1, priority, refilling: false.into(), made: 0.into() })
         });
         let mut shared = compiled.await.map_err(|e| e.to_string())?.map_err(|e| format!("{e:#}"))?;
         // One instance ready from the start, past the shared cap: every extension keeps one.
@@ -322,7 +345,7 @@ impl Server {
         Ok(Server(Arc::new(shared)))
     }
 
-    /// An idle instance, or else a new one; `budget` bounds the call's wall time, `None` lets it run and yield (tasks).
+    /// An idle instance, or else a new one; `budget` is the deadline of the call's requests, the caller bounds the call itself.
     pub async fn instance(&self, caller: Caller, budget: Option<Duration>) -> wasmtime::Result<Lease<'_>> {
         let shared = &self.0;
         shared.count();
@@ -336,13 +359,8 @@ impl Server {
         let state = store.data_mut();
         state.caller = caller;
         state.deadline = budget.map(|b| Instant::now() + b);
-        match budget {
-            Some(budget) => {
-                store.set_epoch_deadline((budget.as_millis() / TICK.as_millis()).max(1) as u64);
-                store.epoch_deadline_trap();
-            }
-            None => store.epoch_deadline_async_yield_and_update(1),
-        }
+        // Yields to the runtime, so the caller's `within` or `supervise` drops the call; a fixed trap would cut a stream.
+        store.epoch_deadline_async_yield_and_update(1);
         lease.warm = Some((store, instance, uses + 1));
         Ok(lease)
     }
@@ -367,6 +385,7 @@ impl Shared {
             id: self.id.clone(),
             name: self.name.clone(),
             permissions: self.permissions.clone(),
+            texts: self.texts.clone(),
             caller: Caller::default(),
             deadline: None,
         };
@@ -774,6 +793,50 @@ impl larafin::extension::host::Host for State {
         laravel::mail::to(mail.to).send(message).await.map_err(|e| e.to_string())?;
         Ok(())
     }
+
+    async fn translate(&mut self, key: String, params: Vec<(String, String)>, locale: Option<String>) -> String {
+        let requested = locale.or_else(|| self.caller.locale.clone()).map(|tag| language(&tag));
+        let mut text = requested.and_then(|lang| self.texts.get(&lang)?.get(&key).cloned());
+        if text.is_none() {
+            let default = language(&crate::jellyfin::resources::server_culture().await.unwrap_or_default());
+            text = self.texts.get(&default).and_then(|texts| texts.get(&key)).cloned();
+        }
+        let mut text = text.unwrap_or(key);
+        for (name, value) in params {
+            text = text.replace(&format!("{{{name}}}"), &value);
+        }
+        text
+    }
+
+    async fn stream_open(&mut self, status: u16, headers: Vec<(String, String)>) -> Result<(), String> {
+        // A `login` answer is read once the call ends, for the account it chose: it is never streamed.
+        if self.caller.sign_in.is_some() {
+            return Err("a sign-in answer is not streamed".into());
+        }
+        let port = self.caller.stream.clone().ok_or("no route is answering")?;
+        let head = port.head.lock().unwrap().take().ok_or("the answer is streamed already")?;
+        // Once streamed, the call has no budget but the gaps between its writes.
+        self.deadline = None;
+        *port.pace.lock().unwrap() = Pace::Idle(Instant::now());
+        head.send((status, headers)).map_err(|_| "the request is gone".to_owned())
+    }
+
+    async fn body_write(&mut self, chunk: Vec<u8>) -> Result<(), String> {
+        let port = self.caller.stream.clone().ok_or("no route is answering")?;
+        if port.head.lock().unwrap().is_some() {
+            return Err("open the stream first".into());
+        }
+        // A write waiting for a slow client is not idle: the gap is counted from when the chunk went out.
+        *port.pace.lock().unwrap() = Pace::Sending;
+        let sent = port.body.send(Ok(chunk)).await;
+        *port.pace.lock().unwrap() = Pace::Idle(Instant::now());
+        sent.map_err(|_| "the client has gone".into())
+    }
+}
+
+/// The primary subtag of a language tag, lowercase: `fr` for `fr-FR`.
+pub fn language(tag: &str) -> String {
+    tag.split(['-', '_']).next().unwrap_or_default().to_ascii_lowercase()
 }
 
 /// One `@`, a local part and dotted domain labels, without spaces or brackets.

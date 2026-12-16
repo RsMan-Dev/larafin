@@ -3,13 +3,20 @@ manifest:
   description: "Цвета интерфейса: тема по умолчанию для всех, выбор для каждого пользователя и необязательный свой CSS."
   settings:
     default_theme:
+      options:
+        original: "Оригинальная"
+        midnight: "Полночь"
+        oled: "OLED"
+        light: "Светлая"
+        sepia: "Сепия"
+        high-contrast: "Высокая контрастность"
       label: "Тема по умолчанию"
       help: "Применяется к тем, кто не выбрал тему"
     custom_css:
       label: "Свой CSS"
       help: "Применяется ко всем, после темы"
 title: "Тема"
-follow: "По умолчанию ({name})"
+follow: "Как у администратора ({name})"
 failed: "Не удалось сохранить тему."
 theme:
   original: "Оригинальная"

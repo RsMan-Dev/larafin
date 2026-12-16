@@ -1,6 +1,6 @@
 //! The sync's rules without I/O: which movies make a collection, and which of them still need adding.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
@@ -10,19 +10,21 @@ pub struct Collection {
     pub name: String,
 }
 
-/// The TMDB collections holding at least `min` of the movies (item id, collection), with their item ids.
-pub fn group(movies: &[(String, Collection)], min: f64) -> Vec<(Collection, Vec<String>)> {
-    let mut groups: BTreeMap<u64, (&Collection, Vec<String>)> = BTreeMap::new();
-    for (item, collection) in movies {
-        let (_, items) = groups.entry(collection.id).or_insert((collection, Vec::new()));
+/// The TMDB collections holding at least `min` distinct movies (TMDB id), with the item ids of all their items.
+/// Movies are (item id, TMDB movie id, collection).
+pub fn group(movies: &[(String, String, Collection)], min: f64) -> Vec<(Collection, Vec<String>)> {
+    let mut groups: BTreeMap<u64, (&Collection, Vec<String>, BTreeSet<&str>)> = BTreeMap::new();
+    for (item, movie, collection) in movies {
+        let (_, items, tmdb) = groups.entry(collection.id).or_insert((collection, Vec::new(), BTreeSet::new()));
         if !items.contains(item) {
             items.push(item.clone());
         }
+        tmdb.insert(movie.as_str());
     }
     groups
         .into_values()
-        .filter(|(_, items)| items.len() as f64 >= min)
-        .map(|(collection, items)| (collection.clone(), items))
+        .filter(|(_, _, tmdb)| tmdb.len() as f64 >= min)
+        .map(|(collection, items, _)| (collection.clone(), items))
         .collect()
 }
 
@@ -35,8 +37,8 @@ pub fn missing(members: &[String], added: &[String]) -> Vec<String> {
 mod tests {
     use super::*;
 
-    fn movie(item: &str, id: u64) -> (String, Collection) {
-        (item.into(), Collection { id, name: format!("Saga {id}") })
+    fn movie(item: &str, id: u64) -> (String, String, Collection) {
+        (item.into(), item.into(), Collection { id, name: format!("Saga {id}") })
     }
 
     #[test]
@@ -61,6 +63,13 @@ mod tests {
     fn a_movie_counts_once() {
         let movies = [movie("a", 1), movie("a", 1)];
         assert!(group(&movies, 2.0).is_empty());
+    }
+
+    #[test]
+    fn min_movies_counts_tmdb_movies_not_library_items() {
+        let versions = [("a".to_string(), "m1".to_string(), Collection { id: 1, name: "Saga".into() }), ("b".into(), "m1".into(), Collection { id: 1, name: "Saga".into() })];
+        assert!(group(&versions, 2.0).is_empty());
+        assert_eq!(group(&versions, 1.0)[0].1, vec!["a", "b"]);
     }
 
     #[test]

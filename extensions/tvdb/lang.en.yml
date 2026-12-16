@@ -15,5 +15,10 @@ manifest:
       label: "Rating country"
       help: "Country whose content rating becomes the official rating"
     order:
+      options:
+        default: "Default"
+        dvd: "DVD"
+        absolute: "Absolute"
+        official: "Official"
       label: "Episode order"
       help: "default, dvd, absolute or official: episodes are looked up by the item's season and number in that order"

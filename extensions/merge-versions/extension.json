@@ -3,6 +3,7 @@
     "name": "Merge Versions",
     "version": "1.0.0",
     "api": 1,
+    "slots": ["admin.links", "page:merge-versions"],
     "description": "Merges the files of one movie or episode (same TMDb id, else IMDb; episodes by series, season and number) into one item with several versions, and splits them back.",
     "permissions": ["api", "admin"],
     "hooks": ["tasks", "routes", "events"],

@@ -142,14 +142,15 @@ pub async fn info_for(item: Option<Item>, user: User, choice: StreamChoice, inpu
     if !user.policy.as_ref().is_none_or(|p| p.enable_media_playback) {
         return Ok(Json(PlaybackInfo { media_sources: Vec::new(), play_session_id, error_code: Some("NotAllowed") }));
     }
+    let legacy = crate::jellyfin::api::dashboard::legacy_authorization().await?;
+    let device = auth::auth_header(&request, legacy).and_then(|h| auth::field(h, "deviceid"));
     // shortcut: a `redirect` decision plays as `allow`, until an extension needs to serve the stream from elsewhere.
-    if let PlaybackDecision::Deny(reason) = calls::playback_start(item.id, user.id).await {
+    if let PlaybackDecision::Deny(reason) = calls::playback_start(item.id, user.id, device.clone()).await {
         tracing::info!(user = %user.id, item = %item.id, "playback refused: {reason}");
         return Ok(Json(PlaybackInfo { media_sources: Vec::new(), play_session_id, error_code: Some("NotAllowed") }));
     }
-    let legacy = crate::jellyfin::api::dashboard::legacy_authorization().await?;
     let token = auth::token(&request, legacy).unwrap_or_default();
-    let device_id = auth::auth_header(&request, legacy).and_then(|h| auth::field(h, "deviceid")).unwrap_or_default();
+    let device_id = device.unwrap_or_default();
     let config = user.configuration.as_ref().map(|c| c.value().clone()).unwrap_or_default();
     let culture = resources::culture(&request).await?;
     let asked = choice.media_source_id.clone().or_else(|| body.media_source_id.clone());

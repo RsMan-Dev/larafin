@@ -9,6 +9,7 @@ manifest:
       label: "クライアントシークレット"
   tasks:
     sync: "Trakt から視聴済みの作品を取り込む"
+    flush: "保留中の視聴をTraktに送信"
 title: "Trakt"
 linked: "連携済み: 再生は Trakt に送信され、視聴済みの作品は6時間ごとに取り込まれます。"
 unlinked: "未連携"

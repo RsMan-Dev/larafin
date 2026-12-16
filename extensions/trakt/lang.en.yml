@@ -9,6 +9,7 @@ manifest:
       label: "Client secret"
   tasks:
     sync: "Import the watched titles from Trakt"
+    flush: "Send the queued plays to Trakt"
 title: "Trakt"
 linked: "Linked: playback is sent to Trakt, and watched titles are imported every six hours."
 unlinked: "Not linked."

@@ -4,6 +4,7 @@ use larafin_sdk::{LogLevel, Response, host};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
+use crate::queue;
 use crate::trakt::{self, Grant, Settings, Tokens, now};
 
 #[derive(Deserialize)]
@@ -54,7 +55,8 @@ pub fn poll(settings: &Settings, user: &str) -> Result<Response, String> {
             host::delete(&pending_key(user));
             Ok(Response::json(&json!({ "pending": false })))
         }
-        400 | 429 => Ok(Response::json(&json!({ "pending": true }))),
+        400 => Ok(Response::json(&json!({ "pending": true }))),
+        429 => Ok(Response::json(&json!({ "pending": true, "slow_down": true }))),
         status => {
             host::delete(&pending_key(user));
             Ok(Response::text(502, &format!("Trakt HTTP {status}")))
@@ -73,6 +75,7 @@ pub fn unlink(settings: &Settings, user: &str) -> Response {
         }
     }
     trakt::forget(user);
+    queue::forget(user);
     host::delete(&pending_key(user));
     Response::json(&json!({ "linked": false }))
 }

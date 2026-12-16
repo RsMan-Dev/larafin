@@ -70,15 +70,16 @@ struct SkipDb {
     segments: BTreeMap<String, Option<Span>>,
 }
 
-/// `late`: the chapter starts in the second half, where a bare « générique » is the end credits.
+/// `late`: the chapter starts in the second half, where a bare « générique » is the end credits and no intro is.
 fn kind_of(name: &str, late: bool) -> Option<SegmentKind> {
     let name = name.to_lowercase();
     let has = |words: &[&str]| words.iter().any(|w| name.contains(w));
+    let intro_word = name.split(|c: char| !c.is_alphanumeric()).any(|w| w == "intro");
     if has(&["recap", "previously", "précédemment", "résumé"]) {
         Some(SegmentKind::Recap)
     } else if has(&["credits", "ending", "outro", "générique de fin", "generique de fin"]) || name == "ed" {
         Some(SegmentKind::Outro)
-    } else if has(&["intro", "opening", "ouverture", "générique de début", "generique de debut"]) || name == "op" {
+    } else if (intro_word && !late) || has(&["opening", "ouverture", "générique de début", "generique de debut"]) || name == "op" {
         Some(SegmentKind::Intro)
     } else if has(&["preview", "next time", "prochainement", "aperçu", "bande-annonce"]) {
         Some(SegmentKind::Preview)
@@ -96,7 +97,7 @@ fn from_chapters(item: &Item, length: f64) -> Vec<Segment> {
         .iter()
         .enumerate()
         .filter_map(|(i, c)| {
-            let kind = kind_of(c.name.as_deref()?, starts[i] * 2.0 > length)?;
+            let kind = kind_of(c.name.as_deref()?, length > 0.0 && starts[i] * 2.0 > length)?;
             let end = starts.get(i + 1).copied().unwrap_or(length);
             (end > starts[i]).then(|| Segment { kind, start_seconds: starts[i], end_seconds: end })
         })
@@ -228,6 +229,21 @@ mod tests {
         let found = from_chapters(&item, 1400.0);
         let kinds: Vec<_> = found.iter().map(|s| (s.kind, s.start_seconds, s.end_seconds)).collect();
         assert_eq!(kinds, vec![(SegmentKind::Recap, 0.0, 60.0), (SegmentKind::Intro, 60.0, 150.0), (SegmentKind::Outro, 1300.0, 1400.0)]);
+    }
+
+    #[test]
+    fn intro_is_a_whole_word_in_the_first_half() {
+        assert_eq!(kind_of("Introduction", false), None);
+        assert_eq!(kind_of("Intro", false), Some(SegmentKind::Intro));
+        assert_eq!(kind_of("Intro", true), None);
+    }
+
+    #[test]
+    fn without_a_length_no_chapter_is_late() {
+        let chapter = |s: i64, n: &str| Chapter { start_position_ticks: s * 10_000_000, name: Some(n.into()) };
+        let item = Item { chapters: vec![chapter(1300, "Générique"), chapter(1400, "Fin")], ..Item::default() };
+        let kinds: Vec<_> = from_chapters(&item, 0.0).iter().map(|s| s.kind).collect();
+        assert_eq!(kinds, vec![SegmentKind::Intro]);
     }
 
     #[test]

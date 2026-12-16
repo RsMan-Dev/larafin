@@ -94,7 +94,7 @@ export default function AppShell(props: {
             </aside>
             <main class="shell-main">
                 <header class={`relative z-40 flex-none ${props.transparent ? 'fade' : ''}`} style={props.transparent ? { '--fade': 'rgba(0,0,0,.6)' } : { background: 'rgba(var(--c-header),.95)' }}>
-                    <div class="flex h-20 items-center px-4">
+                    <div class="flex min-h-20 flex-wrap items-center px-4">
                         <div class="flex items-center space-x-1">
                             {/* Jellyfin's back and home buttons, on every page but home */}
                             {(props.back || isTv() || props.pinned || location.pathname !== '/web') && (

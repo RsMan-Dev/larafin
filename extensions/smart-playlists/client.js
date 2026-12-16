@@ -44,7 +44,7 @@ export default async function (host) {
         return () => link.remove();
     });
     function settings(view) {
-        const el = tag('div', '', 'mx-auto max-w-6xl px-4 py-6');
+        const el = tag('div', '', 'mx-auto max-w-6xl px-4 py-6 smart-playlists');
         view.append(el);
         el.append(tag('h1', host.t('title'), 'section-title'));
         const box = tag('section', '', 'contents');
@@ -67,13 +67,32 @@ export default async function (host) {
             }, failed);
         }
 
+        const named = (el, key) => (el.setAttribute('aria-label', host.t(key)), el);
+        function ask(text, onYes) {
+            const d = tag('dialog');
+            const no = button(host.t('cancel'), () => d.close());
+            const yes = button(host.t('delete'), () => {
+                d.close();
+                onYes();
+            });
+            yes.classList.add('danger');
+            const footer = tag('footer');
+            footer.append(no, yes);
+            d.setAttribute('aria-label', text);
+            d.append(tag('p', text), footer);
+            d.addEventListener('close', () => d.remove());
+            document.body.append(d);
+            d.showModal();
+            no.focus();
+        }
+
         function row(d, note) {
             const line = tag('div', '', 'contents');
             line.append(
                 tag('span', `${d.name} · ${host.t('media_' + d.media)}`),
                 button(host.t('edit'), () => editor(d)),
                 button(host.t('refresh'), () => request('POST', `/lists/${d.id}/refresh`).then((r) => (note.textContent = host.t('refreshed', r)), () => (note.textContent = host.t('failed')))),
-                button(host.t('delete'), () => window.confirm(host.t('confirmDelete')) && request('DELETE', `/lists/${d.id}`).then(lists, failed)),
+                button(host.t('delete'), () => ask(host.t('confirmDelete'), () => request('DELETE', `/lists/${d.id}`).then(lists, failed))),
             );
             return line;
         }
@@ -92,12 +111,12 @@ export default async function (host) {
                     : Object.assign(tag('input', '', 'focusable'), { type: FIELDS[rule.field] === 'number' ? 'number' : 'text', value: rule.value, oninput: (e) => (rule.value = e.target.value) });
                 const line = tag('div', '', 'contents');
                 line.append(
-                    select(Object.keys(FIELDS), rule.field, (f) => host.t('field_' + f), (f) => {
+                    named(select(Object.keys(FIELDS), rule.field, (f) => host.t('field_' + f), (f) => {
                         Object.assign(rule, { field: f, op: OPS[FIELDS[f]][0], value: FIELDS[f] === 'flag' ? 'true' : '' });
                         redraw();
-                    }),
-                    select(OPS[FIELDS[rule.field]], rule.op, (o) => host.t('op_' + o), (o) => (rule.op = o)),
-                    value,
+                    }), 'ruleField'),
+                    named(select(OPS[FIELDS[rule.field]], rule.op, (o) => host.t('op_' + o), (o) => (rule.op = o)), 'ruleOp'),
+                    named(value, 'ruleValue'),
                     button(host.t('ruleRemove'), () => (draft.rules.splice(i, 1), redraw())),
                 );
                 return line;

@@ -52,7 +52,12 @@ function onTime() {
         return;
     }
     if (!held) held = { video: v, volume: v.volume };
-    v.volume = held.volume * Math.min(1, (left - 1) / 9);
+    v.volume = held.volume * Math.min(1, (left - 1) / (FADE / 1000));
+}
+
+// A new source ends the "end of this video" timer: it was for the video that is gone.
+function onLoad() {
+    if (timer && timer.choice === 'end') stop();
 }
 
 function set(choice) {
@@ -130,30 +135,36 @@ export default function (host) {
         const outside = (e) => {
             if (!wrap.contains(e.target)) closeMenu(false);
         };
+        // Whatever holds the focus: Escape closes this menu alone, not the player behind it.
+        const escape = (e) => {
+            if (e.key !== 'Escape') return;
+            // controls hidden by the player (visibility) with the menu open: close it, Escape goes on to the player
+            if (getComputedStyle(wrap).visibility === 'hidden') return closeMenu(false);
+            e.stopPropagation();
+            closeMenu(true);
+        };
         function closeMenu(focus) {
             if (!open) return;
             open = false;
             menu.hidden = true;
             button.setAttribute('aria-expanded', 'false');
             document.removeEventListener('pointerdown', outside, true);
+            document.removeEventListener('keydown', escape);
             if (focus) button.focus();
         }
         function openMenu() {
+            if (ctx && ctx.closeMenus) ctx.closeMenus();
             choices.forEach((choice, i) => items[i].setAttribute('aria-checked', String(timer ? timer.choice === choice : choice === 0)));
             menu.hidden = false;
             open = true;
             button.setAttribute('aria-expanded', 'true');
             document.addEventListener('pointerdown', outside, true);
+            document.addEventListener('keydown', escape);
             (items.find((item) => item.getAttribute('aria-checked') === 'true') || items[0]).focus();
         }
         button.addEventListener('click', () => (open ? closeMenu(false) : openMenu()));
         wrap.addEventListener('keydown', (e) => {
             if (!open) return;
-            if (e.key === 'Escape') {
-                e.stopPropagation();
-                closeMenu(true);
-                return;
-            }
             const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
             if (!step) return;
             e.preventDefault();
@@ -161,10 +172,17 @@ export default function (host) {
             const i = items.indexOf(document.activeElement);
             items[i < 0 ? (step > 0 ? 0 : n - 1) : (i + step + n) % n].focus();
         });
-        if (video) video.addEventListener('timeupdate', onTime);
+        if (video) {
+            video.addEventListener('timeupdate', onTime);
+            video.addEventListener('loadstart', onLoad);
+        }
         return () => {
             document.removeEventListener('pointerdown', outside, true);
-            if (video) video.removeEventListener('timeupdate', onTime);
+            document.removeEventListener('keydown', escape);
+            if (video) {
+                video.removeEventListener('timeupdate', onTime);
+                video.removeEventListener('loadstart', onLoad);
+            }
             drawn.delete(show);
             wrap.remove();
         };

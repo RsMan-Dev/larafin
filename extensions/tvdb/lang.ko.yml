@@ -15,5 +15,10 @@ manifest:
       label: "등급 국가"
       help: "공식 등급으로 쓸 국가의 등급"
     order:
+      options:
+        default: "기본"
+        dvd: "DVD"
+        absolute: "절대 번호"
+        official: "공식"
       label: "에피소드 순서"
       help: "default, dvd, absolute, official 중 하나. 이 순서의 시즌과 번호로 찾습니다"

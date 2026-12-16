@@ -22,5 +22,4 @@ manifest:
       label: "Unisci dopo ogni scansione e ogni giorno"
       help: "Disattivato: unisce solo il pulsante della pagina"
   tasks:
-    merge:
-      title: "Unisci le versioni degli stessi film ed episodi"
+    merge: "Unisci le versioni degli stessi film ed episodi"

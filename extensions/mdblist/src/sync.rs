@@ -32,11 +32,12 @@ fn one(key: &str, list: &List, library: &[Item]) -> Result<(), String> {
     let index = Index::new(&entries);
     let wanted: BTreeSet<String> = library.iter().filter(|i| index.holds(i.kind, &i.ids)).map(|i| i.id.clone()).collect();
     let kept = match &list.collection_id {
-        Some(id) => library::exists(id)?.then(|| id.clone()),
+        Some(id) => library::collection(id)?.map(|item| (id.clone(), item)),
         None => None,
     };
     let (collection, held) = match kept {
-        Some(id) => {
+        Some((id, item)) => {
+            library::rename(&id, &item, &list.name)?;
             let held = library::members(&id)?;
             (id, held)
         }

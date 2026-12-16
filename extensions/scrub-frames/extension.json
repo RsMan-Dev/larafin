@@ -3,6 +3,7 @@
     "name": "Frames of the video",
     "version": "1.2.0",
     "api": 1,
+    "slots": ["player.preview"],
     "description": "Small pictures of the video, before and after the position aimed at on the bar, as on Netflix. They are kept as one tiny AV1 video per item (about 170 KB an hour), made the first time the item is played, one video at a time.",
     "permissions": ["api", "media"],
     "hooks": ["routes", "tasks"],

@@ -4,6 +4,9 @@ use laravel::testing::prelude::*;
 
 #[laravel::test]
 async fn a_user_signs_in_browses_and_resumes(app: Application) -> laravel::Result<()> {
+    let _turn = crate::EXTENSIONS.lock().await;
+    app::extensions::unload_all().await;
+    app::extensions::load_all().await?;
     let user = User::factory().create().await?;
     app.get("/web").await.assert_redirect_to("/web/login");
     app.post("/web/login").form([("name", user.name.as_str()), ("password", "wrong")]).await.assert_guest();
@@ -39,8 +42,8 @@ async fn a_user_signs_in_browses_and_resumes(app: Application) -> laravel::Resul
     app.get("/web/search?q=hea").acting_as(&user).await.assert_inertia().component("Search").equals("q", "hea");
     app.get("/web/queue").acting_as(&user).await.assert_inertia().component("Queue");
     app.get("/web/lyrics").acting_as(&user).await.assert_inertia().component("Lyrics");
-    app.get("/web/extensions/watchlist/").acting_as(&user).await.assert_inertia().component("Extension").equals("path", "");
-    app.get("/web/extensions/lastfm/callback").acting_as(&user).await.assert_inertia().component("Extension").equals("path", "callback");
+    app.get("/web/extensions/sleep-timer/").acting_as(&user).await.assert_inertia().component("Extension").equals("path", "");
+    app.get("/web/extensions/sleep-timer/callback").acting_as(&user).await.assert_inertia().component("Extension").equals("path", "callback");
     let guest = app.get("/web/search").await.status();
     assert_eq!(app.get("/web/queue").await.status(), guest);
     assert_eq!(app.get("/web/lyrics").await.status(), guest);
@@ -49,6 +52,21 @@ async fn a_user_signs_in_browses_and_resumes(app: Application) -> laravel::Resul
     app.get("/web/livetv/guide").acting_as(&user).await.assert_inertia().component("LiveTv").equals("tab", "guide");
     app.get("/web/livetv/nope").acting_as(&user).await.assert_not_found();
     assert_eq!(UserItem::query().count().await?, 1);
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_extension_page_is_not_found_while_the_extension_is_off(app: Application) -> laravel::Result<()> {
+    let _turn = crate::EXTENSIONS.lock().await;
+    app::extensions::unload_all().await;
+    app::extensions::load_all().await?;
+    let user = User::factory().create().await?;
+    app::extensions::set_enabled("badges", false).await?;
+    app.get("/web/extensions/badges/").acting_as(&user).await.assert_not_found();
+    app.get("/web/extensions/badges/callback").acting_as(&user).await.assert_not_found();
+    app.get("/web/extensions/nope/").acting_as(&user).await.assert_not_found();
+    app::extensions::set_enabled("badges", true).await?;
+    app.get("/web/extensions/badges/").acting_as(&user).await.assert_inertia().component("Extension");
     Ok(())
 }
 

@@ -1,5 +1,5 @@
 import { createEffect, For, onCleanup, onMount } from 'solid-js';
-import { registered, type Render } from './slots';
+import { registered, want, type Render } from './slots';
 
 function Mount(props: { id: string; use: Render; ctx: unknown; class?: string }) {
     let el!: HTMLDivElement;
@@ -28,5 +28,6 @@ function Mount(props: { id: string; use: Render; ctx: unknown; class?: string })
 
 /** A named emplacement the extensions draw into; renders nothing while none does. */
 export default function Slot(props: { name: string; ctx?: unknown; class?: string }) {
+    want(props.name);
     return <For each={registered(props.name)}>{(e) => <Mount id={e.id} use={e.use} ctx={props.ctx} class={props.class} />}</For>;
 }

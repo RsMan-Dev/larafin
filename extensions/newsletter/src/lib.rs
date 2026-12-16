@@ -6,7 +6,7 @@ mod plan;
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use larafin_sdk::{Extension, Mail, Request, Response, host, settings};
+use larafin_sdk::{Extension, Mail, Request, Response, host, settings, t};
 use plan::Digest;
 use serde::Deserialize;
 
@@ -74,8 +74,8 @@ fn run(force: bool) -> Result<Option<usize>, String> {
             return Err("no recipients in the settings".into());
         }
         let base = mail::base(&s.public_url);
-        let subject = mail::subject(&s.subject_prefix, &digest);
-        deliver(&to, &subject, &mail::html(&digest, base), &mail::text(&digest, base))?;
+        let subject = mail::subject(&s.subject_prefix, &digest, &t);
+        deliver(&to, &subject, &mail::html(&digest, base, &t), &mail::text(&digest, base, &t))?;
     }
     host::set(LAST_SENT, now.to_string().as_bytes());
     Ok(Some(digest.len()))
@@ -95,7 +95,7 @@ fn is_admin(user: &str) -> Result<bool, String> {
 fn preview() -> Result<String, String> {
     let s: Settings = settings()?;
     let digest = collect(&s, clock())?;
-    Ok(mail::html(&digest, mail::base(&s.public_url)))
+    Ok(mail::html(&digest, mail::base(&s.public_url), &t))
 }
 
 struct Newsletter;

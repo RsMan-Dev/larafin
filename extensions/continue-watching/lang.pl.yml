@@ -1,4 +1,5 @@
 remove: "Usuń z „Kontynuuj oglądanie”"
+failed: "Nie udało się usunąć tytułu."
 manifest:
   name: "Usuń z „Kontynuuj oglądanie”"
   description: "Dodaje „Usuń z Kontynuuj oglądanie” do menu tytułu rozpoczętego, ale nieukończonego: pozycja wraca na początek, tytuł pozostaje nieobejrzany."

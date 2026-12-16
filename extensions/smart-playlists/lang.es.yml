@@ -1,3 +1,6 @@
+ruleField: "Campo de la regla"
+ruleOp: "Operador de la regla"
+ruleValue: "Valor de la regla"
 manifest:
   name: "Listas inteligentes"
   description: "Las reglas de cada usuario llenan una lista que sigue a la biblioteca: se actualiza en cada escaneo, cada reproducción y cada seis horas."

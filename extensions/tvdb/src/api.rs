@@ -9,7 +9,10 @@ use crate::model::{ArtworkType, Envelope, Episode, EpisodesData, Hit, Login, Rem
 
 const API: &str = "https://api4.thetvdb.com/v4";
 const AGENT: &str = "larafin (https://github.com/RsMan-Dev/larafin)";
+const HOUR: u32 = 3600;
 const DAY: u32 = 24 * 3600;
+/// How long a refused login is not tried again.
+const LOGIN_REFUSAL: u32 = 10 * 60;
 
 pub fn series(settings: &Settings, id: u64) -> Result<Option<Series>, String> {
     cached(settings, &format!("series:{id}"), &format!("/series/{id}/extended?meta=translations"), 7 * DAY)
@@ -34,15 +37,20 @@ pub fn artwork_types(settings: &Settings) -> Result<Option<Vec<ArtworkType>>, St
 
 /// The id of the episode `number` of season `season` in the episode order `order` (`default`, `dvd`, `absolute` or `official`).
 pub fn episode_id(settings: &Settings, series: u64, order: &str, season: i64, number: i64) -> Result<Option<u64>, String> {
-    let order = match order {
-        "dvd" | "absolute" | "official" => order,
-        _ => "default",
-    };
+    let order = episode_order(order);
     id_cached(&format!("episode_id:{series}:{order}:{season}:{number}"), || {
         let path = format!("/series/{series}/episodes/{order}?page=0&season={season}&episodeNumber={number}");
         let Some(body) = get(settings, &path)? else { return Ok(None) };
         Ok(parse::<Envelope<EpisodesData>>(&body)?.data.episodes.first().map(|episode| episode.id))
     })
+}
+
+/// The episode order `name` gives, `default` for any unknown name.
+fn episode_order(name: &str) -> &str {
+    match name {
+        "dvd" | "absolute" | "official" => name,
+        _ => "default",
+    }
 }
 
 /// The series of an IMDb id, kept for 30 days; an absence for a day.
@@ -98,8 +106,12 @@ fn cached<T: DeserializeOwned>(settings: &Settings, key: &str, path: &str, ttl: 
     Ok(Some(parse::<Envelope<T>>(&body)?.data))
 }
 
-/// A GET with the token; a refused token is replaced once.
+/// A GET with the token; a refused token is replaced once, and a rate limit (429) pauses the calls for an hour.
+/// The pause is a failure, not an absence: the callers do not cache it.
 fn get(settings: &Settings, path: &str) -> Result<Option<Vec<u8>>, String> {
+    if host::cache_get("backoff").is_some() {
+        return Err("TheTVDB rate limit".into());
+    }
     for _ in 0..2 {
         let bearer = format!("Bearer {}", token(settings)?);
         let request = Request::get(&format!("{API}{path}")).with_header("Authorization", &bearer).with_header("User-Agent", AGENT);
@@ -107,7 +119,10 @@ fn get(settings: &Settings, path: &str) -> Result<Option<Vec<u8>>, String> {
         match response.status {
             401 => host::cache_forget("token"),
             404 => return Ok(None),
-            429 => return Err("TheTVDB rate limit".into()),
+            429 => {
+                host::cache_put("backoff", "", HOUR);
+                return Err("TheTVDB rate limit".into());
+            }
             200..=299 => return Ok(Some(response.body)),
             status => return Err(format!("HTTP {status}")),
         }
@@ -120,12 +135,16 @@ fn token(settings: &Settings) -> Result<String, String> {
     if let Some(token) = host::cache_get("token") {
         return Ok(token);
     }
+    if let Some(status) = host::cache_get("login_refused") {
+        return Err(format!("TheTVDB login: HTTP {status}"));
+    }
     let mut body = json!({ "apikey": settings.api_key });
     if !settings.pin.is_empty() {
         body["pin"] = json!(settings.pin);
     }
     let response = host::fetch(&Request::post_json(&format!("{API}/login"), &body).with_header("User-Agent", AGENT))?;
     if !(200..300).contains(&response.status) {
+        host::cache_put("login_refused", &response.status.to_string(), LOGIN_REFUSAL);
         return Err(format!("TheTVDB login: HTTP {}", response.status));
     }
     let token = parse::<Envelope<Login>>(&response.body)?.data.token;
@@ -141,5 +160,18 @@ fn parse<T: DeserializeOwned>(body: &[u8]) -> Result<T, String> {
 fn store(key: &str, body: &[u8], seconds: u32) {
     if let Ok(text) = std::str::from_utf8(body) {
         host::cache_put(key, text, seconds);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_unknown_episode_order_is_the_default_one() {
+        assert_eq!(episode_order("dvd"), "dvd");
+        assert_eq!(episode_order("official"), "official");
+        assert_eq!(episode_order("fr"), "default");
+        assert_eq!(episode_order(""), "default");
     }
 }

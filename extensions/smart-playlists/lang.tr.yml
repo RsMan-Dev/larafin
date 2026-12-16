@@ -1,3 +1,6 @@
+ruleField: "Kuralın alanı"
+ruleOp: "Kuralın işleci"
+ruleValue: "Kuralın değeri"
 manifest:
   name: "Akıllı oynatma listeleri"
   description: "Her kullanıcının kuralları, kitaplığı izleyen bir oynatma listesini doldurur: her taramada, her oynatmada ve altı saatte bir yenilenir."

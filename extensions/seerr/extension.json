@@ -3,6 +3,7 @@
     "name": "Seerr",
     "version": "1.2.0",
     "api": 1,
+    "slots": ["card.badges", "search.results", "item.sections", "item.actions", "page:seerr", "home.sections"],
     "description": "Seerr's rows on the home page, its results beside the search, its request status on posters, and its recommendations and filmography beside movies, shows and people.",
     "permissions": ["http", "api"],
     "hooks": ["routes"],

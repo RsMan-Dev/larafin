@@ -15,5 +15,10 @@ manifest:
       label: "分级国家"
       help: "其分级将作为官方分级的国家"
     order:
+      options:
+        default: "默认"
+        dvd: "DVD"
+        absolute: "绝对编号"
+        official: "官方"
       label: "集数顺序"
       help: "default、dvd、absolute 或 official；按该顺序以季和集号查找单集"

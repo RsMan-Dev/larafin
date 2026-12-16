@@ -40,7 +40,7 @@ export default function Extensions() {
                                     data-nav
                                     onChange={(ev) => void call(`/extensions/${e.id}`, { enabled: ev.currentTarget.checked }).then(refetch).then(extensionsChanged)}
                                 />
-                                <span>{t('admin.extensions.enabled')}</span>
+                                <span>{e.enabled ? t('admin.extensions.enabled') : t('admin.extensions.disabled')}</span>
                             </label>
                             <Show when={configurable(e)}>
                                 <Link href={`/web/admin/extensions/${e.id}`} class="btn ml-4 shrink-0" data-nav>

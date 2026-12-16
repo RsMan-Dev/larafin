@@ -10,3 +10,7 @@ manifest:
       help: "0: bez limitu"
     exempt_admins:
       label: "Administratorzy nie są ograniczeni"
+
+refusal:
+  account: "Zbyt wiele strumieni naraz: {own} z {allowed} dozwolonych dla tego konta"
+  server: "Serwer odtwarza już swoje {allowed} dozwolone strumienie"

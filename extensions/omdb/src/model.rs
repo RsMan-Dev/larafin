@@ -37,7 +37,7 @@ pub fn fields(answer: &Answer, item: &Brief, fill_overview: bool) -> Value {
     let mut fields = json!({
         "CommunityRating": known(&answer.imdb_rating).and_then(|rating| rating.parse::<f64>().ok()).filter(|rating| (0.0..=10.0).contains(rating)),
         "CriticRating": critic(answer),
-        "OfficialRating": known(&answer.rated),
+        "OfficialRating": item.official_rating.is_none().then(|| known(&answer.rated)).flatten(),
         "ProductionYear": item.production_year.is_none().then(|| known(&answer.year).and_then(year)).flatten(),
         "Overview": fill_overview.then(|| known(&answer.plot)).flatten(),
         "ProviderIds": known(&answer.imdb_id).map(|id| json!({ "Imdb": id })),
@@ -86,6 +86,13 @@ mod tests {
     fn ratings_and_ids_are_read() {
         let value = fields(&parse(HEAT.as_bytes()).unwrap(), &brief(r#"{"Name":"Heat","Type":"Movie"}"#), false);
         assert_eq!(value, json!({ "CommunityRating": 8.3, "CriticRating": 87.0, "OfficialRating": "R", "ProductionYear": 1995, "ProviderIds": { "Imdb": "tt0113277" } }));
+    }
+
+    #[test]
+    fn an_existing_official_rating_is_kept() {
+        let answer = parse(HEAT.as_bytes()).unwrap();
+        assert_eq!(fields(&answer, &brief(r#"{"Name":"Heat","Type":"Movie","OfficialRating":"PG-13"}"#), false).get("OfficialRating"), None);
+        assert_eq!(fields(&answer, &brief(r#"{"Name":"Heat","Type":"Movie"}"#), false)["OfficialRating"], "R");
     }
 
     #[test]

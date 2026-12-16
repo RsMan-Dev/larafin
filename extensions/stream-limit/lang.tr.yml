@@ -10,3 +10,7 @@ manifest:
       help: "0: sınır yok"
     exempt_admins:
       label: "Yöneticiler sınırlı değil"
+
+refusal:
+  account: "Aynı anda çok fazla akış: bu hesap için izin verilen {allowed} akıştan {own} tanesi açık"
+  server: "Sunucu zaten izin verilen {allowed} akışını oynatıyor"

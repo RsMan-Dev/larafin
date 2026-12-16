@@ -3,13 +3,20 @@ manifest:
   description: "Farben der Oberfläche: ein Standardthema für alle, eine Auswahl je Benutzer und ein optionales eigenes CSS."
   settings:
     default_theme:
+      options:
+        original: "Original"
+        midnight: "Mitternacht"
+        oled: "OLED"
+        light: "Hell"
+        sepia: "Sepia"
+        high-contrast: "Hoher Kontrast"
       label: "Standardthema"
       help: "Gilt für alle, die keines gewählt haben"
     custom_css:
       label: "Eigenes CSS"
       help: "Gilt für alle, nach dem Thema"
 title: "Thema"
-follow: "Standard ({name})"
+follow: "Wie vom Administrator ({name})"
 failed: "Das Thema konnte nicht gespeichert werden."
 theme:
   original: "Original"

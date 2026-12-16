@@ -3,6 +3,7 @@
     "name": "MDBList collections",
     "version": "1.0.0",
     "api": 1,
+    "slots": ["admin.links", "page:mdblist"],
     "description": "Keeps a collection per MDBList list up to date with the library's movies and series the list holds, every 12 hours and after each scan.",
     "permissions": ["http", "api", "admin"],
     "hooks": ["routes", "tasks", "events"],

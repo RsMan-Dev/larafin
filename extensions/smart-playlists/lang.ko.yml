@@ -1,3 +1,6 @@
+ruleField: "규칙 필드"
+ruleOp: "규칙 연산자"
+ruleValue: "규칙 값"
 manifest:
   name: "스마트 재생목록"
   description: "사용자별 규칙이 보관함을 따라가는 재생목록을 채웁니다. 검사할 때, 재생할 때, 그리고 6시간마다 갱신됩니다."

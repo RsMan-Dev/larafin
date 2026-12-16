@@ -6,8 +6,19 @@ manifest:
       label: "Destinataires"
       help: "Adresses e-mail, séparées par des virgules"
     frequency:
+      options:
+        daily: "Chaque jour"
+        weekly: "Chaque semaine"
       label: "Fréquence"
     weekday:
+      options:
+        monday: "Lundi"
+        tuesday: "Mardi"
+        wednesday: "Mercredi"
+        thursday: "Jeudi"
+        friday: "Vendredi"
+        saturday: "Samedi"
+        sunday: "Dimanche"
       label: "Jour de la lettre hebdomadaire"
       help: "Hebdomadaire uniquement"
     public_url:
@@ -23,3 +34,13 @@ manifest:
       label: "Préfixe de l'objet"
   tasks:
     send: "Envoyer la lettre d'information"
+
+mail:
+  title: "Nouveautés dans votre bibliothèque"
+  nothing: "Rien de nouveau."
+  movies: "Films"
+  series: "Séries"
+  albums: "Albums"
+  subject: "{count} nouveautés dans votre bibliothèque"
+  summary_one: "{name} — 1 nouvel épisode"
+  summary_many: "{name} — {count} nouveaux épisodes"

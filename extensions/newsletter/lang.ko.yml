@@ -6,8 +6,19 @@ manifest:
       label: "수신자"
       help: "쉼표로 구분한 이메일 주소"
     frequency:
+      options:
+        daily: "매일"
+        weekly: "매주"
       label: "주기"
     weekday:
+      options:
+        monday: "월요일"
+        tuesday: "화요일"
+        wednesday: "수요일"
+        thursday: "목요일"
+        friday: "금요일"
+        saturday: "토요일"
+        sunday: "일요일"
       label: "주간 뉴스레터 요일"
       help: "주간일 때만"
     public_url:
@@ -23,3 +34,13 @@ manifest:
       label: "제목 접두어"
   tasks:
     send: "뉴스레터 보내기"
+
+mail:
+  title: "라이브러리 새 항목"
+  nothing: "새 항목이 없습니다."
+  movies: "영화"
+  series: "시리즈"
+  albums: "앨범"
+  subject: "라이브러리에 새 항목 {count}개"
+  summary_one: "{name} — 새 에피소드 1개"
+  summary_many: "{name} — 새 에피소드 {count}개"

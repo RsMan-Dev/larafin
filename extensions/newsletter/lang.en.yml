@@ -6,8 +6,19 @@ manifest:
       label: "Recipients"
       help: "E-mail addresses, separated by commas"
     frequency:
+      options:
+        daily: "Daily"
+        weekly: "Weekly"
       label: "Frequency"
     weekday:
+      options:
+        monday: "Monday"
+        tuesday: "Tuesday"
+        wednesday: "Wednesday"
+        thursday: "Thursday"
+        friday: "Friday"
+        saturday: "Saturday"
+        sunday: "Sunday"
       label: "Day of the weekly newsletter"
       help: "Weekly only"
     public_url:
@@ -23,3 +34,13 @@ manifest:
       label: "Subject prefix"
   tasks:
     send: "Send the newsletter"
+
+mail:
+  title: "New in your library"
+  nothing: "Nothing new."
+  movies: "Movies"
+  series: "Series"
+  albums: "Albums"
+  subject: "{count} new in your library"
+  summary_one: "{name} — 1 new episode"
+  summary_many: "{name} — {count} new episodes"

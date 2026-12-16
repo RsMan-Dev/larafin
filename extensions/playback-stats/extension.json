@@ -3,6 +3,7 @@
     "name": "Playback statistics",
     "version": "1.0.0",
     "api": 1,
+    "slots": ["admin.links", "page:playback-stats"],
     "description": "Keeps each playback (who, what, on which client, how long) and shows administrators the statistics: time per user, top items, days, hours, weekdays, kinds and clients.",
     "permissions": ["api", "admin"],
     "hooks": ["routes", "events", "tasks"],

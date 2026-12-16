@@ -1,3 +1,6 @@
+ruleField: "Rule field"
+ruleOp: "Rule operator"
+ruleValue: "Rule value"
 manifest:
   name: "Smart playlists"
   description: "Each user's rules fill a playlist that follows the library: refreshed on every scan, each play, and every six hours."

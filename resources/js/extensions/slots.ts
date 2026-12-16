@@ -15,6 +15,18 @@ function add<T>(map: Map<string, Entry<T>[]>, name: string, entry: Entry<T>) {
     bump();
 }
 
+// The emplacements drawn so far: an extension declaring one loads when it is drawn, even before the loader came.
+const wanted = new Set<string>();
+let onWanted: (name: string) => void = () => undefined;
+export const isWanted = (name: string) => wanted.has(name);
+export const onWant = (fn: (name: string) => void) => (onWanted = fn);
+/** Asked by a slot's first mount: the loader starts the extensions that draw into it. */
+export function want(name: string) {
+    if (wanted.has(name)) return;
+    wanted.add(name);
+    onWanted(name);
+}
+
 export const addSlot = (id: string, name: string, use: Render, order = 0) => add(slots, name, { id, use, order });
 export const addFilter = (id: string, name: string, use: Filter, order = 0) => add(filters, name, { id, use, order });
 
@@ -23,6 +35,7 @@ export const registered = (name: string) => (version(), slots.get(name) ?? []);
 
 /** Passes `value` through every filter of `name`, in order; a failing filter is skipped. */
 export function applyFilter<T>(name: string, value: T, ctx?: unknown): T {
+    want(name);
     version();
     return (filters.get(name) ?? []).reduce((v, f) => {
         try {

@@ -22,5 +22,4 @@ manifest:
       label: "Scalaj po każdym skanowaniu i codziennie"
       help: "Wyłączone: scala tylko przycisk na stronie"
   tasks:
-    merge:
-      title: "Scalaj wersje tych samych filmów i odcinków"
+    merge: "Scalaj wersje tych samych filmów i odcinków"

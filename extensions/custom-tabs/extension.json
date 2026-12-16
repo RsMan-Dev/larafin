@@ -3,6 +3,7 @@
     "name": "Custom tabs",
     "version": "1.0.0",
     "api": 1,
+    "slots": ["admin.links", "nav.links", "page:custom-tabs"],
     "description": "Adds tabs to the web client's navigation: a link to a web page, or a Markdown page written by the administrator, for everyone or for some users.",
     "permissions": ["api"],
     "hooks": ["routes"]

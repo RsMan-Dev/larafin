@@ -22,17 +22,24 @@ pub fn form(pairs: &[(&str, &str)]) -> String {
     pairs.iter().map(|(key, value)| format!("{key}={}", encode(value))).collect::<Vec<_>>().join("&")
 }
 
-pub fn authorize_url(endpoint: &str, client_id: &str, redirect_uri: &str, scope: &str, state: &str, challenge: &str) -> String {
+pub fn authorize_url(endpoint: &str, client_id: &str, redirect_uri: &str, scope: &str, state: &str, nonce: &str, challenge: &str) -> String {
     let query = form(&[
         ("response_type", "code"),
         ("client_id", client_id),
         ("redirect_uri", redirect_uri),
         ("scope", scope),
         ("state", state),
+        ("nonce", nonce),
         ("code_challenge", challenge),
         ("code_challenge_method", "S256"),
     ]);
     format!("{endpoint}?{query}")
+}
+
+/// The `nonce` claim of an ID token. Not verified: the token came from the token endpoint over TLS, not through the browser.
+pub fn id_token_nonce(token: &str) -> Option<String> {
+    let claims: Value = serde_json::from_slice(&URL_SAFE_NO_PAD.decode(token.split('.').nth(1)?).ok()?).ok()?;
+    claims["nonce"].as_str().map(str::to_owned)
 }
 
 /// The user name (the username claim, then `preferred_username`, then `email` once verified) and the groups of a userinfo answer.
@@ -95,11 +102,19 @@ mod tests {
 
     #[test]
     fn authorize_url_carries_the_pkce_parameters() {
-        let url = authorize_url("https://auth.example.com/authorize", "larafin", "https://l.example/web/login/oidc/callback", "openid profile", "st", "chal");
+        let url = authorize_url("https://auth.example.com/authorize", "larafin", "https://l.example/web/login/oidc/callback", "openid profile", "st", "no", "chal");
         assert_eq!(
             url,
-            "https://auth.example.com/authorize?response_type=code&client_id=larafin&redirect_uri=https%3A%2F%2Fl.example%2Fweb%2Flogin%2Foidc%2Fcallback&scope=openid%20profile&state=st&code_challenge=chal&code_challenge_method=S256"
+            "https://auth.example.com/authorize?response_type=code&client_id=larafin&redirect_uri=https%3A%2F%2Fl.example%2Fweb%2Flogin%2Foidc%2Fcallback&scope=openid%20profile&state=st&nonce=no&code_challenge=chal&code_challenge_method=S256"
         );
+    }
+
+    #[test]
+    fn the_nonce_is_read_from_the_id_token_payload() {
+        let token = format!("h.{}.s", URL_SAFE_NO_PAD.encode(r#"{"sub":"u1","nonce":"n-1"}"#));
+        assert_eq!(id_token_nonce(&token), Some("n-1".into()));
+        assert_eq!(id_token_nonce(&format!("h.{}.s", URL_SAFE_NO_PAD.encode(r#"{"sub":"u1"}"#))), None);
+        assert_eq!(id_token_nonce("not a token"), None);
     }
 
     #[test]

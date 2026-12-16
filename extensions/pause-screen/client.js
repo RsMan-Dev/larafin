@@ -70,15 +70,11 @@ function overlay(el, ctx) {
         const total = video.duration > 0 && isFinite(video.duration) ? video.duration : (it.RunTimeTicks || 0) / TICKS;
         const left = Math.max(0, total - video.currentTime);
         const meta = [it.ProductionYear, total ? runtimeText(total) : '', left ? t('ends', { time: endsAt(left, Date.now()) }) : ''].filter(Boolean).join(' · ');
+        const rating = it.CommunityRating > 0 && tag('p', `★ ${it.CommunityRating.toFixed(1)}`, 'pause-screen-meta');
+        const genres = Array.isArray(it.Genres) && it.Genres.length > 0 && tag('p', it.Genres.join(', '), 'pause-screen-meta');
         veil.textContent = '';
-        veil.append(
-            head,
-            sub && tag('h2', sub),
-            meta && tag('p', meta, 'pause-screen-meta'),
-            it.CommunityRating && tag('p', `★ ${it.CommunityRating.toFixed(1)}`, 'pause-screen-meta'),
-            it.Genres && it.Genres.length && tag('p', it.Genres.join(', '), 'pause-screen-meta'),
-            it.Overview && tag('p', it.Overview, 'pause-screen-overview'),
-        );
+        // Falsy parts are dropped: a 0 or an undefined would otherwise print as text.
+        veil.append(...[head, sub && tag('h2', sub), meta && tag('p', meta, 'pause-screen-meta'), rating, genres, it.Overview && tag('p', it.Overview, 'pause-screen-overview')].filter(Boolean));
     }
 
     function show() {

@@ -1,3 +1,6 @@
+ruleField: "Veld van de regel"
+ruleOp: "Operator van de regel"
+ruleValue: "Waarde van de regel"
 manifest:
   name: "Slimme afspeellijsten"
   description: "De regels van elke gebruiker vullen een afspeellijst die de bibliotheek volgt: ververst bij elke scan, elke weergave en elke zes uur."

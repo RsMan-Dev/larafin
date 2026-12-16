@@ -3,6 +3,7 @@
     "name": "Simkl",
     "version": "1.0.0",
     "api": 1,
+    "slots": ["settings.links", "page:simkl"],
     "description": "Marks as watched on Simkl the movies and episodes each user watched to the end. Failed sends are queued and sent again every hour.",
     "permissions": ["http", "api", "admin"],
     "hooks": ["routes", "events", "tasks"],

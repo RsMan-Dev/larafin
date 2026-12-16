@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use larafin_sdk::serde_json::Value;
-use larafin_sdk::{Extension, Request, Response, cached_json, host};
+use larafin_sdk::{Extension, LogLevel, Request, Response, cached_json, host};
 use rows::Row;
 use serde::{Deserialize, Serialize};
 
@@ -18,8 +18,6 @@ const MISSING: [&str; 4] = ["Overview", "Image", "ProviderIds", "Subtitles"];
 const SORTS: [(&str, &str); 4] = [("Name", "SortName"), ("Year", "ProductionYear"), ("RunTime", "Runtime"), ("DateAdded", "DateCreated")];
 const FIELDS: &str = "Path,MediaSources,ProviderIds,Overview,DateCreated";
 const PAGE: usize = 500;
-/// Rows of the CSV download at most: a whole library is too big for one response.
-const CSV_ROWS: usize = 50_000;
 /// Seconds the library index of each item stays in the cache before it is read again.
 const INDEX_TTL: u32 = 600;
 /// Seconds the rows of a `missing` filter are kept: each page of the report is cut from them.
@@ -176,12 +174,6 @@ fn filtered(request: &Request, start: usize, limit: usize) -> Result<(usize, Vec
     query_rows(&filter, start, limit).map_err(|e| Response::text(500, &e))
 }
 
-fn download(name: &'static str, body: Vec<u8>) -> Response {
-    let mut response = Response::new(200, "text/csv; charset=utf-8", body);
-    response.headers.push(("content-disposition".into(), format!("attachment; filename=\"{name}\"")));
-    response
-}
-
 fn period(request: &Request) -> u64 {
     request.param("days").and_then(|d| d.parse().ok()).unwrap_or(30).clamp(1, 3650)
 }
@@ -212,12 +204,41 @@ impl Extension for Reports {
                     Err(response) => response,
                 }
             }
-            ("GET", "/items.csv") => match filtered(&request, 0, CSV_ROWS) {
-                Ok((_, items)) => download("items.csv", csv::document(&rows::HEADER, &items.iter().map(rows::cells).collect::<Vec<_>>())),
-                Err(response) => response,
+            ("GET", "/items.csv") => match filter(&request) {
+                Err(e) => Response::text(400, &e),
+                Ok(filter) => match query_rows(&filter, 0, PAGE) {
+                    Ok((total, first)) => Response::stream_with(
+                        &[("content-type", "text/csv; charset=utf-8"), ("content-disposition", "attachment; filename=\"items.csv\"")],
+                        move |w| {
+                            if w.write(csv::head(&rows::HEADER).as_bytes()).is_err() {
+                                return;
+                            }
+                            let (mut batch, mut start) = (first, 0);
+                            loop {
+                                for row in &batch {
+                                    if w.write(csv::record(&rows::cells(row)).as_bytes()).is_err() {
+                                        return;
+                                    }
+                                }
+                                start += batch.len();
+                                if batch.is_empty() || start >= total {
+                                    break;
+                                }
+                                batch = match query_rows(&filter, start, PAGE) {
+                                    Ok((_, next)) => next,
+                                    Err(e) => {
+                                        host::log(LogLevel::Warn, &format!("items export stopped: {e}"));
+                                        break;
+                                    }
+                                };
+                            }
+                        },
+                    ),
+                    Err(e) => Response::text(500, &e),
+                },
             },
             ("GET", "/activity.csv") => match activity::csv_of(period(&request), now()) {
-                Ok(body) => download("activity.csv", body),
+                Ok(response) => response,
                 Err(e) => Response::text(500, &e),
             },
             _ => Response::text(404, "not found"),

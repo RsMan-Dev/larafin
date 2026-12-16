@@ -15,5 +15,10 @@ manifest:
       label: "Pays des classifications"
       help: "Pays dont la classification devient la classification officielle"
     order:
+      options:
+        default: "Par défaut"
+        dvd: "DVD"
+        absolute: "Absolu"
+        official: "Officiel"
       label: "Ordre des épisodes"
       help: "default, dvd, absolute ou official : l'épisode se retrouve par saison et numéro dans cet ordre"

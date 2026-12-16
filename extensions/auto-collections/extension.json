@@ -3,6 +3,7 @@
     "name": "Auto collections",
     "version": "1.0.0",
     "api": 1,
+    "slots": ["admin.links", "page:auto-collections"],
     "description": "Administrators' rules keep a collection up to date with the movies and series that match them, after each scan and every six hours.",
     "permissions": ["api", "admin"],
     "hooks": ["routes", "events", "tasks"],

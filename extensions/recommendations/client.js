@@ -12,11 +12,25 @@ const items = (host, ids) =>
 const post = (host, path, body) =>
     host.fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) }).catch(() => ({ ok: false }));
 
+const GENERIC = ['trending', 'popular', 'top'];
+/** A shelf's title: its own text, or its translation, with the sources named by their translations. */
+const titleOf = (host, title) => {
+    if (typeof title === 'string') return title;
+    const { key, params } = title;
+    if (!params.sources) return host.t(key, params);
+    return host.t(key, { ...params, sources: params.sources.map((n) => (GENERIC.includes(n) ? host.t(`source.${n}`) : n)).join(' · ') });
+};
+
 function more(host, next) {
     const button = Object.assign(document.createElement('button'), { type: 'button', className: 'btn mx-auto my-6 block', textContent: host.t('more') });
     button.dataset.nav = '';
     button.onclick = next;
-    new IntersectionObserver((seen) => seen.some((e) => e.isIntersecting) && next(), { rootMargin: '400px 0px' }).observe(button);
+    // The first report is the button's place on the page: only scrolling down to it asks for the next page.
+    let first = true;
+    new IntersectionObserver((seen) => {
+        if (first) return (first = false);
+        if (seen.some((e) => e.isIntersecting)) next();
+    }, { rootMargin: '400px 0px' }).observe(button);
     return button;
 }
 
@@ -24,6 +38,7 @@ function hide(host, el, item) {
     if (!item || !['Movie', 'Series'].includes(item.Type)) return;
     const button = Object.assign(document.createElement('button'), { type: 'button', className: 'btn' });
     button.dataset.nav = '';
+    button.style.height = '44px';
     const show = (r) => r.ok && r.json().then(({ hidden }) => (button.textContent = host.t(hidden ? 'recommendAgain' : 'stopRecommending')));
     host.fetch(`/hidden/${item.Id}`).then((r) => (r.ok ? show(r) : button.remove()), () => button.remove());
     button.onclick = () => post(host, `/hidden/${item.Id}`).then(show);
@@ -39,7 +54,8 @@ export default function (host) {
     const kept = new Map();
     let views;
 
-    host.settings().then((s) => setPinned(String(s.pinned == null ? '' : s.pinned).split(',').map((x) => x.trim()).filter(Boolean)));
+    // Unreadable settings: the home shows without pinned sections rather than not at all.
+    host.settings().then((s) => setPinned(String(s.pinned == null ? '' : s.pinned).split(',').map((x) => x.trim()).filter(Boolean)), () => setPinned([]));
 
     const load = () => {
         if (state() === 'loading' || state() === 'end') return;
@@ -64,7 +80,7 @@ export default function (host) {
 
     const shelf = (s) => {
         if (!kept.has(s.key))
-            kept.set(s.key, { key: `rec:${s.key}`, section: 'recommendations', view: () => createComponent(host.ui.Shelf, { title: s.title, shape: 'portrait', load: () => items(host, s.items) }) });
+            kept.set(s.key, { key: `rec:${s.key}`, section: 'recommendations', view: () => createComponent(host.ui.Shelf, { title: titleOf(host, s.title), shape: 'portrait', load: () => items(host, s.items) }) });
         return kept.get(s.key);
     };
     // One button for the session: drawn again after each page, a new one would drop the remote's focus to the top of the page.

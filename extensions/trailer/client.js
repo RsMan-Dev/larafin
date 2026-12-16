@@ -5,7 +5,6 @@ const refill = (el, ...nodes) => {
 };
 
 const TYPES = ['Movie', 'Series', 'Season', 'Episode'];
-const KEY = /(?:youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/)|youtu\.be\/)([\w-]{11})/;
 const cache = new Map();
 const failed = new Set(); // trailers that would not play in this page
 let active = null; // stops the trailer playing now
@@ -43,11 +42,11 @@ function onGesture(fn, where) {
     document.body.append(hint);
     placeHint();
 }
-/** The hint in the middle of the player's visible part, which moves with its card. */
+/** The hint at the foot of the player's visible part, which moves with its card. */
 function placeHint() {
     if (!hint || !hint.over) return;
     const r = (target || hint.over).getBoundingClientRect();
-    Object.assign(hint.style, { left: `${r.left + scrollX + r.width / 2}px`, top: `${r.top + scrollY + r.height / 2}px`, maxWidth: `${r.width - 24}px` });
+    Object.assign(hint.style, { left: `${r.left + scrollX + r.width / 2}px`, top: `${r.bottom + scrollY - 8}px`, bottom: 'auto', transform: 'translate(-50%, -100%)', maxWidth: `${r.width - 24}px` });
 }
 const activated = () => !!(navigator.userActivation && navigator.userActivation.hasBeenActive);
 

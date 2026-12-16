@@ -15,5 +15,10 @@ manifest:
       label: "País da classificação"
       help: "País cuja classificação etária se torna a oficial"
     order:
+      options:
+        default: "Padrão"
+        dvd: "DVD"
+        absolute: "Absoluta"
+        official: "Oficial"
       label: "Ordem dos episódios"
       help: "default, dvd, absolute ou official: o episódio procura-se por temporada e número nessa ordem"

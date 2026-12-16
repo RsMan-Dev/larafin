@@ -15,5 +15,10 @@ manifest:
       label: "Kraj klasyfikacji wiekowej"
       help: "Kraj, którego klasyfikacja staje się oficjalną"
     order:
+      options:
+        default: "Domyślna"
+        dvd: "DVD"
+        absolute: "Absolutna"
+        official: "Oficjalna"
       label: "Kolejność odcinków"
       help: "default, dvd, absolute lub official: odcinki są szukane po sezonie i numerze w tej kolejności"

@@ -1,3 +1,6 @@
+ruleField: "Pole reguły"
+ruleOp: "Operator reguły"
+ruleValue: "Wartość reguły"
 manifest:
   name: "Inteligentne playlisty"
   description: "Reguły każdego użytkownika wypełniają playlistę, która podąża za biblioteką: odświeżana przy każdym skanowaniu, każdym odtworzeniu i co sześć godzin."

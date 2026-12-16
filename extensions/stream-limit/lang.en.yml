@@ -10,3 +10,7 @@ manifest:
       help: "0: no limit"
     exempt_admins:
       label: "Administrators are not limited"
+
+refusal:
+  account: "Too many streams at once: {own} of {allowed} allowed for this account"
+  server: "The server already plays its {allowed} allowed streams"

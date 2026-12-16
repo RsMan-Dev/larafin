@@ -10,3 +10,7 @@ manifest:
       help: "0: geen limiet"
     exempt_admins:
       label: "Beheerders zijn niet beperkt"
+
+refusal:
+  account: "Te veel streams tegelijk: {own} van {allowed} toegestaan voor dit account"
+  server: "De server speelt al zijn {allowed} toegestane streams af"

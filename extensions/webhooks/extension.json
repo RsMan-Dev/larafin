@@ -15,11 +15,11 @@
         { "key": "users", "label": "Users created and signed in", "kind": "bool", "default": false },
         { "key": "discord_url", "label": "Discord webhook URL", "kind": "secret", "default": "" },
         { "key": "slack_url", "label": "Slack webhook URL", "kind": "secret", "default": "" },
-        { "key": "ntfy_url", "label": "ntfy topic URL", "kind": "text", "default": "" },
-        { "key": "gotify_url", "label": "Gotify address", "kind": "text", "default": "" },
+        { "key": "ntfy_url", "label": "ntfy topic URL", "kind": "secret", "default": "" },
+        { "key": "gotify_url", "label": "Gotify address", "kind": "secret", "default": "" },
         { "key": "gotify_token", "label": "Gotify application token", "kind": "secret", "default": "" },
         { "key": "telegram_token", "label": "Telegram bot token", "kind": "secret", "default": "" },
-        { "key": "telegram_chat", "label": "Telegram chat ID", "kind": "text", "default": "" },
-        { "key": "generic_url", "label": "Generic JSON webhook URL", "kind": "text", "default": "" }
+        { "key": "telegram_chat", "label": "Telegram chat ID", "kind": "secret", "default": "" },
+        { "key": "generic_url", "label": "Generic JSON webhook URL", "kind": "secret", "default": "" }
     ]
 }

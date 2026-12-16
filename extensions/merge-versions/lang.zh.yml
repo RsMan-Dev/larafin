@@ -22,5 +22,4 @@ manifest:
       label: "每次扫描后及每天合并"
       help: "关闭：只有页面上的按钮会合并"
   tasks:
-    merge:
-      title: "合并相同电影和剧集的版本"
+    merge: "合并相同电影和剧集的版本"

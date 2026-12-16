@@ -11,7 +11,7 @@ use std::collections::{HashMap, HashSet};
 use larafin_sdk::{Event, EventKind, Extension, Request, Response, host};
 use model::{Dto, Item, Profile, Weights};
 use serde::{Deserialize, Serialize};
-use shelves::{Builder, Rng, Shelf};
+use shelves::{Builder, Rng, Shelf, Title};
 use tmdb::{Source, Tmdb, fuse};
 
 const FIELDS: &str = "Genres,Tags,Studios,People,ProviderIds,DateCreated,ProductionYear";
@@ -218,7 +218,7 @@ fn plan(user: &str, settings: &Settings, views: &[String]) -> Result<(Vec<Vec<Sh
         let latest: Vec<Dto> = api(&format!("/Items/Latest?ParentId={view}&Limit=16&EnableImages=false&userId={user}")).unwrap_or_default();
         let picked: Vec<usize> = latest.iter().filter_map(|d| index.get(d.id.as_str()).copied()).collect();
         let score = if picked.is_empty() { 0.0 } else { builder.rank(&picked) };
-        all.push(Shelf { key: format!("latest:{view}"), title: String::new(), items: Vec::new(), picked: Vec::new(), score });
+        all.push(Shelf { key: format!("latest:{view}"), title: Title::Text(String::new()), items: Vec::new(), picked: Vec::new(), score });
     }
     Ok((shelves::pages(all, &items, settings.per_page as usize), tmdb.down.get()))
 }

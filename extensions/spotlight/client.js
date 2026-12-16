@@ -20,9 +20,9 @@ function slide(host, item, n, total) {
     const meta = [item.ProductionYear, item.CommunityRating && `★ ${Number(item.CommunityRating).toFixed(1)}`, ...(item.Genres || []).slice(0, 3)]
         .filter(Boolean)
         .join(' · ');
-    const title = logo ? el('img', { class: 'spotlight-logo', 'data-src': `/Items/${item.Id}/Images/Logo?maxWidth=600`, loading: 'lazy', alt: item.Name }) : el('h2', { class: 'spotlight-title' }, item.Name);
+    const title = logo ? el('img', { class: 'spotlight-logo', 'data-src': host.url(`/Items/${item.Id}/Images/Logo?maxWidth=600`), loading: 'lazy', alt: item.Name }) : el('h2', { class: 'spotlight-title' }, item.Name);
     return el('div', { class: 'spotlight-slide', role: 'group', 'aria-roledescription': 'slide', 'aria-label': `${n} / ${total}` },
-        el('img', { class: 'spotlight-art', 'data-src': `/Items/${item.Id}/Images/Backdrop?maxWidth=1920`, loading: 'lazy', alt: '' }),
+        el('img', { class: 'spotlight-art', 'data-src': host.url(`/Items/${item.Id}/Images/Backdrop?maxWidth=1920`), loading: 'lazy', alt: '' }),
         el('div', { class: 'spotlight-text' },
             title,
             el('p', { class: 'spotlight-meta' }, meta),

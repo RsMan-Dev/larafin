@@ -4,6 +4,7 @@ use larafin_sdk::cached_json;
 use serde_json::{Value, json};
 
 use crate::jellyfin::{self, Item};
+use crate::queue;
 use crate::trakt::{self, Ids, Settings};
 
 const DAY: u32 = 24 * 3600;
@@ -36,17 +37,28 @@ pub fn progress(position_ticks: u64, runtime_ticks: u64) -> f64 {
     (position_ticks as f64 * 100.0 / runtime_ticks as f64).clamp(0.0, 100.0)
 }
 
-/// Starts (`start`) or stops (`stop`) an item on Trakt for a linked user; others are ignored.
+/// Starts (`start`) or stops (`stop`) an item on Trakt for a linked user; a stop Trakt cannot take now is queued.
 pub fn scrobble(settings: &Settings, action: &str, user: &str, item_id: &str, position_ticks: u64) -> Result<(), String> {
-    let Some(token) = trakt::access(settings, user)? else { return Ok(()) };
     let item = jellyfin::item(item_id)?;
     let show = match &item.series_id {
         Some(id) if item.kind == "Episode" => Some(show_ids(id)?),
         _ => None,
     };
     let Some(body) = body(&item, show.as_ref(), progress(position_ticks, item.run_time_ticks)) else { return Ok(()) };
-    let answer = trakt::call(settings, "POST", &format!("/scrobble/{action}"), Some(&token), Some(&body))?;
-    if (200..300).contains(&answer.status) { Ok(()) } else { Err(format!("Trakt HTTP {}", answer.status)) }
+    let outcome = match trakt::access(settings, user) {
+        Ok(Some(token)) => queue::send(settings, &token, action, &body),
+        Ok(None) => return Ok(()),
+        Err(e) => queue::Outcome::Retry(e),
+    };
+    match outcome {
+        queue::Outcome::Sent => Ok(()),
+        queue::Outcome::Retry(e) if action == "stop" => {
+            queue::push(user, body);
+            Err(format!("{e}, queued"))
+        }
+        queue::Outcome::Retry(e) => Err(e),
+        queue::Outcome::Refused(status) => Err(format!("Trakt HTTP {status}")),
+    }
 }
 
 #[cfg(test)]

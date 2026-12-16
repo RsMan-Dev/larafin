@@ -3,6 +3,8 @@
 
 use std::collections::{HashMap, HashSet};
 
+use serde_json::{Value, json};
+
 use crate::model::{Item, Profile};
 use crate::tmdb::{Source, Tmdb, fuse};
 
@@ -16,10 +18,18 @@ const SAME_KIND: f64 = 0.15;
 /// A title appears at most this often over all pages, and once per page.
 const REPEATS: u8 = 2;
 
+/// The admin's own text, or a key of the extension's translations with its parameters, which the client fills in.
+#[derive(serde::Serialize, serde::Deserialize, Clone)]
+#[serde(untagged)]
+pub enum Title {
+    Text(String),
+    Key { key: String, params: Value },
+}
+
 #[derive(serde::Serialize, serde::Deserialize, Clone)]
 pub struct Shelf {
     pub key: String,
-    pub title: String,
+    pub title: Title,
     /// Item ids; empty for a shelf of the app itself, which the client draws.
     pub items: Vec<String>,
     #[serde(skip)]
@@ -92,14 +102,14 @@ pub fn index(items: &[Item]) -> HashMap<String, Vec<usize>> {
     index
 }
 
-/// The subjects a repeated kind is about: its trait prefix and default title.
+/// The subjects a repeated kind is about: its trait prefix and the key of its default title.
 fn subject(kind: &str) -> Option<(&'static str, &'static str)> {
     Some(match kind {
-        "genre" => ("g:", "Parce que vous aimez : {}"),
-        "person" => ("p:", "Avec {}"),
-        "studio" => ("s:", "Signé {}"),
-        "tag" => ("t:", "Envie de {} ?"),
-        "decade" => ("d:", "Les années {}"),
+        "genre" => ("g:", "shelf.genre"),
+        "person" => ("p:", "shelf.person"),
+        "studio" => ("s:", "shelf.studio"),
+        "tag" => ("t:", "shelf.tag"),
+        "decade" => ("d:", "shelf.decade"),
         _ => return None,
     })
 }
@@ -130,7 +140,7 @@ impl Builder<'_> {
         chosen
     }
 
-    fn shelf(&mut self, key: String, title: String, pool: Vec<(usize, f64)>) -> Option<Shelf> {
+    fn shelf(&mut self, key: String, title: Title, pool: Vec<(usize, f64)>) -> Option<Shelf> {
         let picked = self.pick(pool);
         (picked.len() >= MIN).then(|| Shelf { key, title, items: Vec::new(), picked, score: 0.0 })
     }
@@ -155,27 +165,31 @@ impl Builder<'_> {
             "genre" => 2,
             _ => 1,
         } };
-        let titled = |default: String, subject: &str| line.title.as_ref().map_or(default, |t| t.replace("{}", subject));
+        // The admin's line title (`{}` the subject) when it has one, else the key with its parameters.
+        let titled = |key: &str, params: Value, subject: &str| match &line.title {
+            Some(t) => Title::Text(t.replace("{}", subject)),
+            None => Title::Key { key: key.into(), params },
+        };
         let simple = |b: &mut Self, key: &str, title: &str, keep: &dyn Fn(&Item) -> bool| {
             let pool = b.scored(keep);
-            b.shelf(key.into(), titled(title.into(), ""), pool).into_iter().collect()
+            b.shelf(key.into(), titled(title, json!({}), ""), pool).into_iter().collect()
         };
         match line.kind.as_str() {
-            "for-you" => simple(self, "for-you", "Recommandé pour vous", &|_| true),
-            "gems" => simple(self, "gems", "Pépites oubliées", &|i| i.rating.is_some_and(|r| r >= 7.0) && i.added_days > 180.0),
-            "short" => simple(self, "short", "Moins de 1 h 40", &|i| !i.series && i.minutes > 0.0 && i.minutes <= 100.0),
-            "start" => simple(self, "start", "Séries à commencer", &|i| i.series),
-            "movies" => simple(self, "movies", "Films pour vous", &|i| !i.series),
-            "new" => simple(self, "new", "Nouveautés pour vous", &|i| i.added_days <= 30.0),
+            "for-you" => simple(self, "for-you", "shelf.forYou", &|_| true),
+            "gems" => simple(self, "gems", "shelf.gems", &|i| i.rating.is_some_and(|r| r >= 7.0) && i.added_days > 180.0),
+            "short" => simple(self, "short", "shelf.short", &|i| !i.series && i.minutes > 0.0 && i.minutes <= 100.0),
+            "start" => simple(self, "start", "shelf.start", &|i| i.series),
+            "movies" => simple(self, "movies", "shelf.movies", &|i| !i.series),
+            "new" => simple(self, "new", "shelf.new", &|i| i.added_days <= 30.0),
             kind if subject(kind).is_some() => {
-                let (prefix, default) = subject(kind).unwrap_or_default();
+                let (prefix, key) = subject(kind).unwrap_or_default();
                 let mut out = Vec::new();
                 for (subject, _) in self.profile.top(prefix) {
                     if out.len() == count {
                         break;
                     }
                     let pool = self.having(&[&format!("{prefix}{subject}")]);
-                    let title = titled(default.replace("{}", &subject), &subject);
+                    let title = titled(key, json!({ "subject": subject }), &subject);
                     out.extend(self.shelf(format!("{kind}:{subject}"), title, pool));
                 }
                 out
@@ -191,8 +205,8 @@ impl Builder<'_> {
                         break;
                     }
                     let pool = self.having(&[&format!("d:{decade}"), &format!("g:{genre}")]);
-                    let subject = format!("{genre} des années {decade}");
-                    out.extend(self.shelf(format!("combo:{genre}:{decade}"), titled(subject.clone(), &subject), pool));
+                    let subject = format!("{genre} {decade}");
+                    out.extend(self.shelf(format!("combo:{genre}:{decade}"), titled("shelf.combo", json!({ "genre": genre, "decade": decade }), &subject), pool));
                 }
                 out
             }
@@ -213,7 +227,7 @@ impl Builder<'_> {
                             (i, self.profile.similarity(a, i) + 0.8 * rec + 0.2 * self.scores[i])
                         })
                         .collect();
-                    let title = titled(format!("Parce que vous avez regardé {}", anchor.name), &anchor.name);
+                    let title = titled("shelf.because", json!({ "subject": anchor.name }), &anchor.name);
                     out.extend(self.shelf(format!("because:{}", anchor.id), title, pool));
                 }
                 out
@@ -224,8 +238,8 @@ impl Builder<'_> {
                 let pool = self.fresh().filter_map(|i| Some((i, fused.get(self.items[i].tmdb.as_deref()?)? + 0.3 * self.scores[i]))).collect();
                 let services = ["trending", "popular", "top"];
                 let names: Vec<String> = sources.iter().map(Source::label).collect();
-                let default = if sources.iter().all(|s| !services.contains(&s.name.as_str())) { format!("Populaire sur {}", join(&names)) } else { names.join(" · ") };
-                self.shelf(format!("popular:{}", line.args.join(",")), titled(default, ""), pool).into_iter().collect()
+                let key = if sources.iter().all(|s| !services.contains(&s.name.as_str())) { "shelf.popular" } else { "shelf.sources" };
+                self.shelf(format!("popular:{}", line.args.join(",")), titled(key, json!({ "sources": names }), ""), pool).into_iter().collect()
             }
             other => {
                 larafin_sdk::host::log(larafin_sdk::LogLevel::Warn, &format!("unknown shelf kind {other}"));
@@ -240,14 +254,6 @@ impl Builder<'_> {
         best.sort_by(|a, b| b.total_cmp(a));
         let top = &best[..best.len().min(5)];
         top.iter().sum::<f64>() / top.len().max(1) as f64 + 0.5 * self.temperature * self.rng.gumbel()
-    }
-}
-
-fn join(names: &[String]) -> String {
-    match names {
-        [] => String::new(),
-        [one] => one.clone(),
-        [rest @ .., last] => format!("{} et {last}", rest.join(", ")),
     }
 }
 
@@ -296,7 +302,6 @@ mod tests {
         assert_eq!(l.len(), 2);
         assert_eq!((l[0].kind.as_str(), l[0].args.clone(), l[0].title.as_deref()), ("genre", vec!["3".to_owned()], Some("Envie de {} ?")));
         assert_eq!(l[1].args, vec!["netflix", "prime*2"]);
-        assert_eq!(join(&["A".into(), "B".into(), "C".into()]), "A, B et C");
     }
 
     use crate::model::{Dto, Weights};
@@ -326,6 +331,15 @@ mod tests {
         assert_eq!(keys.iter().filter(|k| k.starts_with("genre:")).count(), 4);
         assert_eq!(keys.iter().filter(|k| k.starts_with("combo:")).count(), 1);
         assert!(keys.iter().all(|k| !k.starts_with("studio:")), "no studio, no studio shelf");
+    }
+
+    #[test]
+    fn titles_are_keys_unless_the_admin_wrote_one() {
+        let items = library();
+        let profile = Profile::new(&items, &Weights::default());
+        let shelves = built(&items, &profile, "genre 1\ngenre 1 | Envie de {} ?");
+        assert!(matches!(&shelves[0].title, Title::Key { key, .. } if key == "shelf.genre"));
+        assert!(matches!(&shelves[1].title, Title::Text(text) if text.starts_with("Envie de ") && text.ends_with(" ?")));
     }
 
     #[test]

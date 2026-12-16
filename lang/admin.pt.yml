@@ -80,6 +80,8 @@ extensions:
   title: "Extensões"
   none: "Nenhuma extensão instalada."
   enabled: "Ativada"
+  disabled: "Desativada"
+  unchanged: "Sem alterações"
   settings: "Configurações"
   builtin: "Integrada"
   tasks: "Tarefas"

@@ -1,18 +1,23 @@
 //! Where larafin calls its extensions: each function picks the extensions that declare the hook.
 
 use std::collections::BTreeMap;
-use std::sync::Arc;
-use std::time::Duration;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use laravel::str::Uuid;
 use serde::Serialize;
 use serde_json::{Map, Value};
 
-use super::host::{Event, EventKind, PlaybackDecision, RemoteImage, Request, Response, SubtitleFile, SubtitleInfo, kind_name, replace_segments};
+use super::host::{Event, EventKind, Pace, Port, PlaybackDecision, RemoteImage, Request, Response, SubtitleFile, SubtitleInfo, kind_name, language, replace_segments};
 use super::{Caller, Extension};
 use crate::models::{Document, Item};
 
 const ROUTE_BUDGET: Duration = Duration::from_secs(30);
+/// A streamed route: the longest gap between two of its writes, and the longest stream in all.
+const ROUTE_IDLE: Duration = Duration::from_secs(30);
+const STREAM_CAP: Duration = Duration::from_secs(60 * 60);
+/// How often a streamed call's pace is checked.
+const POLL: Duration = Duration::from_millis(50);
 const EVENT_BUDGET: Duration = Duration::from_secs(10);
 /// Per item: a detector reads several episodes' frames through ffmpeg.
 const SEGMENT_BUDGET: Duration = Duration::from_secs(30 * 60);
@@ -22,32 +27,81 @@ async fn within<T>(budget: Duration, call: impl Future<Output = wasmtime::Result
     tokio::time::timeout(budget, call).await.unwrap_or_else(|_| Err(wasmtime::Error::msg(format!("ran past its budget of {budget:?}"))))
 }
 
+/// A route's call: until its head goes out it has `budget`; then each gap between two writes may last `idle`, and the
+/// stream `STREAM_CAP` in all. A write waiting for the client does not count; the call is dropped once one runs out.
+async fn supervise<T>(port: &Port, budget: Duration, idle: Duration, call: impl Future<Output = wasmtime::Result<T>>) -> wasmtime::Result<T> {
+    tokio::pin!(call);
+    let start = Instant::now();
+    loop {
+        let (limit, reason) = match *port.pace.lock().unwrap() {
+            Pace::Head => (start + budget, format!("ran past its budget of {budget:?}")),
+            Pace::Idle(last) if last + idle < start + STREAM_CAP => (last + idle, format!("wrote nothing for {idle:?}")),
+            Pace::Idle(_) | Pace::Sending => (start + STREAM_CAP, format!("ran past its cap of {STREAM_CAP:?}")),
+        };
+        let now = Instant::now();
+        if now >= limit {
+            return Err(wasmtime::Error::msg(reason));
+        }
+        tokio::select! {
+            result = &mut call => return result,
+            _ = tokio::time::sleep((limit - now).min(POLL)) => {}
+        }
+    }
+}
+
 fn failed(extension: &Extension, hook: &str, error: impl std::fmt::Display) {
     tracing::error!(extension = extension.manifest.id, hook, "{error}");
 }
 
-/// `routes`: a request to `/extensions/<id>/api/...`; a trap or an overrun answers 500.
-pub async fn handle(extension: Arc<Extension>, caller: Caller, request: Request) -> Response {
-    handle_within(extension, caller, request, ROUTE_BUDGET).await
+/// Chunks a streamed answer holds before its route waits for the client.
+const STREAM_CHUNKS: usize = 4;
+
+/// What a route answers: the whole response, or a streamed body whose head went out before the call ended.
+pub enum Answer {
+    Whole(Response),
+    Streamed { status: u16, headers: Vec<(String, String)>, chunks: tokio::sync::mpsc::Receiver<Result<Vec<u8>, String>> },
 }
 
-pub async fn handle_within(extension: Arc<Extension>, caller: Caller, request: Request, budget: Duration) -> Response {
+/// `routes`: a request to `/extensions/<id>/api/...`; a trap or an overrun answers 500.
+pub async fn handle(extension: Arc<Extension>, caller: Caller, request: Request) -> Answer {
+    handle_within(extension, caller, request, ROUTE_BUDGET, ROUTE_IDLE).await
+}
+
+pub async fn handle_within(extension: Arc<Extension>, mut caller: Caller, request: Request, budget: Duration, idle: Duration) -> Answer {
     let refused = |status: u16, text: &str| Response { status, headers: vec![("content-type".into(), "text/plain".into())], body: text.as_bytes().to_vec() };
     let hook = if caller.sign_in.is_some() { "login" } else { "routes" };
     if !extension.has(hook) {
-        return refused(404, "no routes");
+        return Answer::Whole(refused(404, "no routes"));
     }
-    let Some(server) = &extension.server else { return refused(404, "no server") };
-    let answer = async {
-        let mut hooks = server.instance(caller, Some(budget)).await?;
-        hooks.call_handle(&request).await
-    };
-    match within(budget, answer).await {
-        Ok(response) => response,
-        Err(error) => {
-            failed(&extension, hook, format!("{error:#}"));
-            refused(500, "the extension failed")
+    if extension.server.is_none() {
+        return Answer::Whole(refused(404, "no server"));
+    }
+    caller.locale = request.headers.iter().find(|(n, _)| n.eq_ignore_ascii_case("accept-language")).and_then(|(_, v)| crate::jellyfin::resources::accepted(v)).map(language);
+    let (head, opened) = tokio::sync::oneshot::channel();
+    let (body, chunks) = tokio::sync::mpsc::channel(STREAM_CHUNKS);
+    let port = Arc::new(Port { head: Mutex::new(Some(head)), body: body.clone(), pace: Mutex::new(Pace::Head) });
+    caller.stream = Some(port.clone());
+    // Its own task: a streamed body outlives the point where the head goes out.
+    let mut task = laravel::task::spawn(async move {
+        let Some(server) = &extension.server else { return refused(404, "no server") };
+        let answer = async {
+            let mut hooks = server.instance(caller, Some(budget)).await?;
+            hooks.call_handle(&request).await
+        };
+        match supervise(&port, budget, idle, answer).await {
+            Ok(response) => response,
+            Err(error) => {
+                failed(&extension, hook, format!("{error:#}"));
+                // A streamed body ends with the error, so the client sees it cut; a whole answer never reads it.
+                let _ = body.send(Err(format!("the extension failed: {error:#}"))).await;
+                refused(500, "the extension failed")
+            }
         }
+    });
+    tokio::select! {
+        biased;
+        Ok((status, headers)) = opened => Answer::Streamed { status, headers, chunks },
+        response = &mut task => Answer::Whole(response.unwrap_or_else(|_| refused(500, "the extension failed"))),
     }
 }
 
@@ -232,13 +286,13 @@ pub async fn fetch_subtitle(extension: &str, id: &str) -> Option<SubtitleFile> {
 }
 
 /// `playback`: the first extension that refuses or redirects decides; one that fails or runs late lets the stream start.
-pub async fn playback_start(item: Uuid, user: Uuid) -> PlaybackDecision {
+pub async fn playback_start(item: Uuid, user: Uuid, device: Option<String>) -> PlaybackDecision {
     let (item, user) = (item.simple().to_string(), user.simple().to_string());
     for extension in super::with_hook("playback") {
         let Some(server) = &extension.server else { continue };
         let answer = async {
             let mut hooks = server.instance(Caller::default(), Some(PLAYBACK_BUDGET)).await?;
-            hooks.call_playback_start(&item, &user).await
+            hooks.call_playback_start(&item, &user, device.as_deref()).await
         };
         match within(PLAYBACK_BUDGET, answer).await {
             Ok(PlaybackDecision::Allow) => {}

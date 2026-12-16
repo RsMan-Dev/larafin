@@ -30,9 +30,13 @@ fn is_global(pending: &[String]) -> bool {
     pending.is_empty() || pending.iter().any(|k| k == "pending:*")
 }
 
-/// Refreshes what the marks asked for, then clears them: every list, or only the lists of the users whose playback stopped.
+/// Refreshes what the marks asked for: every list, or only the lists of the users whose playback stopped. The marks read are
+/// cleared first, so a mark set during the refresh asks for another one.
 fn refresh_pending() {
     let pending = host::keys("pending:");
+    for key in &pending {
+        host::delete(key);
+    }
     if is_global(&pending) {
         refresh::each(|_, _| true);
     } else {
@@ -40,9 +44,6 @@ fn refresh_pending() {
             let user = &key["pending:".len()..];
             refresh::each(|u, d| u == user && d.uses_played());
         }
-    }
-    for key in &pending {
-        host::delete(key);
     }
 }
 

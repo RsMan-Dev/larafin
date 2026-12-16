@@ -49,7 +49,7 @@ export default async function (host) {
         function poll(delay) {
             timer = setTimeout(() => call('POST', '/link/poll').then((d) => {
                 if (!open) return;
-                if (d.pending) poll(delay);
+                if (d.pending) poll(d.slow_down ? delay * 2 : delay);
                 else linked();
             }, failed), delay);
         }

@@ -27,12 +27,13 @@ export default function (host) {
         return () => link.remove();
     });
     host.page((el) => {
-        const box = tag('div', 'mx-auto max-w-6xl px-4 py-6');
+        const box = tag('div', '', 'mx-auto max-w-6xl px-4 py-6');
         const note = tag('p', '', 'wide');
         const request = (method, path, body) =>
             host.fetch(path, { method, headers: body === undefined ? {} : { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) })
-                .then((r) => (r.ok ? (r.status === 204 ? null : r.json()) : r.text().then((m) => Promise.reject(m))));
-        const failed = (m) => (note.textContent = typeof m === 'string' && m ? m : t('failed'));
+                .then((r) => (r.ok ? r.text().then((text) => (text ? JSON.parse(text) : null)) : r.text().then((m) => Promise.reject(m))));
+        const reason = (m) => (typeof m === 'string' && m ? m : t('failed'));
+        const failed = (m) => (note.textContent = reason(m));
 
         function list() {
             refill(box, tag('p', t('loading')));
@@ -45,7 +46,7 @@ export default function (host) {
                     note,
                     ...(all.length ? all.map(row) : [tag('p', t('empty'))]),
                 );
-            }, failed);
+            }, (m) => refill(box, tag('p', reason(m))));
         }
 
         function row(item) {

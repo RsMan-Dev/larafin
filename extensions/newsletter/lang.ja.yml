@@ -6,8 +6,19 @@ manifest:
       label: "宛先"
       help: "メールアドレスをカンマで区切って入力"
     frequency:
+      options:
+        daily: "毎日"
+        weekly: "毎週"
       label: "頻度"
     weekday:
+      options:
+        monday: "月曜日"
+        tuesday: "火曜日"
+        wednesday: "水曜日"
+        thursday: "木曜日"
+        friday: "金曜日"
+        saturday: "土曜日"
+        sunday: "日曜日"
       label: "週次ニュースレターの曜日"
       help: "週次の場合のみ"
     public_url:
@@ -23,3 +34,13 @@ manifest:
       label: "件名の接頭辞"
   tasks:
     send: "ニュースレターを送信"
+
+mail:
+  title: "ライブラリの新着"
+  nothing: "新着はありません。"
+  movies: "映画"
+  series: "シリーズ"
+  albums: "アルバム"
+  subject: "ライブラリの新着 {count} 件"
+  summary_one: "{name} — 新しいエピソード 1 件"
+  summary_many: "{name} — 新しいエピソード {count} 件"

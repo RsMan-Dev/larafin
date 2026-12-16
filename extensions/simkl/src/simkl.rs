@@ -77,7 +77,7 @@ pub enum Outcome {
 }
 
 /// Whether a status refusal may be sent again: a rate limit (429) or a 5xx.
-fn retried(status: u16) -> bool {
+pub fn retried(status: u16) -> bool {
     status == 429 || status >= 500
 }
 

@@ -44,10 +44,11 @@ function load(host, item) {
 
 function box(seconds, width, cls) {
     const el = document.createElement('div');
-    el.className = cls;
+    el.className = `${cls} scrub-frames-loading`;
     el.style.width = `${width}px`;
     el.style.height = `${Math.round((width * 9) / 16)}px`;
     void sheet.ready.then((s) => {
+        el.classList.remove('scrub-frames-loading');
         if (!s) return;
         const k = Math.min(s.count - 1, Math.floor(seconds / conf.step));
         const scale = width / s.w;

@@ -52,6 +52,8 @@ export default function Osd(props: {
     onPlay: (id: string) => void;
     onChapter: (dir: -1 | 1) => void;
     onMenu: (name: MenuName) => void;
+    /** Closes the menu open, for the `player.controls` extensions. */
+    onCloseMenus: () => void;
     onFullscreen: () => void;
     onPip: () => void;
 }) {
@@ -324,7 +326,7 @@ export default function Osd(props: {
                             <Icon name="picture_in_picture_alt" />
                         </button>
                     )}
-                    <Slot name="player.controls" class="contents" ctx={{ itemId: props.itemId, video: props.video, play: props.onPlay }} />
+                    <Slot name="player.controls" class="contents" ctx={{ itemId: props.itemId, video: props.video, play: props.onPlay, closeMenus: props.onCloseMenus }} />
                     <button
                         type="button"
                         data-nav

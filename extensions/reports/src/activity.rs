@@ -2,28 +2,49 @@
 
 use std::collections::HashMap;
 
+use larafin_sdk::serde_json::Value;
+use larafin_sdk::{LogLevel, Response, host};
+
 use crate::{api, bare, csv, text};
 
 const HEADER: [&str; 6] = ["Date", "Severity", "Type", "Name", "ShortOverview", "User"];
 
-pub fn csv_of(days: u64, now: u64) -> Result<Vec<u8>, String> {
-    let since = now.saturating_sub(days * 86_400);
+/// The first page is read before the answer, so an unreachable log still answers 500; the rest is streamed.
+pub fn csv_of(days: u64, now: u64) -> Result<Response, String> {
+    let since = iso(now.saturating_sub(days * 86_400));
     let users: HashMap<String, String> = api("/Users")?.as_array().into_iter().flatten().map(|u| (bare(&text(u, "Id")), text(u, "Name"))).collect();
-    let mut rows = Vec::new();
-    let mut start = 0;
-    loop {
-        let page = api(&format!("/System/ActivityLog/Entries?minDate={}&StartIndex={start}&Limit=500", iso(since)))?;
-        let entries = page["Items"].as_array().map(Vec::as_slice).unwrap_or_default();
-        for e in entries {
-            let user = users.get(&bare(&text(e, "UserId"))).cloned().unwrap_or_default();
-            rows.push(vec![text(e, "Date"), text(e, "Severity"), text(e, "Type"), text(e, "Name"), text(e, "ShortOverview"), user]);
+    let mut page = entries(&since, 0)?;
+    Ok(Response::stream_with(&[("content-type", "text/csv; charset=utf-8"), ("content-disposition", "attachment; filename=\"activity.csv\"")], move |w| {
+        if w.write(format!("\u{feff}{}", csv::record(&HEADER)).as_bytes()).is_err() {
+            return;
         }
-        start += entries.len();
-        if entries.is_empty() || start as u64 >= page["TotalRecordCount"].as_u64().unwrap_or(0) {
-            break;
+        let mut start = 0;
+        loop {
+            let items = page["Items"].as_array().map(Vec::as_slice).unwrap_or_default();
+            for e in items {
+                let user = users.get(&bare(&text(e, "UserId"))).cloned().unwrap_or_default();
+                let cells = [text(e, "Date"), text(e, "Severity"), text(e, "Type"), text(e, "Name"), text(e, "ShortOverview"), user];
+                if w.write(csv::record(&cells).as_bytes()).is_err() {
+                    return;
+                }
+            }
+            start += items.len();
+            if items.is_empty() || start as u64 >= page["TotalRecordCount"].as_u64().unwrap_or(0) {
+                break;
+            }
+            page = match entries(&since, start) {
+                Ok(next) => next,
+                Err(e) => {
+                    host::log(LogLevel::Warn, &format!("activity export stopped: {e}"));
+                    break;
+                }
+            };
         }
-    }
-    Ok(csv::document(&HEADER, &rows))
+    }))
+}
+
+fn entries(since: &str, start: usize) -> Result<Value, String> {
+    api(&format!("/System/ActivityLog/Entries?minDate={since}&StartIndex={start}&Limit=500"))
 }
 
 /// `yyyy-mm-ddThh:mm:ssZ` of a Unix time, in UTC.

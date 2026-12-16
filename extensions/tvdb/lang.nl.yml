@@ -15,5 +15,10 @@ manifest:
       label: "Land van de leeftijdsclassificatie"
       help: "Land waarvan de classificatie de officiële wordt"
     order:
+      options:
+        default: "Standaard"
+        dvd: "DVD"
+        absolute: "Absoluut"
+        official: "Officieel"
       label: "Afleveringsvolgorde"
       help: "default, dvd, absolute of official: afleveringen worden in die volgorde op seizoen en nummer gezocht"

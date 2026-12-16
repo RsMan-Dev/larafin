@@ -6,8 +6,19 @@ manifest:
       label: "Destinatarios"
       help: "Direcciones de correo, separadas por comas"
     frequency:
+      options:
+        daily: "Diaria"
+        weekly: "Semanal"
       label: "Frecuencia"
     weekday:
+      options:
+        monday: "lunes"
+        tuesday: "martes"
+        wednesday: "miércoles"
+        thursday: "jueves"
+        friday: "viernes"
+        saturday: "sábado"
+        sunday: "domingo"
       label: "Día del boletín semanal"
       help: "Solo semanal"
     public_url:
@@ -23,3 +34,13 @@ manifest:
       label: "Prefijo del asunto"
   tasks:
     send: "Enviar el boletín"
+
+mail:
+  title: "Novedades en tu biblioteca"
+  nothing: "Nada nuevo."
+  movies: "Películas"
+  series: "Series"
+  albums: "Álbumes"
+  subject: "{count} novedades en tu biblioteca"
+  summary_one: "{name} — 1 episodio nuevo"
+  summary_many: "{name} — {count} episodios nuevos"

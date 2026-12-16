@@ -9,7 +9,7 @@ export type Obj = Record<string, any>;
 export type Field = {
     key: string;
     label: string;
-    kind?: 'bool' | 'number' | 'text' | 'area' | 'list' | 'nums' | 'select' | 'section';
+    kind?: 'bool' | 'number' | 'text' | 'secret' | 'area' | 'list' | 'nums' | 'select' | 'section';
     options?: [string, string][];
     wide?: boolean;
     hint?: string;
@@ -110,6 +110,8 @@ function Fields(props: Props & { value: Obj }) {
                     value={v() == null || v() === f.empty ? '' : v()}
                     onChange={(e) => set(f.key, e.currentTarget.value === '' ? (f.empty ?? null) : Number(e.currentTarget.value))}
                 />
+            ) : kind === 'secret' ? (
+                <input type="password" autocomplete="off" class="w-full min-w-0" data-nav placeholder={f.placeholder} value={v() ?? ''} onInput={(e) => set(f.key, e.currentTarget.value)} />
             ) : kind === 'list' || kind === 'nums' ? (
                 <input class="w-full min-w-0" data-nav value={(v() ?? []).join(', ')} onChange={(e) => set(f.key, e.currentTarget.value.split(',').map((s) => s.trim()).filter(Boolean).map((s) => (kind === 'nums' ? Number(s) : s)))} />
             ) : (

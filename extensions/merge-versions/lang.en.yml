@@ -22,5 +22,4 @@ manifest:
       label: "Merge after each scan and every day"
       help: "Off: only the button on the page merges"
   tasks:
-    merge:
-      title: "Merge the versions of the same movies and episodes"
+    merge: "Merge the versions of the same movies and episodes"

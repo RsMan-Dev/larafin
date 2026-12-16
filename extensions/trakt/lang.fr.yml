@@ -9,6 +9,7 @@ manifest:
       label: "Secret client"
   tasks:
     sync: "Importer les titres vus depuis Trakt"
+    flush: "Envoyer à Trakt les lectures en attente"
 title: "Trakt"
 linked: "Relié : la lecture est envoyée à Trakt, et les titres vus sont importés toutes les six heures."
 unlinked: "Non relié."

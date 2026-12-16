@@ -3,5 +3,6 @@
     "name": "Episode list",
     "version": "1.0.0",
     "api": 1,
+    "slots": ["player.controls"],
     "description": "Adds a button to the player when an episode plays: a panel lists the episodes of its season, with a season picker, to jump to another one."
 }

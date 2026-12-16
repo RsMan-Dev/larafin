@@ -80,6 +80,8 @@ extensions:
   title: Eklentiler
   none: Yüklü eklenti yok.
   enabled: Etkin
+  disabled: Devre dışı
+  unchanged: Değiştirilmedi
   settings: Ayarlar
   builtin: Yerleşik
   tasks: Görevler

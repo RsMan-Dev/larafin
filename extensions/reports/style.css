@@ -1,0 +1,8 @@
+/* The table scrolls sideways in its own box, so the page keeps its width; the box takes the focus so the keyboard can scroll it. */
+.report-table {
+    overflow-x: auto;
+}
+.report-table:focus {
+    outline: 2px solid rgb(var(--c-accent));
+    outline-offset: 2px;
+}

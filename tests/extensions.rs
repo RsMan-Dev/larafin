@@ -1,3 +1,4 @@
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use app::extensions::{self, Caller, HostRequest};
@@ -9,16 +10,20 @@ use serde_json::json;
 const MANIFEST: &str = r#"{
     "id": "hello", "name": "Hello", "version": "1.0.0", "api": 1,
     "permissions": ["segments", "auth", "mail", "api"], "hooks": ["routes", "segments", "subtitles", "playback", "auth", "login", "lyrics", "metadata"],
-    "settings": [{ "key": "greeting", "label": "Greeting", "kind": "text", "default": "hi" }]
+    "settings": [{ "key": "greeting", "label": "Greeting", "kind": "text", "default": "hi" }, { "key": "password", "label": "Password", "kind": "secret", "default": "" }]
 }"#;
 
 fn extensions_app() -> Application {
-    let root = std::env::temp_dir().join(format!("extensions-{}", std::process::id()));
+    // Each app its own folder: the tests build theirs before they take the turn.
+    static APPS: AtomicUsize = AtomicUsize::new(0);
+    let root = std::env::temp_dir().join(format!("extensions-{}-{}", std::process::id(), APPS.fetch_add(1, Ordering::Relaxed)));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(root.join("hello")).unwrap();
     std::fs::write(root.join("hello/extension.json"), MANIFEST).unwrap();
     std::fs::copy(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/extensions/hello.wasm"), root.join("hello/server.wasm")).unwrap();
     std::fs::write(root.join("hello/client.js"), "export default () => {}").unwrap();
+    std::fs::write(root.join("hello/lang.en.yml"), "greeting: \"Hello {name}\"\n").unwrap();
+    std::fs::write(root.join("hello/lang.fr.yml"), "greeting: \"Bonjour {name}\"\n").unwrap();
     // Needs a service of its own: off until the admin turns it on.
     std::fs::create_dir_all(root.join("standby")).unwrap();
     std::fs::write(root.join("standby/extension.json"), r#"{ "id": "standby", "name": "Standby", "version": "1.0.0", "api": 1, "disabled_by_default": true }"#).unwrap();
@@ -50,6 +55,7 @@ async fn an_extension_answers_its_routes_keeps_its_data_and_detects_segments(app
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
     create!(User { name: "guest", password: "password" }).await?;
     let _turn = crate::EXTENSIONS.lock().await;
+    extensions::unload_all().await;
     // The router is process-wide: point it at this test's app only once it holds the turn.
     extensions::route_in_process(app.clone().into_router());
     extensions::load_all().await?;
@@ -67,7 +73,7 @@ async fn an_extension_answers_its_routes_keeps_its_data_and_detects_segments(app
     first.assert_ok().assert_header("content-type", "application/json");
     assert_eq!(first.json()["name"], "a b");
     assert_eq!(first.json()["calls"], 1);
-    assert_eq!(first.json()["settings"], r#"{"greeting":"hi"}"#);
+    assert_eq!(first.json()["settings"], r#"{"greeting":"hi","password":""}"#);
     let second = app.get("/extensions/hello/api/echo").header("authorization", &guest).await;
     assert_eq!(second.json()["calls"], 2);
     assert!(second.json()["user"].as_str().is_some_and(|u| u.len() == 32));
@@ -98,17 +104,17 @@ async fn an_extension_answers_its_routes_keeps_its_data_and_detects_segments(app
 
     // Only an administrator lists and configures it.
     app.get("/extensions").header("authorization", &guest).await.assert_status(403);
-    let listed = app.get("/extensions").header("authorization", &root).await;
-    assert_eq!(listed.json()[0]["id"], "hello");
-    assert_eq!(listed.json()[0]["values"]["greeting"], "hi");
+    let listed = app.get("/extensions").header("authorization", &root).await.json();
+    let hello_listed = listed.as_array().unwrap().iter().find(|e| e["id"] == "hello").unwrap();
+    assert_eq!(hello_listed["values"]["greeting"], "hi");
     app.post("/extensions/hello").header("authorization", &root).json(json!({ "values": { "greeting": "yo", "unknown": 1 } })).await.assert_status(204);
     let echo = app.get("/extensions/hello/api/echo").header("authorization", &guest).await;
-    assert_eq!(echo.json()["settings"], r#"{"greeting":"yo"}"#);
+    assert_eq!(echo.json()["settings"], r#"{"greeting":"yo","password":""}"#);
 
     // A value saved empty keeps the default.
     app.post("/extensions/hello").header("authorization", &root).json(json!({ "values": { "greeting": null } })).await.assert_status(204);
     let echo = app.get("/extensions/hello/api/echo").header("authorization", &guest).await;
-    assert_eq!(echo.json()["settings"], r#"{"greeting":"hi"}"#);
+    assert_eq!(echo.json()["settings"], r#"{"greeting":"hi","password":""}"#);
     app.post("/extensions/hello").header("authorization", &root).json(json!({ "values": { "greeting": "yo" } })).await.assert_status(204);
 
     // Its web client reads the settings, never a secret one.
@@ -125,7 +131,9 @@ async fn an_extension_answers_its_routes_keeps_its_data_and_detects_segments(app
     // A route that never returns is stopped by its budget.
     let started = Instant::now();
     let spin = HostRequest { method: "GET".into(), path: "/spin".into(), query: String::new(), headers: Vec::new(), body: Vec::new(), user: None };
-    let stopped = extensions::calls::handle_within(hello.clone(), Caller::default(), spin, Duration::from_millis(200)).await;
+    let extensions::calls::Answer::Whole(stopped) = extensions::calls::handle_within(hello.clone(), Caller::default(), spin, Duration::from_millis(200), Duration::from_secs(30)).await else {
+        panic!("the spin is not streamed")
+    };
     assert_eq!(stopped.status, 500);
     assert!(started.elapsed() < Duration::from_secs(5));
 
@@ -178,11 +186,30 @@ async fn an_extension_answers_its_routes_keeps_its_data_and_detects_segments(app
     Ok(())
 }
 
+#[laravel::test(app = extensions_app)]
+async fn a_secret_setting_is_never_sent_back_and_stays_when_left_empty(app: Application) -> laravel::Result<()> {
+    create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let _turn = crate::EXTENSIONS.lock().await;
+    extensions::unload_all().await;
+    extensions::route_in_process(app.clone().into_router());
+    extensions::load_all().await?;
+    let root = token(&app, "root").await;
+    app.post("/extensions/hello").header("authorization", &root).json(json!({ "values": { "password": "s3cret" } })).await.assert_status(204);
+    let listed = app.get("/extensions").header("authorization", &root).await.json();
+    let hello = listed.as_array().unwrap().iter().find(|e| e["id"] == "hello").unwrap();
+    assert_eq!((&hello["values"]["password"], &hello["filled"]), (&json!(""), &json!(["password"])));
+    app.post("/extensions/hello").header("authorization", &root).json(json!({ "values": { "password": "", "greeting": "yo" } })).await.assert_status(204);
+    let kept = extensions::settings("hello").await?;
+    assert_eq!((kept["password"].as_str(), kept["greeting"].as_str()), (Some("s3cret"), Some("yo")));
+    Ok(())
+}
+
 // Shares the process-wide registry with the test above.
 #[laravel::test(app = extensions_app)]
 async fn a_route_sends_mail_to_a_valid_address_only(app: Application) -> laravel::Result<()> {
     create!(User { name: "guest", password: "password" }).await?;
     let _turn = crate::EXTENSIONS.lock().await;
+    extensions::unload_all().await;
     // The router is process-wide: point it at this test's app only once it holds the turn.
     extensions::route_in_process(app.clone().into_router());
     extensions::load_all().await?;
@@ -253,12 +280,64 @@ async fn an_in_process_call_keeps_the_extension_routes_limits_only(app: Applicat
     Ok(())
 }
 
+// Shares the process-wide registry with the tests above.
+#[laravel::test(app = extensions_app)]
+async fn an_extension_calls_an_authenticated_route_as_its_caller(app: Application) -> laravel::Result<()> {
+    create!(User { name: "guest", password: "password" }).await?;
+    let _turn = crate::EXTENSIONS.lock().await;
+    extensions::unload_all().await;
+    extensions::route_in_process(app.clone().into_router());
+    extensions::load_all().await?;
+    let guest = token(&app, "guest").await;
+
+    // Each authenticated call stamps LastActivityDate: the rest of the body is what must match.
+    let without_activity = |mut body: serde_json::Value| {
+        body.as_object_mut().unwrap().remove("LastActivityDate");
+        body
+    };
+    let direct = app.get("/Users/Me").header("authorization", &guest).await;
+    direct.assert_ok();
+    let through = app.get("/extensions/hello/api/me").header("authorization", &guest).await;
+    through.assert_ok();
+    assert_eq!(without_activity(through.json()), without_activity(direct.json()));
+    app.get("/extensions/hello/api/me").await.assert_status(401);
+    extensions::set_enabled("hello", false).await?;
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_in_process_call_is_authenticated_like_any_other(app: Application) -> laravel::Result<()> {
+    use tower::ServiceExt;
+    create!(User { name: "guest", password: "password" }).await?;
+    let guest = token(&app, "guest").await;
+    let inside = |authorization: Option<&str>| {
+        let mut request = axum::extract::Request::get("/Users/Me");
+        if let Some(value) = authorization {
+            request = request.header("authorization", value);
+        }
+        let mut request = request.body(axum::body::Body::empty()).unwrap();
+        extensions::in_process_marks(&mut request);
+        request
+    };
+    let answer = app.clone().into_router().oneshot(inside(Some(&guest))).await.unwrap();
+    assert_eq!(answer.status(), 200);
+    let body: serde_json::Value = serde_json::from_slice(&axum::body::to_bytes(answer.into_body(), usize::MAX).await.unwrap()).unwrap();
+    let direct = app.get("/Users/Me").header("authorization", &guest).await.json();
+    assert_eq!((body["Name"].clone(), body["Id"].clone()), (direct["Name"].clone(), direct["Id"].clone()));
+    assert_eq!(body["Name"], "guest");
+    for authorization in [None, Some(r#"MediaBrowser Token="not-a-session""#)] {
+        let answer = app.clone().into_router().oneshot(inside(authorization)).await.unwrap();
+        assert_eq!(answer.status(), 401);
+    }
+    Ok(())
+}
+
 #[laravel::test(app = extensions_app)]
 async fn an_instance_serves_the_next_calls_unless_its_call_failed(_app: Application) -> laravel::Result<()> {
     let manifest: extensions::Manifest = serde_json::from_str(MANIFEST)?;
     let wasm = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/extensions/hello.wasm");
     // Out of the registry: no event reaches it while it is counted.
-    let server = extensions::Server::compile(wasm.into(), &manifest).await.map_err(laravel::Error::msg)?;
+    let server = extensions::Server::compile(wasm.into(), &manifest, Default::default()).await.map_err(laravel::Error::msg)?;
     let get = |path: &str| HostRequest { method: "GET".into(), path: path.into(), query: String::new(), headers: Vec::new(), body: Vec::new(), user: None };
     // Ready from load: the calls never instantiate, the pool keeps one more than they ran at once.
     assert_eq!((server.idle(), server.instantiated()), (1, 1));
@@ -275,6 +354,74 @@ async fn an_instance_serves_the_next_calls_unless_its_call_failed(_app: Applicat
     // The instance it stopped is replaced, never lent again.
     settle(&server).await;
     assert_eq!((server.idle(), server.instantiated()), (2, 3));
+    Ok(())
+}
+
+// Shares the process-wide registry with the tests above.
+#[laravel::test(app = extensions_app)]
+async fn a_route_translates_its_texts_in_the_request_language(app: Application) -> laravel::Result<()> {
+    create!(User { name: "guest", password: "password" }).await?;
+    let _turn = crate::EXTENSIONS.lock().await;
+    extensions::unload_all().await;
+    extensions::route_in_process(app.clone().into_router());
+    extensions::load_all().await?;
+    let guest = token(&app, "guest").await;
+
+    let french = app.get("/extensions/hello/api/translate?name=Ana").header("authorization", &guest).header("accept-language", "fr-FR,fr;q=0.9").await;
+    assert_eq!(french.text(), "Bonjour Ana|absent");
+    let english = app.get("/extensions/hello/api/translate?name=Ana").header("authorization", &guest).header("accept-language", "en-US").await;
+    assert_eq!(english.text(), "Hello Ana|absent");
+    Ok(())
+}
+
+// Shares the process-wide registry with the tests above.
+#[laravel::test(app = extensions_app)]
+async fn a_route_streams_its_body_and_the_extension_learns_when_the_client_left(app: Application) -> laravel::Result<()> {
+    create!(User { name: "guest", password: "password" }).await?;
+    let _turn = crate::EXTENSIONS.lock().await;
+    extensions::unload_all().await;
+    extensions::route_in_process(app.clone().into_router());
+    extensions::load_all().await?;
+    let guest = token(&app, "guest").await;
+    assert_eq!(app.get("/extensions/hello/api/stream").header("authorization", &guest).await.text(), "one\ntwo\nthree\n");
+
+    // Nobody reads the chunks: the route waits, then its next write fails once the receiver is gone.
+    let hello = extensions::get("hello").expect("loaded");
+    let request = HostRequest { method: "GET".into(), path: "/stream/many".into(), query: String::new(), headers: Vec::new(), body: Vec::new(), user: None };
+    let extensions::calls::Answer::Streamed { mut chunks, .. } = extensions::calls::handle_within(hello.clone(), Caller::default(), request, Duration::from_secs(5), Duration::from_secs(5)).await else {
+        panic!("the route is not streamed")
+    };
+    assert!(matches!(chunks.recv().await, Some(Ok(_))));
+    drop(chunks);
+    let started = Instant::now();
+    while extensions::value("hello", "cut").await?.is_none() {
+        assert!(started.elapsed() < Duration::from_secs(5), "the extension never saw the client leave");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+
+    // Eight writes a tenth of a second apart outlast the budget (300 ms) and its idle gap; the client waits
+    // a second before reading, so the guest is held by a full channel for longer than the idle gap too.
+    let began = Instant::now();
+    let paced = HostRequest { method: "GET".into(), path: "/stream/paced".into(), query: String::new(), headers: Vec::new(), body: Vec::new(), user: None };
+    let extensions::calls::Answer::Streamed { mut chunks, .. } = extensions::calls::handle_within(hello.clone(), Caller::default(), paced, Duration::from_millis(300), Duration::from_millis(300)).await else {
+        panic!("the route is not streamed")
+    };
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    let mut body = String::new();
+    while let Some(chunk) = chunks.recv().await {
+        body.push_str(std::str::from_utf8(&chunk.expect("the stream was cut")).unwrap());
+    }
+    assert_eq!(body, (0..8).map(|i| format!("tick {i}\n")).collect::<String>());
+    assert!(began.elapsed() > Duration::from_millis(800));
+
+    // One chunk, then silence: the stream is cut once the idle gap (300 ms) has passed.
+    let stall = HostRequest { method: "GET".into(), path: "/stream/stall".into(), query: String::new(), headers: Vec::new(), body: Vec::new(), user: None };
+    let extensions::calls::Answer::Streamed { mut chunks, .. } = extensions::calls::handle_within(hello.clone(), Caller::default(), stall, Duration::from_secs(5), Duration::from_millis(300)).await else {
+        panic!("the route is not streamed")
+    };
+    assert!(matches!(chunks.recv().await, Some(Ok(_))));
+    assert!(matches!(chunks.recv().await, Some(Err(error)) if error.contains("wrote nothing")));
+    app.get("/extensions/hello/api/cached").header("authorization", &guest).await.assert_ok();
     Ok(())
 }
 

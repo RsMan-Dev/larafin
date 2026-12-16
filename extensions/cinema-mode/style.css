@@ -1,0 +1,10 @@
+/* The whole label of a check box is its target: 44 px tall, the box centred in it. */
+.form-checks > .check {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+}
+.form-checks > .check > input {
+    top: 50%;
+    margin-top: -9px;
+}

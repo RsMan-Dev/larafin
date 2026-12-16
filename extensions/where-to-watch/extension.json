@@ -3,6 +3,7 @@
     "name": "Where to watch",
     "version": "1.0.0",
     "api": 1,
+    "slots": ["item.sections"],
     "description": "Shows on a movie or series page the services that offer it in your country: subscription, free, ads, rent, buy. Data from JustWatch via TMDB.",
     "permissions": ["http", "api"],
     "hooks": ["routes"],

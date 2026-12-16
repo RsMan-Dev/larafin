@@ -6,8 +6,19 @@ manifest:
       label: "收件人"
       help: "电子邮件地址，用逗号分隔"
     frequency:
+      options:
+        daily: "每天"
+        weekly: "每周"
       label: "频率"
     weekday:
+      options:
+        monday: "星期一"
+        tuesday: "星期二"
+        wednesday: "星期三"
+        thursday: "星期四"
+        friday: "星期五"
+        saturday: "星期六"
+        sunday: "星期日"
       label: "每周简报的日期"
       help: "仅每周"
     public_url:
@@ -23,3 +34,13 @@ manifest:
       label: "主题前缀"
   tasks:
     send: "发送新闻简报"
+
+mail:
+  title: "媒体库新增内容"
+  nothing: "没有新内容。"
+  movies: "电影"
+  series: "剧集"
+  albums: "专辑"
+  subject: "媒体库新增 {count} 项"
+  summary_one: "{name} — 新增 1 集"
+  summary_many: "{name} — 新增 {count} 集"

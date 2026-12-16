@@ -9,6 +9,7 @@ manifest:
       label: "Clientgeheim"
   tasks:
     sync: "Geziene titels van Trakt importeren"
+    flush: "Wachtende weergaven naar Trakt sturen"
 title: "Trakt"
 linked: "Gekoppeld: weergave wordt naar Trakt gestuurd en geziene titels worden elke zes uur geïmporteerd."
 unlinked: "Niet gekoppeld."

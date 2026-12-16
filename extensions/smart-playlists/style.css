@@ -1,0 +1,4 @@
+/* Every control of this page is a touch target: at least 44 px tall. */
+.smart-playlists .focusable {
+    min-height: 44px;
+}

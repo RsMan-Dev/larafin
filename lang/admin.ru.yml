@@ -80,6 +80,8 @@ extensions:
   title: Расширения
   none: Расширения не установлены.
   enabled: Включено
+  disabled: Выключено
+  unchanged: Без изменений
   settings: Настройки
   builtin: Встроенное
   tasks: Задачи

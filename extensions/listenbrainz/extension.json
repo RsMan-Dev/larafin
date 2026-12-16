@@ -3,6 +3,7 @@
     "name": "ListenBrainz",
     "version": "1.0.0",
     "api": 1,
+    "slots": ["settings.links", "page:listenbrainz"],
     "description": "Sends each user's music to ListenBrainz as now playing and listens, and queues what fails.",
     "permissions": ["http", "api", "admin"],
     "hooks": ["routes", "events", "tasks"],

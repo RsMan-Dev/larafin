@@ -19,9 +19,10 @@ pub struct Item {
 }
 
 impl Item {
-    /// The artist Last.fm hears: the album's artist, else the track's first artist.
+    /// The artist Last.fm hears: the track's first artist, else the album's.
     pub fn artist(&self) -> Option<&str> {
-        self.album_artist.as_deref().filter(|a| !a.is_empty()).or_else(|| self.artists.as_ref()?.first().map(String::as_str))
+        let track = self.artists.as_ref().and_then(|a| a.first()).map(String::as_str).filter(|a| !a.is_empty());
+        track.or_else(|| self.album_artist.as_deref().filter(|a| !a.is_empty()))
     }
 
     /// The length in seconds.
@@ -96,11 +97,11 @@ mod tests {
     }
 
     #[test]
-    fn the_artist_is_the_album_artist_else_the_first_artist() {
+    fn the_artist_is_the_first_artist_else_the_album_artist() {
         let both = Item { album_artist: Some("Album".into()), artists: Some(vec!["Track".into()]), ..Item::default() };
-        assert_eq!(both.artist(), Some("Album"));
-        let empty = Item { album_artist: Some(String::new()), artists: Some(vec!["Track".into(), "Other".into()]), ..Item::default() };
-        assert_eq!(empty.artist(), Some("Track"));
+        assert_eq!(both.artist(), Some("Track"));
+        let empty = Item { album_artist: Some("Album".into()), artists: Some(vec![String::new()]), ..Item::default() };
+        assert_eq!(empty.artist(), Some("Album"));
         assert_eq!(Item::default().artist(), None);
     }
 }

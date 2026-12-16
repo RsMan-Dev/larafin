@@ -105,9 +105,18 @@ pub fn collect(mut page: impl FnMut(usize) -> Result<Page, String>) -> Result<Ve
     }
 }
 
+fn cache_key(source: &Source) -> String {
+    format!("mdblist:{}", source.path())
+}
+
+/// Drops the list's cached items, so that the next fetch asks MDBList.
+pub fn forget(source: &Source) {
+    host::cache_forget(&cache_key(source));
+}
+
 /// The list's items, as cached when they are less than `TTL` old, else read from MDBList and cached.
 pub fn fetch_all(key: &str, source: &Source) -> Result<Vec<Entry>, String> {
-    cached_json(&format!("mdblist:{}", source.path()), TTL, || {
+    cached_json(&cache_key(source), TTL, || {
         collect(|offset| {
             let url = format!("{API}/{}/items?apikey={}&limit={LIMIT}&offset={offset}", source.path(), encode(key));
             parse(&host::fetch(&Request::get(&url))?.parse::<Value>()?)
@@ -158,6 +167,11 @@ mod tests {
         .unwrap();
         assert_eq!(asked, vec![0, LIMIT]);
         assert_eq!(all.len(), 2);
+    }
+
+    #[test]
+    fn a_forgotten_list_is_the_one_cached() {
+        assert_eq!(cache_key(&Source::Id("1".into())), "mdblist:lists/1");
     }
 
     #[test]

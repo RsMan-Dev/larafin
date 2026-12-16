@@ -3,6 +3,7 @@
     "name": "Smart playlists",
     "version": "1.0.0",
     "api": 1,
+    "slots": ["settings.links", "page:smart-playlists"],
     "description": "Each user's rules fill a playlist; the playlist follows the library, refreshed on every scan, each play and every six hours.",
     "permissions": ["api", "admin"],
     "hooks": ["routes", "events", "tasks"],

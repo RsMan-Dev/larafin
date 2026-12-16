@@ -80,6 +80,8 @@ extensions:
   title: 扩展
   none: 未安装任何扩展。
   enabled: 已启用
+  disabled: 已禁用
+  unchanged: 未更改
   settings: 设置
   builtin: 内置
   tasks: 任务

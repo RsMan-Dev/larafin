@@ -80,6 +80,8 @@ extensions:
   title: 拡張機能
   none: インストールされた拡張機能はありません。
   enabled: 有効
+  disabled: 無効
+  unchanged: 変更なし
   settings: 設定
   builtin: 組み込み
   tasks: タスク

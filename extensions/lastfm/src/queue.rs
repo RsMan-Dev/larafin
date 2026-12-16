@@ -66,11 +66,11 @@ fn migrate(user: &str) {
     host::delete(&legacy(user));
 }
 
-/// Sends the queue oldest first in batches of `BATCH`; a batch's keys go once `send` accepts it. An error stops, keeping the rest.
-fn send_batches<E>(user: &str, mut send: impl FnMut(&[Scrobble]) -> Result<(), E>) -> Result<(), E> {
+/// Sends the queue oldest first in batches of `BATCH`, each scrobble with its key; a batch's keys go once `send` accepts it. An error stops, keeping the rest.
+fn send_batches<E>(user: &str, mut send: impl FnMut(&[(String, Scrobble)]) -> Result<(), E>) -> Result<(), E> {
     migrate(user);
     for chunk in keys(user).chunks(BATCH) {
-        let batch: Vec<Scrobble> = chunk.iter().filter_map(|key| load(key)).collect();
+        let batch: Vec<(String, Scrobble)> = chunk.iter().filter_map(|key| load(key).map(|s| (key.clone(), s))).collect();
         if !batch.is_empty() {
             send(&batch)?;
         }
@@ -79,16 +79,34 @@ fn send_batches<E>(user: &str, mut send: impl FnMut(&[Scrobble]) -> Result<(), E
     Ok(())
 }
 
+/// After a refusal of a whole batch, sends its scrobbles one by one: the refused ones are dropped, a failure keeps the rest queued.
+fn one_by_one(entries: &[(String, Scrobble)], send: impl Fn(&Scrobble) -> Result<(), Failure>) -> Result<(), Failure> {
+    for (key, scrobble) in entries {
+        match send(scrobble) {
+            Ok(()) => {}
+            Err(stop @ (Failure::Unreachable(_) | Failure::Revoked(_))) => return Err(stop),
+            Err(refused) => host::log(LogLevel::Warn, &format!("scrobble dropped: {refused}")),
+        }
+        host::delete(key);
+    }
+    Ok(())
+}
+
 /// Sends a user's queue, oldest first. A network failure keeps the rest queued; a revoked session unlinks the account;
-/// a refusal by Last.fm drops its batch.
+/// a refusal by Last.fm drops its batch, or only its refused scrobbles when the batch has more than one.
 fn flush(settings: &Settings, user: &str, session: &str) -> Result<(), String> {
-    send_batches(user, |batch| match api::call(settings, "track.scrobble", scrobble::params(batch), Some(session)) {
-        Ok(_) => Ok(()),
-        Err(Failure::Unreachable(e)) => Err(e),
-        Err(revoked @ Failure::Revoked(_)) => Err(link::failed(user, "flush", revoked)),
-        Err(refused) => {
-            host::log(LogLevel::Warn, &format!("scrobble batch dropped: {refused}"));
-            Ok(())
+    let send = |batch: &[Scrobble]| api::call(settings, "track.scrobble", scrobble::params(batch), Some(session)).map(drop);
+    send_batches(user, |entries| {
+        let batch: Vec<Scrobble> = entries.iter().map(|(_, s)| s.clone()).collect();
+        match send(&batch) {
+            Ok(()) => Ok(()),
+            Err(Failure::Unreachable(e)) => Err(e),
+            Err(revoked @ Failure::Revoked(_)) => Err(link::failed(user, "flush", revoked)),
+            Err(Failure::Refused(_)) if entries.len() > 1 => one_by_one(entries, |s| send(std::slice::from_ref(s))).map_err(|f| link::failed(user, "flush", f)),
+            Err(refused) => {
+                host::log(LogLevel::Warn, &format!("scrobble batch dropped: {refused}"));
+                Ok(())
+            }
         }
     })
 }
@@ -174,11 +192,28 @@ mod tests {
     }
 
     #[test]
+    fn after_a_refusal_a_scrobble_drops_and_a_failure_keeps_the_rest() {
+        let entries: Vec<(String, Scrobble)> = (1..=3u64).map(|t| (format!("queue:o:{t}"), scrobble(t))).collect();
+        entries.iter().for_each(|(key, s)| host::set(key, &serde_json::to_vec(s).unwrap()));
+        let calls = std::cell::Cell::new(0);
+        let result = one_by_one(&entries, |_| {
+            calls.set(calls.get() + 1);
+            match calls.get() {
+                1 => Ok(()),
+                2 => Err(Failure::Refused("ignored".into())),
+                _ => Err(Failure::Unreachable("down".into())),
+            }
+        });
+        assert!(matches!(result, Err(Failure::Unreachable(_))));
+        assert_eq!(host::keys("queue:o:"), ["queue:o:3"]);
+    }
+
+    #[test]
     fn the_old_single_key_list_becomes_one_key_per_scrobble() {
         host::set("queue:m", &serde_json::to_vec(&[scrobble(1), scrobble(2)]).unwrap());
         let mut order = Vec::new();
         send_batches::<()>("m", |batch| {
-            order.extend(batch.iter().map(|s| s.timestamp));
+            order.extend(batch.iter().map(|(_, s)| s.timestamp));
             Ok(())
         })
         .unwrap();

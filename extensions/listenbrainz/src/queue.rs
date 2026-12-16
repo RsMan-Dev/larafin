@@ -66,11 +66,11 @@ fn migrate(user: &str) {
     host::delete(&legacy(user));
 }
 
-/// Sends the queue oldest first in batches of `BATCH`; a batch's keys go once `send` accepts it. An error stops, keeping the rest.
-fn send_batches<E>(user: &str, mut send: impl FnMut(&[Listen]) -> Result<(), E>) -> Result<(), E> {
+/// Sends the queue oldest first in batches of `BATCH`, each listen with its key; a batch's keys go once `send` accepts it. An error stops, keeping the rest.
+fn send_batches<E>(user: &str, mut send: impl FnMut(&[(String, Listen)]) -> Result<(), E>) -> Result<(), E> {
     migrate(user);
     for chunk in keys(user).chunks(BATCH) {
-        let batch: Vec<Listen> = chunk.iter().filter_map(|key| load(key)).collect();
+        let batch: Vec<(String, Listen)> = chunk.iter().filter_map(|key| load(key).map(|l| (key.clone(), l))).collect();
         if !batch.is_empty() {
             send(&batch)?;
         }
@@ -79,13 +79,28 @@ fn send_batches<E>(user: &str, mut send: impl FnMut(&[Listen]) -> Result<(), E>)
     Ok(())
 }
 
-/// Sends a user's queue, oldest first. A retry or a revoked token keeps the rest queued; a refusal drops its batch.
+/// After a refusal of a whole batch, sends its listens one by one: the refused ones are dropped, a retry or a revoked token keeps the rest queued.
+fn one_by_one(entries: &[(String, Listen)], send: impl Fn(&Listen) -> Result<(), Failure>) -> Result<(), Failure> {
+    for (key, listen) in entries {
+        match send(listen) {
+            Ok(()) => {}
+            Err(stop @ (Failure::Retry(_) | Failure::Revoked)) => return Err(stop),
+            Err(refused) => host::log(LogLevel::Warn, &format!("listen dropped: {refused}")),
+        }
+        host::delete(key);
+    }
+    Ok(())
+}
+
+/// Sends a user's queue, oldest first. A retry or a revoked token keeps the rest queued; a refusal drops its batch, or only its refused listens when the batch has more than one.
 fn flush(link: &Link, user: &str) -> Result<(), Failure> {
-    send_batches(user, |batch| {
-        let payload = batch.iter().map(|l| listen::entry(l, true)).collect();
+    let send = |listen: &Listen| api::submit(&link.token, "import", vec![listen::entry(listen, true)]);
+    send_batches(user, |entries| {
+        let payload = entries.iter().map(|(_, l)| listen::entry(l, true)).collect();
         match api::submit(&link.token, "import", payload) {
             Ok(()) => Ok(()),
             Err(stop @ (Failure::Retry(_) | Failure::Revoked)) => Err(stop),
+            Err(Failure::Failed(_)) if entries.len() > 1 => one_by_one(entries, send),
             Err(refused) => {
                 host::log(LogLevel::Warn, &format!("listens batch dropped: {refused}"));
                 Ok(())
@@ -177,11 +192,28 @@ mod tests {
     }
 
     #[test]
+    fn after_a_refusal_a_listen_drops_and_a_retry_keeps_the_rest() {
+        let entries: Vec<(String, Listen)> = (1..=3u64).map(|t| (format!("queue:o:{t}"), listen(t))).collect();
+        entries.iter().for_each(|(key, l)| host::set(key, &serde_json::to_vec(l).unwrap()));
+        let calls = std::cell::Cell::new(0);
+        let result = one_by_one(&entries, |_| {
+            calls.set(calls.get() + 1);
+            match calls.get() {
+                1 => Ok(()),
+                2 => Err(Failure::Failed("bad".into())),
+                _ => Err(Failure::Retry("down".into())),
+            }
+        });
+        assert!(matches!(result, Err(Failure::Retry(_))));
+        assert_eq!(host::keys("queue:o:"), ["queue:o:3"]);
+    }
+
+    #[test]
     fn the_old_single_key_list_becomes_one_key_per_listen() {
         host::set("queue:m", &serde_json::to_vec(&[listen(1), listen(2)]).unwrap());
         let mut order = Vec::new();
         send_batches::<()>("m", |batch| {
-            order.extend(batch.iter().map(|l| l.listened_at));
+            order.extend(batch.iter().map(|(_, l)| l.listened_at));
             Ok(())
         })
         .unwrap();

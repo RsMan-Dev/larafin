@@ -3,13 +3,20 @@ manifest:
   description: "Colours of the interface: a default theme for everyone, a choice per user, and an optional custom stylesheet."
   settings:
     default_theme:
+      options:
+        original: "Original"
+        midnight: "Midnight"
+        oled: "OLED"
+        light: "Light"
+        sepia: "Sepia"
+        high-contrast: "High contrast"
       label: "Default theme"
       help: "Applied to the users who have not chosen one"
     custom_css:
       label: "Custom CSS"
       help: "Applied to everyone, after the theme"
 title: "Theme"
-follow: "Default ({name})"
+follow: "Follow the administrator ({name})"
 failed: "The theme could not be saved."
 theme:
   original: "Original"

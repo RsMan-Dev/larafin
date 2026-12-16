@@ -263,9 +263,14 @@ fn partial(media: &Media) -> Value {
         "ProviderIds": { "AniList": media.id.to_string() },
     });
     if let Some(map) = fields.as_object_mut() {
-        map.retain(|_, value| !value.is_null());
+        map.retain(|_, value| !empty(value));
     }
     fields
+}
+
+/// Null, an empty text or an empty list: AniList has nothing there, so the local value stays.
+fn empty(value: &Value) -> bool {
+    value.is_null() || value.as_str().is_some_and(str::is_empty) || value.as_array().is_some_and(Vec::is_empty)
 }
 
 fn image(kind: &str, url: String) -> RemoteImage {
@@ -335,5 +340,14 @@ mod tests {
         assert_eq!(value["Tags"], json!(["Shounen"]));
         assert_eq!(value["Studios"], json!([{ "Name": "MAPPA" }]));
         assert_eq!(value["ProviderIds"]["AniList"], "5");
+    }
+
+    #[test]
+    fn an_empty_field_keeps_the_local_one() {
+        let media: Media = serde_json::from_str(r#"{"id":5,"title":{"native":"x"},"description":"","genres":[],"tags":[],"studios":{"nodes":[]}}"#).unwrap();
+        let value = partial(&media);
+        for field in ["Overview", "Genres", "Tags", "Studios"] {
+            assert!(value.get(field).is_none(), "{field} is sent");
+        }
     }
 }

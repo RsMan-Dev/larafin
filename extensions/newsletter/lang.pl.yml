@@ -6,8 +6,19 @@ manifest:
       label: "Odbiorcy"
       help: "Adresy e-mail, oddzielone przecinkami"
     frequency:
+      options:
+        daily: "Codziennie"
+        weekly: "Co tydzień"
       label: "Częstotliwość"
     weekday:
+      options:
+        monday: "poniedziałek"
+        tuesday: "wtorek"
+        wednesday: "środa"
+        thursday: "czwartek"
+        friday: "piątek"
+        saturday: "sobota"
+        sunday: "niedziela"
       label: "Dzień cotygodniowego biuletynu"
       help: "Tylko co tydzień"
     public_url:
@@ -23,3 +34,13 @@ manifest:
       label: "Prefiks tematu"
   tasks:
     send: "Wyślij biuletyn"
+
+mail:
+  title: "Nowości w Twojej bibliotece"
+  nothing: "Brak nowości."
+  movies: "Filmy"
+  series: "Seriale"
+  albums: "Albumy"
+  subject: "{count} nowości w Twojej bibliotece"
+  summary_one: "{name} — 1 nowy odcinek"
+  summary_many: "{name} — {count} nowe odcinki"

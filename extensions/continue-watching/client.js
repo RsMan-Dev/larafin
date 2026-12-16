@@ -13,7 +13,13 @@ export default function (host) {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ PlaybackPositionTicks: 0 }),
-                }).then(function (r) { return r.ok ? 'removed' : 'none'; });
+                }).then(function (r) {
+                    if (!r.ok) throw r.status;
+                    return 'removed';
+                }).catch(function () {
+                    host.toast(host.t('failed'), 'error');
+                    return 'none';
+                });
             },
         }]);
     });

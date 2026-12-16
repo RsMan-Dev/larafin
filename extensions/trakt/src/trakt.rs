@@ -10,6 +10,9 @@ const API: &str = "https://api.trakt.tv";
 const REDIRECT: &str = "urn:ietf:wg:oauth:2.0:oob";
 /// A token is renewed this many seconds before it expires.
 const MARGIN: u64 = 300;
+/// Tries for the renewal lock, a pause between them.
+const LOCK_TRIES: u32 = 4;
+const LOCK_PAUSE_MS: u64 = 250;
 
 #[derive(Deserialize, Default)]
 #[serde(default)]
@@ -132,23 +135,54 @@ pub fn linked_users() -> Vec<String> {
     host::keys("user:").into_iter().filter_map(|k| k.strip_prefix("user:").map(str::to_owned)).collect()
 }
 
-/// The user's access token, renewed first when it is about to expire; `None` when the user has not linked.
+/// The user's access token, renewed first when it is about to expire; `None` when the user has not linked or Trakt refused the renewal.
 pub fn access(settings: &Settings, user: &str) -> Result<Option<String>, String> {
     let Some(current) = tokens(user) else { return Ok(None) };
     if !stale(current.expires_at, now()) {
         return Ok(Some(current.access_token));
     }
-    let body = json!({ "refresh_token": current.refresh_token,"client_id": settings.client_id, "client_secret": settings.client_secret, "redirect_uri": REDIRECT, "grant_type": "refresh_token" });
-    let fresh = Tokens::from_grant(read(call(settings, "POST", "/oauth/token", None, Some(&body))?)?);
-    // Another call may have renewed the token meanwhile: the newer one is kept.
-    let kept = match tokens(user) {
-        Some(stored) if stored.expires_at > fresh.expires_at => stored,
-        _ => {
-            save(user, &fresh);
-            fresh
+    let key = format!("refresh:{user}");
+    // Another call holds the lock: it renews the tokens, so they are read again instead of renewed.
+    let owner = (0..LOCK_TRIES).find_map(|attempt| {
+        if attempt > 0 {
+            std::thread::sleep(std::time::Duration::from_millis(LOCK_PAUSE_MS));
         }
+        host::lock(&key, 30)
+    });
+    let Some(owner) = owner else {
+        return match tokens(user) {
+            Some(t) if !stale(t.expires_at, now()) => Ok(Some(t.access_token)),
+            Some(_) => Err("Trakt renewal in progress".into()),
+            None => Ok(None),
+        };
     };
-    Ok(Some(kept.access_token))
+    let renewed = renew(settings, user);
+    host::unlock(&key, &owner);
+    Ok(renewed?.map(|t| t.access_token))
+}
+
+/// Renews the tokens under the lock: a refresh token is used once, so the stored ones are read again first.
+fn renew(settings: &Settings, user: &str) -> Result<Option<Tokens>, String> {
+    let Some(current) = tokens(user) else { return Ok(None) };
+    if !stale(current.expires_at, now()) {
+        return Ok(Some(current));
+    }
+    let body = json!({ "refresh_token": current.refresh_token,"client_id": settings.client_id, "client_secret": settings.client_secret, "redirect_uri": REDIRECT, "grant_type": "refresh_token" });
+    let answer = call(settings, "POST", "/oauth/token", None, Some(&body))?;
+    if refused(answer.status, &answer.body) {
+        forget(user);
+        return Ok(None);
+    }
+    let fresh = Tokens::from_grant(read(answer)?);
+    save(user, &fresh);
+    Ok(Some(fresh))
+}
+
+/// Whether Trakt refuses the refresh token for good: a 400 or 401 whose `error` is `invalid_grant`.
+/// Any other refusal (a 401 about the client id and secret, a 5xx, a missing `error`) ends no link.
+pub fn refused(status: u16, body: &[u8]) -> bool {
+    let error = serde_json::from_slice::<Value>(body).ok().and_then(|v| v.get("error").cloned());
+    matches!(status, 400 | 401) && error.is_some_and(|e| e == "invalid_grant")
 }
 
 #[cfg(test)]
@@ -160,6 +194,18 @@ mod tests {
         assert!(!stale(1000, 600));
         assert!(stale(1000, 700));
         assert!(stale(1000, 1000));
+    }
+
+    #[test]
+    fn only_a_refusal_of_the_refresh_token_ends_the_link() {
+        assert!(refused(400, br#"{"error":"invalid_grant"}"#));
+        assert!(refused(401, br#"{"error":"invalid_grant"}"#));
+        assert!(!refused(400, b""));
+        assert!(!refused(400, br#"{"error":"invalid_request"}"#));
+        assert!(!refused(401, b""));
+        assert!(!refused(401, br#"{"error":"invalid_client"}"#));
+        assert!(!refused(500, br#"{"error":"invalid_grant"}"#));
+        assert!(!refused(429, b"") && !refused(500, b"") && !refused(200, b""));
     }
 
     #[test]

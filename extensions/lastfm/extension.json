@@ -3,6 +3,7 @@
     "name": "Last.fm",
     "version": "1.0.0",
     "api": 1,
+    "slots": ["settings.links", "page:lastfm"],
     "description": "Sends each user's music to Last.fm as now playing and scrobbles, queues what fails, and marks as favourites the tracks they loved there.",
     "permissions": ["http", "api", "admin"],
     "hooks": ["routes", "events", "tasks"],
@@ -13,7 +14,7 @@
     ],
     "disabled_by_default": true,
     "settings": [
-        { "key": "api_key", "label": "API key", "kind": "text", "default": "", "help": "Of a Last.fm API application" },
+        { "key": "api_key", "label": "API key", "kind": "secret", "default": "", "help": "Of a Last.fm API application" },
         { "key": "shared_secret", "label": "Shared secret", "kind": "secret", "default": "" }
     ]
 }

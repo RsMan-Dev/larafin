@@ -81,11 +81,15 @@ pub const CULTURE_KEY: &str = "jellyfin:culture";
 
 /// The request's first `Accept-Language` tag, like Jellyfin 12's request localization, else the server's culture.
 pub async fn culture(request: &laravel::prelude::Request) -> laravel::Result<String> {
-    let asked = request.header("accept-language").and_then(|h| h.split([',', ';']).next()).map(str::trim).filter(|t| !t.is_empty() && *t != "*");
-    match asked {
+    match request.header("accept-language").and_then(accepted) {
         Some(tag) => Ok(tag.to_owned()),
         None => server_culture().await,
     }
+}
+
+/// The first tag of an `Accept-Language` value, unless it is empty or `*`.
+pub fn accepted(header: &str) -> Option<&str> {
+    header.split([',', ';']).next().map(str::trim).filter(|t| !t.is_empty() && *t != "*")
 }
 
 /// Kept in process memory until the system section is saved: item details and playback ask for it on every request.

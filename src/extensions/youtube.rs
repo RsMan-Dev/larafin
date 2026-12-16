@@ -11,10 +11,12 @@ const FOLDER: &str = "youtube";
 /// A failed video is tried again after a day: it may come back, yt-dlp may be updated. Until then a video YouTube says is
 /// gone is missing, and one yt-dlp could not fetch for another reason is left to the embed.
 const RETRY: Duration = Duration::from_secs(86_400);
+/// A search yt-dlp could not run (rate limit, network) is tried again within the hour.
+const SEARCH_ERROR_RETRY: Duration = Duration::from_secs(3_600);
 const MAX_BYTES: u64 = 2 << 30;
 const TIMEOUT: Duration = Duration::from_secs(120);
 /// Merging the two streams copies them: no encoding, a fraction of a second of CPU.
-const FORMAT: &str = "bv*[height<=720][vcodec^=avc1]+ba[ext=m4a]/b[ext=mp4][height<=720]/b[ext=mp4]";
+const FORMAT: &str = "bv*[height<=720][vcodec^=avc1]+ba[ext=m4a]/b[ext=mp4][height<=720]";
 
 /// One yt-dlp at a time for the whole server: cards passed over in a row would otherwise start a burst YouTube rate-limits.
 static TURN: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
@@ -137,16 +139,23 @@ pub async fn search(item: &str, titles: Vec<String>, query: String) -> Found {
             return Found::Missing;
         }
     }
+    let failed = dir.join(format!("{item}.error"));
+    if tokio::fs::metadata(&failed).await.and_then(|m| m.modified()).is_ok_and(|at| at.elapsed().is_ok_and(|age| age < SEARCH_ERROR_RETRY)) {
+        return Found::Missing;
+    }
     let running = format!("youtube-search:{item}");
     if super::RUNNING.lock().unwrap().insert(running.clone()) {
         laravel::task::spawn(async move {
             let _running = super::Running(running);
-            let key = find(&titles, &query).await.unwrap_or_else(|error| {
-                tracing::warn!(%error, "YouTube search failed");
-                None
-            });
+            let found = find(&titles, &query).await;
             drop(tokio::fs::create_dir_all(&dir).await);
-            drop(tokio::fs::write(&file, key.unwrap_or_default()).await);
+            match found {
+                Ok(key) => drop(tokio::fs::write(&file, key.unwrap_or_default()).await),
+                Err(error) => {
+                    tracing::warn!(%error, "YouTube search failed");
+                    drop(tokio::fs::write(&failed, b"").await);
+                }
+            }
         });
     }
     Found::Coming
@@ -229,6 +238,11 @@ mod tests {
         assert!(super::valid("nt072CQk-FU"));
         assert!(!super::valid("../etc/pass"));
         assert!(!super::valid("short"));
+    }
+
+    #[test]
+    fn every_fallback_of_the_format_stays_within_720p() {
+        assert!(super::FORMAT.split('/').all(|alternative| alternative.contains("[height<=720]")));
     }
 
     #[test]

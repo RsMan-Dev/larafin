@@ -1,6 +1,6 @@
 //! The signed-in user's link to Simkl, by Simkl's PIN: the code is shown to the user, and the pending one is kept here.
 
-use larafin_sdk::{Response, encode, host};
+use larafin_sdk::{LogLevel, Response, encode, host};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
@@ -58,7 +58,16 @@ pub fn poll(settings: &Settings, user: &str) -> Result<Response, String> {
         return Ok(Response::text(410, "the code expired"));
     }
     let path = format!("/oauth/pin/{}?client_id={}", encode(&waiting.user_code), encode(&settings.client_id));
-    let answer = simkl::call(settings, "GET", &path, None, None)?;
+    let answer = match simkl::call(settings, "GET", &path, None, None) {
+        Ok(answer) => answer,
+        Err(e) => {
+            host::log(LogLevel::Warn, &format!("poll: {e}"));
+            return Ok(awaiting());
+        }
+    };
+    if simkl::retried(answer.status) {
+        return Ok(awaiting());
+    }
     if answer.status != 200 {
         host::delete(&pending_key(user));
         return Ok(Response::text(502, &format!("Simkl HTTP {}", answer.status)));
@@ -69,8 +78,13 @@ pub fn poll(settings: &Settings, user: &str) -> Result<Response, String> {
             host::delete(&pending_key(user));
             Ok(Response::json(&json!({ "pending": false })))
         }
-        None => Ok(Response::json(&json!({ "pending": true }))),
+        None => Ok(awaiting()),
     }
+}
+
+/// The answer while the code is still awaited: a network failure or a rate limit or 5xx from Simkl does not end the attempt.
+fn awaiting() -> Response {
+    Response::json(&json!({ "pending": true }))
 }
 
 /// Forgets the token and the marks waiting for it here; Simkl has no revocation, so the token stays valid there.

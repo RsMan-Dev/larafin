@@ -39,10 +39,13 @@ export default function (host) {
         const number = Object.assign(tag('input', '', 'focusable'), { type: 'number', min: 0, max: 5, step: 1, value: saved.trailers });
         const unwatched = Object.assign(tag('input', '', 'focusable'), { type: 'checkbox', checked: saved.unwatched_only });
         const episodes = Object.assign(tag('input', '', 'focusable'), { type: 'checkbox', checked: saved.episodes });
-        const choices = [].concat(sets.map((s) => [s.Id, s.Name]), folders.map((f) => [f.ItemId, f.Name]));
-        if (saved.preroll_parent && !choices.some((c) => c[0] === saved.preroll_parent)) choices.push([saved.preroll_parent, saved.preroll_parent]);
+        const groups = [
+            [t('collections'), sets.map((s) => [s.Id, s.Name])],
+            [t('libraries'), folders.map((f) => [f.ItemId, f.Name])],
+        ];
         const select = tag('select', '', 'focusable');
-        select.append(new Option(t('none'), ''), ...choices.map(([id, name]) => new Option(name, id)));
+        select.append(new Option(t('none'), ''), ...groups.filter(([, items]) => items.length).map(([label, items]) => optgroup(label, items)));
+        if (saved.preroll_parent && !groups.some(([, items]) => items.some(([id]) => id === saved.preroll_parent))) select.append(new Option(saved.preroll_parent, saved.preroll_parent));
         select.value = saved.preroll_parent;
 
         const save = Object.assign(tag('button', t('save'), 'btn'), { type: 'button' });
@@ -68,6 +71,12 @@ export default function (host) {
         grid.append(field(t('trailers'), number), checks, field(t('preroll'), select, tag('small', t('prerollHelp'))), actions, note);
         box.append(tag('p', t('help'), 'text-soft'), grid);
     }
+}
+
+function optgroup(label, items) {
+    const group = Object.assign(document.createElement('optgroup'), { label });
+    group.append(...items.map(([id, name]) => new Option(name, id)));
+    return group;
 }
 
 function field(text, ...controls) {

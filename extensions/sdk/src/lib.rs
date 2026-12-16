@@ -57,7 +57,7 @@ pub trait Extension {
     fn check_password(_name: String, _password: String) -> Result<Option<bool>, String> {
         Ok(None)
     }
-    fn playback_start(_item: String, _user: String) -> PlaybackDecision {
+    fn playback_start(_item: String, _user: String, _device: Option<String>) -> PlaybackDecision {
         PlaybackDecision::Allow
     }
     fn intros(_item: String, _user: String) -> Result<Vec<String>, String> {
@@ -105,8 +105,8 @@ impl<T: Extension> Guest for Adapter<T> {
     fn check_password(name: String, password: String) -> Result<Option<bool>, String> {
         T::check_password(name, password)
     }
-    fn playback_start(item: String, user: String) -> PlaybackDecision {
-        T::playback_start(item, user)
+    fn playback_start(item: String, user: String, device: Option<String>) -> PlaybackDecision {
+        T::playback_start(item, user, device)
     }
     fn intros(item: String, user: String) -> Result<Vec<String>, String> {
         T::intros(item, user)
@@ -135,6 +135,22 @@ impl Response {
 
     pub fn text(status: u16, text: &str) -> Self {
         Self::new(status, "text/plain; charset=utf-8", text.as_bytes().to_vec())
+    }
+
+    /// A 200 body written in chunks by `write` while the route runs: the head goes out first, the chunks follow,
+    /// and the response returned here is not sent.
+    pub fn stream(content_type: &str, write: impl FnOnce(&mut Writer)) -> Self {
+        Self::stream_with(&[("content-type", content_type)], write)
+    }
+
+    /// As [`Response::stream`], with the head's headers as given, such as a download's `content-disposition`.
+    pub fn stream_with(headers: &[(&str, &str)], write: impl FnOnce(&mut Writer)) -> Self {
+        let headers: Vec<(String, String)> = headers.iter().map(|(n, v)| (n.to_string(), v.to_string())).collect();
+        if let Err(e) = host::stream_open(200, &headers) {
+            return Self::text(500, &e);
+        }
+        write(&mut Writer);
+        Response { status: 200, headers, body: Vec::new() }
     }
 
     pub fn json<T: serde::Serialize>(value: &T) -> Self {
@@ -199,6 +215,22 @@ impl Request {
     pub fn accept_msgpack(self) -> Self {
         self.with_header("accept", "application/msgpack")
     }
+}
+
+/// Writes the chunks of a streamed body, see [`Response::stream`].
+pub struct Writer;
+
+impl Writer {
+    /// Sends `chunk` now, waiting while the client is behind; an error once the client has gone.
+    pub fn write(&mut self, chunk: &[u8]) -> Result<(), String> {
+        host::body_write(chunk)
+    }
+}
+
+/// The text of `key` in the request's language, with `{name}` replaced by the parameters; the key when none has it.
+pub fn t(key: &str, params: &[(&str, &str)]) -> String {
+    let params: Vec<(String, String)> = params.iter().map(|(name, value)| (name.to_string(), value.to_string())).collect();
+    host::translate(key, &params, None)
 }
 
 /// The extension's settings, as the admin saved them over the manifest's defaults.

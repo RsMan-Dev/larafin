@@ -79,10 +79,18 @@ impl Extension for MdbList {
                 store::delete(id);
                 Response::text(204, "")
             }
-            ("POST", ["sync"]) => match host::start_task("sync") {
-                Ok(()) => Response::text(202, ""),
-                Err(e) => Response::text(502, &e),
-            },
+            ("POST", ["sync"]) => {
+                // The button asks MDBList again; only the scheduled sync may reuse the cached items.
+                for list in store::all() {
+                    if let Some(source) = Source::parse(&list.source) {
+                        api::forget(&source);
+                    }
+                }
+                match host::start_task("sync") {
+                    Ok(()) => Response::text(202, ""),
+                    Err(e) => Response::text(502, &e),
+                }
+            }
             _ => Response::text(404, "not found"),
         }
     }

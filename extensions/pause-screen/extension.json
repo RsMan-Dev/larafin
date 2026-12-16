@@ -3,6 +3,7 @@
     "name": "Pause screen",
     "version": "1.0.0",
     "api": 1,
+    "slots": ["settings.links", "player.overlay", "page:pause-screen"],
     "description": "Shows a dark veil over the picture when the video stays paused: title and logo, year, runtime, expected end time, rating, genres and overview. Gone at resume, on a mouse movement or a key press.",
     "permissions": ["api"]
 }

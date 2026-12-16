@@ -1,6 +1,6 @@
 //! Playback as Simkl hears it: a movie or episode played to the end is marked as watched, the rest is left alone.
 
-use larafin_sdk::cached_json;
+use larafin_sdk::{cached_json, host};
 use serde_json::{Value, json};
 
 use crate::jellyfin::{self, Item};
@@ -12,6 +12,23 @@ const DAY: u32 = 24 * 3600;
 /// The ids of a show, kept a day: each of its episodes asks for them.
 fn show_ids(id: &str) -> Result<Ids, String> {
     cached_json(&format!("show:{id}"), DAY, || Ok(Ids::of(&jellyfin::item(id)?.provider_ids)))
+}
+
+/// The mark of an item sent for a user, kept a day: a second stop past the watched share sends nothing.
+fn sent_key(user: &str, item_id: &str) -> String {
+    format!("sent:{user}:{item_id}")
+}
+
+/// The claim on an item while its send is in flight, a minute at most: a stop meanwhile sends nothing.
+fn busy_key(user: &str, item_id: &str) -> String {
+    format!("busy:{user}:{item_id}")
+}
+
+const SENDING: u32 = 60;
+
+/// Whether a mark goes to Simkl: not once it was sent, and not while another stop holds its claim.
+fn claimed(sent: bool, claim: impl FnOnce() -> bool) -> bool {
+    !sent && claim()
 }
 
 /// Share of the length, in percent, that counts as watched to the end.
@@ -47,7 +64,16 @@ pub fn mark(settings: &Settings, user: &str, item_id: &str, position_ticks: u64)
         _ => None,
     };
     let Some(body) = body(&item, show.as_ref(), &iso(now())) else { return Ok(()) };
-    match simkl::send_history(settings, &token, &body) {
+    let (sent, busy) = (sent_key(user, item_id), busy_key(user, item_id));
+    if !claimed(host::cache_get(&sent).is_some(), || host::cache_add(&busy, "1", SENDING)) {
+        return Ok(());
+    }
+    let outcome = simkl::send_history(settings, &token, &body);
+    if matches!(outcome, Outcome::Sent) {
+        host::cache_put(&sent, "1", DAY);
+    }
+    host::cache_forget(&busy);
+    match outcome {
         Outcome::Sent => Ok(()),
         Outcome::Retry(e) => {
             queue::push(user, body);
@@ -110,6 +136,19 @@ mod tests {
         assert!(watched(90, 100));
         assert!(!watched(89, 100));
         assert!(!watched(1, 0));
+    }
+
+    #[test]
+    fn a_mark_is_claimed_per_user_and_item() {
+        assert_ne!(sent_key("a", "1"), sent_key("b", "1"));
+        assert_ne!(sent_key("a", "1"), sent_key("a", "2"));
+    }
+
+    #[test]
+    fn a_mark_is_sent_once_and_never_while_another_stop_claims_it() {
+        assert!(claimed(false, || true));
+        assert!(!claimed(false, || false));
+        assert!(!claimed(true, || panic!("no claim once sent")));
     }
 
     #[test]
