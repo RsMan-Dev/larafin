@@ -63,7 +63,7 @@ export default function (host) {
             );
         };
 
-        const checks = tag('div', '', 'form-checks');
+        const checks = tag('div', '', 'form-checks cinema-checks');
         checks.append(check(unwatched, t('unwatchedOnly')), check(episodes, t('episodes')));
         const actions = tag('div', '', 'form-actions');
         actions.append(save);

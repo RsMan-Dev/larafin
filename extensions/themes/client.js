@@ -38,7 +38,7 @@ export default async function (host) {
         return () => link.remove();
     });
     function settings(view) {
-        const el = tag('div', '', 'mx-auto max-w-2xl px-4 py-6');
+        const el = tag('div', '', 'mx-auto max-w-2xl px-4 py-6 themes-page');
         view.append(el);
         el.append(tag('h1', host.t('title'), 'section-title'));
         const box = tag('section', '', 'contents');
