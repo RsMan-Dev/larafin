@@ -93,6 +93,22 @@ async fn refresh_with_replace_all_metadata_asks_tmdb_again(app: Application) -> 
     Ok(())
 }
 
+#[laravel::test]
+async fn replace_all_metadata_empties_the_tags_and_studios_not_locked(app: Application) -> laravel::Result<()> {
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let t = token(&app, &admin).await;
+    let movie = create!(Item { kind: "Movie", name: "Frieren", sort_name: "frieren", tags: Some(LazyJson::from(vec!["Isekai".to_owned()])), studios: Some(LazyJson::from(vec!["Madhouse".to_owned()])) }).await?;
+    let locked = create!(Item { kind: "Movie", name: "Frieren", sort_name: "frieren", tags: Some(LazyJson::from(vec!["Isekai".to_owned()])), locked_fields: Some(LazyJson::from(vec!["Tags".to_owned()])) }).await?;
+    app.post(format!("/Items/{}/Refresh?ReplaceAllMetadata=true", movie.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_no_content();
+    app.post(format!("/Items/{}/Refresh?ReplaceAllMetadata=true", locked.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_no_content();
+    let movie = Item::find(movie.id).await?.unwrap();
+    assert!(movie.tags.as_ref().is_none_or(|t| t.value().is_empty()));
+    assert!(movie.studios.as_ref().is_none_or(|s| s.value().is_empty()));
+    let locked = Item::find(locked.id).await?.unwrap();
+    assert_eq!(locked.tags.as_ref().map(|t| t.value().clone()), Some(vec!["Isekai".to_owned()]));
+    Ok(())
+}
+
 #[laravel::test(app = tmdb_app)]
 async fn a_failed_person_photo_keeps_the_person_without_image(app: Application) -> laravel::Result<()> {
     let http = client::fake()

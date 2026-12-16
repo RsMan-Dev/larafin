@@ -34,6 +34,12 @@ pub struct RefreshItem {
 #[job(timeout = 30.minutes())]
 impl RefreshItem {
     async fn handle(self, transcoding: Section<Transcoding>, tmdb: Section<Tmdb>, server: Section<Server>) -> laravel::Result<()> {
+        if self.replace_all_metadata {
+            clear_tags_and_studios(self.item_id).await?;
+            if tmdb.key.is_none() {
+                tracing::warn!(item = %self.item_id, "TMDB key missing, metadata not replaced from TMDB");
+            }
+        }
         if self.replace_all_metadata && tmdb.key.is_some()
             && let Err(e) = identify(self.item_id, &tmdb, &server, self.replace_all_images).await {
                 tracing::warn!(item = %self.item_id, error = ?e, "TMDB refresh failed");
@@ -82,6 +88,18 @@ impl RefreshItem {
         local_metadata::save(self.item_id).await;
         Ok(())
     }
+}
+
+/// `ReplaceAllMetadata` empties the tags and studios that are not locked, so the providers and extensions write them again.
+async fn clear_tags_and_studios(id: Uuid) -> laravel::Result<()> {
+    let Some(mut item) = Item::find(id).await? else { return Ok(()) };
+    if !item.locked("Tags") {
+        item.update().tags(Some(LazyJson::from(Vec::<String>::new()))).await?;
+    }
+    if !item.locked("Studios") {
+        item.update().studios(Some(LazyJson::from(Vec::<String>::new()))).await?;
+    }
+    Ok(())
 }
 
 /// `metadata`: the fields and images the extensions give the item, after the providers.
