@@ -33,13 +33,12 @@ struct Spec {
     name: &'static str,
     key: &'static str,
     job: &'static str,
-    description: &'static str,
     category: &'static str,
     triggers: &'static [Trigger],
 }
 
 const fn spec(id: &'static str, name: &'static str, key: &'static str, job: &'static str, category: &'static str, triggers: &'static [Trigger]) -> Spec {
-    Spec { id, name, key, job, description: "", category, triggers }
+    Spec { id, name, key, job, category, triggers }
 }
 
 const LIBRARY: &str = "TasksLibraryCategory";
@@ -62,14 +61,10 @@ const TASKS: [Spec; 20] = [
     spec("PluginUpdates", "TaskUpdatePlugins", "PluginUpdates", "RunTask", "TasksApplicationCategory", STARTUP_AND_DAY),
     spec("scan", "TaskRefreshLibrary", "RefreshLibrary", "ScanLibrary", LIBRARY, &[Trigger::IntervalTrigger { interval_ticks: 12 * HOUR, max_runtime_ticks: None }]),
     spec("KeyframeExtraction", "TaskKeyframeExtractor", "KeyframeExtraction", "RunTask", LIBRARY, &[]),
-    // Jellyfin leaves the guide task untranslated; an unknown key reads as itself.
-    Spec { description: "Downloads channel information from live tv services.", ..spec("guide", "Refresh Guide", "RefreshGuide", "RefreshGuide", "Live TV", DAY) },
+    spec("guide", "TaskRefreshGuide", "RefreshGuide", "RefreshGuide", "TasksLiveTvCategory", DAY),
     spec("RefreshInternetChannels", "TaskRefreshChannels", "RefreshInternetChannels", "RunTask", "TasksChannelsCategory", DAY),
     spec("DownloadLyrics", "TaskDownloadMissingLyrics", "DownloadLyrics", "RunTask", LIBRARY, DAY),
-    Spec {
-        description: "Checks TheMovieDb for newly announced episodes and creates virtual entries for unaired and missing episodes, according to the TMDb plugin settings. When both options are disabled, removes any virtual entries previously created.",
-        ..spec("TmdbRefreshUpcomingEpisodes", "TaskTmdbRefreshUpcomingEpisodes", "TmdbRefreshUpcomingEpisodes", "RunTask", LIBRARY, &[Trigger::IntervalTrigger { interval_ticks: 168 * HOUR, max_runtime_ticks: None }])
-    },
+    spec("TmdbRefreshUpcomingEpisodes", "TaskTmdbRefreshUpcomingEpisodes", "TmdbRefreshUpcomingEpisodes", "RunTask", LIBRARY, &[Trigger::IntervalTrigger { interval_ticks: 168 * HOUR, max_runtime_ticks: None }]),
     spec("trickplay", "TaskRefreshTrickplayImages", "RefreshTrickplayImages", "GenerateTrickplay", LIBRARY, &[Trigger::DailyTrigger { time_of_day_ticks: 3 * HOUR, max_runtime_ticks: None }]),
     spec("MoveTrickplayImages", "TaskMoveTrickplayImages", "MoveTrickplayImages", "RunTask", MAINTENANCE, &[]),
     spec("DownloadSubtitles", "TaskDownloadMissingSubtitles", "DownloadSubtitles", "RunTask", LIBRARY, DAY),
@@ -254,11 +249,10 @@ fn of_task(payload: &str, id: &str, job: &str) -> bool {
 
 /// `Running` while the task's jobs wait in the queue or its `RunTask` works; `Cancelling` once stopped meanwhile.
 async fn task(id: &str, stored: &TaskState, server: &Server) -> laravel::Result<ScheduledTask> {
-    let &Spec { id, name, key, job, description, category, triggers } = describe(id)?;
-    let description = match description {
-        "" if name == "TaskCleanLogs" => strings::server("TaskCleanLogsDescription", &[&section("system", server).await?["LogFileRetentionDays"].to_string()]).await?,
-        "" => strings::server(&format!("{name}Description"), &[]).await?,
-        text => text.to_owned(),
+    let &Spec { id, name, key, job, category, triggers } = describe(id)?;
+    let description = match name {
+        "TaskCleanLogs" => strings::server("TaskCleanLogsDescription", &[&section("system", server).await?["LogFileRetentionDays"].to_string()]).await?,
+        _ => strings::server(&format!("{name}Description"), &[]).await?,
     };
     let (name, category) = (strings::server(name, &[]).await?, strings::server(category, &[]).await?);
     let progress: Option<f64> = laravel::cache::get(&task_work::progress_key(id)).await?;
