@@ -413,6 +413,11 @@ impl Drop for Running {
     }
 }
 
+/// Whether a task is running, by its progress key `extension:<id>:<name>`.
+pub fn running(progress: &str) -> bool {
+    RUNNING.lock().unwrap().contains(progress)
+}
+
 /// Runs one of an extension's tasks to its end, its progress kept as the scheduled tasks keep theirs.
 pub async fn run_task(extension: Arc<Extension>, name: String) {
     let progress = format!("extension:{}:{name}", extension.manifest.id);

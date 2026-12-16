@@ -287,3 +287,28 @@ async fn trickplay_runs_only_for_libraries_that_enable_it(app: Application) -> l
     assert_eq!(queue.pushed::<app::jobs::GenerateTrickplay>().iter().map(|p| p.job().item_id).collect::<Vec<_>>(), [ids[0]]);
     Ok(())
 }
+
+/// An enabled extension with a task of its own, its folder apart from the other tests' ones.
+fn extension_app() -> Application {
+    let root = root("extensions");
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(root.join("stats")).unwrap();
+    std::fs::write(root.join("stats/extension.json"), r#"{ "id": "stats", "name": "Stats", "version": "1.0.0", "api": 1, "hooks": ["tasks"], "tasks": [{ "name": "purge", "title": "Delete the old plays", "hours": 24 }] }"#).unwrap();
+    std::fs::copy(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/extensions/hello.wasm"), root.join("stats/server.wasm")).unwrap();
+    app::testing::configure().with_envs([("EXTENSIONS_ROOT", root.to_str().unwrap())]).create()
+}
+
+#[laravel::test(app = extension_app)]
+async fn an_extension_task_is_listed_under_its_extension(app: Application) -> laravel::Result<()> {
+    let auth = admin_auth(&app).await;
+    app::extensions::unload_all().await;
+    app::extensions::load_all().await?;
+    let tasks = app.get("/ScheduledTasks").header("authorization", &auth).await.assert_ok().json();
+    let task = tasks.as_array().unwrap().iter().find(|t| t["Key"] == "extension:stats:purge").unwrap().clone();
+    assert_eq!((task["Name"].as_str(), task["Category"].as_str(), task["State"].as_str()), (Some("Delete the old plays"), Some("Stats"), Some("Idle")));
+    assert_eq!(task["Triggers"][0]["Type"], "IntervalTrigger");
+    let id = task["Id"].as_str().unwrap();
+    assert_eq!(status(&app, &auth, id).await["Name"], "Delete the old plays");
+    app::extensions::unload_all().await;
+    Ok(())
+}

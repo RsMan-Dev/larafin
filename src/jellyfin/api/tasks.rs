@@ -2,6 +2,7 @@
 //! runs as one `RunTask` job (see `task_work`), which keeps its progress and outcome.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use laravel::config::Section;
@@ -13,7 +14,9 @@ use serde::{Deserialize, Serialize};
 
 use super::dashboard::{save, section};
 use crate::config::server::Server;
+use crate::extensions::{self, Extension, TaskSpec};
 use crate::jellyfin::defaults;
+use crate::jellyfin::resources;
 use crate::jellyfin::strings;
 use crate::jobs::task_work::{self, Outcome};
 use crate::jobs::{GenerateTrickplay, RefreshGuide, RunTask, ScanLibrary};
@@ -113,7 +116,7 @@ pub struct ScheduledTask {
     name: String,
     state: &'static str,
     id: String,
-    key: &'static str,
+    key: String,
     category: String,
     description: String,
     is_hidden: bool,
@@ -131,7 +134,7 @@ struct LastResult {
     #[serde(flatten)]
     outcome: Outcome,
     name: String,
-    key: &'static str,
+    key: String,
     id: String,
 }
 
@@ -277,16 +280,73 @@ async fn task(id: &str, stored: &TaskState, server: &Server) -> laravel::Result<
     };
     let outcome = match job {
         "RunTask" => laravel::cache::get::<Outcome>(&task_work::outcome_key(id)).await?,
-        _ => stored.last_run.get(id).copied().and_then(|s| laravel::time::Timestamp::from_second(s).ok()).map(|at| Outcome {
-            start_time_utc: at.to_string(),
-            end_time_utc: at.to_string(),
-            status: "Completed".to_owned(),
-            error_message: None,
-        }),
+        _ => completed(stored.last_run.get(id).copied()),
     };
-    let last_execution_result = outcome.map(|outcome| LastResult { outcome, name: name.clone(), key, id: public_id(key) });
+    let last_execution_result = outcome.map(|outcome| LastResult { outcome, name: name.clone(), key: key.to_owned(), id: public_id(key) });
     let current_progress_percentage = progress.filter(|_| queued);
-    Ok(ScheduledTask { name, state, id: public_id(key), key, category, description, is_hidden, triggers, current_progress_percentage, last_execution_result })
+    Ok(ScheduledTask { name, state, id: public_id(key), key: key.to_owned(), category, description, is_hidden, triggers, current_progress_percentage, last_execution_result })
+}
+
+/// The last start of a task that queues jobs (or an extension's last run), shown as both its times.
+fn completed(last: Option<i64>) -> Option<Outcome> {
+    last.and_then(|s| laravel::time::Timestamp::from_second(s).ok()).map(|at| Outcome {
+        start_time_utc: at.to_string(),
+        end_time_utc: at.to_string(),
+        status: "Completed".to_owned(),
+        error_message: None,
+    })
+}
+
+/// An extension's task as the list shows it: its key is `extension:<id>:<name>`, its category the extension's name.
+fn extension_key(extension: &str, name: &str) -> String {
+    format!("extension:{extension}:{name}")
+}
+
+/// The enabled extensions' tasks, in the order of their manifests.
+fn extension_tasks() -> Vec<(Arc<Extension>, TaskSpec)> {
+    let mut tasks = Vec::new();
+    for extension in extensions::with_hook("tasks") {
+        for spec in extension.manifest.tasks.clone() {
+            tasks.push((extension.clone(), spec));
+        }
+    }
+    tasks
+}
+
+fn find_extension_task(id: &str) -> Option<(Arc<Extension>, TaskSpec)> {
+    let id = id.to_ascii_lowercase().replace('-', "");
+    extension_tasks().into_iter().find(|(e, t)| public_id(&extension_key(&e.manifest.id, &t.name)) == id)
+}
+
+/// The name and category come from the extension's texts in the request's language, else from its manifest.
+async fn extension_info(extension: &Extension, spec: &TaskSpec) -> laravel::Result<ScheduledTask> {
+    let culture = resources::server_culture().await?;
+    let texts = extension.strings.get(culture.split('-').next().unwrap_or("en"));
+    let text = |path: &str| texts.and_then(|t| t.pointer(path)).and_then(|v| v.as_str()).map(str::to_owned);
+    let name = text(&format!("/manifest/tasks/{}", spec.name)).unwrap_or_else(|| if spec.title.is_empty() { spec.name.clone() } else { spec.title.clone() });
+    let category = text("/manifest/name").unwrap_or_else(|| extension.manifest.name.clone());
+    let key = extension_key(&extension.manifest.id, &spec.name);
+    let progress: Option<f64> = laravel::cache::get(&task_work::progress_key(&key)).await?;
+    let queued = extensions::running(&key);
+    let triggers = match spec.hours {
+        0 => Vec::new(),
+        hours => vec![Trigger::IntervalTrigger { interval_ticks: i64::from(hours) * HOUR, max_runtime_ticks: None }],
+    };
+    let last = extensions::value(&extension.manifest.id, &format!(":ran:{}", spec.name)).await?.and_then(|b| String::from_utf8(b).ok()?.parse::<i64>().ok());
+    let outcome = completed(last);
+    let last_execution_result = outcome.map(|outcome| LastResult { outcome, name: name.clone(), key: key.clone(), id: public_id(&key) });
+    Ok(ScheduledTask {
+        name,
+        state: if queued { "Running" } else { "Idle" },
+        id: public_id(&key),
+        key,
+        category,
+        description: String::new(),
+        is_hidden: false,
+        triggers: Shown::Saved(triggers),
+        current_progress_percentage: progress.filter(|_| queued),
+        last_execution_result,
+    })
 }
 
 #[laravel::query]
@@ -302,7 +362,10 @@ pub struct Filter {
 pub async fn index(Authenticated(me): Authenticated<User>, Query(filter): Query<Filter>, server: Section<Server>) -> laravel::Result<Json<Vec<ScheduledTask>>> {
     me.authorize(AdminPolicy::manage, ()).await?;
     let stored = load_state(&server).await?;
-    let tasks = laravel::stream::iter(TASKS.map(|spec| task(spec.id, &stored, &server))).buffered(TASKS.len()).try_collect::<Vec<_>>().await?;
+    let mut tasks = laravel::stream::iter(TASKS.map(|spec| task(spec.id, &stored, &server))).buffered(TASKS.len()).try_collect::<Vec<_>>().await?;
+    for (extension, spec) in extension_tasks() {
+        tasks.push(extension_info(&extension, &spec).await?);
+    }
     // Every task is enabled, as in Jellyfin.
     let list = tasks.into_iter().filter(|task| filter.is_hidden.is_none_or(|h| h == task.is_hidden) && filter.is_enabled).collect();
     Ok(Json(list))
@@ -311,12 +374,19 @@ pub async fn index(Authenticated(me): Authenticated<User>, Query(filter): Query<
 /// `GET /ScheduledTasks/{id}`
 pub async fn show(Authenticated(me): Authenticated<User>, Params(id): Params<String>, server: Section<Server>) -> laravel::Result<Json<ScheduledTask>> {
     me.authorize(AdminPolicy::manage, ()).await?;
+    if let Some((extension, spec)) = find_extension_task(&id) {
+        return Ok(Json(extension_info(&extension, &spec).await?));
+    }
     Ok(Json(task(&id, &load_state(&server).await?, &server).await?))
 }
 
 /// `POST /ScheduledTasks/Running/{id}`
 pub async fn run(Authenticated(me): Authenticated<User>, Params(id): Params<String>, server: Section<Server>) -> laravel::Result<NoContent> {
     me.authorize(AdminPolicy::manage, ()).await?;
+    if let Some((extension, spec)) = find_extension_task(&id) {
+        laravel::task::spawn(extensions::run_task(extension, spec.name));
+        return Ok(NoContent);
+    }
     let id = describe(&id)?.id;
     start(id).await?;
     let mut stored = load_state(&server).await?;

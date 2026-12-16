@@ -81,17 +81,19 @@ export default function Tasks() {
                                     {(trigger, i) => (
                                         <li class="flex items-center justify-between space-x-2 text-sm">
                                             <span>{triggerLabel(trigger)}</span>
-                                            <button
-                                                type="button"
-                                                class="icon"
-                                                data-nav
-                                                aria-label={t('admin.tasks.removeTrigger')}
-                                                onClick={() =>
-                                                    act(Tasks_triggers({ path: { taskId: task().Id }, body: task().Triggers.filter((_, j) => j !== i()) }))
-                                                }
-                                            >
-                                                <Icon name="delete" />
-                                            </button>
+                                            <Show when={!task().Key.startsWith('extension:')}>
+                                                <button
+                                                    type="button"
+                                                    class="icon"
+                                                    data-nav
+                                                    aria-label={t('admin.tasks.removeTrigger')}
+                                                    onClick={() =>
+                                                        act(Tasks_triggers({ path: { taskId: task().Id }, body: task().Triggers.filter((_, j) => j !== i()) }))
+                                                    }
+                                                >
+                                                    <Icon name="delete" />
+                                                </button>
+                                            </Show>
                                         </li>
                                     )}
                                 </For>
@@ -99,7 +101,9 @@ export default function Tasks() {
                         ) : (
                             <p class="text-muted">{t('admin.tasks.noTrigger')}</p>
                         )}
-                        <TriggerForm add={(t) => act(Tasks_triggers({ path: { taskId: task().Id }, body: [...task().Triggers, t] }))} />
+                        <Show when={!task().Key.startsWith('extension:')}>
+                            <TriggerForm add={(t) => act(Tasks_triggers({ path: { taskId: task().Id }, body: [...task().Triggers, t] }))} />
+                        </Show>
                     </Dialog>
                 )}
             </Show>
