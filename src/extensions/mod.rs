@@ -5,6 +5,8 @@
 mod host;
 pub mod calls;
 pub mod youtube;
+mod innertube;
+mod ytdlp;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};

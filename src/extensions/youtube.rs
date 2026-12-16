@@ -1,5 +1,6 @@
-//! YouTube videos for the extensions with the `youtube` permission: each is downloaded once with yt-dlp, 720p H.264 at
-//! most with its sound, and kept as one MP4 under the transcode dir; the oldest go past `MAX_BYTES`.
+//! YouTube videos for the extensions with the `youtube` permission: each is downloaded once, 720p H.264 at most with its
+//! sound, and kept as one MP4 under the transcode dir; the oldest go past `MAX_BYTES`. YouTube's own API first (a second),
+//! then the latest yt-dlp when it fails (a few seconds), then the client's embed when both do.
 
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -20,6 +21,8 @@ const FORMAT: &str = "bv*[height<=720][vcodec^=avc1]+ba[ext=m4a]/b[ext=mp4][heig
 
 /// One yt-dlp at a time for the whole server: cards passed over in a row would otherwise start a burst YouTube rate-limits.
 static TURN: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
+/// Two downloads through YouTube's API at once: each is a second or so.
+static NATIVE: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
 /// The waits before each of the three new tries when YouTube rate-limits yt-dlp; the turn is kept meanwhile, so the others wait too.
 const BACKOFF: [Duration; 3] = [Duration::from_secs(5), Duration::from_secs(15), Duration::from_secs(45)];
 
@@ -45,10 +48,11 @@ fn limited(error: &str) -> bool {
 async fn yt_dlp(args: impl Fn(&mut tokio::process::Command)) -> Result<String, String> {
     let config = laravel::config().section::<Transcoding>().clone();
     let _turn = TURN.acquire().await.map_err(|e| e.to_string())?;
+    let binary = super::ytdlp::binary(&config.yt_dlp, &dir().join("yt-dlp")).await;
     let mut error = String::new();
     for wait in std::iter::once(Duration::ZERO).chain(BACKOFF) {
         tokio::time::sleep(wait).await;
-        let mut command = tokio::process::Command::new(&config.yt_dlp);
+        let mut command = tokio::process::Command::new(&binary);
         args(&mut command);
         command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
         let done = tokio::time::timeout(TIMEOUT, command.output()).await.map_err(|_| "yt-dlp ran for two minutes".to_owned())?.map_err(|e| e.to_string())?;
@@ -165,7 +169,12 @@ pub async fn search(item: &str, titles: Vec<String>, query: String) -> Found {
 
 async fn find(titles: &[String], query: &str) -> Result<Option<String>, String> {
     // Plain words: a leading `-` would exclude the word from the search.
-    let search = format!("ytsearch5:{} {query}", plain(titles.first().map_or("", String::as_str)));
+    let search = format!("{} {query}", plain(titles.first().map_or("", String::as_str)));
+    match super::innertube::search(&search).await {
+        Ok(results) => return Ok(pick(&results, titles)),
+        Err(error) => tracing::info!(%error, "YouTube's search API failed, yt-dlp"),
+    }
+    let search = format!("ytsearch5:{search}");
     let results = yt_dlp(|command| {
         command.args(["--no-config", "--no-warnings", "--flat-playlist", "--print", "%(id)s\t%(duration)s\t%(title)s"]).arg(&search);
     })
@@ -199,6 +208,14 @@ fn plain(text: &str) -> String {
 async fn download(dir: &Path, key: &str) -> Result<(), String> {
     tokio::fs::create_dir_all(dir).await.map_err(|e| e.to_string())?;
     let config = laravel::config().section::<Transcoding>().clone();
+    let native = {
+        let _turn = NATIVE.acquire().await.map_err(|e| e.to_string())?;
+        super::innertube::download(dir, key, &config.ffmpeg).await
+    };
+    match native {
+        Ok(()) => return Ok(()),
+        Err(error) => tracing::info!(%error, key, "YouTube's API download failed, yt-dlp"),
+    }
     let part = dir.join(format!("{key}.part.mp4"));
     yt_dlp(|command| {
         command.args(["--no-config", "--no-playlist", "--quiet", "--no-warnings", "--no-progress", "-f", FORMAT, "--merge-output-format", "mp4", "-o"]).arg(&part);
