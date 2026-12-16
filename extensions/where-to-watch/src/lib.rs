@@ -76,6 +76,7 @@ fn answer(request: &Request, id: &str) -> Result<Response, String> {
     let region = offers::region(request.param("region").as_deref(), &settings.region);
     Ok(match tmdb::providers(kind, &tmdb, key) {
         Ok(raw) => Response::json(&offers::answer(&raw, &region, &offers::kinds(&settings.types))),
+        Err(e) if e == tmdb::REFUSED => Response::text(400, &e),
         Err(e) => Response::text(502, &e),
     })
 }

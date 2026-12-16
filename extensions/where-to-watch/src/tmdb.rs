@@ -49,6 +49,9 @@ pub fn providers(kind: &str, id: &str, key: &str) -> Result<Raw, String> {
     cached_json(&format!("tmdb:{kind}:{id}"), TTL, || ask(kind, id, key))
 }
 
+/// The error of a key TMDB refuses (HTTP 401), told apart from a service that did not answer.
+pub const REFUSED: &str = "TMDB refused the API key";
+
 fn ask(kind: &str, id: &str, key: &str) -> Result<Raw, String> {
     let bearer = key.len() > 40;
     let query = if bearer { String::new() } else { format!("?api_key={key}") };
@@ -56,5 +59,9 @@ fn ask(kind: &str, id: &str, key: &str) -> Result<Raw, String> {
     if bearer {
         request = request.with_header("authorization", &format!("Bearer {key}"));
     }
-    host::fetch(&request).and_then(|answer| answer.parse()).map_err(|e| e.replace(key, "***"))
+    let answer = host::fetch(&request).map_err(|e| e.replace(key, "***"))?;
+    if answer.status == 401 {
+        return Err(REFUSED.into());
+    }
+    answer.parse().map_err(|e| e.replace(key, "***"))
 }

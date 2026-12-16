@@ -13,13 +13,15 @@ const regionOf = (language) => {
 export default function (host) {
     const t = host.t;
     const json = (r) => (r.ok ? r.json() : Promise.reject(r.status));
+    // The route's refusals: no key set (503), key refused (400), TMDB silent (502).
+    const reasons = { 503: 'unset', 400: 'refused', 502: 'failed' };
 
     host.slot('item.sections', (el, item) => {
         if (!item || !TYPES.includes(item.Type)) return;
         let gone = false;
         const box = tag('div', 'wtw');
         el.append(box);
-        host.fetch(`/item/${item.Id}?region=${regionOf(navigator.language)}`).then(json).then((d) => !gone && show(box, d), () => undefined);
+        host.fetch(`/item/${item.Id}?region=${regionOf(navigator.language)}`).then(json).then((d) => !gone && show(box, d), (status) => !gone && fail(box, reasons[status]));
         return () => {
             gone = true;
             box.remove();
@@ -37,6 +39,14 @@ export default function (host) {
             box.append(row);
         }
         box.append(tag('p', 'wtw-credit', t('credit')));
+    }
+
+    // The administrator alone learns why the offers are missing; the others see no section.
+    function fail(box, key) {
+        if (!key) return;
+        host.api('/Users/Me').then(json).then((me) => {
+            if (me.Policy && me.Policy.IsAdministrator) box.append(tag('p', 'wtw-credit', t(key)));
+        }, () => undefined);
     }
 
     function offerNode(offer, link) {
