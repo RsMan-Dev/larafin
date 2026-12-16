@@ -135,7 +135,7 @@ pub async fn update(Authenticated(user): Authenticated<User>, Params(id): Params
         }
     }
     if order_changed {
-        crate::jobs::RefreshItem { item_id: item.id, replace_all_metadata: true, replace_all_images: false, full_refresh: true, regenerate_trickplay: false }.dispatch().await?;
+        crate::jobs::RefreshItem { item_id: item.id, replace_all_metadata: true, replace_all_images: false, full_refresh: true, regenerate_trickplay: false }.dispatch().on_queue("high").await?;
     }
     sync_genres(&item, &input.genres).await?;
     if let Some(people) = input.people {
@@ -408,6 +408,6 @@ pub struct RefreshOptions {
 pub async fn refresh(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(options): Query<RefreshOptions>) -> laravel::Result<NoContent> {
     user.authorize(AdminPolicy::manage, ()).await?;
     let item = Item::find(parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
-    crate::jobs::RefreshItem { item_id: item.id, replace_all_metadata: options.replace_all_metadata, replace_all_images: options.replace_all_images, full_refresh: options.metadata_refresh_mode == "FullRefresh" || options.image_refresh_mode == "FullRefresh", regenerate_trickplay: options.regenerate_trickplay }.dispatch().await?;
+    crate::jobs::RefreshItem { item_id: item.id, replace_all_metadata: options.replace_all_metadata, replace_all_images: options.replace_all_images, full_refresh: options.metadata_refresh_mode == "FullRefresh" || options.image_refresh_mode == "FullRefresh", regenerate_trickplay: options.regenerate_trickplay }.dispatch().on_queue("high").await?;
     Ok(NoContent)
 }

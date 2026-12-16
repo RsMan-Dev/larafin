@@ -81,7 +81,7 @@ services:
       larafin:
         condition: service_started
     entrypoint: ["larafin"]
-    command: ["queue:work"]
+    command: ["queue:work", "--queue=high,default"]
     ports: []
 
 volumes:
@@ -125,7 +125,7 @@ services:
       larafin:
         condition: service_started
     entrypoint: ["larafin"]
-    command: ["queue:work"]
+    command: ["queue:work", "--queue=high,default"]
     ports: []
 
 volumes:
@@ -173,7 +173,7 @@ services:
       larafin:
         condition: service_started
     entrypoint: ["larafin"]
-    command: ["queue:work"]
+    command: ["queue:work", "--queue=high,default"]
     ports: []
 
   db:
@@ -242,7 +242,7 @@ services:
       larafin:
         condition: service_started
     entrypoint: ["larafin"]
-    command: ["queue:work"]
+    command: ["queue:work", "--queue=high,default"]
     ports: []
 
   db:
@@ -311,7 +311,7 @@ services:
       larafin:
         condition: service_started
     entrypoint: ["larafin"]
-    command: ["queue:work"]
+    command: ["queue:work", "--queue=high,default"]
     ports: []
 
   meilisearch:
@@ -379,7 +379,7 @@ services:
       larafin:
         condition: service_started
     entrypoint: ["larafin"]
-    command: ["queue:work"]
+    command: ["queue:work", "--queue=high,default"]
     ports: []
 
   db:
@@ -712,7 +712,7 @@ cargo build --release                    # ThinLTO (--profile dist: full LTO, as
 extensions/build.sh                      # extensions, wasm32-wasip2
 cp .env.example .env                     # then set APP_KEY
 ./target/release/larafin migrate && ./target/release/larafin serve
-./target/release/larafin queue:work      # second terminal
+./target/release/larafin queue:work --queue=high,default      # second terminal
 ```
 
 Releases ship binaries for Linux, macOS (x86_64, arm64) and Windows x86_64.

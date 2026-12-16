@@ -169,6 +169,19 @@ async fn refresh_with_a_full_image_refresh_runs_the_full_refresh(app: Applicatio
 }
 
 #[laravel::test]
+async fn user_refreshes_are_queued_on_the_high_queue(app: Application) -> laravel::Result<()> {
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let t = token(&app, &admin).await;
+    let movie = create!(Item { kind: "Movie", name: "Alien", sort_name: "alien" }).await?;
+    let series = create!(Item { kind: "Series", name: "Show", sort_name: "show" }).await?;
+    let queue = laravel::queue::fake();
+    app.post(format!("/Items/{}/Refresh", movie.id.simple())).header("authorization", format!("MediaBrowser Token=\"{t}\"")).await.assert_no_content();
+    app.post(format!("/Items/{}", series.id.simple())).header("authorization", format!("MediaBrowser Token=\"{t}\"")).json(json!({ "DisplayOrder": "Absolute" })).await.assert_no_content();
+    assert_eq!(queue.pushed::<app::jobs::RefreshItem>().iter().map(|p| p.queue()).collect::<Vec<_>>(), ["high", "high"]);
+    Ok(())
+}
+
+#[laravel::test]
 async fn a_series_display_order_change_is_stored_and_refreshed_in_full(app: Application) -> laravel::Result<()> {
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
     let t = token(&app, &admin).await;

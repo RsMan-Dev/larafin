@@ -33,7 +33,7 @@ services:
       larafin:
         condition: service_started
     entrypoint: ["larafin"]
-    command: ["queue:work"]
+    command: ["queue:work", "--queue=high,default"]
     ports: []
 
   db:
