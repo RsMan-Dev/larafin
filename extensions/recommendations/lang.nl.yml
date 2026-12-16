@@ -35,6 +35,7 @@ manifest:
       label: "Rijen per pagina"
     tmdb_key:
       label: "API-sleutel TMDB of leestoken"
+      help: "Optioneel: leeg, de TMDB-sleutel van de server wordt gebruikt."
     region:
       label: "Regio"
     language:

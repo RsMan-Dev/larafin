@@ -35,6 +35,7 @@ manifest:
       label: "Estantes por página"
     tmdb_key:
       label: "Clave de API de TMDB o token de lectura"
+      help: "Opcional: vacía, se usa la clave TMDB del servidor."
     region:
       label: "Región"
     language:

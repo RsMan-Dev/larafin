@@ -4,7 +4,7 @@ manifest:
   settings:
     tmdb_key:
       label: "Chiave API TMDB o token di lettura"
-      help: "Necessaria: senza di essa non si raggruppa nulla"
+      help: "Facoltativa: vuota, si usa la chiave TMDB del server."
     min_movies:
       label: "Film minimi per una collezione"
       help: "Una collezione viene creata solo se almeno questo numero di film della libreria fa parte della saga"

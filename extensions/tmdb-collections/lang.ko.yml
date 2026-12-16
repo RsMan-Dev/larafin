@@ -4,7 +4,7 @@ manifest:
   settings:
     tmdb_key:
       label: "TMDB API 키 또는 읽기 토큰"
-      help: "필수: 없으면 아무것도 묶이지 않습니다"
+      help: "선택 사항: 비우면 서버의 TMDB 키를 사용합니다."
     min_movies:
       label: "컬렉션에 필요한 최소 영화 수"
       help: "라이브러리의 이 수 이상의 영화가 시리즈에 속할 때만 컬렉션을 만듭니다"

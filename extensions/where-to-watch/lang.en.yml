@@ -4,7 +4,7 @@ manifest:
   settings:
     tmdb_key:
       label: "TMDB API key or read token"
-      help: "Needed: without it no service is shown"
+      help: "Optional: empty, the server's TMDB key is used."
     region:
       label: "Country"
       help: "Two letters, such as FR. Empty: from the browser's language, US otherwise"

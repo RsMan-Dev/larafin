@@ -35,6 +35,7 @@ manifest:
       label: "每页板块数"
     tmdb_key:
       label: "TMDB API 密钥或读取令牌"
+      help: "可选：留空则使用服务器的 TMDB 密钥。"
     region:
       label: "地区"
     language:

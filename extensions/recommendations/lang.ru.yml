@@ -35,6 +35,7 @@ manifest:
       label: "Полок на странице"
     tmdb_key:
       label: "Ключ API TMDB или токен чтения"
+      help: "Необязательный: пусто, используется ключ TMDB сервера."
     region:
       label: "Регион"
     language:

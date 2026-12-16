@@ -4,7 +4,7 @@ manifest:
   settings:
     tmdb_key:
       label: "TMDB-API-sleutel of leestoken"
-      help: "Nodig: zonder deze wordt niets gegroepeerd"
+      help: "Optioneel: leeg, de TMDB-sleutel van de server wordt gebruikt."
     min_movies:
       label: "Minimum aantal films voor een collectie"
       help: "Een collectie wordt alleen gemaakt als minstens zoveel bibliotheekfilms bij de reeks horen"

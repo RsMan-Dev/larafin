@@ -4,7 +4,7 @@ manifest:
   settings:
     tmdb_key:
       label: "TMDB API key or read token"
-      help: "Needed: without it nothing is grouped"
+      help: "Optional: empty, the server's TMDB key is used."
     min_movies:
       label: "Fewest movies for a collection"
       help: "A collection is made only when this many library movies belong to the saga"

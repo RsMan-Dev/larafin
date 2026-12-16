@@ -4,7 +4,7 @@ manifest:
   settings:
     tmdb_key:
       label: "TMDB APIキーまたは読み取りトークン"
-      help: "必須: ないとサービスは表示されません"
+      help: "任意: 空なら、サーバーの TMDB キーを使います。"
     region:
       label: "国"
       help: "2文字(例: FR)。空欄: ブラウザの言語から、なければUS"

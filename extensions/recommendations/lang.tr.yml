@@ -35,6 +35,7 @@ manifest:
       label: "Sayfa başına raf"
     tmdb_key:
       label: "TMDB API anahtarı veya okuma belirteci"
+      help: "İsteğe bağlı: boşsa sunucunun TMDB anahtarı kullanılır."
     region:
       label: "Bölge"
     language:

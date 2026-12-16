@@ -35,6 +35,7 @@ manifest:
       label: "1 ページあたりの棚の数"
     tmdb_key:
       label: "TMDB の API キーまたは読み取りトークン"
+      help: "任意: 空なら、サーバーの TMDB キーを使います。"
     region:
       label: "地域"
     language:

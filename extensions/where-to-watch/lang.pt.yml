@@ -4,7 +4,7 @@ manifest:
   settings:
     tmdb_key:
       label: "Chave de API do TMDB ou token de leitura"
-      help: "Necessária: sem ela nenhum serviço é mostrado"
+      help: "Facultativa: vazia, usa-se a chave TMDB do servidor."
     region:
       label: "País"
       help: "Duas letras, por exemplo FR. Vazio: pelo idioma do navegador, senão US"

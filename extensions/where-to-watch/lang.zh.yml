@@ -4,7 +4,7 @@ manifest:
   settings:
     tmdb_key:
       label: "TMDB API 密钥或读取令牌"
-      help: "必需：没有它就不显示任何服务"
+      help: "可选：留空则使用服务器的 TMDB 密钥。"
     region:
       label: "国家"
       help: "两个字母，例如 FR。留空：根据浏览器语言，否则为 US"

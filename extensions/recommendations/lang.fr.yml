@@ -35,6 +35,7 @@ manifest:
       label: "Étagères par page"
     tmdb_key:
       label: "Clé d'API TMDB ou jeton de lecture"
+      help: "Facultative : vide, la clé TMDB du serveur est utilisée."
     region:
       label: "Région"
     language:

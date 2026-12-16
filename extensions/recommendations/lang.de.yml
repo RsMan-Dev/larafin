@@ -35,6 +35,7 @@ manifest:
       label: "Reihen pro Seite"
     tmdb_key:
       label: "TMDB-API-Schlüssel oder Lesetoken"
+      help: "Optional: leer, der TMDB-Schlüssel des Servers wird verwendet."
     region:
       label: "Region"
     language:

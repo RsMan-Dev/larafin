@@ -4,7 +4,7 @@ manifest:
   settings:
     tmdb_key:
       label: "TMDB API 密钥或读取令牌"
-      help: "必填：没有它则不会归类任何内容"
+      help: "可选：留空则使用服务器的 TMDB 密钥。"
     min_movies:
       label: "合集所需的最少电影数"
       help: "仅当媒体库中至少有这么多部电影属于该系列时才会创建合集"

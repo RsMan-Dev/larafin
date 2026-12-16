@@ -4,7 +4,7 @@ manifest:
   settings:
     tmdb_key:
       label: "TMDB API 키 또는 읽기 토큰"
-      help: "필요: 없으면 어떤 서비스도 표시되지 않습니다"
+      help: "선택 사항: 비우면 서버의 TMDB 키를 사용합니다."
     region:
       label: "국가"
       help: "두 글자(예: FR). 비워 두면 브라우저 언어에서, 없으면 US"

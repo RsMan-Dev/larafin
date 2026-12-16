@@ -4,7 +4,7 @@ manifest:
   settings:
     tmdb_key:
       label: "TMDB API anahtarı veya okuma belirteci"
-      help: "Gerekli: o olmadan hiçbir şey toplanmaz"
+      help: "İsteğe bağlı: boşsa sunucunun TMDB anahtarı kullanılır."
     min_movies:
       label: "Bir koleksiyon için en az film sayısı"
       help: "Koleksiyon, kütüphanedeki bu kadar film seriye aitse oluşturulur"

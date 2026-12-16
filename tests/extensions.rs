@@ -26,6 +26,8 @@ fn extensions_app() -> Application {
     std::fs::write(root.join("hello/client.js"), "export default () => {}").unwrap();
     std::fs::write(root.join("hello/lang.en.yml"), "greeting: \"Hello {name}\"\n").unwrap();
     std::fs::write(root.join("hello/lang.fr.yml"), "greeting: \"Bonjour {name}\"\n").unwrap();
+    std::fs::create_dir_all(root.join("watch")).unwrap();
+    std::fs::write(root.join("watch/extension.json"), r#"{ "id": "watch", "name": "Watch", "version": "1.0.0", "api": 1, "settings": [{ "key": "tmdb_key", "label": "TMDB", "kind": "secret", "default": "", "default_from": "tmdb_key" }] }"#).unwrap();
     // Needs a service of its own: off until the admin turns it on.
     std::fs::create_dir_all(root.join("standby")).unwrap();
     std::fs::write(root.join("standby/extension.json"), r#"{ "id": "standby", "name": "Standby", "version": "1.0.0", "api": 1, "disabled_by_default": true, "external_ids": [{ "key": "Tvmaze", "name": "TVmaze", "url": "https://www.tvmaze.com/shows/{id}", "types": ["Series"] }] }"#).unwrap();
@@ -238,6 +240,28 @@ async fn the_client_list_carries_public_settings_only(app: Application) -> larav
     let listed = serde_json::to_value(extensions::clients(Some("de")).await?)?;
     let hello = listed.as_array().unwrap().iter().find(|c| c["id"] == "hello").unwrap();
     assert_eq!(hello["strings"], json!({}));
+    Ok(())
+}
+
+#[laravel::test(app = extensions_app)]
+async fn an_empty_tmdb_key_takes_the_servers_and_is_neither_shown_nor_saved(app: Application) -> laravel::Result<()> {
+    create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let _turn = crate::EXTENSIONS.lock().await;
+    extensions::unload_all().await;
+    extensions::route_in_process(app.clone().into_router());
+    extensions::load_all().await?;
+    let root = token(&app, "root").await;
+    let server_key = laravel::config().section::<app::config::services::Tmdb>().key.clone();
+    assert_eq!(extensions::host_settings("watch").await?["tmdb_key"], json!(server_key));
+    let listed = app.get("/extensions").header("authorization", &root).await;
+    let watch = listed.json().as_array().unwrap().iter().find(|e| e["id"] == "watch").unwrap().clone();
+    assert_eq!((watch["values"]["tmdb_key"].as_str(), &watch["filled"]), (Some(""), &json!([])));
+    assert_eq!(app.get("/extensions/watch/settings").header("authorization", &root).await.json(), json!({}));
+    app.post("/extensions/watch").header("authorization", &root).json(json!({ "values": { "tmdb_key": "" } })).await.assert_status(204);
+    let stored: serde_json::Value = serde_json::from_slice(&extensions::value("watch", extensions::SETTINGS).await?.unwrap())?;
+    assert_eq!(stored["tmdb_key"], json!(""));
+    app.post("/extensions/watch").header("authorization", &root).json(json!({ "values": { "tmdb_key": "mine" } })).await.assert_status(204);
+    assert_eq!(extensions::host_settings("watch").await?["tmdb_key"], json!("mine"));
     Ok(())
 }
 

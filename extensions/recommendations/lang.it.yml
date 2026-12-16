@@ -35,6 +35,7 @@ manifest:
       label: "Sezioni per pagina"
     tmdb_key:
       label: "Chiave API TMDB o token di lettura"
+      help: "Facoltativa: vuota, si usa la chiave TMDB del server."
     region:
       label: "Regione"
     language:

@@ -78,6 +78,8 @@ pub struct Setting {
     pub default: serde_json::Value,
     pub help: String,
     pub options: Vec<String>,
+    /// Where an empty value comes from: `tmdb_key`, the server's TMDB key. See `host_settings`.
+    pub default_from: String,
 }
 
 pub struct Extension {
@@ -408,6 +410,17 @@ pub async fn settings(id: &str) -> laravel::Result<BTreeMap<String, serde_json::
         merged.extend(serde_json::from_slice::<BTreeMap<String, serde_json::Value>>(&stored).unwrap_or_default().into_iter().filter(|(_, v)| !v.is_null()));
     }
     SETTINGS_CACHE.lock().unwrap().insert(id.to_owned(), merged.clone());
+    Ok(merged)
+}
+
+/// The settings an extension reads: an empty `default_from` field takes the server's value. Never saved or shown.
+pub async fn host_settings(id: &str) -> laravel::Result<BTreeMap<String, serde_json::Value>> {
+    let mut merged = settings(id).await?;
+    for s in get(id).map(|e| e.manifest.settings.clone()).unwrap_or_default() {
+        if s.default_from == "tmdb_key" && merged.get(&s.key).and_then(|v| v.as_str()).is_none_or(|v| v.trim().is_empty()) {
+            merged.insert(s.key, serde_json::Value::String(laravel::config().section::<crate::config::services::Tmdb>().key.clone()));
+        }
+    }
     Ok(merged)
 }
 

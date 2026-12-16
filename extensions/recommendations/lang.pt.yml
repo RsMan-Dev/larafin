@@ -35,6 +35,7 @@ manifest:
       label: "Prateleiras por página"
     tmdb_key:
       label: "Chave de API do TMDB ou token de leitura"
+      help: "Facultativa: vazia, usa-se a chave TMDB do servidor."
     region:
       label: "Região"
     language:

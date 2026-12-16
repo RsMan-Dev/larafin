@@ -9,7 +9,7 @@
     "hooks": ["routes"],
     "disabled_by_default": true,
     "settings": [
-        { "key": "tmdb_key", "label": "TMDB API key or read token", "kind": "secret", "default": "", "help": "Needed: without it no service is shown" },
+        { "key": "tmdb_key", "default_from": "tmdb_key", "label": "TMDB API key or read token", "kind": "secret", "default": "", "help": "Needed: without it no service is shown" },
         { "key": "region", "label": "Country", "kind": "text", "default": "", "help": "Two letters, such as FR. Empty: taken from the browser's language, US otherwise" },
         { "key": "types", "label": "Offer types", "kind": "text", "default": "flatrate,free,ads,rent,buy", "help": "Among flatrate, free, ads, rent, buy; in the order shown" }
     ]

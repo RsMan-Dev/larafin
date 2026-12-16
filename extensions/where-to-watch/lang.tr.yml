@@ -4,7 +4,7 @@ manifest:
   settings:
     tmdb_key:
       label: "TMDB API anahtarı veya okuma belirteci"
-      help: "Gerekli: olmadan hiçbir hizmet gösterilmez"
+      help: "İsteğe bağlı: boşsa sunucunun TMDB anahtarı kullanılır."
     region:
       label: "Ülke"
       help: "İki harf, ör. FR. Boş: tarayıcı dilinden, yoksa US"

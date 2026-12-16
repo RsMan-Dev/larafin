@@ -35,6 +35,7 @@ manifest:
       label: "Shelves per page"
     tmdb_key:
       label: "TMDB API key or read token"
+      help: "Optional: empty, the server's TMDB key is used."
     region:
       label: "Region"
     language:
