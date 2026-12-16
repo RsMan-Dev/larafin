@@ -41,6 +41,8 @@ http = "1"
 base64 = "0.22"
 hex = "0.4"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+# SVG logos are rasterised as Jellyfin's SkiaEncoder does; no text or system fonts, so the vector shapes only.
+resvg = { version = "0.51", default-features = false }
 jpeg-encoder = "0.6"
 kamadak-exif = "0.6"
 sha2 = "0.11"

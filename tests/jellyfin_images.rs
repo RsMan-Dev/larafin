@@ -177,3 +177,32 @@ async fn genre_studio_and_music_genre_images_are_kept_by_name(app: Application) 
     app.get("/Genres/a..b/Images/Primary").await.assert_not_found();
     Ok(())
 }
+
+#[laravel::test]
+async fn an_svg_logo_is_rasterised_to_the_requested_box(app: Application) -> laravel::Result<()> {
+    let _jellyfin = storage::fake("jellyfin")?;
+    let local = storage::fake("local")?;
+    storage::disk("jellyfin")?.put("data/logo.svg", br#"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10" fill="red"/></svg>"#.to_vec()).await?;
+    let logo = Image { kind: "Logo".into(), disk: "jellyfin".into(), path: "data/logo.svg".into(), width: Some(10), height: Some(10), modified: Some(1), ..Default::default() };
+    let item = create!(Item { kind: "Movie", name: "Logo", sort_name: "Logo", images: Some(LazyJson::from(vec![logo.clone()])) }).await?;
+    let response = app.get(format!("/items/{}/images/Logo?maxWidth=20", item.id.simple())).await;
+    response.assert_ok().assert_header_contains("content-type", "image/png");
+    // The fit never enlarges: a 10 px box stored size stays 10 px.
+    let cached = local.get(&format!("images/resized/{}-box20x0-q90.png", image_tag(&logo))).await?;
+    assert_eq!(image::load_from_memory(&cached)?.to_rgba8().dimensions(), (10, 10));
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_scanned_svg_without_stored_size_is_drawn_at_its_own_size(app: Application) -> laravel::Result<()> {
+    let _jellyfin = storage::fake("jellyfin")?;
+    let local = storage::fake("local")?;
+    storage::disk("jellyfin")?.put("data/scanned.svg", br#"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="40" height="20" fill="red"/></svg>"#.to_vec()).await?;
+    let logo = Image { kind: "Logo".into(), disk: "jellyfin".into(), path: "data/scanned.svg".into(), modified: Some(1), ..Default::default() };
+    let item = create!(Item { kind: "Movie", name: "Scanned", sort_name: "Scanned", images: Some(LazyJson::from(vec![logo.clone()])) }).await?;
+    let response = app.get(format!("/items/{}/images/Logo?maxWidth=20", item.id.simple())).await;
+    response.assert_ok().assert_header_contains("content-type", "image/png");
+    let cached = local.get(&format!("images/resized/{}-box20x0-q90.png", image_tag(&logo))).await?;
+    assert_eq!(image::load_from_memory(&cached)?.to_rgba8().dimensions(), (20, 10));
+    Ok(())
+}

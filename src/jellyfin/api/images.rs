@@ -6,6 +6,7 @@ use image::codecs::webp::WebPEncoder;
 use image::imageops::{self, FilterType};
 use image::{DynamicImage, Rgba, RgbaImage};
 use jpeg_encoder::{ColorType, Encoder, SamplingFactor};
+use resvg::{tiny_skia, usvg};
 use base64::Engine;
 use sha2::{Digest, Sha256};
 use laravel::config::Section;
@@ -16,6 +17,7 @@ use laravel::storage::{self, Disk};
 use laravel::stream::TryStreamExt;
 use laravel::str::Uuid;
 use std::collections::HashMap;
+use std::path::Path;
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use tokio::sync::Semaphore;
 
@@ -320,8 +322,9 @@ pub async fn serve(images: &[Image], kind: &str, index: usize, query: ImageQuery
     // A file gone from the media share since the scan is a missing image, not a server fault.
     original.exists(path).await?.then_some(()).or_abort(404)?;
     let size = image.width.zip(image.height).and_then(|(w, h)| Some((u64::try_from(w).ok()?, u64::try_from(h).ok()?)));
-    // Without a requested size or effect, or without the stored size to fit it against, the file goes out untouched.
-    let (Some(size), Some((bounds, fx))) = (size, asked(&query)) else {
+    let svg = Path::new(path).extension().is_some_and(|e| e.eq_ignore_ascii_case("svg"));
+    // Without a requested size or effect, or without the stored size to fit it against, the file goes out untouched; an SVG is drawn at its own size instead.
+    let Some((bounds, fx)) = asked(&query).filter(|_| svg || size.is_some()) else {
         return serve_file(&original, path, versioned);
     };
     let quality = quality(&query);
@@ -339,8 +342,7 @@ pub async fn serve(images: &[Image], kind: &str, index: usize, query: ImageQuery
         }
         let bytes = original.get(path).await?;
         let _slot = DECODERS.acquire().await.expect("the decoder semaphore is never closed");
-        let (w, h) = fit(size, bounds);
-        let (out, ext) = tokio::task::spawn_blocking(move || encode(&bytes, w, h, quality, &fx)).await??;
+        let (out, ext) = tokio::task::spawn_blocking(move || encode(&bytes, svg, size, bounds, quality, &fx)).await??;
         let key = format!("{stem}.{ext}");
         cache.put(&key, out).await?;
         Ok(key)
@@ -351,6 +353,8 @@ pub async fn serve(images: &[Image], kind: &str, index: usize, query: ImageQuery
     serve_fitted(&cache, &made?, &stem, versioned)
 }
 
+/// The longest side an SVG is drawn at.
+const SVG_SIDE: u32 = 2000;
 /// The files being decoded, by cache stem.
 static DECODING: LazyLock<Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>> = LazyLock::new(Mutex::default);
 /// At most this many decodes at once, so that a page of new posters leaves cores to the rest of the API.
@@ -469,8 +473,19 @@ fn fit((w0, h0): (u64, u64), (bw, bh): (Option<u32>, Option<u32>)) -> (u32, u32)
 }
 
 /// Decodes and shrinks on a blocking thread, then paints the effects; a transparent image (a logo) stays PNG, the rest goes out as JPEG.
-fn encode(bytes: &[u8], w: u32, h: u32, quality: u8, fx: &Effects) -> laravel::Result<(Vec<u8>, &'static str)> {
-    let picture = image::load_from_memory(bytes)?.resize_exact(w, h, FilterType::Triangle);
+fn encode(bytes: &[u8], svg: bool, size: Option<(u64, u64)>, bounds: (Option<u32>, Option<u32>), quality: u8, fx: &Effects) -> laravel::Result<(Vec<u8>, &'static str)> {
+    let picture = if svg {
+        let tree = usvg::Tree::from_data(bytes, &usvg::Options::default(), &usvg::Resolvers::default())?;
+        let intrinsic = size.unwrap_or_else(|| (tree.size().width().ceil() as u64, tree.size().height().ceil() as u64));
+        let (w, h) = fit(intrinsic, bounds);
+        // An SVG is drawn at most SVG_SIDE px a side, as Jellyfin's SkiaEncoder does.
+        let (w, h) = fit((w.into(), h.into()), (Some(SVG_SIDE), Some(SVG_SIDE)));
+        DynamicImage::ImageRgba8(rasterize(&tree, w, h))
+    } else {
+        let (w, h) = fit(size.expect("a raster picture has a stored size"), bounds);
+        image::load_from_memory(bytes)?.resize_exact(w, h, FilterType::Triangle)
+    };
+    let (w, h) = (picture.width(), picture.height());
     let alpha = picture.color().has_alpha() || fx.background.is_some_and(|c| c[3] < 255);
     let img = if *fx == Effects::default() { picture } else { DynamicImage::ImageRgba8(paint(&picture, fx)) };
     let ext = fx.format.unwrap_or(if alpha { "png" } else { "jpg" });
@@ -488,6 +503,15 @@ fn encode(bytes: &[u8], w: u32, h: u32, quality: u8, fx: &Effects) -> laravel::R
         }
     }
     Ok((out, ext))
+}
+
+/// The SVG drawn at `w` by `h` pixels, transparent where it is, with no text and no system fonts.
+fn rasterize(tree: &usvg::Tree, w: u32, h: u32) -> RgbaImage {
+    let size = tree.size();
+    let mut pixmap = tiny_skia::Pixmap::new(w, h).expect("an SVG is drawn at most SVG_SIDE px a side");
+    let scale = tiny_skia::Transform::from_scale(w as f32 / size.width(), h as f32 / size.height());
+    resvg::render(tree, scale, &mut pixmap.as_mut());
+    RgbaImage::from_raw(w, h, pixmap.take_demultiplied()).expect("the pixmap holds w by h pixels")
 }
 
 /// Jellyfin's overlay: the picture on its background, blurred, shaded, then the unplayed badge and the played bar.

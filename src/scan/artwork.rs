@@ -5,7 +5,7 @@ use std::collections::HashSet;
 
 use crate::models::Image;
 
-const EXTENSIONS: [&str; 4] = ["jpg", "jpeg", "png", "webp"];
+const EXTENSIONS: [&str; 5] = ["jpg", "jpeg", "png", "webp", "svg"];
 /// The names of the folder pictures per kind; the first one listed wins, except for Backdrop which keeps all.
 const FOLDER: [(&str, &[&str]); 7] = [
     ("Primary", &["poster", "folder", "cover", "default"]),
