@@ -128,6 +128,7 @@ export default function (host) {
             menu.append(item);
             return item;
         });
+        button.append(icon, badge);
         wrap.append(button, menu);
         el.append(wrap);
 

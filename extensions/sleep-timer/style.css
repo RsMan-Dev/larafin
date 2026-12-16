@@ -9,12 +9,12 @@
 }
 .sleep-timer-badge {
     position: absolute;
+    top: 0;
     right: 0;
-    bottom: 0;
     min-width: 1.1rem;
     padding: 0 0.2rem;
     border-radius: 0.6rem;
-    background: #e53935;
+    background: var(--c-badge);
     color: #fff;
     font-size: 0.65rem;
     line-height: 1.1rem;
