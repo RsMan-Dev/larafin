@@ -1,6 +1,7 @@
 //! Identification against TheMovieDb: remote search, apply a match, external ids and remote images.
 //! Without `TMDB_API_KEY` every search is empty, as Jellyfin with its provider disabled.
 
+use std::borrow::Cow;
 use std::net::IpAddr;
 use std::cmp::Reverse;
 
@@ -14,6 +15,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use crate::config::server::Server;
 use crate::config::services::Tmdb;
+use crate::extensions;
 use crate::jellyfin::name_id::name_id;
 use crate::jellyfin::api::{dashboard, edit, music_providers};
 use crate::jellyfin::resources::parse_id;
@@ -389,8 +391,8 @@ pub async fn external_ids(Authenticated(user): Authenticated<User>, Params(id): 
 #[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct ExternalIdInfo {
-    name: &'static str,
-    key: &'static str,
+    name: Cow<'static, str>,
+    key: Cow<'static, str>,
     #[serde(rename = "Type", skip_serializing_if = "Option::is_none")]
     kind: Option<&'static str>,
 }
@@ -426,7 +428,10 @@ pub(crate) fn infos(kind: &str) -> Vec<ExternalIdInfo> {
         "Book" => &[("Comic Vine", "ComicVine", None), ("Google Books", "GoogleBooks", None), ("ISBN", "ISBN", None)],
         _ => &[],
     };
-    list.iter().map(|&(name, key, applies)| ExternalIdInfo { name, key, kind: applies }).collect()
+    let mut infos: Vec<ExternalIdInfo> = list.iter().map(|&(name, key, applies)| ExternalIdInfo { name: name.into(), key: key.into(), kind: applies }).collect();
+    let declared = extensions::external_ids().into_iter().filter(|s| s.types.is_empty() || s.types.iter().any(|t| t == kind));
+    infos.extend(declared.map(|s| ExternalIdInfo { name: s.name.into(), key: s.key.into(), kind: None }));
+    infos
 }
 
 #[laravel::query]

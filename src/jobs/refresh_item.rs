@@ -87,8 +87,13 @@ impl RefreshItem {
 /// `metadata`: the fields and images the extensions give the item, after the providers.
 async fn from_extensions(id: Uuid) -> laravel::Result<()> {
     let Some(mut item) = Item::find(id).await? else { return Ok(()) };
-    for fields in calls::item_metadata(&item).await {
-        merge_metadata(&mut item, &fields).await?;
+    for (extension, fields) in calls::item_metadata(&item).await {
+        let written = merge_metadata(&mut item, &fields).await?;
+        if written.is_empty() {
+            tracing::debug!(extension, item = %id, "extension wrote no field");
+        } else {
+            tracing::info!(extension, item = %id, fields = ?written, "extension wrote fields");
+        }
     }
     for image in calls::item_images(&item).await {
         let has = item.images.as_ref().is_some_and(|l| l.iter().any(|i| i.kind == image.kind));
@@ -99,11 +104,34 @@ async fn from_extensions(id: Uuid) -> laravel::Result<()> {
     Ok(())
 }
 
-/// Writes the fields an extension gave, Jellyfin's names; a field the item locks (`LockData` locks all) and an unknown one stay.
-async fn merge_metadata(item: &mut Item, fields: &Map<String, Value>) -> laravel::Result<()> {
+/// Writes the fields an extension gave, Jellyfin's names, and returns the ones written. A field the item locks (`LockData` locks all),
+/// an unknown one, and a field the item already has stay; provider ids only add the ones the item lacks.
+pub async fn merge_metadata(item: &mut Item, fields: &Map<String, Value>) -> laravel::Result<Vec<String>> {
     let texts = |value: &Value| -> Vec<String> { value.as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect() };
+    let blank = |text: &Option<String>| text.as_deref().is_none_or(str::is_empty);
+    let mut written = Vec::new();
     for (key, value) in fields {
         if item.locked(key) {
+            continue;
+        }
+        let empty = match key.as_str() {
+            "Name" => item.name.is_empty(),
+            "Overview" => blank(&item.overview),
+            "Status" => blank(&item.status),
+            "PremiereDate" => item.premiere_date.is_none(),
+            "EndDate" => item.end_date.is_none(),
+            "OriginalTitle" => blank(&item.original_title),
+            "OfficialRating" => blank(&item.official_rating),
+            "CommunityRating" => item.community_rating.is_none(),
+            "CriticRating" => item.critic_rating.is_none(),
+            "ProductionYear" => item.year.is_none(),
+            "Genres" => value.as_array().is_some_and(|a| !a.is_empty()) && item.genres().get().await?.is_empty(),
+            "Tags" => value.as_array().is_some_and(|a| !a.is_empty()) && item.tags.as_ref().is_none_or(|t| t.value().is_empty()),
+            "Studios" => value.as_array().is_some_and(|a| !a.is_empty()) && item.studios.as_ref().is_none_or(|s| s.value().is_empty()),
+            "ProviderIds" => true,
+            _ => false,
+        };
+        if !empty {
             continue;
         }
         match key.as_str() {
@@ -129,13 +157,22 @@ async fn merge_metadata(item: &mut Item, fields: &Map<String, Value>) -> laravel
             }
             "ProviderIds" => {
                 let mut ids = item.provider_ids.clone().map(|p| p.value().clone()).unwrap_or_default();
-                ids.extend(value.as_object().into_iter().flatten().filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_owned()))));
+                let before = ids.len();
+                for (k, v) in value.as_object().into_iter().flatten() {
+                    if let Some(v) = v.as_str() {
+                        ids.entry(k.clone()).or_insert_with(|| v.to_owned());
+                    }
+                }
+                if ids.len() == before {
+                    continue;
+                }
                 item.update().provider_ids(Some(LazyJson::from(ids))).await?
             }
             _ => {}
         }
+        written.push(key.clone());
     }
-    Ok(())
+    Ok(written)
 }
 
 /// Drops the extracted tracks (`hls-cache/{id}/subtitles`) once the subtitle streams changed.

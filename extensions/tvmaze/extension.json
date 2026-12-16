@@ -5,5 +5,8 @@
     "api": 1,
     "description": "Adds TVmaze's overviews, ratings, networks and dates to series, seasons and episodes. No key needed.",
     "permissions": ["http"],
-    "hooks": ["metadata"]
+    "hooks": ["metadata"],
+    "external_ids": [
+        { "key": "Tvmaze", "name": "TVmaze", "url": "https://www.tvmaze.com/shows/{id}", "types": ["Series"] }
+    ]
 }

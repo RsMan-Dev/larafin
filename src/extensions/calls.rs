@@ -380,8 +380,8 @@ pub async fn find_lyrics(item: &Item) -> Option<String> {
     None
 }
 
-/// `metadata`: the partial item JSON each extension gives at a refresh of `item`; a non-object is logged and dropped.
-pub async fn item_metadata(item: &Item) -> Vec<Map<String, Value>> {
+/// `metadata`: the partial item JSON each extension gives at a refresh of `item`, with its id; a non-object is logged and dropped.
+pub async fn item_metadata(item: &Item) -> Vec<(String, Map<String, Value>)> {
     let mut found = Vec::new();
     let providers = super::with_hook("metadata");
     if providers.is_empty() {
@@ -396,7 +396,7 @@ pub async fn item_metadata(item: &Item) -> Vec<Map<String, Value>> {
         };
         match within(METADATA_BUDGET, answer).await {
             Ok(Ok(Some(json))) => match serde_json::from_str::<Value>(&json) {
-                Ok(Value::Object(fields)) => found.push(fields),
+                Ok(Value::Object(fields)) => found.push((extension.manifest.id.to_string(), fields)),
                 Ok(_) => failed(&extension, "metadata", "not a JSON object"),
                 Err(error) => failed(&extension, "metadata", error),
             },

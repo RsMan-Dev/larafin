@@ -1,5 +1,6 @@
 //! Jellyfin's shapes for our models: the keys are written in PascalCase here.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 
 use laravel::db;
@@ -10,6 +11,7 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use crate::config::server::Server;
+use crate::extensions;
 use crate::jellyfin::api::dashboard;
 use crate::jellyfin::shape::Shape;
 pub use crate::jellyfin::media_stream::MediaStreamJson;
@@ -39,23 +41,25 @@ pub fn csv_ids(s: &str) -> Vec<Uuid> {
 #[derive(Clone, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct ExternalUrl {
-    pub name: &'static str,
+    pub name: Cow<'static, str>,
     pub url: String,
 }
 
-/// The IMDb and TMDB pages Jellyfin links for an item's own provider ids (seasons and episodes need their series, left out).
+/// The IMDb and TMDB pages Jellyfin links for an item's own provider ids (seasons and episodes need their series, left out), then the ones enabled extensions declare.
 pub(crate) fn external_urls(item: &Item) -> Vec<ExternalUrl> {
     let ids = item.provider_ids.as_deref();
     let id = |key: &str| ids.and_then(|ids| ids.get(key));
-    let imdb = id("Imdb").filter(|_| item.kind != "Season").map(|i| ExternalUrl { name: "IMDb", url: format!("https://www.imdb.com/title/{i}") });
+    let imdb = id("Imdb").filter(|_| item.kind != "Season").map(|i| ExternalUrl { name: "IMDb".into(), url: format!("https://www.imdb.com/title/{i}") });
     let tmdb = match item.kind.as_str() {
         "Movie" => Some("movie"),
         "Series" => Some("tv"),
         "BoxSet" => Some("collection"),
         _ => None,
     };
-    let tmdb = tmdb.zip(id("Tmdb")).map(|(path, i)| ExternalUrl { name: "TMDB", url: format!("https://www.themoviedb.org/{path}/{i}") });
-    imdb.into_iter().chain(tmdb).collect()
+    let tmdb = tmdb.zip(id("Tmdb")).map(|(path, i)| ExternalUrl { name: "TMDB".into(), url: format!("https://www.themoviedb.org/{path}/{i}") });
+    let declared = extensions::external_ids().into_iter().filter(|s| s.types.is_empty() || s.types.contains(&item.kind));
+    let declared = declared.filter_map(|s| id(&s.key).map(|i| ExternalUrl { name: s.name.into(), url: s.url.replace("{id}", i) }));
+    imdb.into_iter().chain(tmdb).chain(declared).collect()
 }
 
 /// The runtime in ticks: the probe's exact duration while it still rounds to the stored seconds (an NFO runtime wins), else whole seconds.

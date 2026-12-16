@@ -1,8 +1,10 @@
+use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use app::extensions::{self, Caller, HostRequest};
-use app::models::{Item, Library, User};
+use app::jobs::refresh_item::merge_metadata;
+use app::models::{Item, LazyJson, Library, User};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use serde_json::json;
@@ -26,7 +28,9 @@ fn extensions_app() -> Application {
     std::fs::write(root.join("hello/lang.fr.yml"), "greeting: \"Bonjour {name}\"\n").unwrap();
     // Needs a service of its own: off until the admin turns it on.
     std::fs::create_dir_all(root.join("standby")).unwrap();
-    std::fs::write(root.join("standby/extension.json"), r#"{ "id": "standby", "name": "Standby", "version": "1.0.0", "api": 1, "disabled_by_default": true }"#).unwrap();
+    std::fs::write(root.join("standby/extension.json"), r#"{ "id": "standby", "name": "Standby", "version": "1.0.0", "api": 1, "disabled_by_default": true, "external_ids": [{ "key": "Tvmaze", "name": "TVmaze", "url": "https://www.tvmaze.com/shows/{id}", "types": ["Series"] }] }"#).unwrap();
+    std::fs::create_dir_all(root.join("anime")).unwrap();
+    std::fs::write(root.join("anime/extension.json"), r#"{ "id": "anime", "name": "Anime", "version": "1.0.0", "api": 1, "external_ids": [{ "key": "AniList", "name": "AniList", "url": "https://anilist.co/anime/{id}", "types": ["Series", "Movie"] }] }"#).unwrap();
     let app = app::testing::configure().with_envs([("EXTENSIONS_ROOT", root.to_str().unwrap())]).create();
     app
 }
@@ -466,6 +470,47 @@ async fn the_brief_sent_to_a_hook_carries_the_genres_of_the_item(_app: Applicati
     film.genres().attach(&drama).await?;
     let brief = serde_json::to_value(extensions::calls::brief(&film).await?)?;
     assert_eq!(brief["Genres"], json!(["Drama"]));
+    Ok(())
+}
+
+#[laravel::test(app = extensions_app)]
+async fn an_extension_fills_only_what_the_item_lacks(_app: Application) -> laravel::Result<()> {
+    let library = create!(Library { name: "Anime", kind: "tvshows", paths: laravel::db::Json(vec!["anime".into()]) }).await?;
+    let mut show = create!(Item {
+        library_id: library.id, kind: "Series", name: "Frieren", sort_name: "Frieren", path: "anime/frieren",
+        overview: Some("Synopsis TMDB".to_owned()), community_rating: Some(8.5),
+        provider_ids: Some(LazyJson::from(BTreeMap::from([("Imdb".to_owned(), "tt1".to_owned())]))),
+    })
+    .await?;
+    let fields = json!({ "Overview": "AniList synopsis", "CommunityRating": 6.1, "Tags": ["Anime"], "ProviderIds": { "AniList": "154587", "Imdb": "tt9" } });
+    let mut written = merge_metadata(&mut show, fields.as_object().unwrap()).await?;
+    written.sort();
+    assert_eq!(written, ["ProviderIds", "Tags"]);
+    assert_eq!(show.overview.as_deref(), Some("Synopsis TMDB"));
+    assert_eq!(show.community_rating, Some(8.5));
+    assert_eq!(show.tags.as_ref().map(|t| t.value().clone()), Some(vec!["Anime".to_owned()]));
+    let ids = show.provider_ids.as_ref().unwrap().value();
+    assert_eq!(ids.get("AniList").map(String::as_str), Some("154587"));
+    assert_eq!(ids.get("Imdb").map(String::as_str), Some("tt1"));
+    let stored = Item::find(show.id).await?.unwrap();
+    assert_eq!(stored.overview.as_deref(), Some("Synopsis TMDB"));
+    assert_eq!(stored.community_rating, Some(8.5));
+    Ok(())
+}
+
+#[laravel::test(app = extensions_app)]
+async fn an_active_extension_links_the_provider_ids_it_declares_and_a_disabled_one_does_not(app: Application) -> laravel::Result<()> {
+    create!(User { name: "guest", password: "password" }).await?;
+    let _turn = crate::EXTENSIONS.lock().await;
+    extensions::unload_all().await;
+    extensions::route_in_process(app.clone().into_router());
+    extensions::load_all().await?;
+    let library = create!(Library { name: "Shows", kind: "tvshows", paths: laravel::db::Json(vec!["shows".into()]) }).await?;
+    let ids = BTreeMap::from([("AniList".to_owned(), "145260".to_owned()), ("Tvmaze".to_owned(), "1".to_owned())]);
+    let show = create!(Item { library_id: library.id, kind: "Series", name: "Frieren", sort_name: "Frieren", provider_ids: Some(LazyJson::from(ids)) }).await?;
+    let guest = token(&app, "guest").await;
+    let item = app.get(format!("/Items/{}", show.id.simple())).header("authorization", &guest).await.assert_ok().json();
+    assert_eq!(item["ExternalUrls"], json!([{ "Name": "AniList", "Url": "https://anilist.co/anime/145260" }]));
     Ok(())
 }
 

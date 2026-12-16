@@ -41,6 +41,8 @@ pub struct Manifest {
     /// The events `events` delivers, by their WIT names (`playback-stop`...); empty takes them all.
     pub events: Vec<String>,
     pub tasks: Vec<TaskSpec>,
+    /// The provider ids its items link to: `ProviderIds` key, name, URL with `{id}`.
+    pub external_ids: Vec<ExternalIdSpec>,
     pub settings: Vec<Setting>,
     /// Off until the admin turns it on, for an extension that needs a service of its own.
     pub disabled_by_default: bool,
@@ -53,6 +55,16 @@ pub struct TaskSpec {
     pub title: String,
     /// Runs every this many hours; 0 only on demand.
     pub hours: u32,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(default)]
+pub struct ExternalIdSpec {
+    pub key: String,
+    pub name: String,
+    pub url: String,
+    /// The item types it applies to (`Series`, `Movie`...); empty for all.
+    pub types: Vec<String>,
 }
 
 /// A field of the extension's settings form in the dashboard.
@@ -129,6 +141,11 @@ pub fn get(id: &str) -> Option<Arc<Extension>> {
 
 pub fn all() -> Vec<Arc<Extension>> {
     LOADED.read().unwrap().values().cloned().collect()
+}
+
+/// The external ids the enabled extensions declare.
+pub fn external_ids() -> Vec<ExternalIdSpec> {
+    all().into_iter().filter(|e| e.enabled).flat_map(|e| e.manifest.external_ids.clone()).collect()
 }
 
 pub fn with_hook(hook: &str) -> Vec<Arc<Extension>> {
