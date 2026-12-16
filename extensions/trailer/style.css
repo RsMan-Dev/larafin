@@ -1,5 +1,6 @@
 .trailer-frame {
-    position: absolute;
+    /* Fixed: in the body but out of its flow, so a player near the bottom never makes the body scroll. */
+    position: fixed;
     z-index: 31;
     visibility: hidden;
     border: 0;
@@ -101,5 +102,6 @@
     pointer-events: auto;
 }
 .trailer-hint.over {
+    position: fixed;
     z-index: 32;
 }

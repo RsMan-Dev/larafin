@@ -46,7 +46,7 @@ function onGesture(fn, where) {
 function placeHint() {
     if (!hint || !hint.over) return;
     const r = (target || hint.over).getBoundingClientRect();
-    Object.assign(hint.style, { left: `${r.left + scrollX + r.width / 2}px`, top: `${r.bottom + scrollY - 8}px`, bottom: 'auto', transform: 'translate(-50%, -100%)', maxWidth: `${r.width - 24}px` });
+    Object.assign(hint.style, { left: `${r.left + r.width / 2}px`, top: `${r.bottom - 8}px`, bottom: 'auto', transform: 'translate(-50%, -100%)', maxWidth: `${r.width - 24}px` });
 }
 const activated = () => !!(navigator.userActivation && navigator.userActivation.hasBeenActive);
 
@@ -176,7 +176,7 @@ function giveUp() {
 function follow() {
     if (!player || !target || !target.isConnected || !player.frame.classList.contains('shown')) return;
     const r = target.getBoundingClientRect();
-    place(player.frame, { left: r.left + scrollX, top: r.top + scrollY, width: r.width, height: r.height });
+    place(player.frame, { left: r.left, top: r.top, width: r.width, height: r.height });
     placeHint();
 }
 
@@ -332,7 +332,7 @@ export default function (host) {
                 media.classList.add('trailer-wait');
                 const box = () => {
                     const r = media.getBoundingClientRect();
-                    return { left: r.left + scrollX, top: r.top + scrollY, width: r.width, height: r.height };
+                    return { left: r.left, top: r.top, width: r.width, height: r.height };
                 };
                 // Each trailer is tried as a kept video first, then in the embed; a gone one, or one the embed refuses, gives way to the next.
                 const attempt = () => {
