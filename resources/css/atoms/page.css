@@ -1,0 +1,11 @@
+/* Page gutters; .page-bleed cancels them so a child spans the screen edges. */
+.page {
+    --page-x: 3.3vw;
+    --page-top: 1.5rem;
+    padding: var(--page-top) var(--page-x) 3rem;
+}
+.page-bleed {
+    margin-top: calc(-1 * var(--page-top));
+    margin-left: calc(-1 * var(--page-x));
+    margin-right: calc(-1 * var(--page-x));
+}

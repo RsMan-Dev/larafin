@@ -33,7 +33,7 @@ function slide(host, item, n, total) {
 }
 
 export default function (host) {
-    const root = el('section', { class: 'spotlight', 'aria-roledescription': 'carousel', 'aria-label': host.t('label'), hidden: '' });
+    const root = el('section', { class: 'spotlight page-bleed', 'aria-roledescription': 'carousel', 'aria-label': host.t('label'), hidden: '' });
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     let start = () => {}; // turns the slides; set once they are drawn, and run again each time the home draws the carousel
     // Last of the home filters, so it stays first whatever the recommendations reorder.

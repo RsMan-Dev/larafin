@@ -149,7 +149,7 @@ export default function AppShell(props: {
                         />
                     </Show>
                 </header>
-                <main class="shell-scroll anim-fade px-[3.3vw] pt-6 pb-12" data-scroller>
+                <main class="shell-scroll anim-fade page" data-scroller>
                     {props.children}
                 </main>
             </main>

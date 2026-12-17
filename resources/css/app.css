@@ -22,6 +22,7 @@
 @import './atoms/nav-link.css';
 @import './atoms/drawer-entry.css';
 @import './atoms/pdf-nav.css';
+@import './atoms/page.css';
 @import './atoms/popover-place.css';
 @import './atoms/scroller.css';
 @import './atoms/rail.css';
