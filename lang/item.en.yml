@@ -71,7 +71,6 @@ menu:
   addFavorite: "Add to favorites"
   removeFavorite: "Remove from favorites"
   more: "More…"
-  admin: "Administration…"
   slideshow: Slideshow
   playFromHere: Play from here
   stop: Stop playback
@@ -87,6 +86,9 @@ menu:
   watchLaterList: "Watch later"
   addedTo: "Added to “{name}”"
   addFailed: Could not add the items.
+  removeFromList: "Remove from “{name}”"
+  removeFromPlaylists: "Remove from a playlist"
+  removedFrom: "Removed from “{name}”"
   downloadAll: Download all
   download: Download
   copyStreamUrl: Copy stream URL

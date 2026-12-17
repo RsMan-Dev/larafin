@@ -9,6 +9,7 @@ import CheckField from '../../molecules/CheckField';
 import Dialog from '../../molecules/Dialog';
 import { t } from '../../../lib/i18n';
 import { toast } from '../../../extensions/host';
+import { loadDisplay, saveDisplay } from '../Preferences/common';
 
 type Target = 'BoxSet' | 'Playlist';
 
@@ -71,13 +72,27 @@ function addTo(target: Target, items: Entry[]): Promise<boolean> {
 export const addToCollection = (items: Entry[]) => addTo('BoxSet', items);
 export const addToPlaylist = (items: Entry[]) => addTo('Playlist', items);
 
-/** Adds to the user's "watch later" playlist, made on first use. shortcut: found by its name in the current language, a language change starts a new one. */
+/** The "watch later" playlist id kept in the display preferences, if any. */
+export const watchLaterId = (): Promise<string | undefined> => loadDisplay().then((d) => d.CustomPrefs?.watchLaterPlaylist ?? undefined, () => undefined);
+
+const rememberWatchLater = async (id: string) => {
+    const prefs = await loadDisplay();
+    await saveDisplay({ ...prefs, CustomPrefs: { ...prefs.CustomPrefs, watchLaterPlaylist: id } });
+};
+
+/** Adds to the "watch later" playlist; made (and its id remembered) when none is kept or the kept one refuses the add. */
 export async function watchLater(item: Entry): Promise<boolean> {
     const name = t('item.menu.watchLaterList');
-    const own = (await listsOf('Playlist')).find((l) => l.Name === name);
-    const request = own ? addIds('Playlist', own.Id, [item.Id]) : Playlists_store({ body: { Name: name, Ids: [item.Id], IsPublic: false } });
-    return request.then(
-        () => (toast(t('item.menu.addedTo', { name })), true),
-        () => (toast(t('item.menu.addFailed'), 'error'), false),
+    const current = await watchLaterId();
+    if (current && (await addIds('Playlist', current, [item.Id]).then(() => true, () => false))) {
+        toast(t('item.menu.addedTo', { name }));
+        return true;
+    }
+    const created = await Playlists_store({ body: { Name: name, Ids: [item.Id], IsPublic: false } }).then(
+        (r) => rememberWatchLater(r.Id).then(() => true, () => false),
+        () => false,
     );
+    if (created) toast(t('item.menu.addedTo', { name }));
+    else toast(t('item.menu.addFailed'), 'error');
+    return created;
 }

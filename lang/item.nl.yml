@@ -71,7 +71,6 @@ menu:
   addFavorite: "Toevoegen aan favorieten"
   removeFavorite: "Verwijderen uit favorieten"
   more: "Meer…"
-  admin: "Beheer…"
   slideshow: Diavoorstelling
   playFromHere: Afspelen vanaf hier
   stop: Afspelen stoppen
@@ -87,6 +86,9 @@ menu:
   watchLaterList: "Later kijken"
   addedTo: "Toegevoegd aan “{name}”"
   addFailed: Toevoegen is mislukt.
+  removeFromList: "Verwijderen uit “{name}”"
+  removeFromPlaylists: "Verwijderen uit een afspeellijst"
+  removedFrom: "Verwijderd uit “{name}”"
   downloadAll: Alles downloaden
   download: Downloaden
   copyStreamUrl: Stream-URL kopiëren

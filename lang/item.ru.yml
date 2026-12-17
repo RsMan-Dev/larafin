@@ -73,7 +73,6 @@ menu:
   addFavorite: "Добавить в избранное"
   removeFavorite: "Удалить из избранного"
   more: "Ещё…"
-  admin: "Администрирование…"
   slideshow: Слайд-шоу
   playFromHere: Воспроизвести отсюда
   stop: Остановить воспроизведение
@@ -89,6 +88,9 @@ menu:
   watchLaterList: "Посмотреть позже"
   addedTo: "Добавлено в «{name}»"
   addFailed: Не удалось добавить.
+  removeFromList: "Убрать из «{name}»"
+  removeFromPlaylists: "Убрать из плейлиста"
+  removedFrom: "Удалено из «{name}»"
   downloadAll: Скачать все
   download: Скачать
   copyStreamUrl: Копировать URL потока

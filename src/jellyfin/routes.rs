@@ -217,6 +217,7 @@ pub fn routes(route: &mut Router) {
         route.post("/Items/RemoteSearch/{kind}", api(remote_search::search));
         route.get("/Items/{itemId}/Similar", api(browse::similar));
         route.get("/Items/{itemId}/Collections", api(collections::of_item));
+        route.get("/Items/{itemId}/Playlists", api(playlists::of_item));
         route.get("/Items/{itemId}/SpecialFeatures", api(extras::special_features));
         route.get("/Users/{userId}/Items/{itemId}/SpecialFeatures", api(extras::special_features_for_user));
         route.get("/Items/{itemId}/LocalTrailers", api(extras::local_trailers));

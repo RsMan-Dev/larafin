@@ -4,7 +4,7 @@ import { t } from '../../../lib/i18n';
 import type { Access } from './access';
 
 /** `run` is an extension's own command, added by the `item.menu` filter. */
-export type Command = { id: string; name: string; icon: string; danger?: boolean; group?: 'top' | 'main' | 'more' | 'admin'; run?: () => Promise<'none' | 'changed' | 'removed' | void> | void };
+export type Command = { id: string; name: string; icon: string; danger?: boolean; group?: 'top' | 'main' | 'more' | 'remove'; run?: () => Promise<'none' | 'changed' | 'removed' | void> | void };
 
 /** Where the menu opens: drives the entries that only make sense in a list, playlist or collection. */
 export type MenuContext = {
@@ -18,6 +18,10 @@ export type MenuContext = {
     /** Entries that need a host page: present only when it supplies the handler. */
     onSelect?: () => void;
     onRecord?: () => void;
+    /** The user's playlists holding the item, from `Playlists_ofItem`, one entry per playlist. */
+    memberOf?: { Id: string; Name: string; entryIds: string[] }[];
+    /** The "watch later" playlist id, from the display preferences. */
+    watchLaterId?: string;
 };
 
 const NOT_COLLECTABLE = ['Genre', 'MusicGenre', 'Studio', 'UserView', 'CollectionFolder', 'Audio', 'Program', 'TvChannel', 'Photo', 'Book', 'BoxSet', 'Playlist', 'Person'];
@@ -25,13 +29,15 @@ const NOT_LISTABLE = ['Genre', 'MusicGenre', 'Studio', 'UserView', 'CollectionFo
 const IDENTIFY = ['Movie', 'Trailer', 'Series', 'BoxSet', 'Person', 'Book', 'MusicAlbum', 'MusicArtist', 'MusicVideo'];
 const WATCHABLE = ['Movie', 'Series', 'Season', 'Episode', 'MusicVideo', 'Video'];
 const FOLDER_DOWNLOAD = ['Season', 'Series', 'MusicAlbum', 'BoxSet'];
-const TOP = ['played', 'favorite', 'watchlater', 'addtoplaylist'];
+const TOP = ['played', 'favorite', 'watchlater', 'removefromwatchlater', 'addtoplaylist'];
 const MORE = ['addtocollection', 'downloadall', 'download', 'copystreamurl', 'moremediainfo'];
-const ADMIN = ['edit', 'editimages', 'editsubtitles', 'editlyrics', 'identify', 'refresh', 'editplaylist', 'delete'];
-const groupOf = (id: string): Command['group'] => (TOP.includes(id) ? 'top' : MORE.includes(id) ? 'more' : ADMIN.includes(id) ? 'admin' : 'main');
+export const ADMIN = ['edit', 'editimages', 'editsubtitles', 'editlyrics', 'identify', 'refresh', 'editplaylist', 'delete'];
+const groupOf = (id: string): Command['group'] => (TOP.includes(id) ? 'top' : id.startsWith('removefrom:') ? 'remove' : MORE.includes(id) || ADMIN.includes(id) ? 'more' : 'main');
 
 const isLiveTv = (item: Entry) => ('CollectionType' in item && item.CollectionType === 'livetv') || item.Type === 'Program' || item.Type === 'TvChannel';
 const view = (item: Entry) => item.Type === 'UserView' || item.Type === 'CollectionFolder';
+/** Whether the item can go in a playlist (the "add to playlist" entry, and the lookup of the playlists holding it). */
+export const canPlaylist = (item: Entry) => !NOT_LISTABLE.includes(item.Type) && !!(('IsFolder' in item && item.IsFolder) || item.MediaType);
 
 /** The 34 commands of Jellyfin's `getCommands`, in its order, with its role and rights conditions. */
 export function getCommands(item: Entry, a: Access, ctx: MenuContext = {}): Command[] {
@@ -47,11 +53,14 @@ export function getCommands(item: Entry, a: Access, ctx: MenuContext = {}): Comm
     const hasUserData = !!item.UserData && !view(item) && !isLiveTv(item);
     const played = !!item.UserData?.Played;
     const favorite = !!item.UserData?.IsFavorite;
+    const memberOf = ctx.memberOf ?? [];
+    const later = memberOf.find((m) => m.Id === ctx.watchLaterId);
 
     add(hasUserData, 'played', t(played ? 'item.menu.markUnplayed' : 'item.menu.markPlayed'), played ? 'remove_done' : 'check');
     add(hasUserData, 'favorite', t(favorite ? 'item.menu.removeFavorite' : 'item.menu.addFavorite'), favorite ? 'favorite' : 'favorite_border');
-    add(hasUserData && WATCHABLE.includes(type), 'watchlater', t('item.menu.watchLater'), 'watch_later');
-    add(!NOT_LISTABLE.includes(type) && (folder || item.MediaType), 'addtoplaylist', t('item.menu.addToPlaylist'), 'playlist_add');
+    add(hasUserData && WATCHABLE.includes(type) && !later, 'watchlater', t('item.menu.watchLater'), 'watch_later');
+    add(!!later && ctx.playlistId !== ctx.watchLaterId, 'removefromwatchlater', t('item.menu.removeFromList', { name: later?.Name ?? '' }), 'watch_later');
+    add(canPlaylist(item), 'addtoplaylist', t('item.menu.addToPlaylist'), 'playlist_add');
     add(playable && item.MediaType !== 'Photo', 'resume', t('common.play'), 'play_arrow');
     add(type === 'PhotoAlbum', 'slideshow', t('item.menu.slideshow'), 'slideshow');
     add(ctx.inList && playable && type !== 'Program' && type !== 'TvChannel', 'playallfromhere', t('item.menu.playFromHere'), 'playlist_play');
@@ -77,11 +86,12 @@ export function getCommands(item: Entry, a: Access, ctx: MenuContext = {}): Comm
     add(ctx.onRecord && type === 'Program', 'record', t('item.menu.record'), 'fiber_manual_record');
     add(a.admin && type !== 'Program', 'refresh', t('item.menu.refreshMetadata'), 'refresh');
     add(inPlaylist, 'removefromplaylist', t('item.menu.removeFromPlaylist'), 'remove');
+    for (const m of memberOf) if (m !== later && m.Id !== ctx.playlistId) add(true, `removefrom:${m.Id}`, t('item.menu.removeFromList', { name: m.Name }), 'playlist_remove');
     add(inPlaylist, 'movetop', t('item.menu.moveTop'), 'vertical_align_top');
     add(inPlaylist, 'movebottom', t('item.menu.moveBottom'), 'vertical_align_bottom');
     add(ctx.collectionId, 'removefromcollection', t('item.menu.removeFromCollection'), 'remove');
     add(item.Type === 'Audio' && item.AlbumId, 'albumlink', t('item.menu.viewAlbum'), 'album');
     add(item.Type === 'Audio' && (item.ArtistItems as unknown[] | undefined)?.length, 'artistlink', t('item.menu.viewArtist'), 'person');
     add(item.Type === 'Audio' && item.HasLyrics, 'lyricslink', t('item.menu.viewLyrics'), 'lyrics');
-    return out;
+    return [...out.filter((c) => !ADMIN.includes(c.id)), ...out.filter((c) => ADMIN.includes(c.id))];
 }

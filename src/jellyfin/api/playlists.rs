@@ -338,3 +338,21 @@ pub async fn unshare(Authenticated(user): Authenticated<User>, Params((id, other
     PlaylistUser::query().filter(PlaylistUser::playlist_id.eq(list.id) & PlaylistUser::user_id.eq(target)).delete().await?;
     Ok(NoContent)
 }
+
+/// `GET /items/{id}/playlists`: the playlists the user may edit that hold the item, by name; one row per entry, each with
+/// its PlaylistItemId, so a menu can take the item out of any of them.
+pub async fn of_item(Authenticated(me): Authenticated<User>, Params(id): Params<String>, Query(page): Query<PageQuery>, Query(shape): Query<Shape>) -> laravel::Result<Scoped<ItemView, Page<EntryResource>>> {
+    let user = target(&me, page.user_id.as_deref()).await?;
+    let id = parse_id(&id).or_abort(404)?;
+    let mine = PlaylistUser::query().filter(PlaylistUser::user_id.eq(user.id) & PlaylistUser::can_edit.eq(true)).select_column(PlaylistUser::playlist_id);
+    let entries = PlaylistEntry::query().filter(PlaylistEntry::item_id.eq(id) & PlaylistEntry::playlist_id.is_in(mine)).get().await?;
+    let lists: Vec<Uuid> = entries.iter().map(|e| e.playlist_id).collect();
+    let mut found = listing::eager(Item::query().filter(Item::id.is_in(&lists)).order_by(Item::sort_name.asc()), &shape, &user).get().await?;
+    let view = listing::view(&mut found, &user, server_id(), shape).await?;
+    let items: Vec<EntryResource> = found
+        .iter()
+        .flat_map(|list| entries.iter().filter(move |e| e.playlist_id == list.id).map(move |e| EntryResource { item: list.clone(), playlist_item_id: e.id.simple().to_string() }))
+        .collect();
+    let total_record_count = items.len() as u64;
+    Ok(Scoped(view, Page { items, total_record_count, start_index: 0, owner_id: None }))
+}

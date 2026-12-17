@@ -70,7 +70,6 @@ menu:
   addFavorite: "즐겨찾기에 추가"
   removeFavorite: "즐겨찾기에서 제거"
   more: "더보기…"
-  admin: "관리…"
   slideshow: 슬라이드쇼
   playFromHere: 여기서부터 재생
   stop: 재생 정지
@@ -86,6 +85,9 @@ menu:
   watchLaterList: "나중에 보기"
   addedTo: "“{name}”에 추가했습니다"
   addFailed: 추가하지 못했습니다.
+  removeFromList: "“{name}”에서 제거"
+  removeFromPlaylists: "재생목록에서 제거"
+  removedFrom: "“{name}”에서 제거했습니다"
   downloadAll: 모두 다운로드
   download: 다운로드
   copyStreamUrl: 스트림 URL 복사

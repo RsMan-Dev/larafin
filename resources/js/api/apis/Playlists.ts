@@ -3,7 +3,7 @@
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from 'api-client';
 
 import { client } from '../api-client.gen';
-import type { PlaylistsAddData, PlaylistsAddResponses, PlaylistsEntriesData, PlaylistsEntriesResponses, PlaylistsMoveItemData, PlaylistsMoveItemResponses, PlaylistsRemoveData, PlaylistsRemoveResponses, PlaylistsShareWithData, PlaylistsShareWithResponses, PlaylistsShowData, PlaylistsShowResponses, PlaylistsStoreData, PlaylistsStoreResponses, PlaylistsUnshareData, PlaylistsUnshareResponses, PlaylistsUpdateData, PlaylistsUpdateResponses, PlaylistsUserData, PlaylistsUserResponses, PlaylistsUsersData, PlaylistsUsersResponses } from '../types.gen';
+import type { PlaylistsAddData, PlaylistsAddResponses, PlaylistsEntriesData, PlaylistsEntriesResponses, PlaylistsMoveItemData, PlaylistsMoveItemResponses, PlaylistsOfItemData, PlaylistsOfItemResponses, PlaylistsRemoveData, PlaylistsRemoveResponses, PlaylistsShareWithData, PlaylistsShareWithResponses, PlaylistsShowData, PlaylistsShowResponses, PlaylistsStoreData, PlaylistsStoreResponses, PlaylistsUnshareData, PlaylistsUnshareResponses, PlaylistsUpdateData, PlaylistsUpdateResponses, PlaylistsUserData, PlaylistsUserResponses, PlaylistsUsersData, PlaylistsUsersResponses } from '../types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -19,6 +19,7 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
     meta?: keyof ClientMeta extends never ? Record<string, unknown> : ClientMeta;
 };
 
+export const Playlists_ofItem = <ThrowOnError extends boolean = false>(options: Options<PlaylistsOfItemData, ThrowOnError>): RequestResult<PlaylistsOfItemResponses, unknown, ThrowOnError> => (options.client ?? client).get<PlaylistsOfItemResponses, unknown, ThrowOnError>({ url: '/Items/{itemId}/Playlists', ...options });
 export const Playlists_store = <ThrowOnError extends boolean = false>(options: Options<PlaylistsStoreData, ThrowOnError>): RequestResult<PlaylistsStoreResponses, unknown, ThrowOnError> => (options.client ?? client).post<PlaylistsStoreResponses, unknown, ThrowOnError>({
     url: '/Playlists',
     ...options,

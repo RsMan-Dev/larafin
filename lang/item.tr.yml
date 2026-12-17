@@ -71,7 +71,6 @@ menu:
   addFavorite: "Favorilere ekle"
   removeFavorite: "Favorilerden kaldır"
   more: "Diğer…"
-  admin: "Yönetim…"
   slideshow: Slayt gösterisi
   playFromHere: Buradan oynat
   stop: Oynatmayı durdur
@@ -87,6 +86,9 @@ menu:
   watchLaterList: "Daha sonra izle"
   addedTo: "“{name}” listesine eklendi"
   addFailed: Ekleme başarısız oldu.
+  removeFromList: "“{name}” listesinden kaldır"
+  removeFromPlaylists: "Bir playlistten kaldır"
+  removedFrom: "“{name}” listesinden kaldırıldı"
   downloadAll: Tümünü indir
   download: İndir
   copyStreamUrl: "Akış URL'sini kopyala"

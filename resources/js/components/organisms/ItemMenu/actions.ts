@@ -10,6 +10,8 @@ import { deleteItem } from './Delete';
 import { showMediaInfo } from './MediaInfo';
 import { editPlaylist } from './PlaylistEdit';
 import { nativePlay } from '../../../platform/playLink';
+import { toast } from '../../../extensions/host';
+import { t } from '../../../lib/i18n';
 import { descendantIds, instantMix, playItem, shuffle } from '../Item/playback';
 import { refreshItem } from './Refresh';
 import { Collections_remove } from '../../../api/apis/Collections';
@@ -34,6 +36,15 @@ const queue = player as unknown as Queue;
 const visit = (url: string) => void router.visit(url);
 const changed = (ok: boolean): Outcome => (ok ? 'changed' : 'none');
 
+/** Takes the item out of one of its playlists, all its entries there at once. */
+async function removeFrom(playlistId: string, ctx: MenuContext): Promise<Outcome> {
+    const list = ctx.memberOf?.find((m) => m.Id === playlistId);
+    if (!list) return 'none';
+    await Playlists_remove({ path: { playlistId }, query: { entryIds: list.entryIds.join(',') } });
+    toast(t('item.menu.removedFrom', { name: list.Name }));
+    return playlistId === ctx.playlistId ? 'removed' : 'changed';
+}
+
 function download(id: string) {
     const a = document.createElement('a');
     a.href = downloadUrl(id);
@@ -44,6 +55,8 @@ function download(id: string) {
 /** Runs one menu command on an item. */
 export async function runCommand(id: string, item: Entry, ctx: MenuContext): Promise<Outcome> {
     const ids = () => ('IsFolder' in item && item.IsFolder ? descendantIds(item, 'SortName') : Promise.resolve([item.Id]));
+    if (id === 'removefromwatchlater' && ctx.watchLaterId) return removeFrom(ctx.watchLaterId, ctx);
+    if (id.startsWith('removefrom:')) return removeFrom(id.slice('removefrom:'.length), ctx);
     if (EDITORS[id]) return changed(await openEditor(EDITORS[id], item));
     switch (id) {
         case 'played':

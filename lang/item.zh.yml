@@ -70,7 +70,6 @@ menu:
   addFavorite: "添加到收藏"
   removeFavorite: "从收藏中移除"
   more: "更多…"
-  admin: "管理…"
   slideshow: 幻灯片
   playFromHere: 从此处开始播放
   stop: 停止播放
@@ -86,6 +85,9 @@ menu:
   watchLaterList: "稍后观看"
   addedTo: "已添加到“{name}”"
   addFailed: 添加失败。
+  removeFromList: "从“{name}”中移除"
+  removeFromPlaylists: "从播放列表中移除"
+  removedFrom: "已从“{name}”中移除"
   downloadAll: 全部下载
   download: 下载
   copyStreamUrl: 复制流地址

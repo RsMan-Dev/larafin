@@ -1035,6 +1035,7 @@ export type UserDataResource = {
     PlayCount: number;
     IsFavorite: boolean;
     Likes?: boolean | null;
+    Rating?: number | null;
     Played: boolean;
     LastPlayedDate?: string | null;
     Key: string;
@@ -1830,6 +1831,9 @@ export type ItemQuery = {
     nameLessThan?: string | null;
     years?: string | null;
     excludeItemIds?: string | null;
+    ancestorIds?: string | null;
+    parentIndexNumber?: number | null;
+    indexNumber?: number | null;
     isMovie?: boolean | null;
     isSeries?: boolean | null;
     isMissing?: boolean | null;
@@ -2255,6 +2259,32 @@ export type SearchInfo = {
 export type Holding = {
     startIndex?: number;
     limit?: number | null;
+};
+
+export type PageQuery = {
+    startIndex?: number;
+    limit?: number | null;
+    userId?: string | null;
+};
+
+/**
+ * Jellyfin's paged list: `{Items, TotalRecordCount, StartIndex}`.
+ */
+export type EntryResourcePage = {
+    Items: Array<EntryResource>;
+    TotalRecordCount: number;
+    StartIndex: number;
+    /**
+     * Only the theme lists carry their owner.
+     */
+    OwnerId?: string | null;
+};
+
+/**
+ * An item with the id of its entry in the playlist.
+ */
+export type EntryResource = Item & {
+    PlaylistItemId: string;
 };
 
 export type ThemeQuery = {
@@ -3212,32 +3242,6 @@ export type EntryQuery = {
     userId?: string | null;
 };
 
-export type PageQuery = {
-    startIndex?: number;
-    limit?: number | null;
-    userId?: string | null;
-};
-
-/**
- * Jellyfin's paged list: `{Items, TotalRecordCount, StartIndex}`.
- */
-export type EntryResourcePage = {
-    Items: Array<EntryResource>;
-    TotalRecordCount: number;
-    StartIndex: number;
-    /**
-     * Only the theme lists carry their owner.
-     */
-    OwnerId?: string | null;
-};
-
-/**
- * An item with the id of its entry in the playlist.
- */
-export type EntryResource = Item & {
-    PlaylistItemId: string;
-};
-
 export type EditInput = {
     CanEdit: boolean;
 };
@@ -3281,6 +3285,7 @@ export type UserDataInput = {
     IsFavorite?: boolean | null;
     Played?: boolean | null;
     PlaybackPositionTicks?: number | null;
+    Rating?: number | null;
 };
 
 /**
@@ -3608,6 +3613,26 @@ export type ItemDetailWritable = ItemWritable & {
     MediaSources?: Array<MediaSourceJson>;
 };
 
+/**
+ * Jellyfin's paged list: `{Items, TotalRecordCount, StartIndex}`.
+ */
+export type EntryResourcePageWritable = {
+    Items: Array<EntryResourceWritable>;
+    TotalRecordCount: number;
+    StartIndex: number;
+    /**
+     * Only the theme lists carry their owner.
+     */
+    OwnerId?: string | null;
+};
+
+/**
+ * An item with the id of its entry in the playlist.
+ */
+export type EntryResourceWritable = ItemWritable & {
+    PlaylistItemId: string;
+};
+
 export type ThemeMediaWritable = {
     ThemeVideosResult: ItemPageWritable;
     ThemeSongsResult: ItemPageWritable;
@@ -3873,26 +3898,6 @@ export type PlaylistUserWritable = {
     UserId: string;
     CanEdit: boolean;
     IsOwner: boolean;
-};
-
-/**
- * Jellyfin's paged list: `{Items, TotalRecordCount, StartIndex}`.
- */
-export type EntryResourcePageWritable = {
-    Items: Array<EntryResourceWritable>;
-    TotalRecordCount: number;
-    StartIndex: number;
-    /**
-     * Only the theme lists carry their owner.
-     */
-    OwnerId?: string | null;
-};
-
-/**
- * An item with the id of its entry in the playlist.
- */
-export type EntryResourceWritable = ItemWritable & {
-    PlaylistItemId: string;
 };
 
 export type SystemPublicInfoData = {
@@ -7290,6 +7295,9 @@ export type ItemsIndexData = {
         nameLessThan?: string | null;
         years?: string | null;
         excludeItemIds?: string | null;
+        ancestorIds?: string | null;
+        parentIndexNumber?: number | null;
+        indexNumber?: number | null;
         isMovie?: boolean | null;
         isSeries?: boolean | null;
         isMissing?: boolean | null;
@@ -7357,6 +7365,9 @@ export type BrowseCountsData = {
         nameLessThan?: string | null;
         years?: string | null;
         excludeItemIds?: string | null;
+        ancestorIds?: string | null;
+        parentIndexNumber?: number | null;
+        indexNumber?: number | null;
         isMovie?: boolean | null;
         isSeries?: boolean | null;
         isMissing?: boolean | null;
@@ -7603,6 +7614,9 @@ export type ItemsIndexUsersByUserIdData = {
         nameLessThan?: string | null;
         years?: string | null;
         excludeItemIds?: string | null;
+        ancestorIds?: string | null;
+        parentIndexNumber?: number | null;
+        indexNumber?: number | null;
         isMovie?: boolean | null;
         isSeries?: boolean | null;
         isMissing?: boolean | null;
@@ -7670,6 +7684,9 @@ export type LatestLatestData = {
         nameLessThan?: string | null;
         years?: string | null;
         excludeItemIds?: string | null;
+        ancestorIds?: string | null;
+        parentIndexNumber?: number | null;
+        indexNumber?: number | null;
         isMovie?: boolean | null;
         isSeries?: boolean | null;
         isMissing?: boolean | null;
@@ -7736,6 +7753,9 @@ export type LatestLatestUsersByUserIdData = {
         nameLessThan?: string | null;
         years?: string | null;
         excludeItemIds?: string | null;
+        ancestorIds?: string | null;
+        parentIndexNumber?: number | null;
+        indexNumber?: number | null;
         isMovie?: boolean | null;
         isSeries?: boolean | null;
         isMissing?: boolean | null;
@@ -7800,6 +7820,9 @@ export type BrowseGenresData = {
         nameLessThan?: string | null;
         years?: string | null;
         excludeItemIds?: string | null;
+        ancestorIds?: string | null;
+        parentIndexNumber?: number | null;
+        indexNumber?: number | null;
         isMovie?: boolean | null;
         isSeries?: boolean | null;
         isMissing?: boolean | null;
@@ -7869,6 +7892,9 @@ export type BrowseGenreData = {
         nameLessThan?: string | null;
         years?: string | null;
         excludeItemIds?: string | null;
+        ancestorIds?: string | null;
+        parentIndexNumber?: number | null;
+        indexNumber?: number | null;
         isMovie?: boolean | null;
         isSeries?: boolean | null;
         isMissing?: boolean | null;
@@ -7930,6 +7956,9 @@ export type BrowseMusicGenresData = {
         nameLessThan?: string | null;
         years?: string | null;
         excludeItemIds?: string | null;
+        ancestorIds?: string | null;
+        parentIndexNumber?: number | null;
+        indexNumber?: number | null;
         isMovie?: boolean | null;
         isSeries?: boolean | null;
         isMissing?: boolean | null;
@@ -7999,6 +8028,9 @@ export type BrowseMusicGenreData = {
         nameLessThan?: string | null;
         years?: string | null;
         excludeItemIds?: string | null;
+        ancestorIds?: string | null;
+        parentIndexNumber?: number | null;
+        indexNumber?: number | null;
         isMovie?: boolean | null;
         isSeries?: boolean | null;
         isMissing?: boolean | null;
@@ -8060,6 +8092,9 @@ export type BrowseArtistsData = {
         nameLessThan?: string | null;
         years?: string | null;
         excludeItemIds?: string | null;
+        ancestorIds?: string | null;
+        parentIndexNumber?: number | null;
+        indexNumber?: number | null;
         isMovie?: boolean | null;
         isSeries?: boolean | null;
         isMissing?: boolean | null;
@@ -8127,6 +8162,9 @@ export type BrowseAlbumArtistsData = {
         nameLessThan?: string | null;
         years?: string | null;
         excludeItemIds?: string | null;
+        ancestorIds?: string | null;
+        parentIndexNumber?: number | null;
+        indexNumber?: number | null;
         isMovie?: boolean | null;
         isSeries?: boolean | null;
         isMissing?: boolean | null;
@@ -8270,6 +8308,9 @@ export type BrowseStudiosData = {
         nameLessThan?: string | null;
         years?: string | null;
         excludeItemIds?: string | null;
+        ancestorIds?: string | null;
+        parentIndexNumber?: number | null;
+        indexNumber?: number | null;
         isMovie?: boolean | null;
         isSeries?: boolean | null;
         isMissing?: boolean | null;
@@ -8339,6 +8380,9 @@ export type BrowseStudioData = {
         nameLessThan?: string | null;
         years?: string | null;
         excludeItemIds?: string | null;
+        ancestorIds?: string | null;
+        parentIndexNumber?: number | null;
+        indexNumber?: number | null;
         isMovie?: boolean | null;
         isSeries?: boolean | null;
         isMissing?: boolean | null;
@@ -8400,6 +8444,9 @@ export type HintsHintsData = {
         nameLessThan?: string | null;
         years?: string | null;
         excludeItemIds?: string | null;
+        ancestorIds?: string | null;
+        parentIndexNumber?: number | null;
+        indexNumber?: number | null;
         isMovie?: boolean | null;
         isSeries?: boolean | null;
         isMissing?: boolean | null;
@@ -8463,6 +8510,9 @@ export type BrowseFiltersData = {
         nameLessThan?: string | null;
         years?: string | null;
         excludeItemIds?: string | null;
+        ancestorIds?: string | null;
+        parentIndexNumber?: number | null;
+        indexNumber?: number | null;
         isMovie?: boolean | null;
         isSeries?: boolean | null;
         isMissing?: boolean | null;
@@ -8780,6 +8830,34 @@ export type CollectionsOfItemResponses = {
 };
 
 export type CollectionsOfItemResponse = CollectionsOfItemResponses[keyof CollectionsOfItemResponses];
+
+export type PlaylistsOfItemData = {
+    body?: never;
+    path: {
+        itemId: string;
+    };
+    query?: {
+        startIndex?: number;
+        limit?: number | null;
+        userId?: string | null;
+        fields?: string;
+        enableImages?: boolean | null;
+        imageTypeLimit?: number | null;
+        enableImageTypes?: string;
+        enableUserData?: boolean | null;
+        enableTotalRecordCount?: boolean | null;
+    };
+    url: '/Items/{itemId}/Playlists';
+};
+
+export type PlaylistsOfItemResponses = {
+    /**
+     * Jellyfin's paged list: `{Items, TotalRecordCount, StartIndex}`.
+     */
+    200: EntryResourcePage;
+};
+
+export type PlaylistsOfItemResponse = PlaylistsOfItemResponses[keyof PlaylistsOfItemResponses];
 
 export type ExtrasSpecialFeaturesData = {
     body?: never;
@@ -9110,6 +9188,9 @@ export type ExtrasFilters2Data = {
         nameLessThan?: string | null;
         years?: string | null;
         excludeItemIds?: string | null;
+        ancestorIds?: string | null;
+        parentIndexNumber?: number | null;
+        indexNumber?: number | null;
         isMovie?: boolean | null;
         isSeries?: boolean | null;
         isMissing?: boolean | null;
@@ -9365,6 +9446,9 @@ export type ItemsTrailersData = {
         nameLessThan?: string | null;
         years?: string | null;
         excludeItemIds?: string | null;
+        ancestorIds?: string | null;
+        parentIndexNumber?: number | null;
+        indexNumber?: number | null;
         isMovie?: boolean | null;
         isSeries?: boolean | null;
         isMissing?: boolean | null;
@@ -9432,6 +9516,9 @@ export type ExtrasYearsData = {
         nameLessThan?: string | null;
         years?: string | null;
         excludeItemIds?: string | null;
+        ancestorIds?: string | null;
+        parentIndexNumber?: number | null;
+        indexNumber?: number | null;
         isMovie?: boolean | null;
         isSeries?: boolean | null;
         isMissing?: boolean | null;
@@ -9495,6 +9582,9 @@ export type ExtrasYearData = {
         nameLessThan?: string | null;
         years?: string | null;
         excludeItemIds?: string | null;
+        ancestorIds?: string | null;
+        parentIndexNumber?: number | null;
+        indexNumber?: number | null;
         isMovie?: boolean | null;
         isSeries?: boolean | null;
         isMissing?: boolean | null;
@@ -9727,6 +9817,9 @@ export type LatestResumeData = {
         nameLessThan?: string | null;
         years?: string | null;
         excludeItemIds?: string | null;
+        ancestorIds?: string | null;
+        parentIndexNumber?: number | null;
+        indexNumber?: number | null;
         isMovie?: boolean | null;
         isSeries?: boolean | null;
         isMissing?: boolean | null;
@@ -12044,6 +12137,9 @@ export type LatestResumeUsersByUserIdItemsData = {
         nameLessThan?: string | null;
         years?: string | null;
         excludeItemIds?: string | null;
+        ancestorIds?: string | null;
+        parentIndexNumber?: number | null;
+        indexNumber?: number | null;
         isMovie?: boolean | null;
         isSeries?: boolean | null;
         isMissing?: boolean | null;
