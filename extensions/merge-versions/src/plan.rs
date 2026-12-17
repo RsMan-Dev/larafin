@@ -1,7 +1,7 @@
 //! The grouping rules without I/O: which items are the same movie or episode, and what one merge call holds.
 
 use std::cmp::Reverse;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Deserialize;
 
@@ -76,6 +76,11 @@ pub fn batch(group: &Group) -> Vec<&str> {
     group.items.iter().take(MAX_IDS).map(|i| i.id.as_str()).collect()
 }
 
+/// The listed items with several versions whose merge this extension made (`marked`): the ones to split.
+pub fn to_split<'a>(items: &'a [Item], marked: &BTreeSet<String>) -> Vec<&'a str> {
+    items.iter().filter(|i| i.media_source_count.is_some_and(|c| c > 1) && marked.contains(&i.id)).map(|i| i.id.as_str()).collect()
+}
+
 /// A library id as the settings and the API spell it: lowercase, without dashes.
 pub fn plain(id: &str) -> String {
     id.replace('-', "").to_ascii_lowercase()
@@ -146,6 +151,18 @@ mod tests {
         let list = items((0..51).map(|i| json!({"Id": i.to_string(), "Type": "Movie", "ProviderIds": {"Tmdb": "1"}})).collect());
         let found = groups(list, &BTreeMap::new());
         assert_eq!(batch(&found[0]).len(), 50);
+    }
+
+    #[test]
+    fn only_marked_items_with_versions_are_split() {
+        let list = items(vec![
+            json!({"Id": "a", "MediaSourceCount": 2}),
+            json!({"Id": "b", "MediaSourceCount": 2}),
+            json!({"Id": "c", "MediaSourceCount": 1}),
+            json!({"Id": "d"}),
+        ]);
+        let marked = BTreeSet::from(["a".to_string(), "c".to_string(), "d".to_string()]);
+        assert_eq!(to_split(&list, &marked), vec!["a"]);
     }
 
     #[test]

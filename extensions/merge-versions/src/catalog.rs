@@ -1,6 +1,6 @@
 //! larafin's libraries and items as the merge reads them, and the calls that merge and split them.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use larafin_sdk::{LogLevel, Request, Response, host};
 use serde::Deserialize;
@@ -91,18 +91,28 @@ pub fn groups(s: &Settings) -> Result<Vec<Group>, String> {
     Ok(plan::groups(items, &series))
 }
 
+/// Merges the group's batch and marks its ids as merged by this extension, so that a split undoes only those.
 pub fn merge(group: &Group) -> Result<(), String> {
-    send("POST", &format!("/Videos/MergeVersions?Ids={}", plan::batch(group).join(",")))
+    let ids = plan::batch(group);
+    send("POST", &format!("/Videos/MergeVersions?Ids={}", ids.join(",")))?;
+    for id in ids {
+        host::set(&format!("merged:{id}"), b"1");
+    }
+    Ok(())
 }
 
-/// Separates every listed item that has several versions; a failing one is logged and the others still go.
+/// Separates the listed items this extension merged and that still have several versions; a failing one is logged and the others still go.
 pub fn split_all(s: &Settings) -> Result<usize, String> {
     let (items, _) = listed(s, true)?;
+    let marked: BTreeSet<String> = items.iter().filter(|i| host::get(&format!("merged:{}", i.id)).is_some()).map(|i| i.id.clone()).collect();
     let mut done = 0;
-    for item in items.iter().filter(|i| i.media_source_count.is_some_and(|c| c > 1)) {
-        match send("DELETE", &format!("/Videos/{}/AlternateSources", item.id)) {
-            Ok(()) => done += 1,
-            Err(e) => host::log(LogLevel::Warn, &format!("merge-versions: split {}: {e}", item.id)),
+    for id in plan::to_split(&items, &marked) {
+        match send("DELETE", &format!("/Videos/{id}/AlternateSources")) {
+            Ok(()) => {
+                done += 1;
+                host::delete(&format!("merged:{id}"));
+            }
+            Err(e) => host::log(LogLevel::Warn, &format!("merge-versions: split {id}: {e}")),
         }
     }
     Ok(done)
