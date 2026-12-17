@@ -52,3 +52,15 @@ html[data-layout='tv'] body::before {
 .page {
     min-height: 100vh;
 }
+
+/* The Wind4 reset leaves buttons the default arrow: anything clickable shows the hand. */
+button:not(:disabled),
+[role='button'],
+[role='menuitem'],
+[role='tab'],
+[role='option'],
+summary,
+select,
+label.check {
+    cursor: pointer;
+}
