@@ -64,6 +64,8 @@ pub struct Season {
 
 #[derive(Deserialize)]
 pub struct Episode {
+    pub season: Option<i64>,
+    pub number: Option<i64>,
     pub name: Option<String>,
     pub summary: Option<String>,
     pub airdate: Option<String>,

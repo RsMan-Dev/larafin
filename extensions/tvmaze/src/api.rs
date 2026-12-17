@@ -43,21 +43,11 @@ pub fn seasons(id: u64) -> Result<Vec<Season>, String> {
     Ok(body.map(|body| parse(&body)).transpose()?.unwrap_or_default())
 }
 
-/// The episode of a number; an absence is kept a day, the episode a week.
+/// The episode of a number, from the show's list: one call a show, not one an episode, so a series refresh stays under TVmaze's rate.
 pub fn episode(id: u64, season: i64, number: i64) -> Result<Option<Episode>, String> {
-    let key = format!("episode:{id}:{season}:{number}");
-    let body = match host::cache_get(&key) {
-        Some(body) => body.into_bytes(),
-        None => {
-            if host::cache_get("backoff").is_some() {
-                return Ok(None);
-            }
-            let body = get(&format!("/shows/{id}/episodebynumber?season={season}&number={number}"))?.unwrap_or_default();
-            store(&key, &body, if body.is_empty() { DAY } else { WEEK });
-            body
-        }
-    };
-    (!body.is_empty()).then(|| parse(&body)).transpose()
+    let body = cached(&format!("episodes:{id}"), &format!("/shows/{id}/episodes"))?;
+    let episodes: Vec<Episode> = body.map(|body| parse(&body)).transpose()?.unwrap_or_default();
+    Ok(episodes.into_iter().find(|episode| episode.season == Some(season) && episode.number == Some(number)))
 }
 
 /// The body cached under `key` when it is a week old at most, else a new one from `path`, which is cached.
