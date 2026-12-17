@@ -21,6 +21,25 @@ const navLink = (href, icon, label) => {
 
 const hours = (h) => `${h.toFixed(1)} h`;
 
+/** The UTC hour slots of the summary, filed by the browser's own day, hour and weekday (Monday first). */
+function local(slots) {
+    const blank = (n, key) => Array.from({ length: n }, (_, i) => ({ [key]: i, hours: 0, plays: 0 }));
+    const days = new Map();
+    const byHour = blank(24, 'hour');
+    const byWeekday = blank(7, 'weekday');
+    const pad = (n) => String(n).padStart(2, '0');
+    for (const slot of slots) {
+        const at = new Date(slot.at * 1000);
+        const date = `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}`;
+        if (!days.has(date)) days.set(date, { date, hours: 0, plays: 0 });
+        for (const row of [days.get(date), byHour[at.getHours()], byWeekday[(at.getDay() + 6) % 7]]) {
+            row.hours += slot.seconds / 3600;
+            row.plays += slot.plays;
+        }
+    }
+    return { days: [...days.values()].sort((a, b) => a.date.localeCompare(b.date)), hours: byHour, weekdays: byWeekday };
+}
+
 function bars(rows, plays) {
     const max = Math.max(0, ...rows.map((r) => r.hours));
     const list = tag('div');
@@ -79,6 +98,7 @@ function page(host, s, h, state, reload) {
     const plays = (n) => `${n} ${t(n > 1 ? 'playMany' : 'play')}`;
     const when = (ms) => host.date(ms, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
     const name = (p) => (p.series ? `${p.series} · ${p.name}` : p.name);
+    const { days, hours: byHour, weekdays } = local(s.slots);
     const root = tag('div');
     const filters = tag('div', 'form-grid');
     filters.append(field(t('period'), select(DAYS.map((d) => [d, `${d} ${t('days')}`]), state.days, (v) => reload(Number(v), state.user))), field(t('user'), select([['', t('allUsers')], ...s.users.map((u) => [u.id, u.name])], state.user, (v) => reload(state.days, v))));
@@ -89,9 +109,9 @@ function page(host, s, h, state, reload) {
         total,
         section(host, 'byUser', s.users, bars(s.users.map((u) => ({ label: u.name, hours: u.hours, plays: u.plays })), plays)),
         section(host, 'topItems', s.items, table(['', t('hours'), t('plays')], s.items.map((i) => [i.series ? `${i.series} · ${i.name}` : i.name, hours(i.hours), i.plays]))),
-        section(host, 'byDay', s.days, bars(s.days.map((d) => ({ label: d.date, hours: d.hours, plays: d.plays })), plays)),
-        section(host, 'byHour', s.hours, bars(s.hours.map((d) => ({ label: `${d.hour}h`, hours: d.hours, plays: d.plays })), plays)),
-        section(host, 'byWeekday', s.weekdays, bars(s.weekdays.map((d) => ({ label: t(WEEK[d.weekday]), hours: d.hours, plays: d.plays })), plays)),
+        section(host, 'byDay', days, bars(days.map((d) => ({ label: d.date, hours: d.hours, plays: d.plays })), plays)),
+        section(host, 'byHour', byHour, bars(byHour.map((d) => ({ label: `${d.hour}h`, hours: d.hours, plays: d.plays })), plays)),
+        section(host, 'byWeekday', weekdays, bars(weekdays.map((d) => ({ label: t(WEEK[d.weekday]), hours: d.hours, plays: d.plays })), plays)),
         section(host, 'byKind', s.kinds, bars(s.kinds.map((k) => ({ label: k.kind, hours: k.hours, plays: k.plays })), plays)),
         section(host, 'byClient', s.clients, bars(s.clients.map((c) => ({ label: c.client || '-', hours: c.hours, plays: c.plays })), plays)),
         section(

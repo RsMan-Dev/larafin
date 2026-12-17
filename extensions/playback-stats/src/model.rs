@@ -40,16 +40,6 @@ pub struct Play {
     pub device: String,
     #[serde(default)]
     pub method: String,
-    /// Seconds east of UTC of the server's time zone at the stop; plays kept before it count in UTC.
-    #[serde(default)]
-    pub utc_offset: i32,
-}
-
-impl Play {
-    /// The start in the server's local time, which days, hours and weekdays count in, as Jellyfin's.
-    pub fn local(&self) -> u64 {
-        self.started_at.saturating_add_signed(i64::from(self.utc_offset))
-    }
 }
 
 /// The key of a play, dated by the day it started (UTC).
@@ -75,9 +65,15 @@ pub fn date(secs: u64) -> String {
     format!("{year:04}-{month:02}-{day:02}")
 }
 
-/// Monday is 0.
-pub fn weekday(secs: u64) -> u64 {
-    (secs / 86_400 + 3) % 7
+/// The Unix time of 00:00 UTC on a `yyyy-mm-dd` date, the inverse of `date`.
+pub fn day_start(date: &str) -> Option<u64> {
+    let mut parts = date.splitn(3, '-').map(str::parse::<u64>);
+    let (year, month, day) = (parts.next()?.ok()?, parts.next()?.ok()?, parts.next()?.ok()?);
+    let year = year - u64::from(month <= 2);
+    let (era, yoe) = (year / 400, year % 400);
+    let doy = (153 * (if month > 2 { month - 3 } else { month + 9 }) + 2) / 5 + day - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    (era * 146_097 + doe).checked_sub(719_468).map(|days| days * 86_400)
 }
 
 pub fn hour(secs: u64) -> u64 {
@@ -130,10 +126,9 @@ impl Group {
     }
 }
 
-/// The counters of one day, kept under `day:<yyyy-mm-dd>`, by user, item, kind, client and hour.
+/// The counters of one UTC day, kept under `day:<yyyy-mm-dd>`, by user, item, kind, client and UTC hour.
 #[derive(Serialize, Deserialize, Default)]
 pub struct Day {
-    pub weekday: u64,
     pub total: Group,
     pub users: BTreeMap<String, Group>,
     pub items: BTreeMap<String, Group>,
@@ -144,7 +139,6 @@ pub struct Day {
 
 impl Day {
     pub fn add(&mut self, p: &Play) {
-        self.weekday = weekday(p.local());
         self.total.count(p.seconds);
         let user = Group { name: p.user_name.clone(), ..Group::default() };
         let item = Group { name: p.name.clone(), series: p.series.clone(), kind: p.kind.clone(), ..Group::default() };
@@ -152,7 +146,7 @@ impl Day {
         group(&mut self.items, &p.item, item).count(p.seconds);
         self.kinds.entry(p.kind.clone()).or_default().count(p.seconds);
         self.clients.entry(p.client.clone()).or_default().count(p.seconds);
-        self.hours.entry(hour(p.local())).or_default().count(p.seconds);
+        self.hours.entry(hour(p.started_at)).or_default().count(p.seconds);
     }
 
     pub fn merge(&mut self, other: &Day) {
@@ -184,7 +178,7 @@ fn merge_groups<K: Ord + Clone>(into: &mut BTreeMap<K, Group>, from: &BTreeMap<K
 pub fn by_day(plays: &[Play]) -> BTreeMap<String, Day> {
     let mut days: BTreeMap<String, Day> = BTreeMap::new();
     for p in plays {
-        days.entry(date(p.local())).or_default().add(p);
+        days.entry(date(p.started_at)).or_default().add(p);
     }
     days
 }
@@ -205,8 +199,10 @@ mod tests {
         assert_eq!(date(0), "1970-01-01");
         assert_eq!(date(11_017 * 86_400), "2000-03-01");
         assert_eq!(date(DAY_2024_02_29 + 86_399), "2024-02-29");
-        assert_eq!(weekday(0), 3);
-        assert_eq!(weekday(DAY_2024_02_29), 3);
+        assert_eq!(day_start("1970-01-01"), Some(0));
+        assert_eq!(day_start("2000-03-01"), Some(11_017 * 86_400));
+        assert_eq!(day_start("2024-02-29"), Some(DAY_2024_02_29));
+        assert_eq!(day_start("1969-12-31"), None);
         assert_eq!(hour(DAY_2024_02_29 + 5 * 3_600 + 10), 5);
     }
 
