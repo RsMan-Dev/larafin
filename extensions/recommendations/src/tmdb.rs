@@ -23,6 +23,8 @@ const SERVICES: [(&str, u32, &str); 8] = [
 const PAUSE: u32 = 900;
 /// Seconds an empty list is kept: shorter than a day, so TMDB is asked again sooner than for a full one.
 const EMPTY: u32 = 3600;
+/// TMDB's documented limit, about 40 requests a second; each extension has its own counter, so 13 a second (a third).
+const RATE: (u32, u32) = (13, 1);
 
 /// Statuses that mean TMDB is down or limiting the calls; any other failure is about one title.
 fn outage(status: u16) -> bool {
@@ -141,6 +143,12 @@ impl Tmdb {
         let mut request = Request::get(&url).with_header("accept", "application/json");
         if bearer {
             request = request.with_header("authorization", &format!("Bearer {}", self.key));
+        }
+        if !host::wait_turn("rate", RATE.0, RATE.1, 20) {
+            host::log(LogLevel::Warn, &format!("TMDB {path}: no turn within 20 s"));
+            // the rest of this pass gives up and its short list is not kept, without pausing TMDB for later passes
+            self.down.set(now());
+            return Vec::new();
         }
         let response = match host::fetch(&request) {
             Ok(r) => r,

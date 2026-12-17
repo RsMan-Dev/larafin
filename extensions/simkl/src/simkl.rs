@@ -50,7 +50,15 @@ pub fn now() -> u64 {
 }
 
 /// A call to Simkl, answered with its status and body. Simkl's error text is never shown: callers name the status only.
+/// Simkl's documented limits: GET 10 a second, POST 1 a second.
+const GET: (u32, u32) = (10, 1);
+const POST: (u32, u32) = (1, 1);
+
 pub fn call(settings: &Settings, method: &str, path: &str, token: Option<&str>, body: Option<&Value>) -> Result<Response, String> {
+    let (key, (max, seconds)) = if method == "POST" { ("post", POST) } else { ("get", GET) };
+    if !host::wait_turn(key, max, seconds, 20) {
+        return Err("Simkl busy: no turn within 20 s".into());
+    }
     host::fetch(&request(settings, method, path, token, body)?)
 }
 

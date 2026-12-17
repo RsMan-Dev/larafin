@@ -6,6 +6,8 @@ use larafin_sdk::{Request, cached_json, host};
 use serde::{Deserialize, Serialize};
 
 const TTL: u32 = 24 * 3600;
+/// TMDB's documented limit, about 40 requests a second; each extension has its own counter, so 13 a second (a third).
+const RATE: (u32, u32) = (13, 1);
 
 #[derive(Serialize, Deserialize, Clone)]
 pub struct Raw {
@@ -60,6 +62,9 @@ fn ask(kind: &str, id: &str, key: &str) -> Result<Raw, String> {
     let mut request = Request::get(&format!("https://api.themoviedb.org/3/{kind}/{id}/watch/providers{query}")).with_header("accept", "application/json");
     if bearer {
         request = request.with_header("authorization", &format!("Bearer {key}"));
+    }
+    if !host::wait_turn("rate", RATE.0, RATE.1, 20) {
+        return Err(DOWN.into());
     }
     let answer = host::fetch(&request).map_err(|e| e.replace(key, "***"))?;
     if outage(answer.status) {

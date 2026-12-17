@@ -6,6 +6,8 @@ use serde::{Deserialize, Serialize};
 use crate::plan::Collection;
 
 const KEPT: u64 = 30 * 24 * 3600;
+/// TMDB's documented limit, about 40 requests a second; each extension has its own counter, so 13 a second (a third).
+const RATE: (u32, u32) = (13, 1);
 /// The error of a sync stopped by TMDB: a key it refuses (401) or calls it limits (429).
 pub const STOP: &str = "TMDB refused the key or limits the calls";
 
@@ -66,6 +68,10 @@ impl Tmdb {
         let mut request = Request::get(&self.url(movie)).with_header("accept", "application/json");
         if bearer {
             request = request.with_header("authorization", &format!("Bearer {}", self.key));
+        }
+        if !host::wait_turn("rate", RATE.0, RATE.1, 20) {
+            host::log(LogLevel::Warn, &format!("tmdb-collections: movie {movie}: no turn within 20 s, sync stopped"));
+            return Err(STOP.into());
         }
         let answer = host::fetch(&request).map_err(|e| self.hide(e))?;
         match answer.status {

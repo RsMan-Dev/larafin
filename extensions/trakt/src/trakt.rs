@@ -90,7 +90,15 @@ pub fn stale(expires_at: u64, now: u64) -> bool {
 }
 
 /// A call to Trakt, answered with its status and body. Trakt's error text is never shown: callers name the status only.
+/// Trakt's documented limits: GET 1000 every 300 seconds, POST/PUT/DELETE 1 a second.
+const GET: (u32, u32) = (1000, 300);
+const WRITE: (u32, u32) = (1, 1);
+
 pub fn call(settings: &Settings, method: &str, path: &str, token: Option<&str>, body: Option<&Value>) -> Result<Response, String> {
+    let (key, (max, seconds)) = if method == "GET" { ("get", GET) } else { ("write", WRITE) };
+    if !host::wait_turn(key, max, seconds, 20) {
+        return Err("Trakt busy: no turn within 20 s".into());
+    }
     host::fetch(&request(settings, method, path, token, body)?)
 }
 
