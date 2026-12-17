@@ -9,9 +9,10 @@ use std::time::{Duration, SystemTime};
 use crate::config::transcoding::Transcoding;
 
 const FOLDER: &str = "youtube";
-/// A failed video is tried again after a day: it may come back, yt-dlp may be updated. Until then a video YouTube says is
-/// gone is missing, and one yt-dlp could not fetch for another reason is left to the embed.
+/// A video YouTube says is gone is tried again after a day: it may come back. Until then it is missing.
 const RETRY: Duration = Duration::from_secs(86_400);
+/// One yt-dlp could not fetch for another reason is left to the embed for an hour only: YouTube's refusals pass.
+const FAILED_RETRY: Duration = Duration::from_secs(3_600);
 /// A search yt-dlp could not run (rate limit, network) is tried again within the hour.
 const SEARCH_ERROR_RETRY: Duration = Duration::from_secs(3_600);
 const MAX_BYTES: u64 = 2 << 30;
@@ -39,9 +40,9 @@ fn gone(error: &str) -> bool {
     ["video is unavailable", "Private video", "has been removed", "account associated with this video has been terminated"].iter().any(|s| error.contains(s))
 }
 
-/// YouTube refusing for the number of requests, not for the video.
+/// YouTube refusing for the number of requests, or the passing 403 it gives on a video's data: not for the video.
 fn limited(error: &str) -> bool {
-    ["HTTP Error 429", "Too Many Requests", "rate-limit", "rate limit"].iter().any(|s| error.contains(s))
+    ["HTTP Error 429", "Too Many Requests", "rate-limit", "rate limit", "HTTP Error 403"].iter().any(|s| error.contains(s))
 }
 
 /// yt-dlp's output for the arguments `args` sets, run in its turn and tried again three times when rate-limited; else its error.
@@ -63,7 +64,7 @@ async fn yt_dlp(args: impl Fn(&mut tokio::process::Command)) -> Result<String, S
         if !limited(&error) {
             break;
         }
-        tracing::info!(%error, "YouTube rate-limits yt-dlp");
+        tracing::info!(%error, "YouTube refused yt-dlp, tried again");
     }
     Err(error)
 }
@@ -101,9 +102,9 @@ pub async fn video(key: &str) -> Video {
     if tokio::fs::metadata(&file).await.is_ok() {
         return Video::Ready(file);
     }
-    for (mark, answer) in [("gone", Video::Missing), ("failed", Video::Failed)] {
+    for (mark, answer, retry) in [("gone", Video::Missing, RETRY), ("failed", Video::Failed, FAILED_RETRY)] {
         if let Ok(at) = tokio::fs::metadata(dir.join(format!("{key}.{mark}"))).await.and_then(|m| m.modified())
-            && at.elapsed().is_ok_and(|age| age < RETRY)
+            && at.elapsed().is_ok_and(|age| age < retry)
         {
             return answer;
         }
@@ -268,6 +269,7 @@ mod tests {
     fn only_youtube_s_word_makes_a_video_gone() {
         assert!(super::gone("ERROR: [youtube] CycCFqSRSiI: This video is unavailable"));
         assert!(!super::gone("ERROR: unable to download video data: HTTP Error 403: Forbidden"));
+        assert!(super::limited("ERROR: unable to download video data: HTTP Error 403: Forbidden"));
     }
 
     #[test]
