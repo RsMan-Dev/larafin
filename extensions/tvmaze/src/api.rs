@@ -11,6 +11,8 @@ const API: &str = "https://api.tvmaze.com";
 const DAY: u32 = 24 * 3600;
 const WEEK: u32 = 7 * DAY;
 const HOUR: u32 = 3600;
+/// TVmaze's documented limit, 20 calls every 10 seconds an IP: each call waits its turn under it rather than meet a 429.
+const RATE: (u32, u32) = (20, 10);
 
 /// The show of the item's TVmaze id, else of its IMDb or TheTVDB id, else of its name and year when it premiered that year.
 pub fn find(ids: &HashMap<String, String>, name: &str, year: Option<i64>) -> Result<Option<Show>, String> {
@@ -104,6 +106,9 @@ fn by_id(key: &str, path: &str) -> Result<Option<Show>, String> {
 fn get(path: &str) -> Result<Option<Vec<u8>>, String> {
     if host::cache_get("backoff").is_some() {
         return Ok(None);
+    }
+    if !host::wait_turn("rate", RATE.0, RATE.1, 20) {
+        return Err("TVmaze busy: no turn within 20 s".into());
     }
     let response = host::fetch(&Request::get(&format!("{API}{path}")))?;
     match response.status {
