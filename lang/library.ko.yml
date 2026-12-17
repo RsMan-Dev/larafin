@@ -1,5 +1,6 @@
 browse:
   range: "{from}-{to} / 총 {total}"
+  empty: "항목이 없습니다"
   playAll: 모두 재생
   shuffle: 무작위 재생
   sort: 정렬

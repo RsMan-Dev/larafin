@@ -10,7 +10,7 @@ let picked: { title: string; index: number } | null = null;
 /** A panel a menu opened (stats, subtitle sync) gives the focus back to that menu's opener as it closes. */
 export const focusOpener = () => void (opener?.isConnected && opener.focus());
 
-export type MenuItem = { label: string; active?: boolean; onPick?: () => void };
+export type MenuItem = { label: string; active?: boolean; onPick?: () => void; preload?: () => void };
 
 /** Popover above its anchor; items without onPick are read-only. */
 export default function Menu(props: { title: string; items: MenuItem[] }) {
@@ -40,6 +40,8 @@ export default function Menu(props: { title: string; items: MenuItem[] }) {
                             data-nav
                             data-active={item.active ? '' : undefined}
                             class="menu-item"
+                            onPointerEnter={() => item.preload?.()}
+                            onFocus={() => item.preload?.()}
                             onClick={(e) => {
                                 picked = { title: props.title, index: [...items()].indexOf(e.currentTarget) };
                                 item.onPick!();

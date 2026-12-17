@@ -1,5 +1,6 @@
-/* Colour fading to transparent through a dithered mask: the filter adds a fine noise to the gradient's opacity, so the eye,
-   keen on dark tones, sees no bands. The colour is --fade; the element must be positioned. */
+/* Colour fading to transparent through an eased mask. Every gradient carries dither.png on top: white pixels at 0-3/255
+   opacity add 0-3 levels of noise to the colour itself, one per screen pixel (--dpr), so dark tones show no 8-bit steps.
+   The colour is --fade; the element must be positioned. */
 .fade {
     isolation: isolate;
 }
@@ -12,7 +13,7 @@
     left: 0;
     z-index: -1;
     pointer-events: none;
-    background: var(--fade, rgba(0, 0, 0, 0.8));
+    background: url('../../images/dither.png') 0 0 / calc(128px / var(--dpr, 1)), var(--fade, rgba(0, 0, 0, 0.8));
     -webkit-mask: url('../../images/fade.svg') 0 0 / 100% 100%;
     mask: url('../../images/fade.svg') 0 0 / 100% 100%;
 }
@@ -27,5 +28,5 @@
 }
 /* The detail page's veil over its backdrop: darker downwards, eased like the fades above. */
 .backdrop-veil {
-    background: linear-gradient(180deg, rgba(var(--c-ink), 0.600) 0.0%, rgba(var(--c-ink), 0.608) 8.3%, rgba(var(--c-ink), 0.630) 16.7%, rgba(var(--c-ink), 0.662) 25.0%, rgba(var(--c-ink), 0.704) 33.3%, rgba(var(--c-ink), 0.750) 41.7%, rgba(var(--c-ink), 0.800) 50.0%, rgba(var(--c-ink), 0.850) 58.3%, rgba(var(--c-ink), 0.896) 66.7%, rgba(var(--c-ink), 0.938) 75.0%, rgba(var(--c-ink), 0.970) 83.3%, rgba(var(--c-ink), 0.992) 91.7%, rgba(var(--c-ink), 1.000) 100.0%);
+    background: url('../../images/dither.png') 0 0 / calc(128px / var(--dpr, 1)), linear-gradient(180deg, rgba(var(--c-ink), 0.600) 0.0%, rgba(var(--c-ink), 0.608) 8.3%, rgba(var(--c-ink), 0.630) 16.7%, rgba(var(--c-ink), 0.662) 25.0%, rgba(var(--c-ink), 0.704) 33.3%, rgba(var(--c-ink), 0.750) 41.7%, rgba(var(--c-ink), 0.800) 50.0%, rgba(var(--c-ink), 0.850) 58.3%, rgba(var(--c-ink), 0.896) 66.7%, rgba(var(--c-ink), 0.938) 75.0%, rgba(var(--c-ink), 0.970) 83.3%, rgba(var(--c-ink), 0.992) 91.7%, rgba(var(--c-ink), 1.000) 100.0%);
 }

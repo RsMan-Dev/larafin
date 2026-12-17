@@ -2,7 +2,7 @@ import { makeEventListener } from '@solid-primitives/event-listener';
 import { debounce } from '@solid-primitives/scheduled';
 import { makeTimer } from '@solid-primitives/timer';
 import { router } from '../lib/inertia';
-import { Show, createEffect, createMemo, createResource, createSignal, on, onCleanup, onMount } from 'solid-js';
+import { Show, createEffect, createMemo, createResource, createSignal, lazy, on, onCleanup, onMount } from 'solid-js';
 import { authToken, userId } from '../lib/api';
 import { Items_showForUser } from '../api/apis/Items';
 import { LiveTv_channel } from '../api/apis/LiveTv';
@@ -26,8 +26,8 @@ import Osd, { clamp } from '../components/organisms/Player/Osd';
 import type { MenuName } from '../components/organisms/Player/Osd';
 import Menu, { focusOpener } from '../components/organisms/Player/Menu';
 import RecordButton from '../components/organisms/Player/RecordButton';
-import Stats from '../components/organisms/Player/Stats';
-import SubtitleSync from '../components/organisms/Player/SubtitleSync';
+const Stats = lazy(() => import('../components/organisms/Player/Stats'));
+const SubtitleSync = lazy(() => import('../components/organisms/Player/SubtitleSync'));
 import { OFFSET_STEP, offsetAt, shiftCues } from '../player/offset';
 import { createSubs, kindOf } from '../player/subtitles';
 import type { Attachment } from '../player/subtitles';
@@ -635,8 +635,8 @@ export default function Player(props: PlayerProps) {
                                 { label: t('player.settings.speedCurrent', { value: `${speed()}x` }), onPick: () => ((speedFromSettings = true), setOpenMenu('speed')) },
                                 { label: t('player.settings.qualityCurrent', { value: qualities().find((q) => q.active)?.label ?? t('player.settings.auto') }), onPick: () => setOpenMenu('quality') },
                                 ...(total() ? [{ label: t('player.settings.repeatCurrent', { value: t(REPEATS.find((r) => r.id === player.repeat())!.key) }), onPick: () => setOpenMenu('repeat') }] : []),
-                                { label: t('player.settings.stats'), active: showStats(), onPick: () => (setShowStats(!showStats()), setOpenMenu(null)) },
-                                ...(subtitle() === -1 ? [] : [{ label: t('player.sync.title'), active: showOffset(), onPick: () => (setShowOffset(!showOffset()), setOpenMenu(null)) }]),
+                                { label: t('player.settings.stats'), active: showStats(), preload: () => Stats.preload(), onPick: () => (setShowStats(!showStats()), setOpenMenu(null)) },
+                                ...(subtitle() === -1 ? [] : [{ label: t('player.sync.title'), active: showOffset(), preload: () => SubtitleSync.preload(), onPick: () => (setShowOffset(!showOffset()), setOpenMenu(null)) }]),
                             ]} />
                         )}
                         {openMenu() === 'quality' && (

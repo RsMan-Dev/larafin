@@ -30,7 +30,7 @@ html[data-palette='light'] {
     --c-panel: 232, 232, 232;
     --c-header: 232, 232, 232;
     --c-raised: 216, 216, 216;
-    --c-muted: 136, 136, 136;
+    --c-muted: 85, 85, 85;
     --c-soft: 34, 34, 34;
     --c-fg: 34, 34, 34;
     --c-veil: 0, 0, 0;
@@ -43,7 +43,7 @@ html[data-palette='appletv'] {
     --c-panel: 255, 255, 255;
     --c-header: 188, 188, 188;
     --c-raised: 255, 255, 255;
-    --c-muted: 136, 136, 136;
+    --c-muted: 85, 85, 85;
     --c-soft: 34, 34, 34;
     --c-fg: 34, 34, 34;
     --c-veil: 0, 0, 0;

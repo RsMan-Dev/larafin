@@ -1,5 +1,6 @@
 browse:
   range: "{from}–{to} из {total}"
+  empty: "Нет элементов"
   playAll: Воспроизвести все
   shuffle: Перемешать
   sort: Сортировка

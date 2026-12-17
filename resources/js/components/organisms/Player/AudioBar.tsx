@@ -26,7 +26,7 @@ export default function AudioBar() {
             {(song) => (
                 <>
                 <div class="h-24" />
-                <section class="fixed inset-x-0 bottom-0 z-40 bg-panel/95 text-sm shadow-xl" aria-label={t('player.controls.nowPlaying')}>
+                <section class="audio-bar fixed inset-x-0 bottom-0 z-40 bg-panel/95 text-sm shadow-xl"aria-label={t('player.controls.nowPlaying')}>
                     {panel() === 'queue' && <QueueList />}
                     {panel() === 'lyrics' && <LyricsView compact itemId={song().Id} />}
                     <input
@@ -47,16 +47,16 @@ export default function AudioBar() {
                                 {(song().Artists as string[] | undefined)?.join(', ')} · {clock(np().positionTicks / 1e7)} / {clock(np().runtimeTicks / 1e7)}
                             </p>
                         </div>
-                        <button type="button" data-nav class="icon" aria-label={t('player.controls.shuffle')} onClick={player.toggleShuffle}>
+                        <button type="button" data-nav class="icon" aria-label={t('player.controls.shuffle')} title={t('player.controls.shuffle')} onClick={player.toggleShuffle}>
                             <Icon name="shuffle" class={np().shuffled ? 'text-accent' : ''} />
                         </button>
-                        <button type="button" data-nav class="icon" aria-label={t('common.previous')} onClick={player.previous}>
+                        <button type="button" data-nav class="icon" aria-label={t('common.previous')} title={t('common.previous')} onClick={player.previous}>
                             <Icon name="skip_previous" />
                         </button>
-                        <button type="button" data-nav class="icon" aria-label={np().paused ? t('common.play') : t('player.controls.pause')} onClick={player.togglePause}>
+                        <button type="button" data-nav class="icon" aria-label={np().paused ? t('common.play') : t('player.controls.pause')} title={np().paused ? t('common.play') : t('player.controls.pause')} onClick={player.togglePause}>
                             <Icon name={np().paused ? 'play_arrow' : 'pause'} />
                         </button>
-                        <button type="button" data-nav class="icon" aria-label={t('common.next')} onClick={player.next}>
+                        <button type="button" data-nav class="icon" aria-label={t('common.next')} title={t('common.next')} onClick={player.next}>
                             <Icon name="skip_next" />
                         </button>
                         <button type="button" data-nav class="icon" aria-label={t('player.controls.repeat')} onClick={player.cycleRepeat}>

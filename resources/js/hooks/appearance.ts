@@ -26,6 +26,8 @@ const layoutOf = (): string => {
 export function applyAppearance(component: string): void {
     current = component;
     document.documentElement.dataset.layout = layoutOf();
+    // the dither tile is drawn one texel per screen pixel: scaled up, it would blur into blobs too faint to hide the steps
+    document.documentElement.style.setProperty('--dpr', String(window.devicePixelRatio || 1));
     const name = localPref(component.startsWith('Admin/') ? 'dashboardTheme' : 'appTheme', 'dark');
     document.documentElement.dataset.palette = PALETTES.includes(name) ? name : 'dark';
 }

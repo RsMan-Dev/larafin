@@ -1,5 +1,6 @@
 browse:
   range: "{from}-{to} / {total}"
+  empty: "Öğe yok"
   playAll: Tümünü oynat
   shuffle: Karıştır
   sort: Sırala

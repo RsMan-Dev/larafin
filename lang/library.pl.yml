@@ -1,5 +1,6 @@
 browse:
   range: "{from}-{to} z {total}"
+  empty: "Brak elementów"
   playAll: Odtwórz wszystko
   shuffle: Losowo
   sort: Sortuj

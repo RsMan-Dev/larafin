@@ -15,6 +15,7 @@ import Info from '../components/organisms/Item/Info';
 import { MoreFromArtist, Tracks } from '../components/organisms/Item/Music';
 import Series from '../components/organisms/Item/Series';
 import Alert from '../components/atoms/Alert';
+import Skeleton from '../components/atoms/Skeleton';
 import Shelf from '../components/molecules/Shelf';
 import Slot from '../extensions/Slot';
 import { t } from '../lib/i18n';
@@ -85,7 +86,7 @@ function Detail(props: { id: string; sent?: Sent }) {
     const backdrop = (it: Entry) => (broken() ? null : detailBackdrop(it));
 
     return (
-        <Show when={!item.error && item()} fallback={<p class="text-muted">{item.error ? String(item.error) : t('common.loading')}</p>}>
+        <Show when={!item.error && item()} fallback={item.error ? <p class="text-muted">{String(item.error)}</p> : <div role="status" aria-label={t('common.loading')}><Skeleton shape="backdrop" /></div>}>
             {(it) => (
                 <>
                     <div class="fixed inset-0 -z-10 backdrop-veil" />
@@ -97,6 +98,7 @@ function Detail(props: { id: string; sent?: Sent }) {
                                     src={src()}
                                     alt=""
                                     onError={() => setBroken(true)}
+                                    decoding="async"
                                     class="anim-backdrop fade-half absolute left-[-3.3vw] top-0 h-[59vh] w-[calc(100%+6.6vw)] max-w-none object-cover"
                                 />
                             )}

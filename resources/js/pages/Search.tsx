@@ -7,6 +7,7 @@ import { Browse_persons } from '../api/apis/Browse';
 import { Items_indexUsersByUserId } from '../api/apis/Items';
 import AppShell from '../components/templates/AppShell';
 import Icon from '../components/atoms/Icon';
+import Skeleton from '../components/atoms/Skeleton';
 import Row from '../components/molecules/Row';
 import type { Entry } from '../lib/items';
 import Slot from '../extensions/Slot';
@@ -38,6 +39,8 @@ const ROWS: [string, CardShape, (term: string) => Promise<Entry[]>][] = [
     ['app.types.videos', 'backdrop', find('Video')],
 ];
 
+const SKELETON = Array.from({ length: 6 }, (_, i): Entry => ({ Id: `${i}`, Name: '', ServerId: '', Type: 'Genre', MediaType: '', ImageBlurHashes: {} }));
+
 /** One request per row for the debounced term; the resource drops stale answers. */
 function Results(props: { term: () => string; kind: () => string }) {
     const rows = ROWS.map(([title, shape, fetch]) => ({
@@ -45,10 +48,11 @@ function Results(props: { term: () => string; kind: () => string }) {
         shape,
         res: createResource(() => (props.kind() === '' || props.kind() === title ? props.term() || null : null), fetch)[0],
     }));
+    const waiting = (r: (typeof rows)[number]) => r.res.loading && r.res.latest === undefined;
     return (
         <>
             <For each={rows}>
-                {(r) => <Row title={t(r.title)} shape={r.shape} items={r.res.latest ?? []} />}
+                {(r) => <Row title={t(r.title)} shape={r.shape} items={waiting(r) ? SKELETON : (r.res.latest ?? [])} card={waiting(r) ? () => <Skeleton shape={r.shape} nav /> : undefined} />}
             </For>
             {rows.every((r) => !r.res.loading && !r.res()?.length) && <p class="empty">{t('app.search.noResults')}</p>}
         </>

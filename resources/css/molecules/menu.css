@@ -1,5 +1,5 @@
 .menu-item {
-    @apply flex w-full items-center justify-start rounded-lg bg-transparent px-4 py-3 text-left text-base font-normal text-soft;
+    @apply flex w-full items-center justify-start rounded-lg bg-transparent px-4 py-3 text-left text-base font-normal text-soft transition-colors;
     outline: none;
 }
 .menu-item:hover,

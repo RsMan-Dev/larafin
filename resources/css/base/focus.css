@@ -13,6 +13,10 @@ html .group:focus-within .card-frame {
     border-color: rgb(var(--c-edge));
     box-shadow: none;
 }
+html[data-layout='tv'] .popover,
+html[data-layout='tv'] .audio-bar {
+    box-shadow: none;
+}
 /* A blurred shadow and a gradient under every card are painted again in each band a scroll uncovers: too much for a TV's two cores. */
 html[data-layout='tv'] .card-frame {
     box-shadow: none;

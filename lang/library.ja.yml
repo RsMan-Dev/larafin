@@ -1,5 +1,6 @@
 browse:
   range: "{from}-{to} / {total}"
+  empty: "項目はありません"
   playAll: すべて再生
   shuffle: シャッフル
   sort: 並べ替え

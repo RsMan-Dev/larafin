@@ -1,5 +1,6 @@
 browse:
   range: "{from}-{to} / 共 {total}"
+  empty: "没有项目"
   playAll: 全部播放
   shuffle: 随机播放
   sort: 排序

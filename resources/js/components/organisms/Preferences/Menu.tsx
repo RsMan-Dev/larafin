@@ -3,8 +3,9 @@ import { createSignal, For } from 'solid-js';
 import { t } from '../../../lib/i18n';
 import Icon from '../../atoms/Icon';
 import Slot from '../../../extensions/Slot';
+import { SECTION_PAGES } from './sections';
 
-const SECTIONS: [string, string, string][] = [
+const SECTIONS: [keyof typeof SECTION_PAGES, string, string][] = [
     ['profile', 'prefs.menu.profile', 'person'],
     ['display', 'prefs.menu.display', 'desktop_windows'],
     ['home', 'prefs.menu.home', 'home'],
@@ -26,7 +27,7 @@ export default function Menu(props: { name: string; isAdmin: boolean }) {
                 <For each={SECTIONS}>
                     {([section, label, icon]) => (
                         <li>
-                            <Link href={`/web/preferences/${section}`} class="menu-item" data-nav>
+                            <Link href={`/web/preferences/${section}`} class="menu-item" data-nav onPointerEnter={() => void SECTION_PAGES[section].preload()} onFocus={() => void SECTION_PAGES[section].preload()}>
                                 <Icon name={icon} class="mr-4 text-muted" />
                                 {t(label)}
                             </Link>

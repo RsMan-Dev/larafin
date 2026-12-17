@@ -3,25 +3,9 @@ import { t } from '../lib/i18n';
 import { Show } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import AppShell from '../components/templates/AppShell';
-import Controls from '../components/organisms/Preferences/Controls';
-import Display from '../components/organisms/Preferences/Display';
-import HomeSections from '../components/organisms/Preferences/HomeSections';
 import Menu from '../components/organisms/Preferences/Menu';
-import Playback from '../components/organisms/Preferences/Playback';
-import Profile from '../components/organisms/Preferences/Profile';
-import QuickConnect from '../components/organisms/Preferences/QuickConnect';
-import Subtitles from '../components/organisms/Preferences/Subtitles';
+import { SECTION_PAGES as PAGES } from '../components/organisms/Preferences/sections';
 import type { SharedProps } from '../types';
-
-const PAGES = {
-    profile: Profile,
-    display: Display,
-    home: HomeSections,
-    playback: Playback,
-    subtitles: Subtitles,
-    controls: Controls,
-    quickconnect: QuickConnect,
-};
 
 const TITLES: Record<keyof typeof PAGES, string> = {
     profile: 'prefs.menu.profile',

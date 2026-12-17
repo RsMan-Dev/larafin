@@ -77,6 +77,7 @@ export default function Hero(props: {
                                     src={src()}
                                     alt=""
                                     class="absolute inset-0 h-full w-full object-cover"
+                                    decoding="async"
                                     onError={(e) => e.currentTarget.remove()}
                                 />
                             )}

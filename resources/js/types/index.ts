@@ -7,4 +7,4 @@ export type SharedProps = {
     extensions: { id: string; module: string | null; style: string | null; texts: string[]; strings: Record<string, unknown>; slots: string[]; settings: Record<string, unknown> }[];
 };
 
-export type CardShape = 'portrait' | 'backdrop' | 'square';
+export type CardShape = 'portrait' | 'backdrop' | 'square' | 'banner';

@@ -156,7 +156,7 @@ export default function Card(props: {
     const caption = () =>
         !library && (
             <div class="card-caption mt-3 px-2 text-center">
-                {(look() ? look()!.title || !image() : (props.title ?? true)) && <div class="truncate">{name()}</div>}
+                {(look() ? look()!.title || !image() : (props.title ?? true)) && <div class="truncate" title={name() ?? undefined}>{name()}</div>}
                 {(look() ? look()!.year : (props.subtitle ?? true)) && <div class="truncate text-sm text-muted">{away ? props.item.Name : yearLine(props.item)}</div>}
             </div>
         );
@@ -189,6 +189,7 @@ export default function Card(props: {
                 data-media={props.item.MediaType}
                 class="focusable absolute inset-0 z-0 rounded-2xl"
                 data-nav
+                aria-label={name() ?? undefined}
                 onClick={(e) => {
                     if (!active()) return;
                     e.preventDefault();
@@ -224,6 +225,7 @@ export default function Card(props: {
                                 alt=""
                                 // On TV the queue is the lazy loading: a deferred image would hold its slot forever.
                                 loading={isTv() ? 'eager' : 'lazy'}
+                                decoding="async"
                                 class="poster h-full w-full object-cover"
                                 style={{ opacity: loaded() ? 1 : 0 }}
                                 onLoad={() => !isTv() && setLoaded(true)}
@@ -264,6 +266,7 @@ export default function Card(props: {
                                     class="btn icon h-8.5 w-8.5 border border-play-edge bg-play text-accent-on"
                                     tabindex={-1}
                                     aria-label={t('common.play')}
+                                    title={t('common.play')}
                                 >
                                     <Icon name="play_arrow" />
                                 </Link>
@@ -282,6 +285,7 @@ export default function Card(props: {
                                             class={`icon h-8.5 w-8.5 [text-shadow:0_0_2px_rgba(0,0,0,.8)] ${on() ? 'text-accent' : 'text-white'}`}
                                             tabindex={-1}
                                             aria-label={t(label)}
+                                            title={t(label)}
                                             onClick={() => (toggle ? void toggle(props.item).then(setData) : openMenu())}
                                         >
                                             <Icon name={icon} />

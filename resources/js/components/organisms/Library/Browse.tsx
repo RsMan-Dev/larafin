@@ -9,6 +9,7 @@ import { localPref } from '../../../lib/prefs';
 import { t } from '../../../lib/i18n';
 import Card from '../../molecules/Card';
 import Icon from '../../atoms/Icon';
+import Skeleton from '../../atoms/Skeleton';
 import ListRow from '../../molecules/ListRow';
 import Filters, { Genres, filterQuery, filtersActive, genreCount } from './Filters';
 import { mountSelectionBar, onRefresh, start } from './selectionStore';
@@ -107,13 +108,16 @@ export default function Browse(props: {
     const from = () => (data().Items.length ? (page() - 1) * PAGE_SIZE + 1 : 0);
     const to = () => (page() - 1) * PAGE_SIZE + data().Items.length;
     const order = () => p().get('order') ?? 'Ascending';
+    const loading = () => res.loading && res.latest === undefined;
 
     return (
         <>
             <div class="mb-3 flex flex-wrap items-center -ml-1 *:ml-1 text-sm">
-                <span class="mb-1 mr-2 text-soft">
-                    {t('library.browse.range', { from: from(), to: to(), total: data().TotalRecordCount })}
-                </span>
+                <Show when={!loading()}>
+                    <span class="mb-1 mr-2 text-soft">
+                        {t('library.browse.range', { from: from(), to: to(), total: data().TotalRecordCount })}
+                    </span>
+                </Show>
                 <button type="button" class="icon h-9 w-9 mb-1" data-nav aria-label={t('common.previous')} disabled={page() <= 1} onClick={() => go({ page: String(page() - 1) })}>
                     <Icon name="chevron_left" />
                 </button>
@@ -186,7 +190,13 @@ export default function Browse(props: {
             </div>
             <div class="flex space-x-4">
                 <div class="min-w-0 flex-1">
-                    {settings().ViewMode === 'list' ? (
+                    {loading() ? (
+                        <div class={`${GRID} ${COLUMNS[look().shape]}`}>
+                            {Array.from({ length: 12 }, () => <Skeleton shape={look().shape} />)}
+                        </div>
+                    ) : !data().Items.length ? (
+                        <p class="empty">{t('library.browse.empty')}</p>
+                    ) : settings().ViewMode === 'list' ? (
                         <ul class="flex flex-col">
                             <For each={data().Items}>
                                 {(item) => (

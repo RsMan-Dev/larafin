@@ -27,15 +27,15 @@ export default function User() {
         <Step step="user" title={t('app.wizard.profile')} error={error()} next={next}>
             <label class="grid gap-1 text-sm text-muted">
                 {t('app.wizard.username')}
-                <input required value={shown()} onInput={(e) => setName(e.currentTarget.value)} />
+                <input required autocomplete="username" value={shown()} onInput={(e) => setName(e.currentTarget.value)} />
             </label>
             <label class="grid gap-1 text-sm text-muted">
                 {t('app.wizard.password')}
-                <input type="password" value={password()} onInput={(e) => setPassword(e.currentTarget.value)} />
+                <input type="password" autocomplete="new-password" value={password()} onInput={(e) => setPassword(e.currentTarget.value)} />
             </label>
             <label class="grid gap-1 text-sm text-muted">
                 {t('app.wizard.passwordAgain')}
-                <input type="password" value={again()} onInput={(e) => setAgain(e.currentTarget.value)} />
+                <input type="password" autocomplete="new-password" value={again()} onInput={(e) => setAgain(e.currentTarget.value)} />
             </label>
         </Step>
     );

@@ -14,7 +14,7 @@
 }
 .card-frame {
     aspect-ratio: var(--card-ratio);
-    background: linear-gradient(0deg, rgba(var(--c-ink), 1.000) 0.0%, rgba(var(--c-ink), 0.980) 5.8%, rgba(var(--c-ink), 0.926) 11.7%, rgba(var(--c-ink), 0.844) 17.5%, rgba(var(--c-ink), 0.741) 23.3%, rgba(var(--c-ink), 0.624) 29.2%, rgba(var(--c-ink), 0.500) 35.0%, rgba(var(--c-ink), 0.376) 40.8%, rgba(var(--c-ink), 0.259) 46.7%, rgba(var(--c-ink), 0.156) 52.5%, rgba(var(--c-ink), 0.074) 58.3%, rgba(var(--c-ink), 0.020) 64.2%, rgba(var(--c-ink), 0.000) 70.0%), rgb(var(--c-panel));
+    background: url('../../images/dither.png') 0 0 / calc(128px / var(--dpr, 1)), linear-gradient(0deg, rgba(var(--c-ink), 1.000) 0.0%, rgba(var(--c-ink), 0.980) 5.8%, rgba(var(--c-ink), 0.926) 11.7%, rgba(var(--c-ink), 0.844) 17.5%, rgba(var(--c-ink), 0.741) 23.3%, rgba(var(--c-ink), 0.624) 29.2%, rgba(var(--c-ink), 0.500) 35.0%, rgba(var(--c-ink), 0.376) 40.8%, rgba(var(--c-ink), 0.259) 46.7%, rgba(var(--c-ink), 0.156) 52.5%, rgba(var(--c-ink), 0.074) 58.3%, rgba(var(--c-ink), 0.020) 64.2%, rgba(var(--c-ink), 0.000) 70.0%), rgb(var(--c-panel));
 }
 
 /* One ring around the picture: the link spans the title too, so its own outline would draw a second one. */
