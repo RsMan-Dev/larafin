@@ -15,6 +15,7 @@ status:
   processing: "İşleniyor"
   partial: "Kısmen mevcut"
   available: "Mevcut"
+  blocked: "Engellendi"
 requestState:
   pending: "Onay bekliyor"
   approved: "Onaylandı"

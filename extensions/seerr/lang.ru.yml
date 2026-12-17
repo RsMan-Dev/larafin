@@ -15,6 +15,7 @@ status:
   processing: "Обрабатывается"
   partial: "Частично доступно"
   available: "Доступно"
+  blocked: "Заблокировано"
 requestState:
   pending: "Ожидает подтверждения"
   approved: "Подтверждён"

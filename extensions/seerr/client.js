@@ -6,7 +6,7 @@ const ROWS = {
     upcoming: ['rows.upcoming', '/discover/movies/upcoming'],
     'upcoming-tv': ['rows.upcomingTv', '/discover/tv/upcoming'],
 };
-const LABELS = ['status.none', 'status.none', 'status.requested', 'status.processing', 'status.partial', 'status.available'];
+const LABELS = ['status.none', 'status.none', 'status.requested', 'status.processing', 'status.partial', 'status.available', 'status.blocked'];
 const POSTER = 'https://image.tmdb.org/t/p/w300';
 const BACKDROP = 'https://image.tmdb.org/t/p/w1280';
 const REQUEST_STATES = { 1: 'requestState.pending', 2: 'requestState.approved', 3: 'requestState.declined', 4: 'requestState.failed', 5: 'requestState.completed' };
@@ -220,7 +220,7 @@ function detail(host, el, type, id) {
     const draw = (box, d, note) => {
         box.className = 'seerr-page';
         const info = d.mediaInfo || {};
-        const s = info.status || 0;
+        const s = info.status === 7 ? 0 : info.status || 0;
         const hero = tag('header', 'seerr-hero');
         const year = (d.releaseDate || d.firstAirDate || '').slice(0, 4);
         const length = type === 'movie' ? duration(host, d.runtime) : d.numberOfSeasons && host.t('seasonCount', { count: d.numberOfSeasons });

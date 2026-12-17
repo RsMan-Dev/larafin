@@ -15,6 +15,7 @@ status:
   processing: "처리 중"
   partial: "일부 사용 가능"
   available: "사용 가능"
+  blocked: "차단됨"
 requestState:
   pending: "승인 대기 중"
   approved: "승인됨"

@@ -15,6 +15,7 @@ status:
   processing: "处理中"
   partial: "部分可用"
   available: "可用"
+  blocked: "已屏蔽"
 requestState:
   pending: "等待审核"
   approved: "已批准"

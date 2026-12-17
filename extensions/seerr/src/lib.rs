@@ -4,8 +4,11 @@
 use larafin_sdk::{Extension, Request, Response, host};
 use serde::{Deserialize, Serialize};
 
-/// The only Seerr paths the key is lent for.
-const READABLE: [&str; 6] = ["/discover/", "/search/", "/movie/", "/tv/", "/person/", "/genres/"];
+/// The only Seerr paths the key is lent for: the discover rows of client.js (not the admin's watchlist), then prefixes.
+const DISCOVER: [&str; 5] = ["/discover/trending", "/discover/movies", "/discover/tv", "/discover/movies/upcoming", "/discover/tv/upcoming"];
+const READABLE: [&str; 5] = ["/search/", "/movie/", "/tv/", "/person/", "/genres/"];
+/// Seerr's users are listed this many at a time.
+const TAKE: u64 = 100;
 /// Seconds that larafin keeps a Seerr answer common to all users, and a caller's Seerr account id.
 const KEPT: u32 = 300;
 
@@ -53,7 +56,6 @@ struct Filed<'a> {
 #[serde(rename_all = "PascalCase")]
 struct Me {
     id: String,
-    name: String,
 }
 
 #[derive(Serialize)]
@@ -63,19 +65,22 @@ struct Import {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct Users {
     results: Vec<SeerrUser>,
+    page_info: PageInfo,
+}
+
+#[derive(Deserialize)]
+struct PageInfo {
+    pages: u64,
 }
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct SeerrUser {
     id: u64,
-    #[serde(rename = "jellyfinUserId")]
     jellyfin_user_id: Option<String>,
-    jellyfin_username: Option<String>,
-    username: Option<String>,
-    display_name: Option<String>,
 }
 
 /// Only letters, digits, `/`, `_` and `-` in a path: anything else is refused, never decoded.
@@ -84,7 +89,17 @@ fn plain(path: &str) -> bool {
 }
 
 fn readable(path: &str) -> bool {
-    plain(path) && READABLE.iter().any(|p| path.starts_with(p) || path == p.trim_end_matches('/'))
+    plain(path) && (DISCOVER.contains(&path) || READABLE.iter().any(|p| path.starts_with(p) || path == p.trim_end_matches('/')))
+}
+
+/// Seerr's user ids are written with or without dashes, in either case: compared as 32 lowercase hex.
+fn normal(id: &str) -> String {
+    id.replace('-', "").to_lowercase()
+}
+
+/// Another page of users follows a full page that is not the last one.
+fn more(skip: u64, pages: u64, len: usize) -> bool {
+    len as u64 == TAKE && skip / TAKE + 1 < pages
 }
 
 /// Personal answers are kept by the browser only.
@@ -124,23 +139,32 @@ fn refused(answer: Response) -> Response {
     Response::text(502, if message.is_empty() { "Seerr refused" } else { &message })
 }
 
-/// The Seerr account of the caller, linked by its Jellyfin id, else by its name.
+/// The Seerr account of the caller, linked by its Jellyfin id, else imported. `fresh` skips the cache.
 /// Seerr's own refusal (unreachable, not set up) or a 403 when no account is linked to the caller.
-fn account(settings: &Settings) -> Result<Result<u64, Response>, String> {
+fn account(settings: &Settings, fresh: bool) -> Result<Result<u64, Response>, String> {
     let me: Me = host::api(&Request::get("/Users/Me"))?.parse()?;
     let key = format!("seerr-account:{}", me.id);
-    if let Some(id) = host::cache_get(&key).and_then(|id| id.parse().ok()) {
+    if fresh {
+        host::cache_forget(&key);
+    } else if let Some(id) = host::cache_get(&key).and_then(|id| id.parse().ok()) {
         return Ok(Ok(id));
     }
-    let answer = seerr(settings, Request::get("/user?take=1000"))?;
-    if answer.status != 200 {
-        return Ok(Err(refused(answer)));
-    }
-    let users: Users = answer.parse()?;
-    let jellyfin = me.id.replace('-', "").to_lowercase();
-    let same = |name: &Option<String>| name.as_deref().is_some_and(|n| n.eq_ignore_ascii_case(&me.name));
-    let by_name = |u: &&SeerrUser| same(&u.jellyfin_username) || same(&u.username) || same(&u.display_name);
-    let found = users.results.iter().find(|u| linked(u, &jellyfin)).or_else(|| users.results.iter().find(by_name)).map(|u| u.id);
+    let jellyfin = normal(&me.id);
+    let mut skip = 0;
+    let found = loop {
+        let answer = seerr(settings, Request::get(&format!("/user?take={TAKE}&skip={skip}")))?;
+        if answer.status != 200 {
+            return Ok(Err(refused(answer)));
+        }
+        let users: Users = answer.parse()?;
+        if let Some(user) = users.results.iter().find(|u| linked(u, &jellyfin)) {
+            break Some(user.id);
+        }
+        if !more(skip, users.page_info.pages, users.results.len()) {
+            break None;
+        }
+        skip += TAKE;
+    };
     let id = match found {
         Some(id) => id,
         None => match imported(settings, &jellyfin)? {
@@ -152,8 +176,24 @@ fn account(settings: &Settings) -> Result<Result<u64, Response>, String> {
     Ok(Ok(id))
 }
 
+/// Runs `call` as the caller's Seerr account. A 404 means the cached account is gone: it is looked up again, once.
+fn as_caller(settings: &Settings, call: impl Fn(u64) -> Request) -> Result<Response, String> {
+    let user = match account(settings, false)? {
+        Ok(user) => user,
+        Err(refusal) => return Ok(refusal),
+    };
+    let answer = seerr(settings, call(user))?;
+    if answer.status != 404 {
+        return Ok(answer);
+    }
+    match account(settings, true)? {
+        Ok(user) => seerr(settings, call(user)),
+        Err(refusal) => Ok(refusal),
+    }
+}
+
 fn linked(user: &SeerrUser, jellyfin: &str) -> bool {
-    user.jellyfin_user_id.as_deref().is_some_and(|j| j.replace('-', "").to_lowercase() == jellyfin)
+    user.jellyfin_user_id.as_deref().is_some_and(|j| normal(j) == normal(jellyfin))
 }
 
 /// Seerr learns a Jellyfin user only when asked: the account it creates for the caller, else a 403.
@@ -193,11 +233,7 @@ fn seasons(wanted: &Wanted) -> Option<Seasons> {
 
 /// The caller's own requests, newest first.
 fn mine(settings: &Settings) -> Result<Response, String> {
-    let user = match account(settings)? {
-        Ok(user) => user,
-        Err(refusal) => return Ok(refusal),
-    };
-    seerr(settings, Request::get(&format!("/request?take=50&skip=0&filter=all&sort=added&requestedBy={user}")))
+    as_caller(settings, |user| Request::get(&format!("/request?take=50&skip=0&filter=all&sort=added&requestedBy={user}")))
 }
 
 fn file(settings: &Settings, request: &Request) -> Result<Response, String> {
@@ -205,12 +241,8 @@ fn file(settings: &Settings, request: &Request) -> Result<Response, String> {
     if wanted.media_type != "movie" && wanted.media_type != "tv" {
         return Ok(Response::text(422, "mediaType is movie or tv"));
     }
-    let user = match account(settings)? {
-        Ok(user) => user,
-        Err(refusal) => return Ok(refusal),
-    };
     let filed = Filed { media_type: &wanted.media_type, media_id: wanted.media_id, seasons: seasons(&wanted) };
-    let answer = seerr(settings, Request::post_json("/request", &filed).with_header("x-api-user", &user.to_string()))?;
+    let answer = as_caller(settings, |user| Request::post_json("/request", &filed).with_header("x-api-user", &user.to_string()))?;
     Ok(if (200..300).contains(&answer.status) { answer } else { refused(answer) })
 }
 
@@ -234,6 +266,7 @@ impl Extension for Seerr {
         let answer = match (request.method.as_str(), request.path.as_str()) {
             ("POST", "/request") => file(&settings, &request),
             ("GET", "/my-requests") => mine(&settings),
+            ("GET", "/discover/watchlist") => Ok(Response::text(403, "the admin's watchlist is not shared")),
             ("GET", path) if !plain(path) => Ok(Response::text(400, "the path has characters not allowed")),
             ("GET", path) if readable(path) => shared(&settings, path, &request.query),
             _ => Ok(Response::text(404, "not found")),
@@ -294,5 +327,31 @@ mod tests {
         .unwrap();
         assert_eq!(super::imported_id(&created, "329a4cda0000"), Some(9));
         assert_eq!(super::imported_id(&created, "bbbb"), None);
+    }
+
+    #[test]
+    fn the_admin_watchlist_is_not_lent() {
+        assert!(super::readable("/discover/trending"));
+        assert!(!super::readable("/discover/watchlist"));
+    }
+
+    #[test]
+    fn a_namesake_without_jellyfin_id_is_not_the_caller() {
+        let local: super::SeerrUser = serde_json::from_str(r#"{"id":3,"username":"dana"}"#).unwrap();
+        assert!(!super::linked(&local, "329a4cda0000"));
+    }
+
+    #[test]
+    fn a_jellyfin_id_with_dashes_is_the_caller() {
+        let linked: super::SeerrUser = serde_json::from_str(r#"{"id":9,"jellyfinUserId":"329A4CDA-0000-0000-0000-000000000001"}"#).unwrap();
+        assert!(super::linked(&linked, "329a4cda-0000-0000-0000-000000000001"));
+    }
+
+    #[test]
+    fn users_are_paged_until_the_last_page() {
+        assert!(super::more(0, 3, 100));
+        assert!(super::more(100, 3, 100));
+        assert!(!super::more(200, 3, 100));
+        assert!(!super::more(0, 3, 40));
     }
 }

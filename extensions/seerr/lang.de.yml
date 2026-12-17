@@ -15,6 +15,7 @@ status:
   processing: "Wird bearbeitet"
   partial: "Teilweise verfügbar"
   available: "Verfügbar"
+  blocked: "Blockiert"
 requestState:
   pending: "Wartet auf Freigabe"
   approved: "Freigegeben"

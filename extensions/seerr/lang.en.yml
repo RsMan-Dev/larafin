@@ -15,6 +15,7 @@ status:
   processing: "Processing"
   partial: "Partially available"
   available: "Available"
+  blocked: "Blocked"
 requestState:
   pending: "Pending approval"
   approved: "Approved"

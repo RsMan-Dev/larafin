@@ -15,6 +15,7 @@ status:
   processing: "Wordt verwerkt"
   partial: "Gedeeltelijk beschikbaar"
   available: "Beschikbaar"
+  blocked: "Geblokkeerd"
 requestState:
   pending: "Wacht op goedkeuring"
   approved: "Goedgekeurd"

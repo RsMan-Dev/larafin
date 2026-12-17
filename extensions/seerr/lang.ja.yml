@@ -15,6 +15,7 @@ status:
   processing: "処理中"
   partial: "一部利用可能"
   available: "利用可能"
+  blocked: "ブロック済み"
 requestState:
   pending: "承認待ち"
   approved: "承認済み"
