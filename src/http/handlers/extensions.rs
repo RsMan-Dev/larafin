@@ -8,7 +8,8 @@ use laravel::axum::body::to_bytes;
 
 use laravel::http::NoContent;
 use laravel::http::header::{CONTENT_TYPE, HeaderName, HeaderValue};
-use laravel::auth::Auth;
+use laravel::auth::{Auth, RequestGuard};
+use crate::jellyfin::auth::DeviceTokens;
 use crate::prelude::*;
 use laravel::validation::Valid;
 use serde::Serialize;
@@ -125,6 +126,26 @@ pub async fn file(Params((id, _stamp, file)): Params<(String, String, String)>) 
 /// `ANY /extensions/{id}/api/{*path}`: the request goes to the extension as the signed-in user.
 pub async fn call(Authenticated(me): Authenticated<User>, Params((id, path)): Params<(String, String)>, request: Request) -> laravel::Result<Response> {
     let extension = extensions::get(&id).filter(|e| e.enabled).ok_or_else(|| laravel::abort(404))?;
+    Box::pin(forward(extension, me, format!("/{path}"), request)).await
+}
+
+/// Before routing, as `built_assets`: a path under an active extension's mount (`/user_usage_stats/...`) is the same
+/// call as `/extensions/{id}/api`, the signed-in user and the path as sent; any other path goes on to the router.
+/// Built out of line and boxed: the caller's frame, held by every request, keeps only a pointer (a debug build overflowed).
+#[inline(never)]
+pub fn mounted(request: laravel::axum::extract::Request) -> std::pin::Pin<Box<dyn Future<Output = laravel::axum::response::Response> + Send>> {
+    Box::pin(async move { mount(laravel::http::Request::from_http(request)).await.unwrap_or_else(|error| error.into_response()).into_http() })
+}
+
+async fn mount(request: Request) -> laravel::Result<Response> {
+    let extension = extensions::mount_of(request.path()).ok_or_else(|| laravel::abort(404))?;
+    let me = DeviceTokens.user(&request).await?.ok_or_else(|| laravel::abort(401))?;
+    let path = request.path().trim_start_matches('/').to_owned();
+    // Boxed: the state of a call stays out of the stack that every request's future holds.
+    Box::pin(forward(extension, me, path, request)).await
+}
+
+async fn forward(extension: Arc<extensions::Extension>, me: User, path: String, request: Request) -> laravel::Result<Response> {
     let token = crate::jellyfin::auth::token(&request, true);
     let ip = Some(request.ip());
     let method = request.method().to_string();
@@ -133,7 +154,7 @@ pub async fn call(Authenticated(me): Authenticated<User>, Params((id, path)): Pa
     // shortcut: a multipart body reaches the extension empty, the framework keeps only its fields; read raw bytes if an extension needs uploads.
     let body = to_bytes(request.into_http().into_body(), BODY_LIMIT).await.map_err(|_| laravel::abort(413))?.to_vec();
     let user = Some(me.id.simple().to_string());
-    let sent = HostRequest { method, path: format!("/{path}"), query, headers, body, user };
+    let sent = HostRequest { method, path, query, headers, body, user };
     let answer = calls::handle(extension, Caller { user: Some(me.id), token, ip, me: Some((me.id, me.name.clone(), me.is_admin)), ..Caller::default() }, sent).await;
     Ok(answered(answer))
 }

@@ -17,6 +17,10 @@ static FILES: LazyLock<ServeDir> =
 pub async fn built_assets(request: Request, next: Next) -> Response {
     let read = matches!(*request.method(), http::Method::GET | http::Method::HEAD);
     if !read || !request.uri().path().starts_with(PREFIX) {
+        // Checked here, not in an async fn: a request outside every mount adds no frame to the stack.
+        if crate::extensions::mount_of(request.uri().path()).is_some() {
+            return crate::http::handlers::extensions::mounted(request).await;
+        }
         return next.run(request).await;
     }
     let Ok(mut response) = FILES.clone().oneshot(request).await;

@@ -81,6 +81,8 @@ impl Extension for Hello {
                 let name = request.param("name").unwrap_or_default();
                 Response::text(200, &format!("{}|{}", larafin_sdk::t("greeting", &[("name", name.as_str())]), larafin_sdk::t("absent", &[])))
             }
+            // a mount: answers the path it was sent to
+            path if path.to_ascii_lowercase().starts_with("hello_mount/") => Response::text(200, path),
             // `stream`: three chunks, sent as they are written; `stream/many`: 64 KiB, stopped once the client is gone
             "/stream" => Response::stream("text/plain; charset=utf-8", |w| {
                 for part in ["one\n", "two\n", "three\n"] {

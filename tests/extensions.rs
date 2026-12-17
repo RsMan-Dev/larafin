@@ -11,7 +11,7 @@ use serde_json::json;
 
 const MANIFEST: &str = r#"{
     "id": "hello", "name": "Hello", "version": "1.0.0", "api": 1,
-    "permissions": ["segments", "auth", "mail", "api"], "hooks": ["routes", "segments", "subtitles", "playback", "auth", "login", "lyrics", "metadata"],
+    "permissions": ["segments", "auth", "mail", "api"], "hooks": ["routes", "segments", "subtitles", "playback", "auth", "login", "lyrics", "metadata"], "mounts": ["/hello_mount"],
     "settings": [{ "key": "greeting", "label": "Greeting", "kind": "text", "default": "hi" }, { "key": "password", "label": "Password", "kind": "secret", "default": "" }]
 }"#;
 
@@ -33,6 +33,11 @@ fn extensions_app() -> Application {
     std::fs::write(root.join("standby/extension.json"), r#"{ "id": "standby", "name": "Standby", "version": "1.0.0", "api": 1, "disabled_by_default": true, "external_ids": [{ "key": "Tvmaze", "name": "TVmaze", "url": "https://www.tvmaze.com/shows/{id}", "types": ["Series"] }] }"#).unwrap();
     std::fs::create_dir_all(root.join("anime")).unwrap();
     std::fs::write(root.join("anime/extension.json"), r#"{ "id": "anime", "name": "Anime", "version": "1.0.0", "api": 1, "external_ids": [{ "key": "AniList", "name": "AniList", "url": "https://anilist.co/anime/{id}", "types": ["Series", "Movie"] }] }"#).unwrap();
+    // Mounts: a kernel path is refused, and a second holder of hello's mount (loaded after it) too.
+    std::fs::create_dir_all(root.join("users-mount")).unwrap();
+    std::fs::write(root.join("users-mount/extension.json"), r#"{ "id": "users-mount", "name": "Users", "version": "1.0.0", "api": 1, "mounts": ["/Users"] }"#).unwrap();
+    std::fs::create_dir_all(root.join("twin")).unwrap();
+    std::fs::write(root.join("twin/extension.json"), r#"{ "id": "twin", "name": "Twin", "version": "1.0.0", "api": 1, "mounts": ["/hello_mount"] }"#).unwrap();
     let app = app::testing::configure().with_envs([("EXTENSIONS_ROOT", root.to_str().unwrap())]).create();
     app
 }
@@ -440,6 +445,38 @@ async fn a_route_translates_its_texts_in_the_request_language(app: Application) 
 }
 
 // Shares the process-wide registry with the tests above.
+#[laravel::test(app = extensions_app)]
+async fn a_mount_answers_its_extension_only_while_enabled(app: Application) -> laravel::Result<()> {
+    create!(User { name: "guest", password: "password" }).await?;
+    let _turn = crate::EXTENSIONS.lock().await;
+    extensions::unload_all().await;
+    extensions::route_in_process(app.clone().into_router());
+    extensions::load_all().await?;
+    let guest = token(&app, "guest").await;
+
+    // A kernel path, and the second holder of a mount, are refused; the first holder keeps it.
+    let kernel = extensions::get("users-mount").expect("loaded");
+    assert!(!kernel.enabled && kernel.error.as_deref().is_some_and(|e| e.contains("/Users")));
+    let twin = extensions::get("twin").expect("loaded");
+    assert!(!twin.enabled && twin.error.as_deref().is_some_and(|e| e.contains("already mounted")));
+
+    let answer = app.get("/hello_mount/ping").header("authorization", &guest).await;
+    answer.assert_status(200);
+    assert_eq!(answer.text(), "hello_mount/ping");
+    assert_eq!(app.get("/Hello_Mount/Ping").header("authorization", &guest).await.text(), "Hello_Mount/Ping");
+    app.get("/hello_mount/ping").await.assert_status(401);
+    let other = app.get("/hello_mountain/ping").header("authorization", &guest).await;
+    other.assert_status(404);
+    assert_eq!(other.text(), "");
+
+    extensions::set_enabled("hello", false).await?;
+    let off = app.get("/hello_mount/ping").header("authorization", &guest).await;
+    off.assert_status(404);
+    assert_eq!(off.text(), "");
+    extensions::set_enabled("hello", true).await?;
+    Ok(())
+}
+
 #[laravel::test(app = extensions_app)]
 async fn a_route_streams_its_body_and_the_extension_learns_when_the_client_left(app: Application) -> laravel::Result<()> {
     create!(User { name: "guest", password: "password" }).await?;

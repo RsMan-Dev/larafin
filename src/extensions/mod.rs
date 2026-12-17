@@ -38,6 +38,8 @@ pub struct Manifest {
     pub hooks: Vec<String>,
     /// The web emplacements its `client.js` draws into (`player.controls`, `page:<id>`...): its module loads on the first one mounted.
     pub slots: Vec<String>,
+    /// Absolute paths the server routes to its `routes` hook as well, as an api of its own (`/user_usage_stats`).
+    pub mounts: Vec<String>,
     /// The events `events` delivers, by their WIT names (`playback-stop`...); empty takes them all.
     pub events: Vec<String>,
     pub tasks: Vec<TaskSpec>,
@@ -153,6 +155,49 @@ pub fn external_ids() -> Vec<ExternalIdSpec> {
 pub fn with_hook(hook: &str) -> Vec<Arc<Extension>> {
     all().into_iter().filter(|e| e.has(hook)).collect()
 }
+
+/// The enabled extension whose mount holds the request path (leading `/`, casing ignored).
+pub fn mount_of(path: &str) -> Option<Arc<Extension>> {
+    LOADED.read().unwrap().values().find(|e| e.enabled && e.manifest.mounts.iter().any(|m| holds(path, m))).cloned()
+}
+
+fn holds(path: &str, mount: &str) -> bool {
+    let mount = mount.trim_end_matches('/');
+    path.as_bytes().get(..mount.len()).is_some_and(|p| p.eq_ignore_ascii_case(mount.as_bytes())) && matches!(path.as_bytes().get(mount.len()), None | Some(b'/'))
+}
+
+fn same_mount(a: &str, b: &str) -> bool {
+    a.trim_end_matches('/').eq_ignore_ascii_case(b.trim_end_matches('/'))
+}
+
+/// The paths of the server itself, which no mount may take (case ignored, as the routes are).
+const RESERVED: [&str; 12] = ["/extensions", "/web", "/Users", "/Items", "/System", "/Sessions", "/Videos", "/Audio", "/Library", "/Startup", "/Auth", "/socket"];
+
+/// Why a mount's path cannot be served, whoever holds it: an absolute path, not the server's.
+fn shape_error(mount: &str) -> Option<&'static str> {
+    if !mount.starts_with('/') {
+        Some("must start with /")
+    } else if mount.contains(['{', '*', '?']) || mount.contains("..") {
+        Some("takes no parameter, wildcard or ..")
+    } else if mount == "/" {
+        Some("cannot be /")
+    } else if RESERVED.iter().any(|r| mount.get(..r.len()).is_some_and(|p| p.eq_ignore_ascii_case(r))) {
+        Some("is a path of the server")
+    } else {
+        None
+    }
+}
+
+/// Why a manifest's mounts cannot be served: a bad path, or one an active extension already holds.
+fn mounts_error(folder: &str, mounts: &[String]) -> Option<String> {
+    mounts.iter().find_map(|mount| {
+        let reason = shape_error(mount).or_else(|| {
+            all().iter().any(|e| e.manifest.id != folder && e.enabled && e.manifest.mounts.iter().any(|m| same_mount(m, mount))).then_some("is already mounted by another extension")
+        })?;
+        Some(format!("mounts: `{mount}` {reason}"))
+    })
+}
+
 
 /// The web clients, with their texts in `lang` (when they ship it) and their public settings.
 pub async fn clients(lang: Option<&str>) -> laravel::Result<Vec<Client>> {
@@ -293,6 +338,9 @@ async fn load(folder: &str, dir: PathBuf) -> Extension {
     }
     if manifest.api != API && error.is_none() {
         error = Some(format!("contract {} wanted, this server speaks {API}", manifest.api));
+    }
+    if error.is_none() {
+        error = mounts_error(folder, &manifest.mounts);
     }
     // Kept under its folder: a manifest naming another id must not take that extension's place.
     manifest.id = folder.to_owned();
