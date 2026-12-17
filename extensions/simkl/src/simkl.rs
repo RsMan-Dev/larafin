@@ -7,6 +7,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 const API: &str = "https://api.simkl.com";
+const APP: &str = concat!("app-name=larafin&app-version=", env!("CARGO_PKG_VERSION"));
+const USER_AGENT: &str = concat!("larafin/", env!("CARGO_PKG_VERSION"));
 
 #[derive(Deserialize, Default)]
 #[serde(default)]
@@ -49,7 +51,13 @@ pub fn now() -> u64 {
 
 /// A call to Simkl, answered with its status and body. Simkl's error text is never shown: callers name the status only.
 pub fn call(settings: &Settings, method: &str, path: &str, token: Option<&str>, body: Option<&Value>) -> Result<Response, String> {
-    let mut request = Request::get(&format!("{API}{path}")).with_header("simkl-api-key", &settings.client_id);
+    host::fetch(&request(settings, method, path, token, body)?)
+}
+
+fn request(settings: &Settings, method: &str, path: &str, token: Option<&str>, body: Option<&Value>) -> Result<Request, String> {
+    let sep = if path.contains('?') { '&' } else { '?' };
+    let url = format!("{API}{path}{sep}{APP}");
+    let mut request = Request::get(&url).with_header("simkl-api-key", &settings.client_id).with_header("user-agent", USER_AGENT);
     request.method = method.into();
     request = request.with_header("content-type", "application/json");
     if let Some(token) = token {
@@ -58,7 +66,7 @@ pub fn call(settings: &Settings, method: &str, path: &str, token: Option<&str>, 
     if let Some(body) = body {
         request.body = serde_json::to_vec(body).map_err(|e| e.to_string())?;
     }
-    host::fetch(&request)
+    Ok(request)
 }
 
 /// The JSON of a successful answer; any other status is an error naming only that status.
@@ -69,11 +77,12 @@ pub fn read<T: serde::de::DeserializeOwned>(answer: Response) -> Result<T, Strin
     serde_json::from_slice(&answer.body).map_err(|e| e.to_string())
 }
 
-/// What became of marks sent to Simkl: kept for a later send, or refused for good.
+/// What became of marks sent to Simkl: kept for a later send, refused for good, or not found on Simkl (titles named).
 pub enum Outcome {
     Sent,
     Retry(String),
     Refused(u16),
+    Missing(String),
 }
 
 /// Whether a status refusal may be sent again: a rate limit (429) or a 5xx.
@@ -81,16 +90,36 @@ pub fn retried(status: u16) -> bool {
     status == 429 || status >= 500
 }
 
+/// Whether a 400 is Simkl's write rate limit (`RATE_LIMIT`), which may be sent again.
+pub fn rate_limited(status: u16, body: &[u8]) -> bool {
+    status == 400 && serde_json::from_slice::<Value>(body).is_ok_and(|v| v["error"] == "RATE_LIMIT")
+}
+
+/// The titles listed under `not_found` in an answer: a 2xx alone does not mean the marks were added.
+pub fn missing(body: &[u8]) -> Vec<String> {
+    let Ok(answer) = serde_json::from_slice::<Value>(body) else { return Vec::new() };
+    answer["not_found"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .flat_map(|(_, list)| list.as_array().into_iter().flatten())
+        .map(|entry| entry["title"].as_str().map_or_else(|| entry["ids"].to_string(), str::to_owned))
+        .collect()
+}
+
 /// Whether Simkl refuses the client ID itself: its answer to a call that carries it.
 pub fn key_refused(status: u16) -> bool {
     matches!(status, 401 | 403)
 }
 
-/// Posts a `/sync/history` body. A network failure, a 429 or a 5xx may be sent again; any other refusal is final.
+/// Posts a `/sync/history` body. A network failure, a 429, a 5xx or a rate limit may be sent again; any other refusal is final.
 pub fn send_history(settings: &Settings, token: &str, body: &Value) -> Outcome {
     match call(settings, "POST", "/sync/history", Some(token), Some(body)) {
-        Ok(a) if (200..300).contains(&a.status) => Outcome::Sent,
-        Ok(a) if retried(a.status) => Outcome::Retry(format!("Simkl HTTP {}", a.status)),
+        Ok(a) if (200..300).contains(&a.status) => {
+            let titles = missing(&a.body);
+            if titles.is_empty() { Outcome::Sent } else { Outcome::Missing(titles.join(", ")) }
+        }
+        Ok(a) if retried(a.status) || rate_limited(a.status, &a.body) => Outcome::Retry(format!("Simkl HTTP {}", a.status)),
         Ok(a) => Outcome::Refused(a.status),
         Err(e) => Outcome::Retry(e),
     }
@@ -137,5 +166,23 @@ mod tests {
         assert!(retried(503));
         assert!(!retried(401));
         assert!(!retried(422));
+        assert!(rate_limited(400, br#"{"error":"RATE_LIMIT"}"#));
+        assert!(!rate_limited(400, br#"{"error":"wrong_parameter"}"#));
+        assert!(!rate_limited(422, br#"{"error":"RATE_LIMIT"}"#));
+    }
+
+    #[test]
+    fn a_title_not_found_is_not_sent() {
+        let answer = br#"{"added":{"movies":0,"shows":0,"episodes":0},"not_found":{"movies":[{"ids":{"imdb":"tt0000000"}}],"shows":[],"episodes":[]}}"#;
+        assert_eq!(missing(answer), [r#"{"imdb":"tt0000000"}"#]);
+        assert!(missing(br#"{"added":{"movies":1},"not_found":{"movies":[],"shows":[],"episodes":[]}}"#).is_empty());
+    }
+
+    #[test]
+    fn every_call_names_its_app_and_agent() {
+        let request = request(&Settings::default(), "GET", "/oauth/pin?client_id=k", None, None).unwrap();
+        assert_eq!(request.param("client_id").as_deref(), Some("k"));
+        assert_eq!(request.param("app-name").as_deref(), Some("larafin"));
+        assert!(request.headers.iter().any(|(n, v)| n == "user-agent" && v == USER_AGENT));
     }
 }

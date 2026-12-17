@@ -102,6 +102,7 @@ fn one_by_one(entries: &[(String, Value)], send: impl Fn(&Value) -> Outcome) -> 
             Outcome::Sent => {}
             Outcome::Retry(e) => return Err(e),
             Outcome::Refused(status) => host::log(LogLevel::Warn, &format!("mark dropped: Simkl HTTP {status}")),
+            Outcome::Missing(titles) => host::log(LogLevel::Warn, &format!("mark not found on Simkl: {titles}")),
         }
         host::delete(key);
     }
@@ -119,6 +120,10 @@ fn flush(settings: &Settings, user: &str) -> Result<(), String> {
             Outcome::Refused(422) if entries.len() > 1 => one_by_one(entries, |body| simkl::send_history(settings, &token, body)),
             Outcome::Refused(status) => {
                 host::log(LogLevel::Warn, &format!("marks dropped: Simkl HTTP {status}"));
+                Ok(())
+            }
+            Outcome::Missing(titles) => {
+                host::log(LogLevel::Warn, &format!("marks not found on Simkl: {titles}"));
                 Ok(())
             }
         }
@@ -143,7 +148,7 @@ mod host {
     use larafin_sdk::LogLevel;
 
     thread_local! {
-        static KV: RefCell<BTreeMap<String, Vec<u8>>> = RefCell::new(BTreeMap::new());
+        static KV: RefCell<BTreeMap<String, Vec<u8>>> = const { RefCell::new(BTreeMap::new()) };
     }
 
     pub fn get(key: &str) -> Option<Vec<u8>> {

@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 
 const API: &str = "https://api.trakt.tv";
+const USER_AGENT: &str = concat!("larafin/", env!("CARGO_PKG_VERSION"));
 const REDIRECT: &str = "urn:ietf:wg:oauth:2.0:oob";
 /// A token is renewed this many seconds before it expires.
 const MARGIN: u64 = 300;
@@ -90,7 +91,11 @@ pub fn stale(expires_at: u64, now: u64) -> bool {
 
 /// A call to Trakt, answered with its status and body. Trakt's error text is never shown: callers name the status only.
 pub fn call(settings: &Settings, method: &str, path: &str, token: Option<&str>, body: Option<&Value>) -> Result<Response, String> {
-    let mut request = Request::get(&format!("{API}{path}")).with_header("trakt-api-version", "2").with_header("trakt-api-key", &settings.client_id);
+    host::fetch(&request(settings, method, path, token, body)?)
+}
+
+fn request(settings: &Settings, method: &str, path: &str, token: Option<&str>, body: Option<&Value>) -> Result<Request, String> {
+    let mut request = Request::get(&format!("{API}{path}")).with_header("trakt-api-version", "2").with_header("trakt-api-key", &settings.client_id).with_header("user-agent", USER_AGENT);
     request.method = method.into();
     request = request.with_header("content-type", "application/json");
     if let Some(token) = token {
@@ -99,7 +104,7 @@ pub fn call(settings: &Settings, method: &str, path: &str, token: Option<&str>, 
     if let Some(body) = body {
         request.body = serde_json::to_vec(body).map_err(|e| e.to_string())?;
     }
-    host::fetch(&request)
+    Ok(request)
 }
 
 /// Whether Trakt refuses the client ID or secret itself: its answer to a call that carries them.
@@ -211,6 +216,12 @@ mod tests {
         assert!(!refused(401, br#"{"error":"invalid_client"}"#));
         assert!(!refused(500, br#"{"error":"invalid_grant"}"#));
         assert!(!refused(429, b"") && !refused(500, b"") && !refused(200, b""));
+    }
+
+    #[test]
+    fn every_call_names_its_agent() {
+        let request = request(&Settings::default(), "GET", "/x", None, None).unwrap();
+        assert!(request.headers.iter().any(|(n, v)| n == "user-agent" && v == USER_AGENT));
     }
 
     #[test]

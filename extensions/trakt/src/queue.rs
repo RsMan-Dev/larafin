@@ -152,7 +152,7 @@ mod host {
     use larafin_sdk::LogLevel;
 
     thread_local! {
-        static KV: RefCell<BTreeMap<String, Vec<u8>>> = RefCell::new(BTreeMap::new());
+        static KV: RefCell<BTreeMap<String, Vec<u8>>> = const { RefCell::new(BTreeMap::new()) };
     }
 
     pub fn get(key: &str) -> Option<Vec<u8>> {

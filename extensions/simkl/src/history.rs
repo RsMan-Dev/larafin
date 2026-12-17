@@ -32,7 +32,7 @@ fn claimed(sent: bool, claim: impl FnOnce() -> bool) -> bool {
 }
 
 /// Share of the length, in percent, that counts as watched to the end.
-const WATCHED: f64 = 90.0;
+const WATCHED: f64 = 80.0;
 
 /// Whether playback stopped at `position_ticks` is past the watched share; never when the length is unknown.
 pub fn watched(position_ticks: u64, runtime_ticks: u64) -> bool {
@@ -80,6 +80,7 @@ pub fn mark(settings: &Settings, user: &str, item_id: &str, position_ticks: u64)
             Err(format!("{e}, queued"))
         }
         Outcome::Refused(status) => Err(format!("Simkl HTTP {status}")),
+        Outcome::Missing(titles) => Err(format!("not found on Simkl, not marked: {titles}")),
     }
 }
 
@@ -132,9 +133,9 @@ mod tests {
     }
 
     #[test]
-    fn a_title_is_watched_from_ninety_percent() {
-        assert!(watched(90, 100));
-        assert!(!watched(89, 100));
+    fn a_title_is_watched_from_eighty_percent() {
+        assert!(watched(80, 100));
+        assert!(!watched(79, 100));
         assert!(!watched(1, 0));
     }
 
