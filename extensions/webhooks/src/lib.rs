@@ -104,11 +104,16 @@ fn jellyfin_request(event: &Event, settings: &Settings) -> Result<Option<Request
     };
     let (user, base, session) = match event.kind {
         EventKind::ItemAdded => (None, String::new(), None),
-        EventKind::PlaybackStart | EventKind::PlaybackProgress | EventKind::PlaybackStop => {
+        EventKind::PlaybackStart | EventKind::PlaybackProgress | EventKind::PlaybackStop | EventKind::UserDataSaved => {
             let Some(id) = &event.user else { return Ok(None) };
             let user: User = api(&format!("/Users/{id}"))?;
-            let sessions: Vec<SessionInfo> = api("/Sessions")?;
-            let session = jellyfin::session_of(&sessions, id, item).cloned();
+            let session = match event.kind {
+                EventKind::UserDataSaved => None,
+                _ => {
+                    let sessions: Vec<SessionInfo> = api("/Sessions")?;
+                    jellyfin::session_of(&sessions, id, item).cloned()
+                }
+            };
             (Some(user), format!("/Users/{id}"), session)
         }
         _ => return Ok(None),
@@ -121,7 +126,17 @@ fn jellyfin_request(event: &Event, settings: &Settings) -> Result<Option<Request
     let mut server: ServerInfo = api("/System/Info/Public")?;
     server.url = format::base(&settings.public_url).unwrap_or_default().to_owned();
     let position = serde_json::from_str::<i64>(&event.data).ok();
-    let context = Context { user: user.as_ref(), series: series.as_ref(), session: session.as_ref(), position, server: &server, now: SystemTime::now() };
+    let reason = serde_json::from_str::<String>(&event.data).ok();
+    let context = Context {
+        user: user.as_ref(),
+        series: series.as_ref(),
+        session: session.as_ref(),
+        position,
+        reason: reason.as_deref(),
+        server: &server,
+        now: SystemTime::now(),
+        offset: host::utc_offset(),
+    };
     let payload = jellyfin::body(&event.kind, &entry, context);
     let mut request = Request::get(&settings.jellyfin_url);
     request.method = "POST".into();

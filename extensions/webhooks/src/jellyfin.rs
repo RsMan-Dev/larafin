@@ -27,10 +27,18 @@ pub struct User {
     pub name: String,
 }
 
-#[derive(Deserialize, Default)]
+#[derive(Clone, Deserialize, Default)]
 #[serde(rename_all = "PascalCase", default)]
 pub struct UserData {
     pub played: bool,
+    pub play_count: i32,
+    pub is_favorite: bool,
+    pub likes: Option<bool>,
+    pub rating: Option<f64>,
+    pub playback_position_ticks: i64,
+    pub last_played_date: Option<String>,
+    pub audio_stream_index: Option<i32>,
+    pub subtitle_stream_index: Option<i32>,
 }
 
 /// An entry of `MediaStreams`.
@@ -178,6 +186,24 @@ pub struct Payload {
     #[serde(skip_serializing_if = "Option::is_none")]
     played_to_completion: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    likes: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    rating: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    play_count: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    favorite: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    played: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    audio_stream_index: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    subtitle_stream_index: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    last_played_date: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    save_reason: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     user_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     notification_username: Option<String>,
@@ -225,6 +251,7 @@ fn notification(kind: &EventKind) -> &'static str {
         EventKind::PlaybackStart => "PlaybackStart",
         EventKind::PlaybackProgress => "PlaybackProgress",
         EventKind::PlaybackStop => "PlaybackStop",
+        EventKind::UserDataSaved => "UserDataSaved",
         EventKind::ItemAdded => "ItemAdded",
         _ => "Generic",
     }
@@ -251,10 +278,17 @@ fn day(date: &str) -> String {
     date.chars().take(10).collect()
 }
 
-/// `yyyy-MM-ddTHH:mm:ss.fffffffZ`, the plugin's UTC form, from the Unix epoch (civil date from days, after Hinnant).
-fn stamp(now: SystemTime) -> String {
+/// `+hh:mm` or `-hh:mm`; zero is `+00:00`, as .NET writes a local DateTime with no offset.
+fn zone(offset: i32) -> String {
+    let sign = if offset < 0 { '-' } else { '+' };
+    let minutes = offset.unsigned_abs() / 60;
+    format!("{sign}{:02}:{:02}", minutes / 60, minutes % 60)
+}
+
+/// `yyyy-MM-ddTHH:mm:ss.fffffff` of `now` shifted by `offset` seconds, from the Unix epoch (civil date from days, after Hinnant).
+fn civil(now: SystemTime, offset: i32) -> String {
     let since = now.duration_since(UNIX_EPOCH).unwrap_or_default();
-    let secs = since.as_secs() as i64;
+    let secs = since.as_secs() as i64 + i64::from(offset);
     let days = secs.div_euclid(86_400) + 719_468;
     let era = days.div_euclid(146_097);
     let doe = days - era * 146_097;
@@ -265,7 +299,7 @@ fn stamp(now: SystemTime) -> String {
     let month = if mp < 10 { mp + 3 } else { mp - 9 };
     let year = yoe + era * 400 + i64::from(month <= 2);
     let rest = secs.rem_euclid(86_400);
-    format!("{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}.{:07}Z", rest / 3600, rest / 60 % 60, rest % 60, since.subsec_nanos() / 100)
+    format!("{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}.{:07}", rest / 3600, rest / 60 % 60, rest % 60, since.subsec_nanos() / 100)
 }
 
 fn set<T: Into<Value>>(out: &mut BTreeMap<String, Value>, prefix: &str, key: &str, value: Option<T>) {
@@ -332,7 +366,6 @@ pub fn session_of<'a>(sessions: &'a [SessionInfo], user: &str, item: &str) -> Op
 }
 
 /// Playback kinds carry the position (ticks, 0 when unknown) and the user; `ItemAdded` carries neither.
-// shortcut: no local time zone in the wasm guest, so Timestamp is the UTC time too; upgrade if the host gives the offset.
 /// What `body` reads besides the event kind and the item.
 #[derive(Clone, Copy)]
 pub struct Context<'a> {
@@ -340,14 +373,20 @@ pub struct Context<'a> {
     pub series: Option<&'a ItemDto>,
     pub session: Option<&'a SessionInfo>,
     pub position: Option<i64>,
+    pub reason: Option<&'a str>,
     pub server: &'a ServerInfo,
     pub now: SystemTime,
+    pub offset: i32,
 }
 
 pub fn body(kind: &EventKind, item: &ItemDto, ctx: Context<'_>) -> Payload {
-    let Context { user, series, session, position, server, now } = ctx;
-    let ticks = (!matches!(kind, EventKind::ItemAdded)).then(|| position.unwrap_or(0));
-    let stamp = stamp(now);
+    let Context { user, series, session, position, reason, server, now, offset } = ctx;
+    let saved = matches!(kind, EventKind::UserDataSaved).then(|| item.user_data.clone().unwrap_or_default());
+    let ticks = match kind {
+        EventKind::ItemAdded => None,
+        EventKind::UserDataSaved => saved.as_ref().map(|data| data.playback_position_ticks),
+        _ => Some(position.unwrap_or(0)),
+    };
     let play = session.and_then(|s| s.play_state.as_ref());
     let audio = item.kind == "Audio";
     let (season, episode, episode_end) = match item.kind.as_str() {
@@ -362,8 +401,8 @@ pub fn body(kind: &EventKind, item: &ItemDto, ctx: Context<'_>) -> Payload {
         server_version: server.version.clone(),
         server_url: server.url.clone(),
         notification_type: notification(kind),
-        timestamp: stamp.clone(),
-        utc_timestamp: stamp,
+        timestamp: format!("{}{}", civil(now, offset), zone(offset)),
+        utc_timestamp: format!("{}Z", civil(now, 0)),
         name: escaped(&item.name),
         overview: escaped(item.overview.as_deref().unwrap_or_default()),
         tagline: escaped(item.taglines.as_ref().and_then(|tags| tags.first()).map(String::as_str).unwrap_or_default()),
@@ -392,12 +431,21 @@ pub fn body(kind: &EventKind, item: &ItemDto, ctx: Context<'_>) -> Payload {
         playback_position_ticks: ticks,
         playback_position: ticks.map(clock),
         played_to_completion: matches!(kind, EventKind::PlaybackStop).then(|| item.user_data.as_ref().is_some_and(|data| data.played)),
+        likes: saved.as_ref().map(|data| data.likes.unwrap_or(false)),
+        rating: saved.as_ref().map(|data| data.rating.unwrap_or(0.0)),
+        play_count: saved.as_ref().map(|data| data.play_count),
+        favorite: saved.as_ref().map(|data| data.is_favorite),
+        played: saved.as_ref().map(|data| data.played),
+        audio_stream_index: saved.as_ref().map(|data| data.audio_stream_index.unwrap_or(-1)),
+        subtitle_stream_index: saved.as_ref().map(|data| data.subtitle_stream_index.unwrap_or(-1)),
+        last_played_date: saved.as_ref().and_then(|data| data.last_played_date.clone()),
+        save_reason: saved.as_ref().and(reason).map(str::to_owned),
         user_id: user.map(|user| guid(&user.id)),
         notification_username: user.map(|user| user.name.clone()),
         album: item.album.clone().filter(|name| audio && !name.is_empty()),
         artist: item.artists.as_ref().filter(|_| matches!(item.kind.as_str(), "Audio" | "MusicAlbum")).and_then(|artists| artists.first().cloned()),
         is_paused: play.map(|p| p.is_paused),
-        is_automated: ticks.map(|_| false),
+        is_automated: matches!(kind, EventKind::PlaybackStart | EventKind::PlaybackProgress | EventKind::PlaybackStop).then_some(false),
         media_source_id: play.and_then(|p| p.media_source_id.clone()),
         play_method: play.and_then(|p| p.play_method.clone()),
         id: session.map(|s| s.id.clone()).filter(|id| !id.is_empty()),
@@ -436,8 +484,44 @@ mod tests {
     }
 
     #[test]
-    fn stamp_is_the_plugin_utc_form() {
-        assert_eq!(stamp(now()), "2000-03-01T01:01:01.0000000Z");
+    fn timestamp_is_local_with_the_host_offset() {
+        let movie = item(json!({"Id": "b4c5d6e7f8091a2b3c4d5e6f70819203", "Name": "Inception", "Type": "Movie"}));
+        let at = |offset| {
+            let context = Context { user: None, series: None, session: None, position: None, reason: None, server: &server(), now: now(), offset };
+            serde_json::to_value(body(&EventKind::ItemAdded, &movie, context)).unwrap()
+        };
+        let east = at(3600);
+        assert_eq!(east["UtcTimestamp"], "2000-03-01T01:01:01.0000000Z");
+        assert_eq!(east["Timestamp"], "2000-03-01T02:01:01.0000000+01:00");
+        let west = at(-18000);
+        assert_eq!(west["Timestamp"], "2000-02-29T20:01:01.0000000-05:00");
+        assert_eq!(at(0)["Timestamp"], "2000-03-01T01:01:01.0000000+00:00");
+    }
+
+    #[test]
+    fn user_data_saved_carries_the_user_data_and_no_session() {
+        let movie = item(json!({
+            "Id": "b4c5d6e7-f809-1a2b-3c4d-5e6f70819203", "Name": "Inception", "Type": "Movie", "ProductionYear": 2010,
+            "UserData": {"Played": true, "PlayCount": 3, "IsFavorite": true, "PlaybackPositionTicks": 0, "LastPlayedDate": "2000-03-01T01:00:00.0000000Z",
+                         "Likes": true, "Rating": 8.5, "AudioStreamIndex": 1}
+        }));
+        let context = Context { user: Some(&user()), series: None, session: None, position: None, reason: Some("TogglePlayed"), server: &server(), now: now(), offset: 0 };
+        let value = serde_json::to_value(body(&EventKind::UserDataSaved, &movie, context)).unwrap();
+        assert_eq!(value["NotificationType"], "UserDataSaved");
+        assert_eq!(value["SaveReason"], "TogglePlayed");
+        assert_eq!(value["Played"], true);
+        assert_eq!(value["PlayCount"], 3);
+        assert_eq!(value["Favorite"], true);
+        assert_eq!(value["Likes"], true);
+        assert_eq!(value["Rating"], 8.5);
+        assert_eq!(value["PlaybackPositionTicks"], 0);
+        assert_eq!(value["PlaybackPosition"], "00:00:00");
+        assert_eq!(value["AudioStreamIndex"], 1);
+        assert_eq!(value["SubtitleStreamIndex"], -1);
+        assert_eq!(value["LastPlayedDate"], "2000-03-01T01:00:00.0000000Z");
+        assert_eq!(value["UserId"], "0f1e2d3c4b5a69788796a5b4c3d2e1f0");
+        assert_eq!(value["NotificationUsername"], "alice");
+        assert!(value.get("DeviceName").is_none() && value.get("IsAutomated").is_none() && value.get("PlayedToCompletion").is_none());
     }
 
     #[test]
@@ -449,7 +533,7 @@ mod tests {
             "ParentIndexNumber": 1, "IndexNumber": 1, "IndexNumberEnd": 2, "ProviderIds": {"Tmdb": "62085", "Imdb": "tt0959621", "Tvdb": "349232"},
             "UserData": {"Played": false}
         }));
-        let value = serde_json::to_value(body(&EventKind::PlaybackProgress, &episode, Context { user: Some(&user()), series: None, session: None, position: Some(12000000000), server: &server(), now: now() })).unwrap();
+        let value = serde_json::to_value(body(&EventKind::PlaybackProgress, &episode, Context { user: Some(&user()), series: None, session: None, position: Some(12000000000), server: &server(), now: now(), offset: 0, reason: None })).unwrap();
 
         let mut keys: Vec<&str> = value.as_object().unwrap().keys().map(String::as_str).collect();
         keys.sort();
@@ -491,7 +575,7 @@ mod tests {
             "RunTimeTicks": 88800000000i64, "ProductionYear": 2010, "PremiereDate": "2010-07-16T00:00:00.0000000Z",
             "Genres": ["Action", "Science Fiction"], "ProviderIds": {"Tmdb": "27205", "Imdb": "tt1375666"}, "UserData": {"Played": true}
         }));
-        let value = serde_json::to_value(body(&EventKind::PlaybackStop, &movie, Context { user: Some(&user()), series: None, session: None, position: Some(87000000000), server: &server(), now: now() })).unwrap();
+        let value = serde_json::to_value(body(&EventKind::PlaybackStop, &movie, Context { user: Some(&user()), series: None, session: None, position: Some(87000000000), server: &server(), now: now(), offset: 0, reason: None })).unwrap();
         assert_eq!(value["NotificationType"], "PlaybackStop");
         assert_eq!(value["ItemId"], "b4c5d6e7f8091a2b3c4d5e6f70819203");
         assert_eq!(value["PlayedToCompletion"], true);
@@ -515,7 +599,7 @@ mod tests {
                 {"Type": "Subtitle", "DisplayTitle": "French", "Language": "fre", "Codec": "srt", "IsForced": false, "IsExternal": true}
             ]
         }));
-        let value = serde_json::to_value(body(&EventKind::PlaybackStart, &movie, Context { user: Some(&user()), series: None, session: None, position: Some(0), server: &server(), now: now() })).unwrap();
+        let value = serde_json::to_value(body(&EventKind::PlaybackStart, &movie, Context { user: Some(&user()), series: None, session: None, position: Some(0), server: &server(), now: now(), offset: 0, reason: None })).unwrap();
         assert_eq!(value["Video_0_Title"], "1080p H264 SDR");
         assert_eq!(value["Video_0_Type"], "Video");
         assert_eq!(value["Video_0_Level"], 41);
@@ -533,7 +617,7 @@ mod tests {
     #[test]
     fn quotes_are_escaped_and_item_added_has_no_user() {
         let movie = item(json!({"Id": "b4c5d6e7f8091a2b3c4d5e6f70819203", "Name": "The \"Thing\"", "Type": "Movie"}));
-        let value = serde_json::to_value(body(&EventKind::ItemAdded, &movie, Context { user: None, series: None, session: None, position: None, server: &server(), now: now() })).unwrap();
+        let value = serde_json::to_value(body(&EventKind::ItemAdded, &movie, Context { user: None, series: None, session: None, position: None, server: &server(), now: now(), offset: 0, reason: None })).unwrap();
         assert_eq!(value["NotificationType"], "ItemAdded");
         assert_eq!(value["Name"], "The \\\"Thing\\\"");
         assert!(value.get("UserId").is_none() && value.get("PlaybackPositionTicks").is_none() && value.get("PlayedToCompletion").is_none());
@@ -560,7 +644,7 @@ mod tests {
         let episode = item(json!({"Id": "a3f1c2d4e5b6478990abcdef01234567", "Name": "Pilot", "Type": "Episode"}));
         let sessions = sessions();
         let session = session_of(&sessions, "0f1e2d3c4b5a69788796a5b4c3d2e1f0", "a3f1c2d4e5b6478990abcdef01234567");
-        let value = serde_json::to_value(body(&EventKind::PlaybackProgress, &episode, Context { user: Some(&user()), series: None, session, position: Some(12000000000), server: &server(), now: now() })).unwrap();
+        let value = serde_json::to_value(body(&EventKind::PlaybackProgress, &episode, Context { user: Some(&user()), series: None, session, position: Some(12000000000), server: &server(), now: now(), offset: 0, reason: None })).unwrap();
         assert_eq!(value["Id"], "sess-2");
         assert_eq!(value["DeviceName"], "Living room");
         assert_eq!(value["DeviceId"], "dev-2");
@@ -579,7 +663,7 @@ mod tests {
         let movie = item(json!({"Id": "b4c5d6e7f8091a2b3c4d5e6f70819203", "Name": "Inception", "Type": "Movie"}));
         let sessions = sessions();
         let session = session_of(&sessions, "0f1e2d3c4b5a69788796a5b4c3d2e1f0", "b4c5d6e7f8091a2b3c4d5e6f70819203");
-        let value = serde_json::to_value(body(&EventKind::PlaybackStop, &movie, Context { user: Some(&user()), series: None, session, position: Some(0), server: &server(), now: now() })).unwrap();
+        let value = serde_json::to_value(body(&EventKind::PlaybackStop, &movie, Context { user: Some(&user()), series: None, session, position: Some(0), server: &server(), now: now(), offset: 0, reason: None })).unwrap();
         assert_eq!(value["Id"], "sess-1");
         assert_eq!(value["DeviceName"], "Phone");
         assert_eq!(value["PlayMethod"], "Transcode");
@@ -590,7 +674,7 @@ mod tests {
     fn episode_takes_the_series_premiere_and_air_time() {
         let episode = item(json!({"Id": "a3f1c2d4e5b6478990abcdef01234567", "Name": "Pilot", "Type": "Episode", "SeriesId": "11112222333344445555666677778888", "ParentIndexNumber": 1, "IndexNumber": 1}));
         let series = item(json!({"Id": "11112222333344445555666677778888", "Name": "Breaking Bad", "Type": "Series", "PremiereDate": "2008-01-20T00:00:00.0000000Z", "AirTime": "21:00", "ProductionYear": 2008}));
-        let value = serde_json::to_value(body(&EventKind::ItemAdded, &episode, Context { user: None, series: Some(&series), session: None, position: None, server: &server(), now: now() })).unwrap();
+        let value = serde_json::to_value(body(&EventKind::ItemAdded, &episode, Context { user: None, series: Some(&series), session: None, position: None, server: &server(), now: now(), offset: 0, reason: None })).unwrap();
         assert_eq!(value["SeriesPremiereDate"], "2008-01-20");
         assert_eq!(value["AirTime"], "21:00");
         assert_eq!(value["Year"], 2008);
@@ -600,14 +684,14 @@ mod tests {
     fn season_takes_the_series_year() {
         let season = item(json!({"Id": "d1e2f3a4b5c6478990abcdef01234567", "Name": "Season 1", "Type": "Season", "SeriesId": "11112222333344445555666677778888", "ProductionYear": 1999}));
         let series = item(json!({"Id": "11112222333344445555666677778888", "Name": "Breaking Bad", "Type": "Series", "ProductionYear": 2008}));
-        let value = serde_json::to_value(body(&EventKind::ItemAdded, &season, Context { user: None, series: Some(&series), session: None, position: None, server: &server(), now: now() })).unwrap();
+        let value = serde_json::to_value(body(&EventKind::ItemAdded, &season, Context { user: None, series: Some(&series), session: None, position: None, server: &server(), now: now(), offset: 0, reason: None })).unwrap();
         assert_eq!(value["Year"], 2008);
     }
 
     #[test]
     fn audio_carries_album_and_artist() {
         let track = item(json!({"Id": "c1d2e3f4a5b6478990abcdef01234567", "Name": "Track", "Type": "Audio", "Album": "Demo Tape", "Artists": ["The Testers"], "AlbumArtist": "The Testers"}));
-        let value = serde_json::to_value(body(&EventKind::PlaybackStart, &track, Context { user: Some(&user()), series: None, session: None, position: Some(0), server: &server(), now: now() })).unwrap();
+        let value = serde_json::to_value(body(&EventKind::PlaybackStart, &track, Context { user: Some(&user()), series: None, session: None, position: Some(0), server: &server(), now: now(), offset: 0, reason: None })).unwrap();
         assert_eq!(value["Album"], "Demo Tape");
         assert_eq!(value["Artist"], "The Testers");
     }

@@ -6,7 +6,7 @@
     "description": "Announces library additions, and optionally playback and user events, on Discord, Slack, ntfy, Gotify, Telegram or a generic JSON webhook.",
     "permissions": ["http", "api", "admin"],
     "hooks": ["events"],
-    "events": ["library-scanned", "playback-start", "playback-progress", "playback-stop", "item-added", "user-created", "user-signed-in"],
+    "events": ["library-scanned", "playback-start", "playback-progress", "playback-stop", "item-added", "user-created", "user-signed-in", "user-data-saved"],
     "disabled_by_default": true,
     "settings": [
         { "key": "public_url", "label": "Public address", "kind": "text", "default": "", "help": "This server's address as seen from outside, for links and posters" },
