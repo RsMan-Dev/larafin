@@ -316,7 +316,7 @@ mod tests {
     }
 
     fn user() -> User {
-        User { id: "0f1e2d3c4b5a69788796a5b4c3d2e1f0".into(), name: "rsman".into() }
+        User { id: "0f1e2d3c4b5a69788796a5b4c3d2e1f0".into(), name: "alice".into() }
     }
 
     fn now() -> SystemTime {
@@ -373,7 +373,7 @@ mod tests {
         assert_eq!(value["RunTimeTicks"], 29400000000i64);
         assert_eq!(value["RunTime"], "00:49:00");
         assert_eq!(value["UserId"], "0f1e2d3c4b5a69788796a5b4c3d2e1f0");
-        assert_eq!(value["NotificationUsername"], "rsman");
+        assert_eq!(value["NotificationUsername"], "alice");
     }
 
     #[test]
