@@ -9,6 +9,8 @@ use serde_json::{Value, json};
 const API: &str = "https://graphql.anilist.co";
 const TTL: u32 = 600;
 const HOUR: u32 = 3600;
+/// AniList's documented limit, 90 requests a minute, currently degraded to 30 a minute: each call waits its turn under it rather than meet a 429.
+const RATE: (u32, u32) = (30, 60);
 /// How long a title search that found nothing is not asked again.
 const MISS: u32 = 6 * HOUR;
 const AGENT: &str = "larafin (https://github.com/RsMan-Dev/larafin)";
@@ -203,6 +205,9 @@ fn query(item: &Item) -> Result<Option<Vec<u8>>, String> {
         ),
     };
     let body = json!({ "query": query, "variables": variables });
+    if !host::wait_turn("rate", RATE.0, RATE.1, 20) {
+        return Err("AniList busy: no turn within 20 s".into());
+    }
     let response = host::fetch(&Request::post_json(API, &body).with_header("User-Agent", AGENT))?;
     match response.status {
         404 => {

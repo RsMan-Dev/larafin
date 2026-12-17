@@ -12,6 +12,8 @@ use crate::md5;
 const API: &str = "https://ws.audioscrobbler.com/2.0/";
 const AUTH: &str = "https://www.last.fm/api/auth/";
 const USER_AGENT: &str = concat!("larafin/", env!("CARGO_PKG_VERSION"), " (https://github.com/RsMan-Dev/larafin)");
+/// Last.fm asks to avoid several calls a second: 5 a second, each waiting its turn rather than meet a 429.
+const RATE: (u32, u32) = (5, 1);
 
 #[derive(Deserialize, Default)]
 #[serde(default)]
@@ -58,6 +60,9 @@ pub fn sign(params: &BTreeMap<String, String>, secret: &str) -> String {
 
 /// A signed call of `method` with `params`, as `session`'s user when given; its JSON answer, or why it failed.
 pub fn call(settings: &Settings, method: &str, params: Vec<(String, String)>, session: Option<&str>) -> Result<Value, Failure> {
+    if !host::wait_turn("rate", RATE.0, RATE.1, 20) {
+        return Err(Failure::Unreachable("Last.fm busy: no turn within 20 s".into()));
+    }
     let answer = host::fetch(&request(settings, method, params, session)).map_err(Failure::Unreachable)?;
     reply(answer.status, &answer.body)
 }

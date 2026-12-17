@@ -7,6 +7,8 @@ use serde_json::{Value, json};
 
 const API: &str = "https://api.listenbrainz.org/1";
 const USER_AGENT: &str = concat!("larafin/", env!("CARGO_PKG_VERSION"), " (https://github.com/RsMan-Dev/larafin)");
+/// ListenBrainz's documented limit, one call a second: each call waits its turn under it rather than meet a 429.
+const RATE: (u32, u32) = (1, 1);
 
 /// Why a call failed: `Retry` when it may be sent again, `Revoked` when the token no longer works.
 #[derive(Debug)]
@@ -47,6 +49,9 @@ fn signed(request: Request, token: &str) -> Request {
 }
 
 fn call(request: Request, token: &str) -> Result<Value, Failure> {
+    if !host::wait_turn("rate", RATE.0, RATE.1, 20) {
+        return Err(Failure::Retry("ListenBrainz busy: no turn within 20 s".into()));
+    }
     let sent = host::fetch(&signed(request, token)).map_err(Failure::Retry)?;
     answer(sent.status, &sent.body)
 }

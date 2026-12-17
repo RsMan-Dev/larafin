@@ -12,6 +12,8 @@ const TTL: u32 = 7 * 24 * 3600;
 const MISS: u32 = 3 * 24 * 3600;
 const AGENT: &str = "larafin (https://github.com/RsMan-Dev/larafin)";
 const PER_TYPE: usize = 3;
+/// fanart.tv documents no limit: a modest pace of our own, 10 calls a second, each waiting its turn rather than meet a 429.
+const RATE: (u32, u32) = (10, 1);
 
 /// fanart.tv's image lists by item kind, as (list name, larafin image type).
 const MOVIE: &[(&str, &str)] = &[
@@ -135,6 +137,9 @@ fn fetch(settings: &Settings, path: &str) -> Result<Vec<u8>, String> {
     let mut request = Request::get(&format!("{API}{path}")).with_header("api-key", &settings.api_key).with_header("User-Agent", AGENT);
     if !settings.client_key.is_empty() {
         request = request.with_header("client-key", &settings.client_key);
+    }
+    if !host::wait_turn("rate", RATE.0, RATE.1, 20) {
+        return Err("fanart.tv busy: no turn within 20 s".into());
     }
     let response = host::fetch(&request)?;
     match response.status {

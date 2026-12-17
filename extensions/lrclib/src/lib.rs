@@ -6,6 +6,8 @@ use serde::Deserialize;
 const API: &str = "https://lrclib.net/api";
 const AGENT: &str = "larafin (https://github.com/RsMan-Dev/larafin)";
 const DAY: u32 = 24 * 3600;
+/// LRCLIB's documented limit, about 90 requests a minute with a User-Agent: each call waits its turn under it rather than meet a 429.
+const RATE: (u32, u32) = (90, 60);
 
 #[derive(Deserialize)]
 #[serde(default)]
@@ -49,6 +51,9 @@ fn url(path: &str, query: &[(&str, String)]) -> String {
 
 /// A GET's answer; none when LRCLIB has nothing (404), an error for any other status that is not 2xx.
 fn get(path: &str, query: &[(&str, String)]) -> Result<Option<Response>, String> {
+    if !host::wait_turn("rate", RATE.0, RATE.1, 20) {
+        return Err("LRCLIB busy: no turn within 20 s".into());
+    }
     let response = host::fetch(&Request::get(&url(path, query)).with_header("User-Agent", AGENT))?;
     match response.status {
         404 => Ok(None),
