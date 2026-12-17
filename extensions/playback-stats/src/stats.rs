@@ -16,7 +16,7 @@ fn hours(seconds: u64) -> f64 {
 /// The groups by time watched, the most first.
 fn ranked<K: Ord>(map: &BTreeMap<K, Group>) -> Vec<(&K, &Group)> {
     let mut groups: Vec<_> = map.iter().collect();
-    groups.sort_by(|a, b| b.1.seconds.cmp(&a.1.seconds));
+    groups.sort_by_key(|g| std::cmp::Reverse(g.1.seconds));
     groups
 }
 
@@ -47,7 +47,7 @@ pub fn summary(days: &BTreeMap<String, Day>) -> Value {
 /// The latest plays, of one user when `user` is set, at most 500.
 pub fn history(mut plays: Vec<Play>, user: Option<&str>) -> Vec<Play> {
     plays.retain(|p| user.is_none_or(|u| p.user == u));
-    plays.sort_by(|a, b| b.started_at.cmp(&a.started_at));
+    plays.sort_by_key(|p| std::cmp::Reverse(p.started_at));
     plays.truncate(HISTORY);
     plays
 }
@@ -69,6 +69,7 @@ mod tests {
             seconds,
             client: "web".into(),
             device: "pc".into(),
+            method: String::new(),
         }
     }
 

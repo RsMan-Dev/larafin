@@ -7,7 +7,7 @@
     "description": "Keeps each playback (who, what, on which client, how long) and shows administrators the statistics: time per user, top items, days, hours, weekdays, kinds and clients.",
     "permissions": ["api", "admin"],
     "hooks": ["routes", "events", "tasks"],
-    "events": ["playback-start", "playback-stop"],
+    "events": ["playback-start", "playback-progress", "playback-stop"],
     "tasks": [{ "name": "purge", "title": "Delete the plays older than the retention", "hours": 24 }],
     "settings": [
         { "key": "retention_days", "label": "Days of history kept", "kind": "number", "default": 365, "help": "0 keeps everything" }

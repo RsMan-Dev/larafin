@@ -64,8 +64,21 @@ fn started(user: &str, item: &str, data: &str) -> Result<(), String> {
         started_at: now(),
         client: session.map(|s| text(s, "Client")).unwrap_or_default(),
         device: session.map(|s| text(s, "DeviceName")).unwrap_or_default(),
+        method: String::new(),
+        seen_at: now(),
+        last_position: position.max(0) as u64,
     };
     host::set(&format!("open:{user}:{item}"), &serde_json::to_vec(&open).map_err(|e| e.to_string())?);
+    Ok(())
+}
+
+/// The position and the time of the last signal of the playback under way.
+fn progressed(user: &str, item: &str, data: &str) -> Result<(), String> {
+    let key = format!("open:{user}:{item}");
+    let Some(mut open) = host::get(&key).and_then(|b| serde_json::from_slice::<Open>(&b).ok()) else { return Ok(()) };
+    open.last_position = serde_json::from_str::<Option<u64>>(data).ok().flatten().unwrap_or(open.last_position);
+    open.seen_at = now();
+    host::set(&key, &serde_json::to_vec(&open).map_err(|e| e.to_string())?);
     Ok(())
 }
 
@@ -76,33 +89,40 @@ fn stopped(user: &str, item: &str, data: &str) -> Result<(), String> {
     let open = host::get(&key).and_then(|b| serde_json::from_slice::<Open>(&b).ok());
     let stop = serde_json::from_str::<Option<u64>>(data).ok().flatten().unwrap_or(0);
     let found = item_info(item)?;
-    let seconds = model::watched(open.as_ref(), stop, found["RunTimeTicks"].as_i64());
     if open.is_none() {
         host::log(LogLevel::Warn, &format!("playback-stats: no open record for {key}, counted from the start"));
     }
-    if seconds >= 10 {
-        let (started_at, client, device) = match open {
-            Some(o) => (o.started_at, o.client, o.device),
-            None => (now().saturating_sub(seconds), String::new(), String::new()),
-        };
-        let play = Play {
-            user: user.into(),
-            user_name: host::user(user).map(|a| a.name).unwrap_or_default(),
-            item: item.into(),
-            name: text(&found, "Name"),
-            kind: text(&found, "Type"),
-            series: found["SeriesName"].as_str().map(String::from),
-            started_at,
-            seconds,
-            client,
-            device,
-        };
-        ensure_days();
-        host::set(&model::key(started_at, &model::new_id()), &serde_json::to_vec(&play).map_err(|e| e.to_string())?);
-        count_day(&play)?;
-    }
+    finish(user, item, open, stop, &found)?;
     host::delete(&key);
     Ok(())
+}
+
+/// Writes the play from its open record up to `stop`, when it lasted 10 seconds or more.
+fn finish(user: &str, item: &str, open: Option<Open>, stop: u64, found: &Value) -> Result<(), String> {
+    let seconds = model::watched(open.as_ref(), stop, found["RunTimeTicks"].as_i64());
+    if seconds < 10 {
+        return Ok(());
+    }
+    let (started_at, client, device, method) = match open {
+        Some(o) => (o.started_at, o.client, o.device, o.method),
+        None => (now().saturating_sub(seconds), String::new(), String::new(), String::new()),
+    };
+    let play = Play {
+        user: user.into(),
+        user_name: host::user(user).map(|a| a.name).unwrap_or_default(),
+        item: item.into(),
+        name: text(found, "Name"),
+        kind: text(found, "Type"),
+        series: found["SeriesName"].as_str().map(String::from),
+        started_at,
+        seconds,
+        client,
+        device,
+        method,
+    };
+    ensure_days();
+    host::set(&model::key(started_at, &model::new_id()), &serde_json::to_vec(&play).map_err(|e| e.to_string())?);
+    count_day(&play)
 }
 
 /// Adds a play to the counters of its day.
@@ -163,9 +183,16 @@ fn purge() -> Result<(), String> {
         host::log(LogLevel::Info, &format!("purged {} plays before {cutoff}", old.len()));
     }
     for key in host::keys("open:") {
-        let stale = host::get(&key).and_then(|b| serde_json::from_slice::<Open>(&b).ok()).is_some_and(|o| o.started_at + 86_400 < now());
-        if stale {
-            host::delete(&key);
+        let Some(open) = host::get(&key).and_then(|b| serde_json::from_slice::<Open>(&b).ok()) else { continue };
+        if !model::stale(&open, now()) {
+            continue;
+        }
+        let (user, item) = (open.user.clone(), open.item.clone());
+        let stop = model::last_signal(&open);
+        let found = item_info(&item).unwrap_or_default();
+        match finish(&user, &item, Some(open), stop, &found) {
+            Ok(()) => host::delete(&key),
+            Err(e) => host::log(LogLevel::Warn, &format!("playback-stats: {key} kept, closing failed: {e}")),
         }
     }
     Ok(())
@@ -200,6 +227,7 @@ impl Extension for PlaybackStats {
         let (Some(user), Some(item)) = (&event.user, &event.item) else { return };
         let result = match event.kind {
             EventKind::PlaybackStart => started(user, item, &event.data),
+            EventKind::PlaybackProgress => progressed(user, item, &event.data),
             EventKind::PlaybackStop => stopped(user, item, &event.data),
             _ => return,
         };

@@ -5,8 +5,11 @@ use std::hash::{BuildHasher, Hasher, RandomState};
 
 use serde::{Deserialize, Serialize};
 
+/// Without a signal for this long, an open playback is closed as if it had stopped at its last signal.
+pub const STALE_SECS: u64 = 7_200;
+
 /// A playback under way, kept under `open:<user>:<item>` from its start to its stop.
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct Open {
     pub user: String,
     pub item: String,
@@ -14,6 +17,12 @@ pub struct Open {
     pub started_at: u64,
     pub client: String,
     pub device: String,
+    #[serde(default)]
+    pub method: String,
+    #[serde(default)]
+    pub seen_at: u64,
+    #[serde(default)]
+    pub last_position: u64,
 }
 
 /// A finished playback, kept under `play:<yyyy-mm-dd>:<id>`.
@@ -29,6 +38,8 @@ pub struct Play {
     pub seconds: u64,
     pub client: String,
     pub device: String,
+    #[serde(default)]
+    pub method: String,
 }
 
 /// The key of a play, dated by the day it started (UTC).
@@ -75,6 +86,16 @@ pub fn seconds(start: i64, stop: u64, runtime_ticks: Option<i64>) -> u64 {
 /// What a stop counts: from the start position of its `open:` record, or from the beginning when that record is gone.
 pub fn watched(open: Option<&Open>, stop: u64, runtime_ticks: Option<i64>) -> u64 {
     seconds(open.map_or(0, |o| o.position), stop, runtime_ticks)
+}
+
+/// Whether an open playback has had no signal (start or progress) for `STALE_SECS` at `now`.
+pub fn stale(open: &Open, now: u64) -> bool {
+    open.seen_at.max(open.started_at) + STALE_SECS < now
+}
+
+/// Where a stale playback ends: its last position, never before its start.
+pub fn last_signal(open: &Open) -> u64 {
+    open.last_position.max(open.position.max(0) as u64)
 }
 
 /// What a group of plays watched in a day: plays and seconds, with the name the summary shows.
@@ -189,9 +210,24 @@ mod tests {
 
     #[test]
     fn a_stop_without_its_open_record_counts_from_zero() {
-        let open = Open { user: "u".into(), item: "i".into(), position: 30 * 10_000_000, started_at: 0, client: String::new(), device: String::new() };
+        let open = Open { user: "u".into(), item: "i".into(), position: 30 * 10_000_000, started_at: 0, client: String::new(), device: String::new(), method: String::new(), seen_at: 0, last_position: 0 };
         assert_eq!(watched(Some(&open), 100 * 10_000_000, None), 70);
         assert_eq!(watched(None, 100 * 10_000_000, Some(60 * 10_000_000)), 60);
+    }
+
+    #[test]
+    fn an_open_without_stop_closes_at_its_last_signal() {
+        let open = Open { user: "u".into(), item: "i".into(), position: 0, started_at: 0, client: String::new(), device: String::new(), method: String::new(), seen_at: 60, last_position: 60 * 10_000_000 };
+        assert!(stale(&open, 3 * 3_600));
+        assert!(!stale(&open, 2 * 3_600));
+        assert_eq!(watched(Some(&open), last_signal(&open), None), 60);
+    }
+
+    #[test]
+    fn a_play_without_method_deserializes() {
+        let old = r#"{"user":"u","user_name":"n","item":"i","name":"x","kind":"Movie","series":null,"started_at":0,"seconds":60,"client":"c","device":"d"}"#;
+        let play: Play = serde_json::from_str(old).unwrap();
+        assert_eq!((play.seconds, play.method.as_str()), (60, ""));
     }
 
     #[test]
