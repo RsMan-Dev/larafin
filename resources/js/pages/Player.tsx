@@ -36,7 +36,7 @@ import { chaptersOf, nextChapterStart, previousChapterStart } from '../player/ch
 import { carryTracks, pickedTracks, playIntros, queuedAfter, queuedBefore, rankStream, takeCarry, takeIntros } from '../platform/playLink';
 import { Browse_introsForUser } from '../api/apis/Browse';
 import { watchMouseIdle } from '../hooks/mouseIdle';
-import { sendProgress } from '../components/organisms/Reader/base';
+import { Playback_progress, Playback_start, Playback_stopped } from '../api/apis/Playback';
 import type { Channel, Detail, Item } from '../api/types.gen';
 import Slot from '../extensions/Slot';
 
@@ -152,7 +152,27 @@ export default function Player(props: PlayerProps) {
         fallback: () => (startAt = video.currentTime || startAt),
     });
 
-    const send = (stopped = false) => (props.live ? Promise.resolve(undefined) : sendProgress(props.item.Id, video.currentTime, stopped, { audio_stream_index: audio(), subtitle_stream_index: subtitle() }));
+    // Jellyfin's reports, as jellyfin-web's: they log the activity, show the session in `/Sessions` and keep the transcode alive.
+    let begun = false;
+    const send = (stopped = false): Promise<unknown> => {
+        if (props.live) return Promise.resolve(undefined);
+        const session = playSession();
+        const body = {
+            ItemId: props.item.Id,
+            MediaSourceId: props.source,
+            PositionTicks: Math.floor(video.currentTime * TICKS_PER_SECOND),
+            IsPaused: video.paused,
+            IsMuted: video.muted,
+            VolumeLevel: Math.round(video.volume * 100),
+            CanSeek: true,
+            AudioStreamIndex: audio() ?? undefined,
+            SubtitleStreamIndex: subtitle(),
+            PlaySessionId: session,
+            PlayMethod: session ? ('Transcode' as const) : ('DirectPlay' as const),
+        };
+        if (stopped) return Playback_stopped({ body });
+        return (begun ? Playback_progress : Playback_start)({ body }).then(() => (begun = true));
+    };
     // A refused report is sent again on the next tick, even paused.
     let unsent = false;
     // One stop report per page, as jellyfin-web's: before leaving, playing another item, or unmounting.
@@ -160,7 +180,8 @@ export default function Player(props: PlayerProps) {
     const report = () => {
         if (!stopping) void send().then(() => (unsent = false), () => (unsent = true));
     };
-    const sendStop = () => (stopping ??= send(true).catch(() => undefined));
+    // A playback that never started reports no stop, as jellyfin-web's.
+    const sendStop = () => (stopping ??= (begun ? send(true) : Promise.resolve()).catch(() => undefined));
 
     const stop = () => sendStop().finally(() => router.back());
 
