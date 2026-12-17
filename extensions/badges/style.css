@@ -37,47 +37,6 @@
 .badge-playback { background: rgba(10, 10, 12, 0.6); }
 
 .badge-chip {
-    padding: 0 0.32rem;
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    border-radius: 4px;
-    background: rgba(12, 12, 14, 0.62);
-    color: rgba(255, 255, 255, 0.92);
-    font-size: 0.62rem;
-    font-weight: 600;
-    line-height: 1rem;
-    letter-spacing: 0.03em;
-    white-space: nowrap;
-}
-.badge-playback { background: rgba(183, 28, 28, 0.8); }
-
-.q-8k { color: #ff8fa3; }
-.q-4k { color: #e3a5ff; }
-.q-1440p { color: #ff9ad2; }
-.q-1080p { color: #9fd8ff; }
-.q-720p { color: #ffd08a; }
-.q-576p { color: #ffe0a0; }
-.q-480p { color: #ffe9b0; }
-.q-lowres { color: #c8c8c8; }
-.q-sdr { color: #b0bec5; }
-.q-hdr { color: #ffe680; }
-.q-dv { color: #e8b98a; }
-.q-imax { color: #8cc4ff; }
-.q-3d { color: #9fd0ff; }
-.q-atmos { color: #9cc4ff; }
-.q-dtsx { color: #ffb37a; }
-.q-dts { color: #ffc27e; }
-.q-dd { color: #80e0d4; }
-.q-truehd { color: #a5e6a8; }
-.q-pcm { color: #9be09e; }
-.q-channels { color: #c3a6ee; }
-.q-remux { color: #9ec3ff; }
-.q-bluray { color: #9fd0ff; }
-.q-web { color: #8ee6d8; }
-.q-dvd { color: #d0d0d0; }
-.q-edition { color: #d7aef0; }
-.q-other { color: #b8c9d1; }
-
-.badge-chip {
     display: inline-block;
     vertical-align: middle;
     max-width: 100%;
@@ -107,7 +66,7 @@
     background: #37474f;
 }
 .badge-genre {
-    background: rgba(10, 10, 10, 0.8);
+    background: rgba(10, 11, 14, 0.8);
 }
 .badge-rating {
     background: rgba(0, 0, 0, 0.8);

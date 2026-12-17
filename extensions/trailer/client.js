@@ -300,94 +300,100 @@ export default function (host) {
     host.settings().then((s) => {
         conf = { delay: s.delay === undefined ? 0 : Number(s.delay), sound: s.sound === undefined ? true : !!s.sound };
     });
-    host.slot('card.media', (el, item) => {
-        const root = el.closest('.group');
-        if (!item || !root || !TYPES.includes(item.Type)) return;
-        // A season or an episode stands for its series away from it (the latest rows); on the series' own pages it is a child, and plays nothing.
-        const child = item.Type === 'Season' || item.Type === 'Episode';
-        if (child && [item.SeriesId, item.SeasonId, item.ParentId].some((p) => p && location.pathname.includes(p))) return;
-        const id = child ? item.SeriesId : item.Id;
-        if (!id) return;
-        let timer = 0;
-        let live = false;
-        let key = '';
-        let playing = false;
-        let drop = null;
-        const unplay = () => {
-            key = '';
-            dropHint(root);
-            if (drop) drop();
-            drop = null;
-            if (playing) park();
-            playing = false;
-            if (active === unplay) active = null;
-        };
-        const play = () => {
-            timer = 0;
-            resolve(host, id, true).then((first) => {
-                if (!first || failed.has(first) || !live || playing || key) return;
-                const media = root.querySelector('.card-pop-media');
-                if (!media) return;
-                if (active) active();
-                active = unplay;
-                key = first;
-                target = media;
-                media.classList.add('trailer-wait');
-                const box = () => {
-                    const r = media.getBoundingClientRect();
-                    return { left: r.left, top: r.top, width: r.width, height: r.height };
-                };
-                // Each trailer is tried as a kept video first, then in the embed; a gone one, or one the embed refuses, gives way to the next.
-                const attempt = () => {
-                    const wanted = key;
-                    const still = () => key === wanted && live;
-                    if (wanted.startsWith('local:')) {
-                        const video = playVideo(media, host.url(`/Videos/${wanted.slice(6)}/stream?static=true`));
-                        drop = () => video.remove();
-                        video.addEventListener('error', () => still() && ((drop = null), video.remove(), fail()), { once: true });
-                        return;
-                    }
-                    local(host, media, key, still).then((got) => {
-                        if (typeof got === 'function') return still() ? ((drop = got), player && player.key && (park(), (target = media))) : got();
-                        if (!still()) return;
-                        if (got === 'gone') return fail();
-                        show(box(), key, fail);
-                    });
-                };
-                // The server marks a gone video: asked again, its route picks the next trailer.
-                const fail = () => {
-                    failed.add(key);
-                    cache.delete(id);
-                    if (!playing) return unplay();
-                    resolve(host, id, false, key.startsWith('local:')).then((next) => (next && !failed.has(next) && playing && live ? ((key = next), attempt()) : unplay()));
-                };
-                attempt();
-                playing = true;
-                // The panel opens and the row makes room for it over 200 ms: the player follows them frame by frame.
-                const until = performance.now() + 400;
-                const track = () => (follow(), target === media && performance.now() < until && requestAnimationFrame(track));
-                requestAnimationFrame(track);
-            });
-        };
-        const enter = () => {
-            live = true;
-            clearTimeout(timer);
-            // A card only passed over starts nothing: yt-dlp runs for the cards the user stops on.
-            if (!playing) timer = setTimeout(play, Math.max(conf.delay, DEBOUNCE));
-        };
-        const leave = (e) => {
-            if (root.contains(e.relatedTarget)) return;
-            live = false;
-            clearTimeout(timer);
-            unplay();
-        };
-        const events = { focusin: enter, mouseenter: enter, focusout: leave, mouseleave: leave };
-        for (const name in events) root.addEventListener(name, events[name]);
-        return () => {
-            live = false;
-            clearTimeout(timer);
-            unplay();
-            for (const name in events) root.removeEventListener(name, events[name]);
-        };
-    });
+    host.slot('card.media', (el, item) => hover(host, el.closest('.group'), item, (root) => root.querySelector('.card-pop-media'), true));
+    // The home's spotlight: the kept video only, in the slide under its text; YouTube's embed would sit over the text and the buttons.
+    host.slot('spotlight.media', (el, item) => hover(host, el.closest('.spotlight-slide'), item, () => el, false));
+}
+
+/** Plays the trailer of `item` in `find(root)` while the pointer or the focus stays on `root`; `embed`: YouTube's embed
+ * when the server has no copy. Returns the undo. */
+function hover(host, root, item, find, embed) {
+    if (!item || !root || !TYPES.includes(item.Type)) return;
+    // A season or an episode stands for its series away from it (the latest rows); on the series' own pages it is a child, and plays nothing.
+    const child = item.Type === 'Season' || item.Type === 'Episode';
+    if (child && [item.SeriesId, item.SeasonId, item.ParentId].some((p) => p && location.pathname.includes(p))) return;
+    const id = child ? item.SeriesId : item.Id;
+    if (!id) return;
+    let timer = 0;
+    let live = false;
+    let key = '';
+    let playing = false;
+    let drop = null;
+    const unplay = () => {
+        key = '';
+        dropHint(root);
+        if (drop) drop();
+        drop = null;
+        if (playing) park();
+        playing = false;
+        if (active === unplay) active = null;
+    };
+    const play = () => {
+        timer = 0;
+        resolve(host, id, true).then((first) => {
+            if (!first || failed.has(first) || !live || playing || key) return;
+            const media = find(root);
+            if (!media) return;
+            if (active) active();
+            active = unplay;
+            key = first;
+            target = media;
+            media.classList.add('trailer-wait');
+            const box = () => {
+                const r = media.getBoundingClientRect();
+                return { left: r.left, top: r.top, width: r.width, height: r.height };
+            };
+            // Each trailer is tried as a kept video first, then in the embed; a gone one, or one the embed refuses, gives way to the next.
+            const attempt = () => {
+                const wanted = key;
+                const still = () => key === wanted && live;
+                if (wanted.startsWith('local:')) {
+                    const video = playVideo(media, host.url(`/Videos/${wanted.slice(6)}/stream?static=true`));
+                    drop = () => video.remove();
+                    video.addEventListener('error', () => still() && ((drop = null), video.remove(), fail()), { once: true });
+                    return;
+                }
+                local(host, media, key, still).then((got) => {
+                    if (typeof got === 'function') return still() ? ((drop = got), player && player.key && (park(), (target = media))) : got();
+                    if (!still()) return;
+                    if (got === 'gone') return fail();
+                    if (!embed) return unplay();
+                    show(box(), key, fail);
+                });
+            };
+            // The server marks a gone video: asked again, its route picks the next trailer.
+            const fail = () => {
+                failed.add(key);
+                cache.delete(id);
+                if (!playing) return unplay();
+                resolve(host, id, false, key.startsWith('local:')).then((next) => (next && !failed.has(next) && playing && live ? ((key = next), attempt()) : unplay()));
+            };
+            attempt();
+            playing = true;
+            // The panel opens and the row makes room for it over 200 ms: the player follows them frame by frame.
+            const until = performance.now() + 400;
+            const track = () => (follow(), target === media && performance.now() < until && requestAnimationFrame(track));
+            requestAnimationFrame(track);
+        });
+    };
+    const enter = () => {
+        live = true;
+        clearTimeout(timer);
+        // A card only passed over starts nothing: yt-dlp runs for the cards the user stops on.
+        if (!playing) timer = setTimeout(play, Math.max(conf.delay, DEBOUNCE));
+    };
+    const leave = (e) => {
+        if (root.contains(e.relatedTarget)) return;
+        live = false;
+        clearTimeout(timer);
+        unplay();
+    };
+    const events = { focusin: enter, mouseenter: enter, focusout: leave, mouseleave: leave };
+    for (const name in events) root.addEventListener(name, events[name]);
+    return () => {
+        live = false;
+        clearTimeout(timer);
+        unplay();
+        for (const name in events) root.removeEventListener(name, events[name]);
+    };
 }

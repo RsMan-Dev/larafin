@@ -9,6 +9,7 @@ import Icon from '../components/atoms/Icon';
 import Grid from '../components/atoms/Grid';
 import { Shelf } from '../components/organisms/Home/Shelf';
 import Dialog from '../components/molecules/Dialog';
+import Slot from './Slot';
 import { date, extensionTexts, type Params } from '../lib/i18n';
 import { addFilter, addSlot, isWanted, onWant, removeAll, want, type Filter, type Render } from './slots';
 
@@ -26,7 +27,8 @@ const onCleanup = (fn: () => void) =>
 /** Solid as the app runs it: an extension built with `solid-js` external maps it here, sharing one runtime. */
 const solid = { core: { ...core, onCleanup }, web, store };
 /** The app's own components, so an extension's cards and rows look and behave as the native ones. */
-const ui = { Card, Row, Grid, Icon, Link, Shelf, Dialog };
+// Slot: an extension opens an emplacement of its own that others draw into (the spotlight's media for the trailers).
+const ui = { Card, Row, Grid, Icon, Link, Shelf, Dialog, Slot };
 (globalThis as { larafin?: unknown }).larafin = { solid };
 
 const loaded = new Map<string, Client>(); // the page's clients, as last given

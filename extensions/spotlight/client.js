@@ -15,21 +15,30 @@ const link = (host, href, label, attrs = {}) => {
     return holder;
 };
 
+// Over the backdrop, under the text: other extensions draw there (the trailer plays in it while the slide is hovered or focused).
+// Mounted once inside its slide: a trailer finds the slide it plays for from the slot.
+function media(host, item, slide) {
+    const holder = el('div', { class: 'contents' });
+    slide.insertBefore(holder, slide.querySelector('.spotlight-text'));
+    host.mount(holder, host.ui.Slot, { name: 'spotlight.media', ctx: item, class: 'spotlight-media' });
+    return slide;
+}
+
 function slide(host, item, n, total) {
     const logo = item.ImageTags && item.ImageTags.Logo;
     const meta = [item.ProductionYear, item.CommunityRating && `★ ${Number(item.CommunityRating).toFixed(1)}`, ...(item.Genres || []).slice(0, 3)]
         .filter(Boolean)
         .map((text) => el('span', { class: 'spotlight-pill' }, String(text)));
     const title = logo ? el('img', { class: 'spotlight-logo', 'data-src': host.url(`/Items/${item.Id}/Images/Logo?maxWidth=600`), loading: 'lazy', alt: item.Name }) : el('h2', { class: 'spotlight-title' }, item.Name);
-    return el('div', { class: 'spotlight-slide', role: 'group', 'aria-roledescription': 'slide', 'aria-label': `${n} / ${total}` },
+    return media(host, item, el('div', { class: 'spotlight-slide', role: 'group', 'aria-roledescription': 'slide', 'aria-label': `${n} / ${total}` },
         el('img', { class: 'spotlight-art', 'data-src': host.url(`/Items/${item.Id}/Images/Backdrop?maxWidth=1920`), loading: 'lazy', alt: '' }),
         el('div', { class: 'spotlight-text' },
             title,
             el('p', { class: 'spotlight-meta' }, ...meta),
             el('p', { class: 'spotlight-overview' }, item.Overview || ''),
             el('div', { class: 'spotlight-actions' },
-                link(host, `/web/items/${item.Id}/play`, host.t('play'), { class: 'btn spotlight-play', 'data-ticks': item.UserData && item.UserData.PlaybackPositionTicks, 'data-media': item.MediaType }),
-                link(host, `/web/items/${item.Id}`, host.t('details')))));
+                link(host, `/web/items/${item.Id}/play`, host.t('play'), { class: 'btn spotlight-play', tabindex: '-1', 'data-nav': undefined, 'data-ticks': item.UserData && item.UserData.PlaybackPositionTicks, 'data-media': item.MediaType }),
+                link(host, `/web/items/${item.Id}`, host.t('details'), { class: 'btn spotlight-details' })))));
 }
 
 export default function (host) {
@@ -44,11 +53,18 @@ export default function (host) {
         const slides = items.map((item, i) => slide(host, item, i + 1, items.length));
         let at = 0;
         const show = (n) => {
+            const was = slides[at];
             at = (n + slides.length) % slides.length;
+            // A hidden slide gets no mouseleave, a slide shown under the pointer no mouseenter: told here, its trailer stops or starts.
+            if (was !== slides[at]) {
+                was.dispatchEvent(new Event('mouseleave'));
+                if (root.matches(':hover')) slides[at].dispatchEvent(new Event('mouseenter'));
+            }
             slides.forEach((s, i) => {
                 s.classList.toggle('on', i === at);
                 s.setAttribute('aria-hidden', String(i !== at));
-                for (const a of s.querySelectorAll('a')) a.setAttribute('tabindex', i === at ? '0' : '-1');
+                // The keyboard and the remote reach the details only; the play link and the arrows are the pointer's.
+                for (const a of s.querySelectorAll('a.spotlight-details')) a.setAttribute('tabindex', i === at ? '0' : '-1');
                 if (i === at || i === (at + 1) % slides.length) {
                     for (const img of s.querySelectorAll('img[data-src]')) {
                         img.setAttribute('src', img.getAttribute('data-src'));
@@ -57,8 +73,18 @@ export default function (host) {
                 }
             });
         };
-        const arrow = (label, step) => Object.assign(el('button', { type: 'button', class: 'icon icon-button spotlight-arrow', 'data-nav': '', 'aria-label': label }, el('span', { class: 'material-icons', 'aria-hidden': 'true' }, step < 0 ? 'chevron_left' : 'chevron_right')), { onclick: () => show(at + step) });
+        const arrow = (label, step) => Object.assign(el('button', { type: 'button', class: 'icon icon-button spotlight-arrow', tabindex: '-1', 'aria-label': label }, el('span', { class: 'material-icons', 'aria-hidden': 'true' }, step < 0 ? 'chevron_left' : 'chevron_right')), { onclick: () => show(at + step) });
         root.append(...slides, arrow(host.t('previous'), -1), arrow(host.t('next'), 1));
+        // Left and Right on the details turn the slides, the focus staying on the details of the one shown.
+        root.addEventListener('keydown', (e) => {
+            const step = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
+            if (!step || !e.target.closest('.spotlight-details')) return;
+            e.preventDefault();
+            e.stopPropagation();
+            show(at + step);
+            const next = slides[at].querySelector('a.spotlight-details');
+            if (next) next.focus({ preventScroll: true });
+        });
         show(0);
         root.hidden = false;
         let turn = 0;

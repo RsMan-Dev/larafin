@@ -26,16 +26,16 @@ html[data-palette] .bg-white\/25 {
 
 html[data-palette='light'] {
     color-scheme: light;
-    --c-ink: 242, 242, 242;
-    --c-panel: 232, 232, 232;
-    --c-header: 232, 232, 232;
-    --c-raised: 216, 216, 216;
-    --c-muted: 85, 85, 85;
-    --c-soft: 34, 34, 34;
-    --c-fg: 34, 34, 34;
+    --c-ink: 242, 243, 246;
+    --c-panel: 231, 233, 237;
+    --c-header: 231, 233, 237;
+    --c-raised: 215, 218, 224;
+    --c-muted: 82, 86, 94;
+    --c-soft: 30, 33, 38;
+    --c-fg: 30, 33, 38;
     --c-veil: 0, 0, 0;
-    --c-line: 204, 204, 204;
-    --c-edge: 221, 221, 221;
+    --c-line: 203, 206, 213;
+    --c-edge: 220, 222, 227;
 }
 html[data-palette='appletv'] {
     color-scheme: light;

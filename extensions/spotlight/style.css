@@ -15,7 +15,13 @@
 .spotlight-overview { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; margin: 0 0 1rem; font-size: 0.9rem; line-height: 1.45; opacity: 0.85; }
 .spotlight-actions { display: flex; flex-wrap: wrap; }
 .spotlight-actions .btn { margin: 0 0.75rem 0.75rem 0; }
-.spotlight-arrow { position: absolute; z-index: 2; top: 50%; transform: translateY(-50%); }
+.spotlight-media { position: absolute; top: 0; right: 0; bottom: 0; left: 0; }
+/* A dark round under each arrow: readable over any backdrop. */
+.spotlight-arrow { position: absolute; z-index: 2; top: 50%; width: 2.75rem; height: 2.75rem; transform: translateY(-50%); background: rgba(10, 11, 14, 0.55); box-shadow: 0 2px 10px rgba(0, 0, 0, 0.4); transition: opacity 0.2s ease, visibility 0.2s ease; }
+.spotlight-arrow:hover { background: rgba(10, 11, 14, 0.8); }
+/* Keyboard and remote: one button, Left and Right turn the slides. */
+html:not([data-pointer]) .spotlight-arrow, html:not([data-pointer]) .spotlight-play { visibility: hidden; opacity: 0; }
+html:not([data-pointer]) .spotlight-play { display: none; }
 .spotlight-arrow:first-of-type { left: 1rem; }
 .spotlight-arrow + .spotlight-arrow { right: 1rem; left: auto; }
 @media (max-width: 40rem) {
