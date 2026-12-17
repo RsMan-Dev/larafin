@@ -187,3 +187,34 @@ html[data-layout='tv'] .group:focus-within .poster {
         backdrop-filter: blur(8px) saturate(1.4);
     }
 }
+
+/* OK held on a card (Card.tsx): a bar fills across the picture in 500 ms, then the card pulses as its menu opens. Built only while held: a TV page holds hundreds of cards. */
+[data-hold] .card-frame::after,
+[data-held] .card-frame::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 0.3rem;
+    background: rgb(var(--c-accent));
+    transform-origin: 0 50%;
+    animation: card-hold 500ms linear;
+    pointer-events: none;
+}
+[data-held] .card-frame::after {
+    animation: none;
+}
+[data-held] .card-frame {
+    animation: card-held 250ms ease-out;
+}
+@keyframes card-hold {
+    from {
+        transform: scaleX(0);
+    }
+}
+@keyframes card-held {
+    50% {
+        transform: scale(1.03);
+    }
+}

@@ -77,6 +77,10 @@ export default function Card(props: {
     let touch = false;
     let el!: HTMLDivElement;
     createLongPress(() => el, () => select()?.(), 550, (e) => !!select() && e.button === 0 && !(e.pointerType === 'touch' && !SAFARI));
+    // OK held on the link opens the menu (card.css shows the hold); a short press opens the item as before.
+    let hold = 0;
+    const cancelHold = () => (clearTimeout(hold), hold = 0, el.removeAttribute('data-hold'));
+    onCleanup(() => clearTimeout(hold));
     onMount(() => {
         if (sel()) onCleanup(register(el, props.item));
     });
@@ -174,7 +178,30 @@ export default function Card(props: {
             data-cursor-box={pop() === 'open' ? 'card-pop' : undefined}
             // The focus and the pointer open the same panel, in every layout; the pointer leaving folds it, the focus leaving folds it unless the pointer holds it.
             onFocusIn={() => (again(), openPop())}
-            onFocusOut={(e) => !el.contains(e.relatedTarget as Node | null) && !el.matches(':hover') && closePop(e.relatedTarget as Node | null)}
+            onFocusOut={(e) => {
+                cancelHold();
+                if (!el.contains(e.relatedTarget as Node | null) && !el.matches(':hover')) closePop(e.relatedTarget as Node | null);
+            }}
+            onKeyDown={(e) => {
+                if (e.key !== 'Enter' || !acts || active() || !(e.target as Element).matches('.focusable')) return;
+                // Enter would click the link at once: the click comes from keyup instead, when the hold is short.
+                e.preventDefault();
+                if (e.repeat || hold) return;
+                el.setAttribute('data-hold', '');
+                hold = window.setTimeout(() => {
+                    hold = 0;
+                    el.removeAttribute('data-hold');
+                    el.setAttribute('data-held', '');
+                    setTimeout(() => el.removeAttribute('data-held'), 250);
+                    openMenu();
+                }, 500);
+            }}
+            onKeyUp={(e) => {
+                // No hold pending: the menu already opened on this press, so its release does nothing.
+                if (e.key !== 'Enter' || !hold) return;
+                cancelHold();
+                (e.target as HTMLElement).click();
+            }}
             // While the arrows drive (data-keys, input/nav.ts) the mouse is ignored: the page moving under it opens and folds nothing.
             onMouseEnter={() => !touch && !keys() && openPop()}
             onMouseLeave={(e) => !keys() && closePop((e.relatedTarget as Element | null)?.closest?.('.scroller > [data-pops]') ?? null)}
