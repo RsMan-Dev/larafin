@@ -134,6 +134,7 @@ export default function Card(props: {
         shut = window.setTimeout(() => setPop(false), 200);
     };
     const closeSelf = (to: Node | null) => closePop(to);
+    const keys = () => document.documentElement.hasAttribute('data-keys');
     onCleanup(() => (clearTimeout(rest), clearTimeout(shut), shown === closeSelf && (shown = null)));
     const backdrop = () => shape() === 'backdrop';
     // A library, or a view standing for one (Live TV, grouped libraries, playlists): the tile carries the name.
@@ -174,8 +175,9 @@ export default function Card(props: {
             // The focus and the pointer open the same panel, in every layout; the pointer leaving folds it, the focus leaving folds it unless the pointer holds it.
             onFocusIn={() => (again(), openPop())}
             onFocusOut={(e) => !el.contains(e.relatedTarget as Node | null) && !el.matches(':hover') && closePop(e.relatedTarget as Node | null)}
-            onMouseEnter={() => !touch && openPop()}
-            onMouseLeave={(e) => closePop((e.relatedTarget as Element | null)?.closest?.('.scroller > [data-pops]') ?? null)}
+            // While the arrows drive (data-keys, input/nav.ts) the mouse is ignored: the page moving under it opens and folds nothing.
+            onMouseEnter={() => !touch && !keys() && openPop()}
+            onMouseLeave={(e) => !keys() && closePop((e.relatedTarget as Element | null)?.closest?.('.scroller > [data-pops]') ?? null)}
             onContextMenu={(e) => {
                 if (!acts) return;
                 e.preventDefault();
