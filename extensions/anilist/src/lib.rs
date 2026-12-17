@@ -10,9 +10,9 @@ const API: &str = "https://graphql.anilist.co";
 const TTL: u32 = 600;
 const HOUR: u32 = 3600;
 /// How long a title search that found nothing is not asked again.
-const MISS: u32 = 3 * 24 * 3600;
+const MISS: u32 = 6 * HOUR;
 const AGENT: &str = "larafin (https://github.com/RsMan-Dev/larafin)";
-const FIELDS: &str = "id title { romaji english native } synonyms description coverImage { extraLarge } bannerImage averageScore genres tags { name rank isMediaSpoiler } studios { nodes { name isAnimationStudio } }";
+const FIELDS: &str = "id format seasonYear startDate { year } title { romaji english native } synonyms description coverImage { extraLarge } bannerImage averageScore genres tags { name rank isMediaSpoiler } studios { nodes { name isAnimationStudio } }";
 
 #[derive(Deserialize)]
 #[serde(default)]
@@ -49,6 +49,13 @@ struct Answer {
 struct Data {
     #[serde(rename = "Media")]
     media: Option<Media>,
+    #[serde(rename = "Page")]
+    page: Option<Page>,
+}
+
+#[derive(Deserialize)]
+struct Page {
+    media: Option<Vec<Media>>,
 }
 
 #[derive(Deserialize)]
@@ -56,6 +63,9 @@ struct Data {
 struct Media {
     id: u64,
     title: Title,
+    format: Option<String>,
+    season_year: Option<u32>,
+    start_date: Option<Date>,
     description: Option<String>,
     cover_image: Option<Cover>,
     banner_image: Option<String>,
@@ -64,6 +74,11 @@ struct Media {
     tags: Option<Vec<Tag>>,
     studios: Option<Studios>,
     synonyms: Option<Vec<String>>,
+}
+
+#[derive(Deserialize)]
+struct Date {
+    year: Option<u32>,
 }
 
 #[derive(Deserialize)]
@@ -124,11 +139,28 @@ fn media_of(text: &str) -> Result<Option<Media>, String> {
         }
     };
     let answer: Answer = serde_json::from_slice(&body).map_err(|e| e.to_string())?;
-    let media = answer.data.and_then(|data| data.media).filter(|media| known_id(&item).is_some() || same_title(media, &item.name));
+    let media = match known_id(&item) {
+        Some(_) => answer.data.and_then(|data| data.media),
+        None => answer.data.and_then(|data| data.page).and_then(|page| choose(page.media.unwrap_or_default(), &item)),
+    };
     if media.is_none() && known_id(&item).is_none() {
         host::cache_put(&miss_key(&item), "", MISS);
     }
     Ok(media)
+}
+
+/// The search result that is the item: of the formats fitting its kind, the first whose year is within one year of the item's,
+/// then the first whose title is the item's name; none when no hit has either, as a fuzzy hit with neither is another work.
+fn choose(found: Vec<Media>, item: &Item) -> Option<Media> {
+    let fits = |media: &Media| match item.kind.as_str() {
+        "Movie" => media.format.as_deref() == Some("MOVIE"),
+        _ => matches!(media.format.as_deref(), Some("TV" | "TV_SHORT" | "ONA")),
+    };
+    let near = |media: &Media| {
+        let year = media.start_date.as_ref().and_then(|date| date.year).or(media.season_year);
+        matches!((item.production_year, year), (Some(theirs), Some(ours)) if theirs.abs_diff(ours) <= 1)
+    };
+    found.into_iter().filter(|media| fits(media) && (near(media) || same_title(media, &item.name))).min_by_key(|media| (!near(media), !same_title(media, &item.name)))
 }
 
 /// The id the item already has on AniList, which needs no title check.
@@ -166,8 +198,8 @@ fn query(item: &Item) -> Result<Option<Vec<u8>>, String> {
     let (query, variables) = match known {
         Some(id) => (format!("query ($id: Int) {{ Media(id: $id) {{ {FIELDS} }} }}"), json!({ "id": id })),
         None => (
-            format!("query ($search: String, $year: Int) {{ Media(search: $search, type: ANIME, seasonYear: $year) {{ {FIELDS} }} }}"),
-            json!({ "search": item.name, "year": item.production_year }),
+            format!("query ($search: String) {{ Page(perPage: 10) {{ media(search: $search, type: ANIME) {{ {FIELDS} }} }} }}"),
+            json!({ "search": item.name }),
         ),
     };
     let body = json!({ "query": query, "variables": variables });
@@ -316,6 +348,39 @@ mod tests {
         assert!(same_title(&media, "Shingeki   no Kyojin"));
         assert!(!same_title(&media, "Attack on Titan 2"));
         assert_eq!(normal(" A-b,  C "), "ab c");
+    }
+
+    fn item(json: &str) -> Item {
+        serde_json::from_str(json).unwrap()
+    }
+
+    #[test]
+    fn a_film_is_the_movie_not_the_special_listed_first() {
+        let found: Vec<Media> = serde_json::from_str(
+            r#"[{"id":97962,"title":{"romaji":"Suntory Minami Alps no Tennen Mizu"},"format":"SPECIAL","seasonYear":2016,"startDate":{"year":2016}},
+            {"id":21519,"title":{"romaji":"Kimi no Na wa.","english":"Your Name.","native":"君の名は。"},"format":"MOVIE","seasonYear":2016,"startDate":{"year":2016}}]"#,
+        )
+        .unwrap();
+        let film = item(r#"{"Name":"Your Name.","Type":"Movie","ProductionYear":2016}"#);
+        assert_eq!(choose(found, &film).map(|media| media.id), Some(21519));
+    }
+
+    #[test]
+    fn a_series_ignores_a_movie_of_the_same_title() {
+        let found: Vec<Media> = serde_json::from_str(
+            r#"[{"id":1,"title":{"romaji":"X"},"format":"MOVIE","startDate":{"year":2016}},
+            {"id":2,"title":{"romaji":"X"},"format":"TV","startDate":{"year":2016}}]"#,
+        )
+        .unwrap();
+        let series = item(r#"{"Name":"X","Type":"Series","ProductionYear":2016}"#);
+        assert_eq!(choose(found, &series).map(|media| media.id), Some(2));
+    }
+
+    #[test]
+    fn no_result_of_the_right_format_is_none() {
+        let found: Vec<Media> = serde_json::from_str(r#"[{"id":1,"title":{"romaji":"X"},"format":"TV","startDate":{"year":2016}}]"#).unwrap();
+        let film = item(r#"{"Name":"X","Type":"Movie","ProductionYear":2016}"#);
+        assert!(choose(found, &film).is_none());
     }
 
     #[test]
