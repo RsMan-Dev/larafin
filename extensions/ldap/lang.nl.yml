@@ -7,6 +7,9 @@ manifest:
       help: "ldap://host:389 of ldaps://host:636"
     ca_certificate:
       label: "CA-certificaat (PEM, optioneel)"
+    start_tls:
+      label: "ldap:// met StartTLS versleutelen"
+      help: "Versleutelt de ldap://-verbinding vóór het binden, met dezelfde certificaatcontrole als ldaps://. Een geweigerde upgrade mislukt, nooit terug naar platte tekst"
     allow_plaintext:
       label: "Allow plaintext ldap:// (insecure)"
       help: "Passwords travel unencrypted. Prefer ldaps://"
@@ -20,6 +23,9 @@ manifest:
     user_filter:
       label: "Gebruikersfilter"
       help: "(sAMAccountName={username}) voor Active Directory"
+    username_attribute:
+      label: "Attribuut van de gebruikersnaam"
+      help: "Directorykenmerk dat het larafin-account benoemt. sAMAccountName voor Active Directory"
     admin_filter:
       label: "Beheerdersfilter"
       help: "Leeg: beheerdersrechten blijven ongewijzigd. Voorbeeld: (memberOf=cn=admins,ou=groups,dc=example,dc=com)"

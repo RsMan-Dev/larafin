@@ -7,6 +7,9 @@ manifest:
       help: "ldap://host:389 或 ldaps://host:636"
     ca_certificate:
       label: "CA 证书（PEM，可选）"
+    start_tls:
+      label: "使用 StartTLS 升级 ldap://"
+      help: "在绑定前加密 ldap:// 连接，证书检查与 ldaps:// 相同。升级被拒绝则失败，绝不回退为明文"
     allow_plaintext:
       label: "Allow plaintext ldap:// (insecure)"
       help: "Passwords travel unencrypted. Prefer ldaps://"
@@ -20,6 +23,9 @@ manifest:
     user_filter:
       label: "用户过滤器"
       help: "Active Directory 使用 (sAMAccountName={username})"
+    username_attribute:
+      label: "用户名属性"
+      help: "用于命名 larafin 账户的目录属性。Active Directory 用 sAMAccountName"
     admin_filter:
       label: "管理员过滤器"
       help: "留空：不改变管理员权限。示例：(memberOf=cn=admins,ou=groups,dc=example,dc=com)"

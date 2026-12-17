@@ -7,6 +7,9 @@ manifest:
       help: "ldap://host:389 lub ldaps://host:636"
     ca_certificate:
       label: "Certyfikat CA (PEM, opcjonalnie)"
+    start_tls:
+      label: "Przełącz ldap:// na StartTLS"
+      help: "Szyfruje połączenie ldap:// przed uwierzytelnieniem, z tym samym sprawdzeniem certyfikatu co ldaps://. Odmowa kończy się błędem, bez powrotu do jawnego tekstu"
     allow_plaintext:
       label: "Allow plaintext ldap:// (insecure)"
       help: "Passwords travel unencrypted. Prefer ldaps://"
@@ -20,6 +23,9 @@ manifest:
     user_filter:
       label: "Filtr użytkownika"
       help: "(sAMAccountName={username}) dla Active Directory"
+    username_attribute:
+      label: "Atrybut nazwy użytkownika"
+      help: "Atrybut katalogu, który nazywa konto larafin. sAMAccountName dla Active Directory"
     admin_filter:
       label: "Filtr administratora"
       help: "Puste: prawa administratora bez zmian. Przykład: (memberOf=cn=admins,ou=groups,dc=example,dc=com)"

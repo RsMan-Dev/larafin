@@ -7,6 +7,9 @@ manifest:
       help: "ldap://host:389 または ldaps://host:636"
     ca_certificate:
       label: "CA 証明書（PEM、任意）"
+    start_tls:
+      label: "ldap:// を StartTLS で暗号化"
+      help: "バインドの前に ldap:// 接続を暗号化します。証明書の検証は ldaps:// と同じです。拒否された場合は失敗し、平文には戻りません"
     allow_plaintext:
       label: "Allow plaintext ldap:// (insecure)"
       help: "Passwords travel unencrypted. Prefer ldaps://"
@@ -20,6 +23,9 @@ manifest:
     user_filter:
       label: "ユーザーフィルター"
       help: "Active Directory の場合は (sAMAccountName={username})"
+    username_attribute:
+      label: "ユーザー名の属性"
+      help: "larafin アカウントの名前に使うディレクトリ属性。Active Directory では sAMAccountName"
     admin_filter:
       label: "管理者フィルター"
       help: "空欄: 管理者権限は変更しない。例: (memberOf=cn=admins,ou=groups,dc=example,dc=com)"

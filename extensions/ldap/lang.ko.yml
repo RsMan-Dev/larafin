@@ -7,6 +7,9 @@ manifest:
       help: "ldap://host:389 또는 ldaps://host:636"
     ca_certificate:
       label: "CA 인증서 (PEM, 선택)"
+    start_tls:
+      label: "ldap:// 를 StartTLS 로 업그레이드"
+      help: "바인드 전에 ldap:// 연결을 암호화하며, 인증서 검사는 ldaps:// 와 같습니다. 거부되면 실패하고 평문으로 되돌아가지 않습니다"
     allow_plaintext:
       label: "Allow plaintext ldap:// (insecure)"
       help: "Passwords travel unencrypted. Prefer ldaps://"
@@ -20,6 +23,9 @@ manifest:
     user_filter:
       label: "사용자 필터"
       help: "Active Directory는 (sAMAccountName={username})"
+    username_attribute:
+      label: "사용자 이름 속성"
+      help: "larafin 계정 이름을 정하는 디렉터리 속성. Active Directory 는 sAMAccountName"
     admin_filter:
       label: "관리자 필터"
       help: "비워 두면 관리자 권한을 바꾸지 않음. 예: (memberOf=cn=admins,ou=groups,dc=example,dc=com)"

@@ -7,6 +7,9 @@ manifest:
       help: "ldap://host:389 veya ldaps://host:636"
     ca_certificate:
       label: "CA sertifikası (PEM, isteğe bağlı)"
+    start_tls:
+      label: "ldap:// bağlantısını StartTLS ile şifrele"
+      help: "ldap:// bağlantısını bağlanmadan önce şifreler; ldaps:// ile aynı sertifika denetimi uygulanır. Reddedilen yükseltme başarısız olur, düz metne dönülmez"
     allow_plaintext:
       label: "Allow plaintext ldap:// (insecure)"
       help: "Passwords travel unencrypted. Prefer ldaps://"
@@ -20,6 +23,9 @@ manifest:
     user_filter:
       label: "Kullanıcı filtresi"
       help: "Active Directory için (sAMAccountName={username})"
+    username_attribute:
+      label: "Kullanıcı adı özniteliği"
+      help: "larafin hesabını adlandıran dizin özniteliği. Active Directory için sAMAccountName"
     admin_filter:
       label: "Yönetici filtresi"
       help: "Boş: yönetici yetkileri değişmez. Örnek: (memberOf=cn=admins,ou=groups,dc=example,dc=com)"

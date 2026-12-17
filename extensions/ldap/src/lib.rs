@@ -11,6 +11,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 const INVALID_CREDENTIALS: i64 = 49;
+const LOCAL_EXISTS: &str = "local account exists, not created by the LDAP extension: refused";
 
 #[derive(Deserialize, Default)]
 #[serde(default)]
@@ -22,14 +23,21 @@ struct Settings {
     base_dn: String,
     #[serde(default = "user_filter")]
     user_filter: String,
+    #[serde(default = "uid")]
+    username_attribute: String,
     admin_filter: String,
     #[serde(default = "yes")]
     create_users: bool,
     allow_plaintext: bool,
+    start_tls: bool,
 }
 
 fn user_filter() -> String {
     "(uid={username})".into()
+}
+
+fn uid() -> String {
+    "uid".into()
 }
 
 fn yes() -> bool {
@@ -52,14 +60,22 @@ impl Extension for Ldap {
         if settings.url.is_empty() || settings.base_dn.is_empty() || password.is_empty() {
             return Ok(None);
         }
-        let mut conn = Conn::open(&settings.url, &settings.ca_certificate, settings.allow_plaintext)?;
+        service_account(&settings)?;
+        let mut conn = Conn::open(
+            &settings.url,
+            &settings.ca_certificate,
+            settings.allow_plaintext,
+            settings.start_tls,
+        )?;
         service_bind(&mut conn, &settings)?;
         let filter = ber::filter(&user_filter_for(&settings, &name))?;
-        let dn = match conn.search(&settings.base_dn, SUBTREE, &filter)?.as_slice() {
+        let found = conn.search(&settings.base_dn, SUBTREE, &filter, match settings.username_attribute.trim() { "" => "uid", attr => attr })?;
+        let (dn, value) = match found.as_slice() {
             [] => return Ok(None),
-            [dn] => dn.clone(),
+            [entry] => entry.clone(),
             _ => return Err("several directory entries match the user name".into()),
         };
+        let name = value.unwrap_or(name);
         // read while the service account is still bound: the user's own bind comes after
         let admin = if settings.admin_filter.is_empty() { None } else { Some(is_admin(&mut conn, &settings, &dn)?) };
         match conn.bind(&dn, &password)? {
@@ -78,6 +94,14 @@ fn user_filter_for(settings: &Settings, name: &str) -> String {
     settings.user_filter.replace("{username}", &ber::escape(name))
 }
 
+/// A DN with no password is an unauthenticated bind, which servers accept unchecked (RFC 4513 §5.1.2).
+fn service_account(settings: &Settings) -> Result<(), String> {
+    if !settings.bind_dn.is_empty() && settings.bind_password.is_empty() {
+        return Err("the service account has a DN but no password: refused".into());
+    }
+    Ok(())
+}
+
 fn service_bind(conn: &mut Conn, settings: &Settings) -> Result<(), String> {
     match conn.bind(&settings.bind_dn, &settings.bind_password)? {
         0 => Ok(()),
@@ -88,14 +112,16 @@ fn service_bind(conn: &mut Conn, settings: &Settings) -> Result<(), String> {
 /// Whether the user's entry matches the administrator filter, read with the service account already bound.
 fn is_admin(conn: &mut Conn, settings: &Settings, dn: &str) -> Result<bool, String> {
     let filter = ber::filter(&settings.admin_filter)?;
-    Ok(!conn.search(dn, BASE, &filter)?.is_empty())
+    Ok(!conn.search(dn, BASE, &filter, "1.1")?.is_empty())
 }
 
 /// Finds or creates larafin's account of `name`, sets its administrator right if the directory decided one.
-/// False when the account is missing and must not be created. The right is set only on accounts this extension created.
+/// False when the account is missing and must not be created. An account this extension did not create is refused:
+/// its password is not the directory's.
 fn account(name: &str, admin: Option<bool>, create: bool) -> Result<bool, String> {
     let id = match find_user(name)? {
-        Some(id) => id,
+        Some(id) if host::get(&format!("created:{id}")).is_some() => id,
+        Some(_) => return Err(LOCAL_EXISTS.into()),
         None if create => {
             let id = create_user(name)?;
             host::set(&format!("created:{id}"), b"1");
@@ -104,7 +130,7 @@ fn account(name: &str, admin: Option<bool>, create: bool) -> Result<bool, String
         }
         None => return Ok(false),
     };
-    if let (Some(admin), true) = (admin, host::get(&format!("created:{id}")).is_some()) {
+    if let Some(admin) = admin {
         set_admin(&id, admin)?;
     }
     Ok(true)
@@ -118,10 +144,10 @@ fn index_key(name: &str) -> String {
 /// The id of larafin's account named `name` (without regard to case). The index answers while its account still
 /// has that name; otherwise the users list does, and its answer is indexed.
 fn find_user(name: &str) -> Result<Option<String>, String> {
-    if let Some(id) = host::get(&index_key(name)).and_then(|bytes| String::from_utf8(bytes).ok()) {
-        if host::user(&id).is_some_and(|account| account.name.to_lowercase() == name.to_lowercase()) {
-            return Ok(Some(id));
-        }
+    if let Some(id) = host::get(&index_key(name)).and_then(|bytes| String::from_utf8(bytes).ok())
+        && host::user(&id).is_some_and(|account| account.name.to_lowercase() == name.to_lowercase())
+    {
+        return Ok(Some(id));
     }
     let users: Vec<User> = api(Request::get("/Users"))?.parse()?;
     let found = users.into_iter().find(|user| user.name.to_lowercase() == name.to_lowercase());
@@ -172,6 +198,27 @@ mod tests {
         let settings: Settings = serde_json::from_str("{}").unwrap();
         assert!(settings.create_users);
         assert_eq!(user_filter_for(&settings, "a*(b)\\"), r"(uid=a\2a\28b\29\5c)");
+    }
+
+    #[test]
+    fn a_user_name_cannot_add_filter_terms() {
+        let settings: Settings = serde_json::from_str("{}").unwrap();
+        let filter = ber::filter(&user_filter_for(&settings, "*)(uid=*")).unwrap();
+        assert!(filter.windows(8).any(|bytes| bytes == b"*)(uid=*"));
+    }
+
+    #[test]
+    fn a_dn_without_a_password_is_refused() {
+        let with = |json: &str| service_account(&serde_json::from_str::<Settings>(json).unwrap());
+        assert!(with(r#"{"bind_dn":"cn=svc,dc=example,dc=com"}"#).is_err());
+        assert!(with(r#"{"bind_dn":"cn=svc,dc=example,dc=com","bind_password":"pw"}"#).is_ok());
+        assert!(with("{}").is_ok());
+    }
+
+    #[test]
+    fn the_username_attribute_defaults_to_uid_and_start_tls_is_off() {
+        let settings: Settings = serde_json::from_str("{}").unwrap();
+        assert_eq!((settings.username_attribute.as_str(), settings.start_tls), ("uid", false));
     }
 
     #[test]

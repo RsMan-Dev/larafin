@@ -8,6 +8,9 @@ const SEARCH_REQUEST: u8 = 0x63;
 pub const SEARCH_ENTRY: u8 = 0x64;
 pub const SEARCH_DONE: u8 = 0x65;
 const UNBIND_REQUEST: u8 = 0x42;
+const EXTENDED_REQUEST: u8 = 0x77;
+pub const EXTENDED_RESPONSE: u8 = 0x78;
+const STARTTLS_OID: &str = "1.3.6.1.4.1.1466.20037";
 /// Largest message accepted from a server.
 const MAX_LENGTH: usize = 16 << 20;
 
@@ -43,8 +46,8 @@ pub fn bind_request(id: u32, dn: &str, password: &str) -> Vec<u8> {
     envelope(id, &op)
 }
 
-/// A search for the entries' names only (attribute `1.1`), at most two of them.
-pub fn search_request(id: u32, base: &str, scope: u32, filter: &[u8]) -> Vec<u8> {
+/// A search for the entries' names and one attribute (`1.1` for none), at most two of them.
+pub fn search_request(id: u32, base: &str, scope: u32, filter: &[u8], attr: &str) -> Vec<u8> {
     let op = tlv(
         SEARCH_REQUEST,
         &[
@@ -55,11 +58,16 @@ pub fn search_request(id: u32, base: &str, scope: u32, filter: &[u8]) -> Vec<u8>
             number(0x02, 0),
             tlv(0x01, &[0]),
             filter.to_vec(),
-            tlv(0x30, &tlv(0x04, b"1.1")),
+            tlv(0x30, &tlv(0x04, attr.as_bytes())),
         ]
         .concat(),
     );
     envelope(id, &op)
+}
+
+/// The StartTLS ExtendedRequest, RFC 4511 §4.14.1.
+pub fn starttls_request(id: u32) -> Vec<u8> {
+    envelope(id, &tlv(EXTENDED_REQUEST, &tlv(0x80, STARTTLS_OID.as_bytes())))
 }
 
 pub fn unbind(id: u32) -> Vec<u8> {
@@ -129,10 +137,23 @@ pub fn result_code(op: &[u8]) -> Result<i64, String> {
     element(op, 0x0a).map(|(code, _)| int(code))
 }
 
-/// The DN of a SearchResultEntry.
-pub fn entry_name(op: &[u8]) -> Result<String, String> {
-    let (name, _) = element(op, 0x04)?;
-    String::from_utf8(name.to_vec()).map_err(|e| e.to_string())
+/// The DN of a SearchResultEntry and the first value of its (single) requested attribute, if the entry has one.
+pub fn entry(op: &[u8]) -> Result<(String, Option<String>), String> {
+    let (name, rest) = element(op, 0x04)?;
+    let (attributes, _) = element(rest, 0x30)?;
+    let value = if attributes.is_empty() {
+        None
+    } else {
+        let (attribute, _) = element(attributes, 0x30)?;
+        let (_, values) = element(attribute, 0x04)?;
+        let (set, _) = element(values, 0x31)?;
+        if set.is_empty() { None } else { Some(utf8(element(set, 0x04)?.0)?) }
+    };
+    Ok((utf8(name)?, value))
+}
+
+fn utf8(bytes: &[u8]) -> Result<String, String> {
+    String::from_utf8(bytes.to_vec()).map_err(|e| e.to_string())
 }
 
 /// The content of the element with tag `want` leading `input`, and the bytes after it.
@@ -334,10 +355,43 @@ mod tests {
     }
 
     #[test]
+    fn extended_responses_decode() {
+        // StartTLS answers: resultCode 0 (success), then 2 (protocolError), in message 1.
+        let ok = [0x30, 0x0c, 0x02, 0x01, 0x01, 0x78, 0x07, 0x0a, 0x01, 0x00, 0x04, 0x00, 0x04, 0x00];
+        let (id, tag, op) = parse_message(&ok).unwrap();
+        assert_eq!((id, tag, result_code(op).unwrap()), (1, EXTENDED_RESPONSE, 0));
+        let refused = [0x30, 0x0c, 0x02, 0x01, 0x01, 0x78, 0x07, 0x0a, 0x01, 0x02, 0x04, 0x00, 0x04, 0x00];
+        let (_, _, op) = parse_message(&refused).unwrap();
+        assert_eq!(result_code(op).unwrap(), 2);
+    }
+
+    #[test]
+    fn starttls_request_bytes() {
+        // Message 1, ExtendedRequest 77 18: requestName 80 16 with the StartTLS OID (RFC 4511 §4.14.1).
+        assert_eq!(
+            starttls_request(1),
+            [
+                0x30, 0x1d, 0x02, 0x01, 0x01, 0x77, 0x18, 0x80, 0x16, 0x31, 0x2e, 0x33, 0x2e, 0x36, 0x2e, 0x31, 0x2e, 0x34, 0x2e,
+                0x31, 0x2e, 0x31, 0x34, 0x36, 0x36, 0x2e, 0x32, 0x30, 0x30, 0x33, 0x37
+            ]
+        );
+    }
+
+    #[test]
     fn search_entries_name_the_entry() {
-        let entry = [0x30, 0x0d, 0x02, 0x01, 0x02, 0x64, 0x08, 0x04, 0x04, 0x63, 0x6e, 0x3d, 0x61, 0x30, 0x00];
-        let (id, tag, op) = parse_message(&entry).unwrap();
+        let entry_bytes = [0x30, 0x0d, 0x02, 0x01, 0x02, 0x64, 0x08, 0x04, 0x04, 0x63, 0x6e, 0x3d, 0x61, 0x30, 0x00];
+        let (id, tag, op) = parse_message(&entry_bytes).unwrap();
         assert_eq!((id, tag), (2, SEARCH_ENTRY));
-        assert_eq!(entry_name(op).unwrap(), "cn=a");
+        assert_eq!(entry(op).unwrap(), ("cn=a".to_string(), None));
+    }
+
+    #[test]
+    fn search_entries_carry_the_requested_attribute() {
+        let attribute = tlv(0x30, &[tlv(0x04, b"uid"), tlv(0x31, &tlv(0x04, b"jean"))].concat());
+        let op = tlv(SEARCH_ENTRY, &[tlv(0x04, b"uid=jean,ou=people"), tlv(0x30, &attribute)].concat());
+        let bytes = envelope(2, &op);
+        let (id, tag, body) = parse_message(&bytes).unwrap();
+        assert_eq!((id, tag), (2, SEARCH_ENTRY));
+        assert_eq!(entry(body).unwrap(), ("uid=jean,ou=people".to_string(), Some("jean".to_string())));
     }
 }

@@ -10,11 +10,13 @@
     "settings": [
         { "key": "url", "label": "Directory address", "kind": "text", "default": "", "help": "ldap://host:389 or ldaps://host:636" },
         { "key": "ca_certificate", "label": "CA certificate (PEM, optional)", "kind": "text", "default": "" },
+        { "key": "start_tls", "label": "Upgrade ldap:// with StartTLS", "kind": "bool", "default": false, "help": "Encrypts the ldap:// connection before the bind, with the same certificate check as ldaps://. A refused upgrade fails, never falls back to plaintext" },
         { "key": "allow_plaintext", "label": "Allow plaintext ldap:// (insecure)", "kind": "bool", "default": false, "help": "Passwords travel unencrypted. Prefer ldaps://" },
         { "key": "bind_dn", "label": "Service account DN", "kind": "secret", "default": "", "help": "Empty: anonymous bind" },
         { "key": "bind_password", "label": "Service account password", "kind": "secret", "default": "" },
         { "key": "base_dn", "label": "Search base DN", "kind": "text", "default": "" },
         { "key": "user_filter", "label": "User filter", "kind": "text", "default": "(uid={username})", "help": "(sAMAccountName={username}) for Active Directory" },
+        { "key": "username_attribute", "label": "Username attribute", "kind": "text", "default": "uid", "help": "Directory attribute that names the larafin account. sAMAccountName for Active Directory" },
         { "key": "admin_filter", "label": "Administrator filter", "kind": "text", "default": "", "help": "Empty: administrator rights unchanged. Example: (memberOf=cn=admins,ou=groups,dc=example,dc=com)" },
         { "key": "create_users", "label": "Create accounts at the first sign-in", "kind": "bool", "default": true }
     ]

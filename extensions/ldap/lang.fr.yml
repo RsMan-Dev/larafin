@@ -7,6 +7,9 @@ manifest:
       help: "ldap://hôte:389 ou ldaps://hôte:636"
     ca_certificate:
       label: "Certificat de l'autorité (PEM, facultatif)"
+    start_tls:
+      label: "Passer ldap:// en StartTLS"
+      help: "Chiffre la connexion ldap:// avant la liaison, avec la même vérification du certificat que ldaps://. Un refus échoue, jamais de repli en clair"
     allow_plaintext:
       label: "Autoriser ldap:// en clair (risqué)"
       help: "Les mots de passe circulent sans chiffrement. Préférer ldaps://"
@@ -20,6 +23,9 @@ manifest:
     user_filter:
       label: "Filtre d'utilisateur"
       help: "(sAMAccountName={username}) pour Active Directory"
+    username_attribute:
+      label: "Attribut du nom d'utilisateur"
+      help: "Attribut de l'annuaire qui nomme le compte larafin. sAMAccountName pour Active Directory"
     admin_filter:
       label: "Filtre d'administrateur"
       help: "Vide : droits d'administrateur inchangés. Exemple : (memberOf=cn=admins,ou=groups,dc=example,dc=com)"
