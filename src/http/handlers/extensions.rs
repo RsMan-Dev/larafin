@@ -235,9 +235,9 @@ fn youtube_allowed(id: &str, key: &str) -> laravel::Result<()> {
 
 /// `GET /extensions/{id}/youtube/{key}`: the type and size of the video and audio tracks of the YouTube video `key`, for an
 /// extension with the `youtube` permission; 404 when YouTube says it is gone, 503 when neither its API nor yt-dlp answered.
-pub async fn youtube(Authenticated(_me): Authenticated<User>, Params((id, key)): Params<(String, String)>, server: Section<Server>) -> laravel::Result<Response> {
+pub async fn youtube(Authenticated(_me): Authenticated<User>, Params((id, key)): Params<(String, String)>) -> laravel::Result<Response> {
     youtube_allowed(&id, &key)?;
-    match youtube::tracks(&key, &server).await {
+    match youtube::tracks(&key).await {
         Ok(t) => Ok(Json(Tracks { video: TrackInfo { mime: t.video.mime, size: t.video.size }, audio: TrackInfo { mime: t.audio.mime, size: t.audio.size } }).into_response()),
         Err(true) => Err(laravel::abort(404)),
         Err(false) => Ok(StatusCode::SERVICE_UNAVAILABLE.into_response()),
@@ -246,18 +246,18 @@ pub async fn youtube(Authenticated(_me): Authenticated<User>, Params((id, key)):
 
 /// `GET /extensions/{id}/youtube/{key}/{track}` with `Range: bytes=a-b`: those bytes of its `video` or `audio` track, relayed
 /// from googlevideo, `RANGE_MAX` at most.
-pub async fn youtube_track(Authenticated(_me): Authenticated<User>, Params((id, key, track)): Params<(String, String, String)>, server: Section<Server>, request: Request) -> laravel::Result<Response> {
+pub async fn youtube_track(Authenticated(_me): Authenticated<User>, Params((id, key, track)): Params<(String, String, String)>, request: Request) -> laravel::Result<Response> {
     youtube_allowed(&id, &key)?;
     let audio = match track.as_str() {
         "audio" => true,
         "video" => false,
         _ => return Err(laravel::abort(404)),
     };
-    let tracks = youtube::tracks(&key, &server).await.map_err(|_| laravel::abort(404))?;
+    let tracks = youtube::tracks(&key).await.map_err(|_| laravel::abort(404))?;
     let size = if audio { tracks.audio.size } else { tracks.video.size };
     let mime = if audio { tracks.audio.mime } else { tracks.video.mime };
     let (start, end) = request.header("range").and_then(|r| byte_range(r, size)).ok_or_else(|| laravel::abort(416))?;
-    let bytes = youtube::relay(&key, audio, start, end, &server).await.map_err(|error| {
+    let bytes = youtube::relay(&key, audio, start, end).await.map_err(|error| {
         tracing::warn!(%error, key, "YouTube range not relayed");
         laravel::abort(502)
     })?;
