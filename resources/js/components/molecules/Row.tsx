@@ -134,8 +134,8 @@ export default function Row(props: {
         <Show when={props.items.length > 0}>
             {/* No content-visibility: a skipped row styles all its cards at once, the moment it scrolls into view. */}
             <section ref={props.ref} class="mt-2 mb-4">
-                <div class="flex items-center justify-between pt-3 pb-1">
-                    <h2 class="text-2xl font-semibold">
+                <div class="flex items-center justify-between pt-3 pb-2">
+                    <h2 class="text-xl font-semibold tracking-tight">
                         <Show when={!isTv() && props.href} fallback={props.title}>
                             {(href) => (
                                 <Link href={href()} class="focusable inline-flex items-center space-x-2 rounded" data-nav>

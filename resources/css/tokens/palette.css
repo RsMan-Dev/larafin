@@ -19,14 +19,15 @@
     --c-play: var(--c-accent);
     --c-play-edge: var(--c-accent-strong);
     --c-badge: var(--c-accent);
-    --c-ink: 16, 16, 16;
-    --c-panel: 32, 32, 32;
-    --c-header: 32, 32, 32;
-    --c-raised: 48, 48, 48;
-    --c-muted: 153, 153, 153;
-    --c-soft: 221, 221, 221;
-    --c-line: 60, 60, 60;
-    --c-edge: 41, 41, 41;
+    /* Cool charcoal rather than flat grey, after the streaming apps. */
+    --c-ink: 14, 16, 19;
+    --c-panel: 26, 29, 34;
+    --c-header: 18, 20, 24;
+    --c-raised: 40, 44, 51;
+    --c-muted: 148, 153, 161;
+    --c-soft: 218, 221, 226;
+    --c-line: 52, 57, 65;
+    --c-edge: 34, 38, 44;
     --c-fg: 255, 255, 255;
     --c-veil: 255, 255, 255;
     /* Jellyfin's brand purple and blue, for the page's background glows. */

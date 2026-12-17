@@ -19,21 +19,21 @@ function slide(host, item, n, total) {
     const logo = item.ImageTags && item.ImageTags.Logo;
     const meta = [item.ProductionYear, item.CommunityRating && `★ ${Number(item.CommunityRating).toFixed(1)}`, ...(item.Genres || []).slice(0, 3)]
         .filter(Boolean)
-        .join(' · ');
+        .map((text) => el('span', { class: 'spotlight-pill' }, String(text)));
     const title = logo ? el('img', { class: 'spotlight-logo', 'data-src': host.url(`/Items/${item.Id}/Images/Logo?maxWidth=600`), loading: 'lazy', alt: item.Name }) : el('h2', { class: 'spotlight-title' }, item.Name);
     return el('div', { class: 'spotlight-slide', role: 'group', 'aria-roledescription': 'slide', 'aria-label': `${n} / ${total}` },
         el('img', { class: 'spotlight-art', 'data-src': host.url(`/Items/${item.Id}/Images/Backdrop?maxWidth=1920`), loading: 'lazy', alt: '' }),
         el('div', { class: 'spotlight-text' },
             title,
-            el('p', { class: 'spotlight-meta' }, meta),
+            el('p', { class: 'spotlight-meta' }, ...meta),
             el('p', { class: 'spotlight-overview' }, item.Overview || ''),
             el('div', { class: 'spotlight-actions' },
-                link(host, `/web/items/${item.Id}/play`, host.t('play'), { 'data-ticks': item.UserData && item.UserData.PlaybackPositionTicks, 'data-media': item.MediaType }),
+                link(host, `/web/items/${item.Id}/play`, host.t('play'), { class: 'btn spotlight-play', 'data-ticks': item.UserData && item.UserData.PlaybackPositionTicks, 'data-media': item.MediaType }),
                 link(host, `/web/items/${item.Id}`, host.t('details')))));
 }
 
 export default function (host) {
-    const root = el('section', { class: 'spotlight page-bleed', 'aria-roledescription': 'carousel', 'aria-label': host.t('label'), hidden: '' });
+    const root = el('section', { class: 'spotlight', 'aria-roledescription': 'carousel', 'aria-label': host.t('label'), hidden: '' });
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     let start = () => {}; // turns the slides; set once they are drawn, and run again each time the home draws the carousel
     // Last of the home filters, so it stays first whatever the recommendations reorder.
