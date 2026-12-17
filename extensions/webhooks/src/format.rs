@@ -115,6 +115,7 @@ pub fn kind_name(kind: &EventKind) -> &'static str {
         EventKind::UserSignedIn => "user-signed-in",
         EventKind::LibraryScanned => "library-scanned",
         EventKind::TaskCompleted => "task-completed",
+        EventKind::UserDataSaved => "user-data-saved",
     }
 }
 

@@ -6,6 +6,7 @@ use crate::prelude::*;
 use laravel::str::Uuid;
 use serde::Serialize;
 
+use crate::extensions::{EventKind, calls};
 use crate::jellyfin::api::browse::{all_studio_names, name_key, name_user_data};
 use crate::jellyfin::api::items::find_visible;
 use crate::jellyfin::api::listing;
@@ -83,6 +84,7 @@ async fn set_name_favorite(user: &User, id: &str, on: bool) -> laravel::Result<J
     } else {
         db::table("name_favorites").filter(col("user_id").eq(user.id) & col("name_id").eq(name_id.clone())).delete().await?;
     }
+    calls::dispatch(EventKind::UserDataSaved, Some(user.id), parse_id(id), "UpdateUserData");
     Ok(announce(user, name_user_data(kind, &name, &name_id, on)))
 }
 
@@ -94,6 +96,7 @@ async fn set_channel_rating(user: &User, id: &str, likes: Option<bool>) -> larav
     if let Some(likes) = likes {
         create!(ChannelRating { user_id: user.id, channel_id: channel_id.clone(), likes, .. }).await?;
     }
+    calls::dispatch(EventKind::UserDataSaved, Some(user.id), Some(channel.id), "UpdateUserRating");
     let is_favorite = NameFavorite::query().filter(NameFavorite::user_id.eq(user.id) & NameFavorite::name_id.eq(channel_id.clone())).exists().await?;
     Ok(announce(user, UserDataResource { likes, is_favorite, ..UserDataResource::untouched(channel_id, channel.id) }))
 }
@@ -103,6 +106,7 @@ async fn set_favorite(user: &User, id: &str, on: bool) -> laravel::Result<Json<U
     let Some(item) = visible_item(id, user).await? else { return set_name_favorite(user, id, on).await };
     let mut row = user_item(user, item.id).await?;
     update!(row { is_favorite: on }).await?;
+    calls::dispatch(EventKind::UserDataSaved, Some(user.id), Some(item.id), "UpdateUserData");
     changed(user, &row, &item).await
 }
 
@@ -120,6 +124,7 @@ async fn mark(user: &User, item_id: Uuid, on: bool) -> laravel::Result<UserItem>
         // Like Jellyfin's MarkUnplayed, the play is forgotten, so it no longer places the show's cursor.
         update!(row { played: false, play_count: 0, position_ms: 0, last_played_at: None }).await?;
     }
+    calls::dispatch(EventKind::UserDataSaved, Some(user.id), Some(item_id), "TogglePlayed");
     Ok(row)
 }
 
@@ -164,6 +169,7 @@ pub async fn rate(Authenticated(me): Authenticated<User>, Query(choice): Query<U
     let Some(item) = visible_item(&id, &user).await? else { return set_channel_rating(&user, &id, Some(rating.likes)).await };
     let mut row = user_item(&user, item.id).await?;
     update!(row { likes: Some(rating.likes) }).await?;
+    calls::dispatch(EventKind::UserDataSaved, Some(user.id), Some(item.id), "UpdateUserRating");
     changed(&user, &row, &item).await
 }
 
@@ -174,6 +180,7 @@ pub async fn unrate(Authenticated(me): Authenticated<User>, Query(choice): Query
     let Some(item) = visible_item(&id, &user).await? else { return set_channel_rating(&user, &id, None).await };
     let mut row = user_item(&user, item.id).await?;
     update!(row { likes: None }).await?;
+    calls::dispatch(EventKind::UserDataSaved, Some(user.id), Some(item.id), "UpdateUserRating");
     changed(&user, &row, &item).await
 }
 
@@ -257,6 +264,7 @@ pub async fn update_data(Authenticated(me): Authenticated<User>, Query(choice): 
         update = update.position_ms(resources::ms(ticks).max(0));
     }
     update.await?;
+    calls::dispatch(EventKind::UserDataSaved, Some(user.id), Some(item.id), "UpdateUserData");
     follow(&user, &item).await?;
     changed(&user, &user_item(&user, item.id).await?, &item).await
 }

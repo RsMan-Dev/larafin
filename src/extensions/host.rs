@@ -533,6 +533,10 @@ impl larafin::extension::host::Host for State {
         }
     }
 
+    async fn utc_offset(&mut self) -> i32 {
+        laravel::now().with_time_zone(laravel::time::tz::TimeZone::system()).offset().seconds()
+    }
+
     async fn settings(&mut self) -> String {
         let merged = super::host_settings(&self.id).await.unwrap_or_default();
         serde_json::to_string(&merged).unwrap_or_else(|_| "{}".into())

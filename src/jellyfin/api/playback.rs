@@ -416,6 +416,7 @@ pub async fn start(Authenticated(user): Authenticated<User>, input: ValidRequest
     let (report, request) = input.into_parts();
     let item = save(&user, &report, Event::Start).await?;
     calls::dispatch(EventKind::PlaybackStart, Some(user.id), Some(item.id), report.position_ticks);
+    calls::dispatch(EventKind::UserDataSaved, Some(user.id), Some(item.id), "PlaybackStart");
     store_playing(&request, &item, report.state(), report.now_playing_queue.unwrap_or_default(), report.playlist_item_id).await?;
     log(&user, &item, &request, false).await?;
     Ok(NoContent)
@@ -429,6 +430,7 @@ pub async fn progress(Authenticated(user): Authenticated<User>, input: ValidRequ
     }
     let item = save(&user, &report, Event::Progress).await?;
     calls::dispatch(EventKind::PlaybackProgress, Some(user.id), Some(item.id), report.position_ticks);
+    calls::dispatch(EventKind::UserDataSaved, Some(user.id), Some(item.id), "PlaybackProgress");
     store_playing(&request, &item, report.state(), report.now_playing_queue.unwrap_or_default(), report.playlist_item_id).await?;
     Ok(NoContent)
 }
@@ -440,6 +442,7 @@ pub async fn stopped(Authenticated(user): Authenticated<User>, input: ValidReque
     }
     let item = save(&user, &input, Event::Stop).await?;
     calls::dispatch(EventKind::PlaybackStop, Some(user.id), Some(item.id), input.position_ticks);
+    calls::dispatch(EventKind::UserDataSaved, Some(user.id), Some(item.id), "PlaybackFinished");
     forget_playing(input.request()).await?;
     log(&user, &item, input.request(), true).await?;
     Ok(NoContent)

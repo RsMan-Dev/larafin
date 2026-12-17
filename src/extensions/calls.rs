@@ -129,7 +129,7 @@ pub fn dispatch(kind: EventKind, user: Option<Uuid>, item: Option<Uuid>, data: i
 }
 
 /// The WIT name of an event, as a manifest lists it.
-fn event_name(kind: EventKind) -> &'static str {
+pub fn event_name(kind: EventKind) -> &'static str {
     match kind {
         EventKind::PlaybackStart => "playback-start",
         EventKind::PlaybackProgress => "playback-progress",
@@ -142,6 +142,7 @@ fn event_name(kind: EventKind) -> &'static str {
         EventKind::UserSignedIn => "user-signed-in",
         EventKind::LibraryScanned => "library-scanned",
         EventKind::TaskCompleted => "task-completed",
+        EventKind::UserDataSaved => "user-data-saved",
     }
 }
 

@@ -574,6 +574,11 @@ async fn an_enabled_row_decides_over_a_configured_extension(_app: Application) -
     Ok(())
 }
 
+#[test]
+fn a_saved_user_data_event_has_its_manifest_name() {
+    assert_eq!(extensions::calls::event_name(extensions::EventKind::UserDataSaved), "user-data-saved");
+}
+
 /// Waits for the instances prepared off the calls.
 async fn settle(server: &extensions::Server) {
     for _ in 0..1000 {

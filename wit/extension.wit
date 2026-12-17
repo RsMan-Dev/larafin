@@ -49,7 +49,7 @@ interface types {
         playback-start, playback-progress, playback-stop,
         item-added, item-updated, item-removed,
         user-created, user-deleted, user-signed-in,
-        library-scanned, task-completed,
+        library-scanned, task-completed, user-data-saved,
     }
 
     record remote-image {
@@ -118,6 +118,9 @@ interface host {
     use types.{request, response, segment, frame, log-level, mail, account};
 
     log: func(level: log-level, message: string);
+
+    /// Seconds east of UTC of the server's local time zone now (+01:00 is 3600).
+    utc-offset: func() -> s32;
 
     /// The extension's settings as the admin saved them, a JSON object (`{}` when unset).
     settings: func() -> string;
