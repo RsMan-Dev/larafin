@@ -37,26 +37,6 @@ function more(host, next) {
     return button;
 }
 
-function hide(host, el, item) {
-    if (!item || !['Movie', 'Series'].includes(item.Type)) return;
-    // An icon among the item's icon actions, as the watchlist's bookmark: the label is its tooltip.
-    const button = Object.assign(document.createElement('button'), { type: 'button', className: 'icon action' });
-    button.dataset.nav = '';
-    const paint = (hidden) => {
-        const label = host.t(hidden ? 'recommendAgain' : 'stopRecommending');
-        button.title = label;
-        button.setAttribute('aria-label', label);
-        button.setAttribute('aria-pressed', String(hidden));
-        const slash = hidden ? '' : '<path d="M3 3l18 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>';
-        button.innerHTML = `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/>${slash}</svg>`;
-    };
-    const show = (r) => r.ok && r.json().then(({ hidden }) => paint(hidden));
-    host.fetch(`/hidden/${item.Id}`).then((r) => (r.ok ? show(r) : button.remove()), () => button.remove());
-    button.onclick = () => post(host, `/hidden/${item.Id}`).then(show);
-    el.append(button);
-    return () => button.remove();
-}
-
 export default function (host) {
     const { createSignal, createComponent } = { ...host.solid.core, ...host.solid.web };
     const [pages, setPages] = createSignal([]);
@@ -102,6 +82,37 @@ export default function (host) {
     let button;
     const next = { key: 'rec:more', section: 'recommendations', view: () => button || (button = more(host, load)) };
 
+    // The titles the user stopped recommending: read once, the menu filter below is synchronous.
+    const hidden = new Set();
+    host.fetch('/hidden').then((r) => (r.ok ? r.json() : [])).then((ids) => ids.forEach((id) => hidden.add(id))).catch(() => {});
+    host.filter('item.menu', (commands, ctx) => {
+        const item = ctx && ctx.item;
+        if (!item || !['Movie', 'Series'].includes(item.Type)) return commands;
+        const off = hidden.has(item.Id);
+        const entry = {
+            id: 'recommendations.hide',
+            group: 'top',
+            name: host.t(off ? 'recommendAgain' : 'stopRecommending'),
+            icon: off ? 'thumb_up' : 'thumb_down',
+            run: () =>
+                post(host, `/hidden/${item.Id}`)
+                    .then((r) => {
+                        if (!r.ok) throw r.status;
+                        return r.json();
+                    })
+                    .then(({ hidden: now }) => {
+                        if (now) hidden.add(item.Id);
+                        else hidden.delete(item.Id);
+                        return 'none';
+                    })
+                    .catch(() => {
+                        host.toast(host.t('failed'), 'error');
+                        return 'none';
+                    }),
+        };
+        return [entry, ...commands];
+    });
+
     // Last, so the sections other extensions add are already in the list.
     host.filter('home.sections', (entries) => {
         const latest = entries.filter((e) => e.key.startsWith('latest:')).map((e) => e.key.slice(7)).join(',');
@@ -124,5 +135,4 @@ export default function (host) {
         return [...top, ...placed(first), ...(pages().length ? loose : []), ...[].concat(...later.map(placed)), ...tail];
     }, 100);
 
-    host.slot('item.actions', (el, item) => hide(host, el, item));
 }

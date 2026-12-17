@@ -3,6 +3,7 @@ manifest:
   description: "Avaliações pessoais de meia a cinco estrelas para filmes, séries, episódios e álbuns, com a média do servidor e uma página com as suas avaliações."
 title: "Minhas avaliações"
 label: "Sua avaliação"
+rateHint: "Pressione Enter para avaliar"
 valueText: "{stars} estrelas"
 unrated: "Não avaliado"
 average: "Média {value} ({count})"

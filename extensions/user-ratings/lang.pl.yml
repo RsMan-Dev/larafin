@@ -3,6 +3,7 @@ manifest:
   description: "Osobiste oceny od pół do pięciu gwiazdek dla filmów, seriali, odcinków i albumów, ze średnią serwera i stroną z twoimi ocenami."
 title: "Moje oceny"
 label: "Twoja ocena"
+rateHint: "Naciśnij Enter, aby ocenić"
 valueText: "{stars} gwiazdek"
 unrated: "Bez oceny"
 average: "Średnia {value} ({count})"

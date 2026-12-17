@@ -1,6 +1,6 @@
 import { copyText } from '../../../lib/files';
 import { router } from '../../../lib/inertia';
-import { downloadUrl, isItem } from '../../../lib/items';
+import { downloadUrl, isItem, toggleFavorite, togglePlayed } from '../../../lib/items';
 import type { Entry } from '../../../lib/items';
 import { openEditor, type EditorKind } from '../Editors';
 import { player } from '../../../player/controller';
@@ -46,6 +46,12 @@ export async function runCommand(id: string, item: Entry, ctx: MenuContext): Pro
     const ids = () => ('IsFolder' in item && item.IsFolder ? descendantIds(item, 'SortName') : Promise.resolve([item.Id]));
     if (EDITORS[id]) return changed(await openEditor(EDITORS[id], item));
     switch (id) {
+        case 'played':
+            await togglePlayed(item);
+            return 'changed';
+        case 'favorite':
+            await toggleFavorite(item);
+            return 'changed';
         case 'slideshow':
             return await playItem(item), 'none';
         case 'resume':

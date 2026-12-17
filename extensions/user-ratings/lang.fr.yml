@@ -3,6 +3,7 @@ manifest:
   description: "Notes personnelles d'une demi-étoile à cinq étoiles sur les films, séries, épisodes et albums, avec la moyenne du serveur et une page de vos notes."
 title: "Mes notes"
 label: "Votre note"
+rateHint: "Appuyez sur Entrée pour noter"
 valueText: "{stars} étoiles"
 unrated: "Pas notée"
 average: "Moyenne {value} ({count})"

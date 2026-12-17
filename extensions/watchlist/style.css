@@ -4,3 +4,5 @@
 .wl-card a { display: block; color: inherit; text-decoration: none; }
 .wl-poster { display: block; width: 150px; height: 225px; object-fit: cover; border-radius: 6px; background: #222; }
 .wl-title { display: block; margin-top: 6px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.wl-rows { display: flex; flex-direction: column; gap: 8px; }
+.wl-create { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 16px; }

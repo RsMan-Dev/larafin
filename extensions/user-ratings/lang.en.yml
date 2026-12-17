@@ -3,6 +3,7 @@ manifest:
   description: "Personal ratings from half a star to five stars on movies, series, episodes and albums, with the server average and a page of your ratings."
 title: "My ratings"
 label: "Your rating"
+rateHint: "Press Enter to rate"
 valueText: "{stars} stars"
 unrated: "Not rated"
 average: "Average {value} ({count})"

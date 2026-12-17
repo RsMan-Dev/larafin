@@ -67,6 +67,12 @@ details:
     move: "Déplacer {name}"
     more: "Plus pour {name}"
 menu:
+  markPlayed: "Marquer comme vu"
+  markUnplayed: "Marquer comme non vu"
+  addFavorite: "Ajouter aux favoris"
+  removeFavorite: "Retirer des favoris"
+  more: "Plus…"
+  admin: "Administration…"
   slideshow: Diaporama
   playFromHere: Lire à partir d’ici
   stop: Arrêter la lecture

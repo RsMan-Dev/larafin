@@ -4,6 +4,7 @@ const KINDS = ['Movie', 'Series', 'Episode', 'MusicAlbum'];
 const SORTS = ['rating', 'date'];
 const BATCH = 100;
 const STEPS = { ArrowRight: 1, ArrowLeft: -1 };
+const CANCEL = ['Escape', 'Backspace', 'GoBack', 'BrowserBack'];
 
 const tag = (name, className, text) => Object.assign(document.createElement(name), className ? { className } : {}, text == null ? {} : { textContent: text });
 const navLink = (href, icon, label) => {
@@ -34,25 +35,34 @@ export default function (host) {
         if (!item || !KINDS.includes(item.Type)) return;
         let gone = false;
         let mine = null;
+        let editing = false;
+        let draft = 0;
         const spans = stars(0);
         const row = tag('span', 'ur-row');
         const average = tag('span', 'ur-average');
         const note = Object.assign(tag('div', '', 'alert ur-note'), { hidden: true });
-        const fail = (status) => Object.assign(note, { textContent: t(status === 409 ? 'full' : 'failed'), hidden: false });
+        const fail = (status) => {
+            draw(mine);
+            Object.assign(note, { textContent: t(status === 409 ? 'full' : 'failed'), hidden: false });
+        };
         row.setAttribute('role', 'slider');
         row.setAttribute('aria-valuemin', '1');
         row.setAttribute('aria-valuemax', '10');
         row.setAttribute('aria-label', t('label'));
+        row.title = t('rateHint');
         row.tabIndex = 0;
         row.dataset.nav = '';
         row.append(...spans);
 
-        const paint = (value) => {
-            mine = value;
+        const draw = (value) => {
             spans.forEach((s, i) => (s.className = starClass(value || 0, i)));
             row.setAttribute('aria-valuetext', value ? t('valueText', { stars: num(value / 2) }) : t('unrated'));
             if (value) row.setAttribute('aria-valuenow', value);
             else row.removeAttribute('aria-valuenow');
+        };
+        const paint = (value) => {
+            mine = value;
+            draw(value);
         };
         const show = (d) => {
             paint(d.mine);
@@ -62,25 +72,60 @@ export default function (host) {
         // Rating the current value again clears it.
         const rate = (value) => {
             const same = value === mine;
+            editing = false;
+            row.classList.remove('ur-editing');
             send(`/item/${item.Id}`, same ? 'DELETE' : 'PUT', same ? undefined : { stars: value }).then((r) => {
                 note.hidden = true;
                 if (r.ok) load();
                 else fail(r.status);
             }, () => fail());
         };
+        const start = () => {
+            if (editing) return;
+            editing = true;
+            row.classList.add('ur-editing');
+            draft = mine || 6;
+            draw(draft);
+        };
+        const cancel = () => {
+            if (!editing) return;
+            editing = false;
+            row.classList.remove('ur-editing');
+            draw(mine);
+        };
 
         spans.forEach((s, i) => {
             s.onclick = (e) => {
+                if (!e.detail) return;
                 const box = s.getBoundingClientRect();
                 rate(2 * i + (e.clientX - box.left < box.width / 2 ? 1 : 2));
             };
         });
+        // A click without a mouse (Enter on the focused row) edits instead of rating.
+        row.onclick = (e) => {
+            if (!e.detail) start();
+        };
+        row.onblur = cancel;
         row.onkeydown = (e) => {
-            if (e.key === 'Delete' && mine) return rate(mine);
-            const next = (mine || 0) + (STEPS[e.key] || 0);
-            if (!STEPS[e.key] || next < 1 || next > 10) return;
+            if (e.key === 'Delete') {
+                if (mine) rate(mine);
+                return;
+            }
+            if (!editing) {
+                if (e.key !== 'Enter') return;
+                e.preventDefault();
+                return start();
+            }
+            // Confirming the saved value keeps it: only Delete or a click on it clears a rating.
+            if (e.key === 'Enter') draft === mine ? cancel() : rate(draft);
+            else if (CANCEL.includes(e.key)) cancel();
+            else if (STEPS[e.key]) {
+                draft = Math.min(10, Math.max(1, draft + STEPS[e.key]));
+                draw(draft);
+            }
+            else return;
             e.preventDefault();
-            rate(next);
+            e.stopPropagation();
         };
 
         el.append(row, average, note);

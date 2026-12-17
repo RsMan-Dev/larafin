@@ -402,6 +402,7 @@ impl Extension for Recommendations {
         let answer = match (request.method.as_str(), request.path.as_str()) {
             ("GET", "/home") => home(&user, &request),
             ("POST", "/seen") => seen(&user, &request),
+            ("GET", "/hidden") => Ok(Response::json(&marks("hidden", &user).into_iter().map(|(id, _)| id).collect::<Vec<_>>())),
             (method, path) if path.starts_with("/hidden/") && is_id(&path[8..]) => Ok(hidden(&user, &path[8..], method == "POST")),
             _ => Ok(Response::text(404, "not found")),
         };

@@ -66,6 +66,12 @@ details:
     move: "{name} verplaatsen"
     more: "Meer voor {name}"
 menu:
+  markPlayed: "Markeren als gezien"
+  markUnplayed: "Markeren als niet gezien"
+  addFavorite: "Toevoegen aan favorieten"
+  removeFavorite: "Verwijderen uit favorieten"
+  more: "Meer…"
+  admin: "Beheer…"
   slideshow: Diavoorstelling
   playFromHere: Afspelen vanaf hier
   stop: Afspelen stoppen

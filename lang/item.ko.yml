@@ -65,6 +65,12 @@ details:
     move: "{name} 이동"
     more: "{name}의 다른 항목"
 menu:
+  markPlayed: "본 것으로 표시"
+  markUnplayed: "안 본 것으로 표시"
+  addFavorite: "즐겨찾기에 추가"
+  removeFavorite: "즐겨찾기에서 제거"
+  more: "더보기…"
+  admin: "관리…"
   slideshow: 슬라이드쇼
   playFromHere: 여기서부터 재생
   stop: 재생 정지

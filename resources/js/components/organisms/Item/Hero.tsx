@@ -1,7 +1,7 @@
 import { Link, router } from '../../../lib/inertia';
 import { makeEventListener } from '@solid-primitives/event-listener';
 import { createEffect, createSignal, on, Show } from 'solid-js';
-import { downloadUrl, endsAt, formatRuntime, imageUrl, isItem, toggleFavorite, togglePlayed, yearLine, type Entry } from '../../../lib/items';
+import { downloadUrl, endsAt, formatRuntime, imageUrl, isItem, yearLine, type Entry } from '../../../lib/items';
 import type { UserDataResource } from '../../../api/types.gen';
 import Icon from '../../atoms/Icon';
 import { clock } from '../../../lib/time';
@@ -46,7 +46,6 @@ export default function Hero(props: {
     const wide = () => it().Type === 'Episode' || it().Type === 'Video';
     const square = () => ['MusicAlbum', 'MusicArtist', 'Audio', 'Playlist'].includes(it().Type);
     const book = () => it().Type === 'Book';
-    const act = (fn: (item: Entry) => Promise<UserDataResource>) => () => fn(it()).then(props.update, props.fail);
     // seconds to resume from; folders have no position to resume
     const resume = () => (isFolder(it()) ? 0 : (it().UserData?.PlaybackPositionTicks ?? 0) / 1e7);
     // the picked version opens in the player; a plain click on the item's own link stays a link
@@ -186,26 +185,6 @@ export default function Hero(props: {
                             <Icon name="file_download" />
                         </a>
                     )}
-                    <button
-                        type="button"
-                        class="icon action"
-                        data-nav
-                        aria-label={t('item.details.hero.played')}
-                        aria-pressed={!!it().UserData?.Played}
-                        onClick={act(togglePlayed)}
-                    >
-                        <Icon name="check" />
-                    </button>
-                    <button
-                        type="button"
-                        class="icon action"
-                        data-nav
-                        aria-label={t('item.details.hero.favorite')}
-                        aria-pressed={!!it().UserData?.IsFavorite}
-                        onClick={act(toggleFavorite)}
-                    >
-                        <Icon name={it().UserData?.IsFavorite ? 'favorite' : 'favorite_border'} />
-                    </button>
                     <button
                         type="button"
                         class="icon action"

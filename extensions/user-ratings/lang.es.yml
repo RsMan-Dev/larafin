@@ -3,6 +3,7 @@ manifest:
   description: "Valoraciones personales de media estrella a cinco estrellas en películas, series, episodios y álbumes, con la media del servidor y una página con tus valoraciones."
 title: "Mis valoraciones"
 label: "Tu valoración"
+rateHint: "Pulsa Intro para puntuar"
 valueText: "{stars} estrellas"
 unrated: "Sin valorar"
 average: "Media {value} ({count})"

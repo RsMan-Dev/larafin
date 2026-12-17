@@ -3,6 +3,7 @@ manifest:
   description: "为电影、剧集、单集和专辑提供半星到五星的个人评分，并显示服务器平均分和你的评分页面。"
 title: "我的评分"
 label: "你的评分"
+rateHint: "按回车键评分"
 valueText: "{stars} 星"
 unrated: "未评分"
 average: "平均 {value}（{count}）"

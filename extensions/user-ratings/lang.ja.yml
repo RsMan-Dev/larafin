@@ -3,6 +3,7 @@ manifest:
   description: "映画、シリーズ、エピソード、アルバムに、星半分から星五つまでの個人評価を付けられます。サーバーの平均評価と、自分の評価の一覧ページがあります。"
 title: "マイ評価"
 label: "あなたの評価"
+rateHint: "Enterで評価"
 valueText: "星 {stars}"
 unrated: "未評価"
 average: "平均 {value}（{count}件）"

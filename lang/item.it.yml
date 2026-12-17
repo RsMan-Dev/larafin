@@ -67,6 +67,12 @@ details:
     move: "Sposta {name}"
     more: "Altro per {name}"
 menu:
+  markPlayed: "Segna come visto"
+  markUnplayed: "Segna come non visto"
+  addFavorite: "Aggiungi ai preferiti"
+  removeFavorite: "Rimuovi dai preferiti"
+  more: "Altro…"
+  admin: "Amministrazione…"
   slideshow: Presentazione
   playFromHere: Riproduci da qui
   stop: Interrompi riproduzione

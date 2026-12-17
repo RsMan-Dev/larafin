@@ -66,6 +66,12 @@ details:
     move: "{name} verschieben"
     more: "Mehr von {name}"
 menu:
+  markPlayed: "Als gesehen markieren"
+  markUnplayed: "Als ungesehen markieren"
+  addFavorite: "Zu Favoriten hinzufügen"
+  removeFavorite: "Aus Favoriten entfernen"
+  more: "Mehr…"
+  admin: "Verwaltung…"
   slideshow: Diashow
   playFromHere: Ab hier abspielen
   stop: Wiedergabe beenden

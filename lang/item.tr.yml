@@ -66,6 +66,12 @@ details:
     move: "{name} öğesini taşı"
     more: "{name} için daha fazlası"
 menu:
+  markPlayed: "İzlendi olarak işaretle"
+  markUnplayed: "İzlenmedi olarak işaretle"
+  addFavorite: "Favorilere ekle"
+  removeFavorite: "Favorilerden kaldır"
+  more: "Diğer…"
+  admin: "Yönetim…"
   slideshow: Slayt gösterisi
   playFromHere: Buradan oynat
   stop: Oynatmayı durdur

@@ -66,6 +66,12 @@ details:
     move: "Move {name}"
     more: "More for {name}"
 menu:
+  markPlayed: "Mark as played"
+  markUnplayed: "Mark as unplayed"
+  addFavorite: "Add to favorites"
+  removeFavorite: "Remove from favorites"
+  more: "More…"
+  admin: "Administration…"
   slideshow: Slideshow
   playFromHere: Play from here
   stop: Stop playback

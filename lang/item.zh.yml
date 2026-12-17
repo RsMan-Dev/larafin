@@ -65,6 +65,12 @@ details:
     move: "移动 {name}"
     more: "{name} 的更多内容"
 menu:
+  markPlayed: "标记为已看"
+  markUnplayed: "标记为未看"
+  addFavorite: "添加到收藏"
+  removeFavorite: "从收藏中移除"
+  more: "更多…"
+  admin: "管理…"
   slideshow: 幻灯片
   playFromHere: 从此处开始播放
   stop: 停止播放

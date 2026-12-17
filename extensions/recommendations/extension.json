@@ -3,7 +3,7 @@
     "name": "Recommendations",
     "version": "1.0.0",
     "api": 1,
-    "slots": ["item.actions", "home.sections"],
+    "slots": ["item.menu", "home.sections"],
     "description": "Shelves picked for each user from what they watched, liked and left, mixed with the library's own shelves; outside popularity from TMDB.",
     "permissions": ["http", "api", "admin"],
     "hooks": ["routes", "events", "tasks"],

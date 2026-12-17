@@ -18,7 +18,8 @@ pub fn leaves(kind: &str, watched: bool, remove_when_watched: bool) -> bool {
 
 pub fn finished(user: &str, item: &str, position: u64) -> Result<(), String> {
     store::migrate(user)?;
-    if store::get(user, item)?.is_none() {
+    let lists = store::lists_of(user, item)?;
+    if lists.is_empty() {
         return Ok(());
     }
     let options = store::options(user)?;
@@ -27,7 +28,9 @@ pub fn finished(user: &str, item: &str, position: u64) -> Result<(), String> {
     }
     let found = jellyfin::item(item)?;
     if leaves(&found.kind, watched(position, found.run_time_ticks), true) {
-        store::remove(user, item);
+        for list in &lists {
+            store::remove(user, list, item);
+        }
     }
     Ok(())
 }

@@ -3,6 +3,7 @@ manifest:
   description: "영화, 시리즈, 에피소드, 앨범에 반 별부터 다섯 별까지 개인 평점을 매길 수 있으며, 서버 평균과 내 평점 목록 페이지를 제공합니다."
 title: "내 평점"
 label: "내 평점"
+rateHint: "Enter를 눌러 평가"
 valueText: "별 {stars}개"
 unrated: "평점 없음"
 average: "평균 {value} ({count})"

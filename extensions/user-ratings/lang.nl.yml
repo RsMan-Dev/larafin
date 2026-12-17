@@ -3,6 +3,7 @@ manifest:
   description: "Persoonlijke beoordelingen van een halve tot vijf sterren voor films, series, afleveringen en albums, met het gemiddelde van de server en een pagina met jouw beoordelingen."
 title: "Mijn beoordelingen"
 label: "Jouw beoordeling"
+rateHint: "Druk op Enter om te beoordelen"
 valueText: "{stars} sterren"
 unrated: "Niet beoordeeld"
 average: "Gemiddelde {value} ({count})"

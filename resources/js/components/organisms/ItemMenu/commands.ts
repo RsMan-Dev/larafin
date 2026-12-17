@@ -4,7 +4,7 @@ import { t } from '../../../lib/i18n';
 import type { Access } from './access';
 
 /** `run` is an extension's own command, added by the `item.menu` filter. */
-export type Command = { id: string; name: string; icon: string; danger?: boolean; run?: () => Promise<'none' | 'changed' | 'removed' | void> | void };
+export type Command = { id: string; name: string; icon: string; danger?: boolean; group?: 'top' | 'main' | 'more' | 'admin'; run?: () => Promise<'none' | 'changed' | 'removed' | void> | void };
 
 /** Where the menu opens: drives the entries that only make sense in a list, playlist or collection. */
 export type MenuContext = {
@@ -24,6 +24,10 @@ const NOT_COLLECTABLE = ['Genre', 'MusicGenre', 'Studio', 'UserView', 'Collectio
 const NOT_LISTABLE = ['Genre', 'MusicGenre', 'Studio', 'UserView', 'CollectionFolder', 'Program', 'TvChannel', 'Photo', 'Book', 'Playlist', 'Person'];
 const IDENTIFY = ['Movie', 'Trailer', 'Series', 'BoxSet', 'Person', 'Book', 'MusicAlbum', 'MusicArtist', 'MusicVideo'];
 const FOLDER_DOWNLOAD = ['Season', 'Series', 'MusicAlbum', 'BoxSet'];
+const TOP = ['played', 'favorite'];
+const MORE = ['addtocollection', 'addtoplaylist', 'downloadall', 'download', 'copystreamurl', 'moremediainfo'];
+const ADMIN = ['edit', 'editimages', 'editsubtitles', 'editlyrics', 'identify', 'refresh', 'editplaylist', 'delete'];
+const groupOf = (id: string): Command['group'] => (TOP.includes(id) ? 'top' : MORE.includes(id) ? 'more' : ADMIN.includes(id) ? 'admin' : 'main');
 
 const isLiveTv = (item: Entry) => ('CollectionType' in item && item.CollectionType === 'livetv') || item.Type === 'Program' || item.Type === 'TvChannel';
 const view = (item: Entry) => item.Type === 'UserView' || item.Type === 'CollectionFolder';
@@ -32,14 +36,19 @@ const view = (item: Entry) => item.Type === 'UserView' || item.Type === 'Collect
 export function getCommands(item: Entry, a: Access, ctx: MenuContext = {}): Command[] {
     const out: Command[] = [];
     const add = (when: unknown, id: string, name: string, icon: string, danger?: boolean) => {
-        if (when) out.push({ id, name, icon, danger });
+        if (when) out.push({ id, name, icon, danger, group: groupOf(id) });
     };
     const type = item.Type;
     const folder = 'IsFolder' in item && item.IsFolder;
     const playable = item.MediaType === 'Video' || item.MediaType === 'Audio' || item.MediaType === 'Book' || (folder && !view(item) && !isLiveTv(item));
     const downloadable = 'CanDownload' in item && !!item.CanDownload && a.download;
     const inPlaylist = !!ctx.playlistId && 'PlaylistItemId' in item;
+    const hasUserData = !!item.UserData && !view(item) && !isLiveTv(item);
+    const played = !!item.UserData?.Played;
+    const favorite = !!item.UserData?.IsFavorite;
 
+    add(hasUserData, 'played', t(played ? 'item.menu.markUnplayed' : 'item.menu.markPlayed'), played ? 'remove_done' : 'check');
+    add(hasUserData, 'favorite', t(favorite ? 'item.menu.removeFavorite' : 'item.menu.addFavorite'), favorite ? 'favorite' : 'favorite_border');
     add(playable && item.MediaType !== 'Photo', 'resume', t('common.play'), 'play_arrow');
     add(type === 'PhotoAlbum', 'slideshow', t('item.menu.slideshow'), 'slideshow');
     add(ctx.inList && playable && type !== 'Program' && type !== 'TvChannel', 'playallfromhere', t('item.menu.playFromHere'), 'playlist_play');

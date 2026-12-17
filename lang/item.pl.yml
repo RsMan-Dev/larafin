@@ -68,6 +68,12 @@ details:
     move: "Przenieś {name}"
     more: "Więcej dla {name}"
 menu:
+  markPlayed: "Oznacz jako obejrzane"
+  markUnplayed: "Oznacz jako nieobejrzane"
+  addFavorite: "Dodaj do ulubionych"
+  removeFavorite: "Usuń z ulubionych"
+  more: "Więcej…"
+  admin: "Administracja…"
   slideshow: Pokaz slajdów
   playFromHere: Odtwórz stąd
   stop: Zatrzymaj odtwarzanie

@@ -3,6 +3,7 @@ manifest:
   description: "Filmler, diziler, bölümler ve albümler için yarım yıldızdan beş yıldıza kişisel puanlar; sunucu ortalaması ve kendi puanlarını gösteren bir sayfa."
 title: "Puanlarım"
 label: "Puanın"
+rateHint: "Puanlamak için Enter'a basın"
 valueText: "{stars} yıldız"
 unrated: "Puanlanmadı"
 average: "Ortalama {value} ({count})"
