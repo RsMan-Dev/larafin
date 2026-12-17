@@ -4,10 +4,8 @@
 }
 .icon {
     @apply bg-transparent p-0;
-}
-html[data-pointer] .icon:hover,
-html[data-pointer] .icon:focus {
-    @apply bg-veil/10;
+    @apply hover:bg-veil/10;
+    @apply focus:bg-veil/10;
 }
 .icon.big {
     @apply h-12 w-12 max-sm:h-10 max-sm:w-10;

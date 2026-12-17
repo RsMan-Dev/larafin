@@ -106,7 +106,7 @@ export default function ListRow(props: {
                     props.index != null ? (
                         <span class="relative grid h-10 w-10 shrink-0 place-items-center text-muted">
                             <span class="group-hover:invisible group-focus-within:invisible">{props.index}</span>
-                            {play('absolute inset-0 rounded-full opacity-0 hover:bg-white/10 focus:opacity-100 group-hover:opacity-100')}
+                            {play('absolute inset-0 rounded-full opacity-0 hover:bg-white/10 group-focus-within:opacity-100 group-hover:opacity-100')}
                         </span>
                     ) : (
                         play('btn icon')

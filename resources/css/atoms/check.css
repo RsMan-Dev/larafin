@@ -10,10 +10,7 @@
     top: 0;
     left: 0;
     margin: 0;
-}
-html[data-pointer] .check > input:focus {
-    outline: 2px solid rgb(var(--c-accent));
-    outline-offset: 2px;
+    @apply focus:outline focus:outline-2 focus:outline-offset-2 focus:outline-accent;
 }
 .check > small {
     @apply block text-xs text-muted;

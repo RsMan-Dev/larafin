@@ -3,7 +3,8 @@ input,
 select,
 textarea,
 .field {
-    @apply rounded-xl border border-line bg-panel px-4 py-2.5 text-fg placeholder:text-muted;
+    @apply rounded-xl border border-line bg-panel px-4 py-2.5 text-fg;
+    @apply placeholder:text-muted;
     outline: none;
 }
 html[data-pointer] input:focus,

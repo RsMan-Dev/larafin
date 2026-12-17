@@ -29,17 +29,18 @@ export default defineConfig({
                     a ? `rgba(${r},${g},${b},${a})` : `rgb(${r},${g},${b})`,
                 );
     },
-    // With the arrows the ring alone marks the focus: hover effects belong to the pointer (input/nav.ts sets data-pointer).
+    // With the arrows the ring alone marks the focus: hover and focus effects belong to the pointer (input/nav.ts sets data-pointer).
+    // focus-within is left as is: it reveals controls the arrows reach.
     variants: [
         {
-            name: 'pointer-hover',
+            name: 'pointer',
             order: -1,
             match: (matcher) => {
-                const m = /^(group-)?hover[:-]/.exec(matcher);
+                const m = /^(group-)?(hover|focus):/.exec(matcher);
                 if (!m) return undefined;
                 return {
                     matcher: matcher.slice(m[0].length),
-                    selector: (s) => (m[1] ? `html[data-pointer] .group:hover ${s}` : `html[data-pointer] ${s}:hover`),
+                    selector: (s) => (m[1] ? `html[data-pointer] .group:${m[2]} ${s}` : `html[data-pointer] ${s}:${m[2]}`),
                 };
             },
         },

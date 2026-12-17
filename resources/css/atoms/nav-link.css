@@ -1,9 +1,7 @@
 .nav-link {
     @apply inline-block rounded-full bg-transparent px-4 py-2 text-sm font-medium whitespace-nowrap text-soft transition-colors;
-}
-html[data-pointer] .nav-link:hover,
-html[data-pointer] .nav-link:focus {
-    @apply bg-veil/10 text-fg;
+    @apply hover:bg-veil/10 hover:text-fg;
+    @apply focus:bg-veil/10 focus:text-fg;
 }
 .nav-link[aria-current='page'],
 .nav-link[aria-current='true'],

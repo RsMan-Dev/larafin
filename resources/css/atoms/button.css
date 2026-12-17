@@ -1,27 +1,20 @@
 /* Every <button> is a button; `.btn` gives the same look to a link or a label. `bare` opts out (cards, overlays). */
 button,
 .btn {
-    @apply inline-flex items-center justify-center rounded-full bg-veil/10 px-5 py-2.5 text-sm font-semibold whitespace-nowrap text-fg transition-colors disabled:opacity-50;
-}
-html[data-pointer] button:hover,
-html[data-pointer] button:focus,
-html[data-pointer] .btn:hover,
-html[data-pointer] .btn:focus {
-    @apply bg-veil/20;
+    @apply inline-flex items-center justify-center rounded-full bg-veil/10 px-5 py-2.5 text-sm font-semibold whitespace-nowrap text-fg transition-colors;
+    @apply hover:bg-veil/20;
+    @apply focus:bg-veil/20;
+    @apply disabled:opacity-50;
 }
 .primary {
     @apply bg-accent text-accent-on;
-}
-html[data-pointer] .primary:hover,
-html[data-pointer] .primary:focus {
-    @apply bg-accent-strong;
+    @apply hover:bg-accent-strong;
+    @apply focus:bg-accent-strong;
 }
 .danger {
     @apply bg-red-500/15 text-red-300;
-}
-html[data-pointer] .danger:hover,
-html[data-pointer] .danger:focus {
-    @apply bg-red-500/30;
+    @apply hover:bg-red-500/30;
+    @apply focus:bg-red-500/30;
 }
 /* Space between an icon and its text: flex gap is unknown to Chrome 61. */
 button > * + *,
@@ -40,10 +33,8 @@ button > * + *,
     white-space: normal;
     color: inherit;
     text-align: inherit;
-}
-html[data-pointer] .bare:hover,
-html[data-pointer] .bare:focus {
-    background: none;
+    @apply hover:bg-transparent;
+    @apply focus:bg-transparent;
 }
 .bare > * + * {
     margin-left: 0;

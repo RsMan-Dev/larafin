@@ -1,10 +1,8 @@
 .drawer-entry {
     @apply flex items-center rounded-md px-4 py-2.5 text-sm text-soft outline-none transition-colors;
+    @apply hover:bg-veil/15 hover:text-fg;
+    @apply focus:bg-veil/15 focus:text-fg;
     min-width: 0;
-}
-html[data-pointer] .drawer-entry:hover,
-html[data-pointer] .drawer-entry:focus {
-    @apply bg-veil/15 text-fg;
 }
 .drawer-entry[aria-current='page'] {
     @apply font-semibold text-fg;

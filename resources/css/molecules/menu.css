@@ -1,8 +1,6 @@
 .menu-item {
     @apply flex w-full items-center justify-start rounded-lg bg-transparent px-4 py-3 text-left text-base font-normal text-soft transition-colors;
+    @apply hover:bg-veil/10 hover:text-fg;
+    @apply focus:bg-veil/10 focus:text-fg;
     outline: none;
-}
-html[data-pointer] .menu-item:hover,
-html[data-pointer] .menu-item:focus {
-    @apply bg-veil/10 text-fg;
 }
