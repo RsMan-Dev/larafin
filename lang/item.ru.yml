@@ -85,6 +85,9 @@ menu:
   select: Выбрать
   addToCollection: Добавить в коллекцию
   addToPlaylist: Добавить в плейлист
+  watchLater: "Посмотреть позже"
+  watchLaterList: "Посмотреть позже"
+  addedTo: "Добавлено в «{name}»"
   addFailed: Не удалось добавить.
   downloadAll: Скачать все
   download: Скачать

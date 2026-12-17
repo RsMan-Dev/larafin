@@ -4,7 +4,7 @@ import { downloadUrl, isItem, toggleFavorite, togglePlayed } from '../../../lib/
 import type { Entry } from '../../../lib/items';
 import { openEditor, type EditorKind } from '../Editors';
 import { player } from '../../../player/controller';
-import { addToCollection, addToPlaylist } from './AddTo';
+import { addToCollection, addToPlaylist, watchLater } from './AddTo';
 import type { MenuContext } from './commands';
 import { deleteItem } from './Delete';
 import { showMediaInfo } from './MediaInfo';
@@ -80,6 +80,8 @@ export async function runCommand(id: string, item: Entry, ctx: MenuContext): Pro
             return ctx.onRecord?.(), 'none';
         case 'addtocollection':
             return changed(await addToCollection([item]));
+        case 'watchlater':
+            return await watchLater(item), 'none';
         case 'addtoplaylist':
             return changed(await addToPlaylist([item]));
         case 'editplaylist':

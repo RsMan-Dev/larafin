@@ -83,6 +83,9 @@ menu:
   select: Auswählen
   addToCollection: Zu Sammlung hinzufügen
   addToPlaylist: Zu Wiedergabeliste hinzufügen
+  watchLater: "Später ansehen"
+  watchLaterList: "Später ansehen"
+  addedTo: "Zu „{name}“ hinzugefügt"
   addFailed: Das Hinzufügen ist fehlgeschlagen.
   downloadAll: Alle herunterladen
   download: Herunterladen

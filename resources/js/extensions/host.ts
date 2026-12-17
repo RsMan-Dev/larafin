@@ -39,7 +39,7 @@ toastBox.setAttribute('role', 'status');
 toastBox.setAttribute('aria-live', 'polite');
 let toastTimer = 0;
 /** A short message over the page, one at a time: a newer one replaces it and restarts the 4 s. */
-function toast(text: string, kind: 'info' | 'error' = 'info') {
+export function toast(text: string, kind: 'info' | 'error' = 'info') {
     if (!toastBox.isConnected) document.body.append(toastBox);
     clearTimeout(toastTimer);
     Object.assign(toastBox, { textContent: text, hidden: false });

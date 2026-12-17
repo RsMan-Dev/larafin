@@ -83,6 +83,9 @@ menu:
   select: Selecteren
   addToCollection: Toevoegen aan een collectie
   addToPlaylist: Toevoegen aan een afspeellijst
+  watchLater: "Later kijken"
+  watchLaterList: "Later kijken"
+  addedTo: "Toegevoegd aan “{name}”"
   addFailed: Toevoegen is mislukt.
   downloadAll: Alles downloaden
   download: Downloaden

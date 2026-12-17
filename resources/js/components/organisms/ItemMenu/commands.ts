@@ -23,9 +23,10 @@ export type MenuContext = {
 const NOT_COLLECTABLE = ['Genre', 'MusicGenre', 'Studio', 'UserView', 'CollectionFolder', 'Audio', 'Program', 'TvChannel', 'Photo', 'Book', 'BoxSet', 'Playlist', 'Person'];
 const NOT_LISTABLE = ['Genre', 'MusicGenre', 'Studio', 'UserView', 'CollectionFolder', 'Program', 'TvChannel', 'Photo', 'Book', 'Playlist', 'Person'];
 const IDENTIFY = ['Movie', 'Trailer', 'Series', 'BoxSet', 'Person', 'Book', 'MusicAlbum', 'MusicArtist', 'MusicVideo'];
+const WATCHABLE = ['Movie', 'Series', 'Season', 'Episode', 'MusicVideo', 'Video'];
 const FOLDER_DOWNLOAD = ['Season', 'Series', 'MusicAlbum', 'BoxSet'];
-const TOP = ['played', 'favorite'];
-const MORE = ['addtocollection', 'addtoplaylist', 'downloadall', 'download', 'copystreamurl', 'moremediainfo'];
+const TOP = ['played', 'favorite', 'watchlater', 'addtoplaylist'];
+const MORE = ['addtocollection', 'downloadall', 'download', 'copystreamurl', 'moremediainfo'];
 const ADMIN = ['edit', 'editimages', 'editsubtitles', 'editlyrics', 'identify', 'refresh', 'editplaylist', 'delete'];
 const groupOf = (id: string): Command['group'] => (TOP.includes(id) ? 'top' : MORE.includes(id) ? 'more' : ADMIN.includes(id) ? 'admin' : 'main');
 
@@ -49,6 +50,8 @@ export function getCommands(item: Entry, a: Access, ctx: MenuContext = {}): Comm
 
     add(hasUserData, 'played', t(played ? 'item.menu.markUnplayed' : 'item.menu.markPlayed'), played ? 'remove_done' : 'check');
     add(hasUserData, 'favorite', t(favorite ? 'item.menu.removeFavorite' : 'item.menu.addFavorite'), favorite ? 'favorite' : 'favorite_border');
+    add(hasUserData && WATCHABLE.includes(type), 'watchlater', t('item.menu.watchLater'), 'watch_later');
+    add(!NOT_LISTABLE.includes(type) && (folder || item.MediaType), 'addtoplaylist', t('item.menu.addToPlaylist'), 'playlist_add');
     add(playable && item.MediaType !== 'Photo', 'resume', t('common.play'), 'play_arrow');
     add(type === 'PhotoAlbum', 'slideshow', t('item.menu.slideshow'), 'slideshow');
     add(ctx.inList && playable && type !== 'Program' && type !== 'TvChannel', 'playallfromhere', t('item.menu.playFromHere'), 'playlist_play');
@@ -60,7 +63,6 @@ export function getCommands(item: Entry, a: Access, ctx: MenuContext = {}): Comm
     add(['Audio', 'MusicAlbum', 'MusicArtist', 'MusicGenre'].includes(type), 'instantmix', t('item.menu.instantMix'), 'explore');
     add(ctx.onSelect && !isLiveTv(item), 'multiselect', t('item.menu.select'), 'check_circle');
     add(a.collections && !NOT_COLLECTABLE.includes(type), 'addtocollection', t('item.menu.addToCollection'), 'add_box');
-    add(!NOT_LISTABLE.includes(type) && (folder || item.MediaType), 'addtoplaylist', t('item.menu.addToPlaylist'), 'playlist_add');
     add(downloadable && FOLDER_DOWNLOAD.includes(type), 'downloadall', t('item.menu.downloadAll'), 'file_download');
     add(downloadable && !folder && ['Video', 'Audio', 'Photo'].includes(item.MediaType ?? ''), 'download', t('item.menu.download'), 'file_download');
     add(downloadable && !folder && ['Video', 'Audio', 'Photo'].includes(item.MediaType ?? ''), 'copystreamurl', t('item.menu.copyStreamUrl'), 'link');

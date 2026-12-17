@@ -82,6 +82,9 @@ menu:
   select: 选择
   addToCollection: 添加到合集
   addToPlaylist: 添加到播放列表
+  watchLater: "稍后观看"
+  watchLaterList: "稍后观看"
+  addedTo: "已添加到“{name}”"
   addFailed: 添加失败。
   downloadAll: 全部下载
   download: 下载

@@ -83,6 +83,9 @@ menu:
   select: Seç
   addToCollection: Koleksiyona ekle
   addToPlaylist: Çalma listesine ekle
+  watchLater: "Daha sonra izle"
+  watchLaterList: "Daha sonra izle"
+  addedTo: "“{name}” listesine eklendi"
   addFailed: Ekleme başarısız oldu.
   downloadAll: Tümünü indir
   download: İndir

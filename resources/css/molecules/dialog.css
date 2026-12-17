@@ -38,6 +38,8 @@ dialog > h2 {
 }
 dialog > :not(h2):not(footer) {
     margin: 0.75rem 1.25rem;
+    /* A full-width field keeps inside the side margins. */
+    max-width: calc(100% - 2.5rem);
 }
 dialog > footer {
     display: flex;

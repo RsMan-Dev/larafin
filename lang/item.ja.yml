@@ -82,6 +82,9 @@ menu:
   select: 選択
   addToCollection: コレクションに追加
   addToPlaylist: プレイリストに追加
+  watchLater: "後で見る"
+  watchLaterList: "後で見る"
+  addedTo: "「{name}」に追加しました"
   addFailed: 追加に失敗しました。
   downloadAll: すべてダウンロード
   download: ダウンロード

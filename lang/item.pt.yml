@@ -84,6 +84,9 @@ menu:
   select: Selecionar
   addToCollection: Adicionar a uma coleção
   addToPlaylist: Adicionar a uma playlist
+  watchLater: "Ver mais tarde"
+  watchLaterList: "Ver mais tarde"
+  addedTo: "Adicionado a «{name}»"
   addFailed: Não foi possível adicionar.
   downloadAll: Baixar tudo
   download: Baixar
