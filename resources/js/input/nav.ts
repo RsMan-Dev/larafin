@@ -221,7 +221,12 @@ const aimAt = (el: HTMLElement) => {
     const view = frame instanceof Element ? { top: frame.getBoundingClientRect().top, h: frame.clientHeight, at: frame.scrollTop } : { top: 0, h: window.innerHeight, at: window.scrollY };
     const page = heading(frame);
     // The header goes back to the top; anything else is centred, as webOS's scrollIntoView left the top row half under the header.
-    const top = el.closest('header') ? 0 : view.at + r.top - view.top + r.height / 2 - view.h / 2;
+    // `data-nav-align="bottom"` puts the control at the foot of the screen instead: what stands above it stays in sight.
+    const top = el.closest('header')
+        ? 0
+        : el.dataset.navAlign === 'bottom'
+          ? Math.max(0, view.at + r.bottom - view.top - view.h + 24)
+          : view.at + r.top - view.top + r.height / 2 - view.h / 2;
     glideTo(frame, page.x, top);
 };
 

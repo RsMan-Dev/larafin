@@ -38,7 +38,7 @@ function slide(host, item, n, total) {
             el('p', { class: 'spotlight-overview' }, item.Overview || ''),
             el('div', { class: 'spotlight-actions' },
                 link(host, `/web/items/${item.Id}/play`, host.t('play'), { class: 'btn spotlight-play', tabindex: '-1', 'data-nav': undefined, 'data-ticks': item.UserData && item.UserData.PlaybackPositionTicks, 'data-media': item.MediaType }),
-                link(host, `/web/items/${item.Id}`, host.t('details'), { class: 'btn spotlight-details' })))));
+                link(host, `/web/items/${item.Id}`, host.t('details'), { class: 'btn spotlight-details', 'data-nav-align': 'bottom' })))));
 }
 
 export default function (host) {
