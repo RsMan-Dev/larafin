@@ -341,9 +341,12 @@ let pressed = false;
 window.addEventListener('keydown', () => (pressed = true), true);
 // The cursor answers the arrows (a remote's or a keyboard's) only; a mouse or a finger drives the page as anywhere else:
 // `data-pointer` hides the ring and the focus outline until the next arrow (Chrome 61 has no :focus-visible).
-const pointing = () => (document.documentElement.dataset.pointer = '');
-window.addEventListener('keydown', (e) => e.key in DIRS && delete document.documentElement.dataset.pointer, true);
+// `data-keys`: the arrows hold the page, the mouse is ignored there (shell.css) until it moves.
+const flags = document.documentElement.dataset;
+const pointing = () => ((flags.pointer = ''), delete flags.keys);
+window.addEventListener('keydown', (e) => e.key in DIRS && (delete flags.pointer, (flags.keys = '')), true);
 window.addEventListener('pointerdown', () => ((pressed = true), pointing()), true);
+window.addEventListener('wheel', pointing, { capture: true, passive: true });
 // A move without displacement (a layout change under a still mouse) is not the mouse taking over.
 window.addEventListener('pointermove', (e) => (e.movementX || e.movementY) && pointing(), { capture: true, passive: true });
 let navPath = '';

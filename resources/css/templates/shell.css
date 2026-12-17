@@ -20,6 +20,10 @@
 .shell-drawer {
     overflow-x: hidden;
 }
+/* With the arrows, a mouse left still over the page must not hover what scrolls under it (input/nav.ts). */
+html[data-keys] .shell-main {
+    pointer-events: none;
+}
 /* Push drawer: the page slides aside by the drawer's width (w-80, at most 85vw), under the veil. */
 .shell-main {
     transition: transform 240ms ease-out;
