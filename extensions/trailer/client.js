@@ -440,7 +440,10 @@ function hover(host, root, item, find, embed) {
             requestAnimationFrame(track);
         });
     };
-    const enter = () => {
+    // A pointer left still over the page meets new cards as it scrolls: with the arrows, only the focus counts.
+    const pointing = () => document.documentElement.hasAttribute('data-pointer');
+    const enter = (e) => {
+        if (e.type === 'mouseenter' && !pointing()) return;
         live = true;
         clearTimeout(timer);
         // A card only passed over starts nothing: yt-dlp runs for the cards the user stops on.
@@ -448,6 +451,8 @@ function hover(host, root, item, find, embed) {
     };
     const leave = (e) => {
         if (root.contains(e.relatedTarget)) return;
+        // The trailer stays while the focus or the pointer is still on the card.
+        if (e.type === 'mouseleave' ? root.contains(document.activeElement) : pointing() && root.matches(':hover')) return;
         live = false;
         clearTimeout(timer);
         unplay();
