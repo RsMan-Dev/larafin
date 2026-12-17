@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 /// What larafin sends a hook of an item: its name, numbers and provider ids.
@@ -49,7 +49,7 @@ pub struct Named {
     pub name: Option<String>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 pub struct Rating {
     pub average: Option<f64>,
 }
@@ -62,7 +62,7 @@ pub struct Season {
     pub premiere_date: Option<String>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 pub struct Episode {
     pub season: Option<i64>,
     pub number: Option<i64>,

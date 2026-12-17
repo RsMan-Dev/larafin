@@ -44,9 +44,18 @@ pub fn seasons(id: u64) -> Result<Vec<Season>, String> {
 }
 
 /// The episode of a number, from the show's list: one call a show, not one an episode, so a series refresh stays under TVmaze's rate.
+/// Only the fields read are kept, an hour: enough for the refresh pass that asks every episode, not a store of TVmaze.
 pub fn episode(id: u64, season: i64, number: i64) -> Result<Option<Episode>, String> {
-    let body = cached(&format!("episodes:{id}"), &format!("/shows/{id}/episodes"))?;
-    let episodes: Vec<Episode> = body.map(|body| parse(&body)).transpose()?.unwrap_or_default();
+    let key = format!("episodes:{id}");
+    let episodes: Vec<Episode> = match host::cache_get(&key) {
+        Some(text) => parse(text.as_bytes())?,
+        None => {
+            let Some(body) = get(&format!("/shows/{id}/episodes"))? else { return Ok(None) };
+            let episodes: Vec<Episode> = parse(&body)?;
+            host::cache_put(&key, &serde_json::to_string(&episodes).map_err(|e| e.to_string())?, HOUR);
+            episodes
+        }
+    };
     Ok(episodes.into_iter().find(|episode| episode.season == Some(season) && episode.number == Some(number)))
 }
 
