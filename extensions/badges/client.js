@@ -1,8 +1,8 @@
 // Each family is its own module, imported only once its setting is on.
 const FAMILIES = [
-    // First: the status leads the top left corner.
-    ['status', () => import('./status.js')],
+    // First: the quality leads the top left corner.
     ['quality', () => import('./quality.js')],
+    ['status', () => import('./status.js')],
     ['languages', () => import('./languages.js')],
     ['genres', () => import('./genres.js')],
     ['ratings', () => import('./ratings.js')],

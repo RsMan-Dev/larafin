@@ -19,7 +19,8 @@ function text(item, settings, t) {
 
 export default {
     key: 'status',
-    corner: 'tl',
+    // Bottom centre, cut into the poster's lower edge (style.css).
+    corner: 'bc',
     fields: ['DateCreated', 'PremiereDate', 'Status', 'UserData'],
     types: ['Movie', 'Series', 'Season', 'Episode'],
     chips(item, settings, { host }) {

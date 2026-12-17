@@ -1,5 +1,6 @@
 .badges-corner {
     position: absolute;
+    max-width: calc(100% - 1rem);
     display: flex;
     flex-direction: column;
     align-items: flex-start;
@@ -9,17 +10,23 @@
 .badges-corner > * + * { margin-top: 4px; }
 .badges-tl { top: 0.5rem; left: 0.5rem; }
 .badges-tr { top: 0.5rem; right: 0.5rem; align-items: flex-end; }
-/* Above the progress bar of a resumed item. */
-.badges-bl { bottom: 0.6rem; left: 0.5rem; justify-content: flex-end; }
-.badges-br { bottom: 0.6rem; right: 0.5rem; align-items: flex-end; justify-content: flex-end; }
+.badges-bl { bottom: 0.5rem; left: 0.5rem; justify-content: flex-end; }
+.badges-br { bottom: 0.5rem; right: 0.5rem; align-items: flex-end; justify-content: flex-end; }
+/* Padded so the overflow keeps the status's shoulders. */
+.badges-bc { bottom: 0; left: 50%; padding: 0 0.6rem; align-items: center; transform: translateX(-50%); }
+/* A resumed card's floating bar (card.css) comes first: what sits at the bottom moves above it. */
+.card-progress ~ * .badges-bl, .card-progress ~ * .badges-br { bottom: 1.1rem; }
+.card-progress ~ * .badges-bc { bottom: 1.1rem; }
 
-.badge-quality-row { display: flex; gap: 3px; }
+.badge-quality-row { display: flex; }
+/* Margins, not flex gap: the TV WebView (Chrome 61) has no gap in flex. */
+.badge-quality-row > * + * { margin-left: 3px; }
 
 /* One sober look for every chip: dark translucent pill, light text, no colour coding. */
 .badge-quality, .badge-status, .badge-playback, .badge-chip {
     padding: 0 0.45rem;
     border-radius: 999px;
-    background: rgba(10, 10, 12, 0.6);
+    background: rgba(12, 14, 18, 0.62);
     color: rgba(255, 255, 255, 0.88);
     font-size: 0.6rem;
     font-weight: 600;
@@ -28,13 +35,29 @@
     white-space: nowrap;
 }
 .badge-quality { font-weight: 500; text-transform: uppercase; }
-/* The status is the one chip meant to be noticed: the palette's accent. */
+/* The status is cut into the poster's lower edge: a tab of the page's colour with concave shoulders, the accent as its text. */
 .badge-status {
-    background: rgb(var(--c-accent));
-    color: rgb(var(--c-on-accent));
-    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+    position: relative;
+    padding: 0.1rem 0.7rem 0;
+    border-radius: 0.6rem 0.6rem 0 0;
+    background: rgb(var(--c-ink));
+    color: rgb(var(--c-accent));
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
 }
-.badge-playback { background: rgba(10, 10, 12, 0.6); }
+.badge-status::before, .badge-status::after {
+    content: '';
+    position: absolute;
+    bottom: 0;
+    width: 0.6rem;
+    height: 0.6rem;
+}
+.badge-status::before { left: -0.6rem; background: radial-gradient(circle at 0 0, transparent 0.6rem, rgb(var(--c-ink)) calc(0.6rem + 0.5px)); }
+.badge-status::after { right: -0.6rem; background: radial-gradient(circle at 100% 0, transparent 0.6rem, rgb(var(--c-ink)) calc(0.6rem + 0.5px)); }
+/* Over a resume bar the edge is taken: a floating accent pill instead. */
+.card-progress ~ * .badge-status { padding-top: 0; border-radius: 999px; background: rgb(var(--c-accent)); color: rgb(var(--c-on-accent)); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35); }
+.card-progress ~ * .badge-status::before, .card-progress ~ * .badge-status::after { display: none; }
+.badge-playback { background: rgba(12, 14, 18, 0.62); }
 
 .badge-chip {
     display: inline-block;

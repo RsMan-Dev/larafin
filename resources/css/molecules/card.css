@@ -165,3 +165,24 @@ html[data-layout='tv'] .group:focus-within .poster {
 .card-pop-media > .card-pop-bg.ready {
     opacity: 1;
 }
+
+/* The resume bar floats over the picture: frosted glass where the device blurs, a tinted grey elsewhere and on TV. */
+.card-progress {
+    position: absolute;
+    right: 0.5rem;
+    bottom: 0.5rem;
+    left: 0.5rem;
+    height: 0.3rem;
+    overflow: hidden;
+    border-radius: 999px;
+    background: rgba(var(--c-raised), 0.85);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+}
+.card-progress > div { height: 100%; border-radius: 999px; background: rgba(255, 255, 255, 0.92); }
+@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+    html:not([data-layout='tv']) .card-progress {
+        background: rgba(255, 255, 255, 0.2);
+        -webkit-backdrop-filter: blur(8px) saturate(1.4);
+        backdrop-filter: blur(8px) saturate(1.4);
+    }
+}

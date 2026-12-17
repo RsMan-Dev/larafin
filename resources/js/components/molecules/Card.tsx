@@ -247,12 +247,13 @@ export default function Card(props: {
                     {/* Over the picture, under the badges: an extension may play a preview there. */}
                     <Slot name="card.media" ctx={props.item} class="absolute inset-0" />
                     {/* The whole picture, clicks passing through: each extension places its badges in the corner it wants. They give way to the hover actions. */}
-                    <Slot name="card.badges" ctx={props.item} class="pointer-events-none absolute inset-0 transition-opacity [@media(hover:hover)]:group-hover:opacity-0" />
+                    {/* Before the badges: they read it (card.css) to lift what sits at the bottom above it. */}
                     {pct() > 0 && pct() < 100 && (
-                        <div class="absolute inset-x-0 bottom-0 h-1 bg-black/50">
-                            <div class="h-full bg-soft" style={{ width: `${pct()}%` }} />
+                        <div class="card-progress">
+                            <div style={{ width: `${pct()}%` }} />
                         </div>
                     )}
+                    <Slot name="card.badges" ctx={props.item} class="pointer-events-none absolute inset-0 transition-opacity [@media(hover:hover)]:group-hover:opacity-0" />
                     {active() && <Icon name={has(props.item.Id) ? 'check_circle' : 'radio_button_unchecked'} class="absolute top-2 left-2 text-white" />}
                 </div>
                     {/* Outside the clipped frame, to follow an open panel (card.css). A remote has no hover: on TV these never show, and every card would build, style and offer them to the arrows for nothing. */}

@@ -1,4 +1,4 @@
-// Quality chips: resolution, source, range, special, codec, audio, edition and the optional rows.
+// Quality chips: one for the picture (resolution and range), one for the sound (channels and codec), then the optional ones.
 // Pure label functions are exported for the test; nothing here touches `document` until `chips` runs.
 
 const RES = [
@@ -10,15 +10,10 @@ const RES = [
     [(w, h) => h >= 528, '576p'],
     [(w, h) => h >= 400 || w >= 640, '480p'],
 ];
-const RES_CLASS = {
-    '8K': 'q-8k', '4K': 'q-4k', '1440p': 'q-1440p', '1080p': 'q-1080p', '720p': 'q-720p',
-    '576p': 'q-576p', '480p': 'q-480p', 'LOW-RES': 'q-lowres',
-};
 const SOURCES = [
     ['remux', 'REMUX'], ['bluray|blu-ray|bdrip|brrip', 'BluRay'], ['web-dl|webrip|web', 'WEB'], ['hddvd', 'HD DVD'],
     ['dvdrip|dvd', 'DVD'], ['vhs', 'VHS'], ['hdtv', 'HDTV'], ['sdtv|pdtv', 'SDTV'],
 ];
-const SOURCE_CLASS = { REMUX: 'q-remux', BluRay: 'q-bluray', WEB: 'q-web', DVD: 'q-dvd' };
 const EDITIONS = [
     ['director.?s.?cut', "Director's Cut"], ['extended', 'Extended'], ['unrated', 'Unrated'], ['theatrical', 'Theatrical'],
     ['remastered', 'Remastered'], ['criterion', 'Criterion'], ['uncut', 'Uncut'], ['final.?cut', 'Final Cut'],
@@ -79,14 +74,19 @@ export function audio(streams) {
     return [codecLabel(best), CHANNELS[best.Channels] || ''].filter(Boolean).join(' ');
 }
 
-function audioClass(label) {
-    if (/ATMOS/.test(label)) return 'q-atmos';
-    if (/DTS-X/.test(label)) return 'q-dtsx';
-    if (/^DTS/.test(label)) return 'q-dts';
-    if (/^Dolby/.test(label)) return 'q-dd';
-    if (/TRUEHD/.test(label)) return 'q-truehd';
-    if (/PCM|FLAC/.test(label)) return 'q-pcm';
-    return 'q-channels';
+const SHORT_RANGE = { 'Dolby Vision': 'DV' };
+const SHORT_AUDIO = {
+    'TRUEHD ATMOS': 'Atmos', 'DD+ ATMOS': 'Atmos', ATMOS: 'Atmos', 'DTS-X': 'DTS:X', TRUEHD: 'TrueHD',
+    'Dolby Digital+': 'DD+', 'Dolby Digital': 'DD', 'DTS-HD HRA': 'DTS-HD',
+};
+
+/** The sound in one tag, channels first: "5.1 DD+", "7.1 Atmos", "2.0". */
+export function sound(streams) {
+    const best = audio(streams);
+    if (!best) return '';
+    const channels = best.match(/\d\.\d$/);
+    const codec = best.replace(/ ?\d\.\d$/, '');
+    return [channels && channels[0], SHORT_AUDIO[codec] || codec].filter(Boolean).join(' ');
 }
 
 function runtime(item) {
@@ -115,32 +115,26 @@ export function labels(item, settings, series, t) {
     const file = source.Path || item.Path || item.Name || '';
     const out = [];
     const add = (text, cls) => { if (text) out.push({ text, cls }); };
-    if (video && settings.quality_resolution) {
-        const r = resolution(video);
-        add(r === 'LOW-RES' ? t('quality.lowRes') : r, RES_CLASS[r.replace(/i$/, 'p')]);
+    // The picture in one tag: "4K DV", "1080p HDR10", "720p".
+    if (video && (settings.quality_resolution || settings.quality_range)) {
+        const r = settings.quality_resolution ? resolution(video) : '';
+        const hdr = settings.quality_range ? range(video) : '';
+        const shown = hdr === 'SDR' && settings.quality_hide_sdr ? '' : SHORT_RANGE[hdr] || hdr;
+        add([r === 'LOW-RES' ? t('quality.lowRes') : r, shown].filter(Boolean).join(' '), 'q-picture');
     }
+    if (settings.quality_audio) add(sound(streams), 'q-sound');
     if (settings.quality_source) {
         const hit = SOURCES.find(([p]) => has(file, p));
-        if (hit) add(hit[1], SOURCE_CLASS[hit[1]] || 'q-other');
-    }
-    if (video && settings.quality_range) {
-        const r = range(video);
-        if (r && !(r === 'SDR' && settings.quality_hide_sdr)) {
-            add(r, r === 'Dolby Vision' ? 'q-dv' : r === 'SDR' ? 'q-sdr' : 'q-hdr');
-        }
+        if (hit) add(hit[1], 'q-other');
     }
     if (settings.quality_special) {
-        if (/imax/i.test(file.replace(/non-?imax/gi, ''))) add('IMAX', 'q-imax');
-        else if (video && video.Video3DFormat) add('3D', 'q-3d');
+        if (/imax/i.test(file.replace(/non-?imax/gi, ''))) add('IMAX', 'q-other');
+        else if (video && video.Video3DFormat) add('3D', 'q-other');
     }
     if (video && settings.quality_codec) add(CODECS[(video.Codec || '').toLowerCase()] || (video.Codec || '').toUpperCase(), 'q-other');
-    if (settings.quality_audio) {
-        const a = audio(streams);
-        add(a, audioClass(a));
-    }
     if (settings.quality_edition) {
         const hit = EDITIONS.find(([p]) => has(file, p));
-        if (hit) add(hit[1], 'q-edition');
+        if (hit) add(hit[1], 'q-other');
     }
     if (video && settings.quality_runtime) add(runtime(item), 'q-other');
     if (video && settings.quality_aspect) add(aspect(video), 'q-other');
@@ -154,7 +148,7 @@ const chip = (text, cls) => Object.assign(document.createElement('span'), { clas
 
 export default {
     key: 'quality',
-    corner: 'br',
+    corner: 'tl',
     fields: ['MediaStreams', 'MediaSources'],
     types: ['Movie', 'Episode', 'Video', 'MusicVideo', 'Series', 'Season'],
     episode: true,
