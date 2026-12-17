@@ -10,8 +10,8 @@ pub fn digest(message: &[u8]) -> [u8; 16] {
         data.push(0);
     }
     data.extend_from_slice(&(message.len() as u64).wrapping_mul(8).to_le_bytes());
-    for block in data.chunks_exact(64) {
-        let words: Vec<u32> = block.chunks_exact(4).map(|w| u32::from_le_bytes([w[0], w[1], w[2], w[3]])).collect();
+    for block in data.as_chunks::<64>().0 {
+        let words: Vec<u32> = block.as_chunks::<4>().0.iter().map(|w| u32::from_le_bytes(*w)).collect();
         let [mut a, mut b, mut c, mut d] = state;
         for i in 0..64 {
             let (mixed, index) = match i / 16 {
@@ -32,8 +32,8 @@ pub fn digest(message: &[u8]) -> [u8; 16] {
         }
     }
     let mut out = [0u8; 16];
-    for (chunk, s) in out.chunks_exact_mut(4).zip(state) {
-        chunk.copy_from_slice(&s.to_le_bytes());
+    for (chunk, s) in out.as_chunks_mut::<4>().0.iter_mut().zip(state) {
+        *chunk = s.to_le_bytes();
     }
     out
 }

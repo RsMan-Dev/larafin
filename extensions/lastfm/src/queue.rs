@@ -95,7 +95,7 @@ fn one_by_one(entries: &[(String, Scrobble)], send: impl Fn(&Scrobble) -> Result
 /// Sends a user's queue, oldest first. A network failure keeps the rest queued; a revoked session unlinks the account;
 /// a refusal by Last.fm drops its batch, or only its refused scrobbles when the batch has more than one.
 fn flush(settings: &Settings, user: &str, session: &str) -> Result<(), String> {
-    let send = |batch: &[Scrobble]| api::call(settings, "track.scrobble", scrobble::params(batch), Some(session)).map(drop);
+    let send = |batch: &[Scrobble]| api::call(settings, "track.scrobble", scrobble::params(batch), Some(session)).map(|answer| scrobble::log_ignored(&answer));
     send_batches(user, |entries| {
         let batch: Vec<Scrobble> = entries.iter().map(|(_, s)| s.clone()).collect();
         match send(&batch) {
@@ -130,7 +130,7 @@ mod host {
     use larafin_sdk::LogLevel;
 
     thread_local! {
-        static KV: RefCell<BTreeMap<String, Vec<u8>>> = RefCell::new(BTreeMap::new());
+        static KV: RefCell<BTreeMap<String, Vec<u8>>> = const { RefCell::new(BTreeMap::new()) };
     }
 
     pub fn get(key: &str) -> Option<Vec<u8>> {

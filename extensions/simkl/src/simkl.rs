@@ -8,7 +8,7 @@ use serde_json::Value;
 
 const API: &str = "https://api.simkl.com";
 const APP: &str = concat!("app-name=larafin&app-version=", env!("CARGO_PKG_VERSION"));
-const USER_AGENT: &str = concat!("larafin/", env!("CARGO_PKG_VERSION"));
+const USER_AGENT: &str = concat!("larafin/", env!("CARGO_PKG_VERSION"), " (https://github.com/RsMan-Dev/larafin)");
 
 #[derive(Deserialize, Default)]
 #[serde(default)]

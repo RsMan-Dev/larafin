@@ -11,6 +11,7 @@ use crate::md5;
 
 const API: &str = "https://ws.audioscrobbler.com/2.0/";
 const AUTH: &str = "https://www.last.fm/api/auth/";
+const USER_AGENT: &str = concat!("larafin/", env!("CARGO_PKG_VERSION"), " (https://github.com/RsMan-Dev/larafin)");
 
 #[derive(Deserialize, Default)]
 #[serde(default)]
@@ -57,6 +58,12 @@ pub fn sign(params: &BTreeMap<String, String>, secret: &str) -> String {
 
 /// A signed call of `method` with `params`, as `session`'s user when given; its JSON answer, or why it failed.
 pub fn call(settings: &Settings, method: &str, params: Vec<(String, String)>, session: Option<&str>) -> Result<Value, Failure> {
+    let answer = host::fetch(&request(settings, method, params, session)).map_err(Failure::Unreachable)?;
+    reply(answer.status, &answer.body)
+}
+
+/// The signed form of a call, posted with the agent Last.fm asks every client to name itself with.
+fn request(settings: &Settings, method: &str, params: Vec<(String, String)>, session: Option<&str>) -> Request {
     let mut signed: BTreeMap<String, String> = params.into_iter().collect();
     signed.insert("api_key".into(), settings.api_key.clone());
     signed.insert("method".into(), method.into());
@@ -66,11 +73,10 @@ pub fn call(settings: &Settings, method: &str, params: Vec<(String, String)>, se
     let mut form: Vec<String> = signed.iter().map(|(k, v)| format!("{}={}", larafin_sdk::encode(k), larafin_sdk::encode(v))).collect();
     form.push(format!("api_sig={}", sign(&signed, &settings.shared_secret)));
     form.push("format=json".into());
-    let mut request = Request::get(API).with_header("content-type", "application/x-www-form-urlencoded");
+    let mut request = Request::get(API).with_header("content-type", "application/x-www-form-urlencoded").with_header("user-agent", USER_AGENT);
     request.method = "POST".into();
     request.body = form.join("&").into_bytes();
-    let answer = host::fetch(&request).map_err(Failure::Unreachable)?;
-    reply(answer.status, &answer.body)
+    request
 }
 
 /// Last.fm's answer by its `error` code, else its HTTP status: 9 unlinks, 11, 16, 29 and 5xx may be sent again.
@@ -119,6 +125,16 @@ mod tests {
         assert!(matches!(reply(502, b""), Err(Failure::Unreachable(_))));
         assert!(matches!(reply(404, b""), Err(Failure::Refused(_))));
         assert!(reply(200, br#"{"ok":1}"#).is_ok());
+    }
+
+    #[test]
+    fn every_call_names_its_agent_and_is_posted_signed() {
+        let settings = Settings { api_key: "k1".into(), shared_secret: "s".into() };
+        let request = request(&settings, "track.scrobble", vec![("artist".into(), "A".into())], Some("sk1"));
+        assert!(request.headers.iter().any(|(n, v)| n == "user-agent" && v == USER_AGENT));
+        let body = String::from_utf8(request.body).unwrap();
+        assert!(body.contains("method=track.scrobble") && body.contains("sk=sk1"));
+        assert!(body.ends_with("&format=json"));
     }
 
     #[test]

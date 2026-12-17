@@ -6,6 +6,7 @@ use larafin_sdk::{Request, host};
 use serde_json::{Value, json};
 
 const API: &str = "https://api.listenbrainz.org/1";
+const USER_AGENT: &str = concat!("larafin/", env!("CARGO_PKG_VERSION"), " (https://github.com/RsMan-Dev/larafin)");
 
 /// Why a call failed: `Retry` when it may be sent again, `Revoked` when the token no longer works.
 #[derive(Debug)]
@@ -40,9 +41,13 @@ pub fn answer(status: u16, body: &[u8]) -> Result<Value, Failure> {
     }
 }
 
+/// The request with the user's token, and the agent ListenBrainz asks every client to name itself with.
+fn signed(request: Request, token: &str) -> Request {
+    request.with_header("Authorization", &format!("Token {token}")).with_header("user-agent", USER_AGENT)
+}
+
 fn call(request: Request, token: &str) -> Result<Value, Failure> {
-    let request = request.with_header("Authorization", &format!("Token {token}"));
-    let sent = host::fetch(&request).map_err(Failure::Retry)?;
+    let sent = host::fetch(&signed(request, token)).map_err(Failure::Retry)?;
     answer(sent.status, &sent.body)
 }
 
@@ -68,5 +73,12 @@ mod tests {
         assert!(matches!(answer(503, b""), Err(Failure::Retry(_))));
         assert!(matches!(answer(400, b""), Err(Failure::Failed(_))));
         assert_eq!(answer(200, br#"{"valid":true}"#).unwrap()["valid"], true);
+    }
+
+    #[test]
+    fn every_call_names_its_agent_and_carries_the_token() {
+        let request = signed(Request::get(&format!("{API}/validate-token")), "t1");
+        assert!(request.headers.iter().any(|(n, v)| n == "user-agent" && v == USER_AGENT));
+        assert!(request.headers.iter().any(|(n, v)| n == "Authorization" && v == "Token t1"));
     }
 }

@@ -29,10 +29,8 @@ fn sync_user(settings: &Settings, user: &str, link: &Link) -> Result<(), String>
     let loved = loved_tracks(settings, &link.name)?;
     for item in jellyfin::list(user, "IncludeItemTypes=Audio")? {
         let Some(artist) = item.artist() else { continue };
-        if loved.contains(&key(artist, &item.name)) {
-            if let Err(e) = jellyfin::favorite(user, &item.id) {
-                host::log(LogLevel::Warn, &format!("favorite: {e}"));
-            }
+        if loved.contains(&key(artist, &item.name)) && let Err(e) = jellyfin::favorite(user, &item.id) {
+            host::log(LogLevel::Warn, &format!("favorite: {e}"));
         }
     }
     Ok(())

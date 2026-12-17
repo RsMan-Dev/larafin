@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 
 const API: &str = "https://api.trakt.tv";
-const USER_AGENT: &str = concat!("larafin/", env!("CARGO_PKG_VERSION"));
+const USER_AGENT: &str = concat!("larafin/", env!("CARGO_PKG_VERSION"), " (https://github.com/RsMan-Dev/larafin)");
 const REDIRECT: &str = "urn:ietf:wg:oauth:2.0:oob";
 /// A token is renewed this many seconds before it expires.
 const MARGIN: u64 = 300;
