@@ -426,6 +426,30 @@ async fn round_trips_channel_likes(_app: Application) -> laravel::Result<()> {
     Ok(())
 }
 
+/// A rating of 7 reaches Jellyfin's `Rating` (and `Likes`, as 7 is at least 6.5) and comes back as 7.
+#[laravel::test(app = jellyfin_app)]
+async fn round_trips_the_rating(_app: Application) -> laravel::Result<()> {
+    db::connection("jellyfin")?.query(include_str!("fixtures/jellyfin.sql")).unprepared().await?;
+    let config = std::env::temp_dir().join(format!("jellyfin-rating-config-{}", std::process::id()));
+    std::fs::create_dir_all(config.join("root/default/Films"))?;
+    std::fs::write(config.join("root/default/Films/options.xml"), "<LibraryOptions><PathInfos><PathInfo><Path>/media/movies</Path></PathInfo></PathInfos></LibraryOptions>")?;
+    run(&config, &config.join("config")).await?;
+
+    db::table("user_item").update(db::values! { rating: 7.0_f64 }).await?;
+    app::jellyfin::export::run().await?;
+    let data = db::table("UserData").connection("jellyfin");
+    let ratings: Vec<Option<f64>> = data.clone().filter(col("Rating").is_not_null()).pluck("Rating").await?;
+    assert!(!ratings.is_empty() && ratings.iter().all(|r| *r == Some(7.0)), "the rating reaches Jellyfin: {ratings:?}");
+    let likes: Vec<Option<bool>> = data.filter(col("Rating").is_not_null()).pluck("Likes").await?;
+    assert!(likes.iter().all(|l| *l == Some(true)), "a 7 is a like: {likes:?}");
+
+    run(&config, &config.join("config")).await?;
+    std::fs::remove_dir_all(&config)?;
+    let back: Vec<Option<f64>> = db::table("user_item").pluck("rating").await?;
+    assert!(!back.is_empty() && back.iter().all(|r| *r == Some(7.0)), "the rating comes back from Jellyfin: {back:?}");
+    Ok(())
+}
+
 /// The images Jellyfin keeps by name under `metadata/Genre/<folder>` come over to our disk at the same paths.
 #[laravel::test(app = jellyfin_app)]
 async fn copies_the_images_kept_by_name(_app: Application) -> laravel::Result<()> {

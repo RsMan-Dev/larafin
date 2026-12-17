@@ -25,6 +25,7 @@ struct UserDataRow {
     Played: bool,
     SubtitleStreamIndex: Option<i32>,
     Likes: Option<bool>,
+    Rating: Option<f64>,
 }
 
 /// Favorites on persons, studios and genres, one per user and name. Jellyfin keys them by item, we by name id: a person
@@ -65,9 +66,12 @@ pub(super) async fn user_items(ids: &HashSet<Uuid>, users: &HashSet<Uuid>) -> la
     Ok(latest
         .into_values()
         .map(|d| {
+            let rating = d.Rating.or(d.Likes.map(|likes| if likes { 10.0 } else { 1.0 }));
             values! {
                 user_id: d.UserId,
                 item_id: d.ItemId,
+                rating: rating,
+                likes: rating.map(|r| r >= 6.5),
                 played: d.Played,
                 play_count: d.PlayCount,
                 position_ms: d.PlaybackPositionTicks / 10_000,

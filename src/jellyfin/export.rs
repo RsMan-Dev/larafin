@@ -64,6 +64,8 @@ async fn write() -> laravel::Result<Counts> {
             LastPlayedDate: row.last_played_at.map(date),
             AudioStreamIndex: row.audio_stream_index,
             SubtitleStreamIndex: row.subtitle_stream_index,
+            Rating: row.rating,
+            Likes: row.rating.map(|r| r >= 6.5),
         };
         // Jellyfin may hold several keys per item (provider ids); every one gets our state.
         let rows = jellyfin("UserData").filter(col("ItemId").eq(item) & col("UserId").eq(user));
