@@ -88,7 +88,7 @@ function Detail(props: { id: string; sent?: Sent }) {
         <Show when={!item.error && item()} fallback={<p class="text-muted">{item.error ? String(item.error) : t('common.loading')}</p>}>
             {(it) => (
                 <>
-                    <div class="fixed inset-0 -z-10 bg-gradient-to-b from-ink/60 to-ink" />
+                    <div class="fixed inset-0 -z-10 backdrop-veil" />
                     <Alert text={error()} />
                     <div class="relative -mt-22">
                         <Show when={backdrop(it())}>

@@ -25,3 +25,7 @@
     -webkit-mask: url('../../images/fade-half.svg') 0 0 / 100% 100%;
     mask: url('../../images/fade-half.svg') 0 0 / 100% 100%;
 }
+/* The detail page's veil over its backdrop: darker downwards, eased like the fades above. */
+.backdrop-veil {
+    background: linear-gradient(180deg, rgba(var(--c-ink), 0.600) 0.0%, rgba(var(--c-ink), 0.608) 8.3%, rgba(var(--c-ink), 0.630) 16.7%, rgba(var(--c-ink), 0.662) 25.0%, rgba(var(--c-ink), 0.704) 33.3%, rgba(var(--c-ink), 0.750) 41.7%, rgba(var(--c-ink), 0.800) 50.0%, rgba(var(--c-ink), 0.850) 58.3%, rgba(var(--c-ink), 0.896) 66.7%, rgba(var(--c-ink), 0.938) 75.0%, rgba(var(--c-ink), 0.970) 83.3%, rgba(var(--c-ink), 0.992) 91.7%, rgba(var(--c-ink), 1.000) 100.0%);
+}
