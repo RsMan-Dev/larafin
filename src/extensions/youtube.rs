@@ -1,39 +1,44 @@
-//! YouTube videos for the extensions with the `youtube` permission: each is downloaded once, 720p H.264 at most with its
-//! sound, and kept as one MP4 under the transcode dir; the oldest go past `MAX_BYTES`. YouTube's own API first (a second),
-//! then the latest yt-dlp when it fails (a few seconds), then the client's embed when both do.
+//! YouTube videos for the extensions with the `youtube` permission, streamed and never kept: their two tracks (720p H.264
+//! at most, and its sound) are relayed range by range as the client's MediaSource asks, googlevideo's addresses holding
+//! for this server only. YouTube's own API gives the tracks (a fraction of a second), the latest yt-dlp when it fails, the
+//! client's embed when both do.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::time::{Duration, SystemTime};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
+use serde_json::Value;
+
+use super::innertube::{self, Track};
 
 use crate::config::transcoding::Transcoding;
 
 const FOLDER: &str = "youtube";
 /// A video YouTube says is gone is tried again after a day: it may come back. Until then it is missing.
 const RETRY: Duration = Duration::from_secs(86_400);
-/// One yt-dlp could not fetch for another reason is left to the embed for an hour only: YouTube's refusals pass.
-const FAILED_RETRY: Duration = Duration::from_secs(3_600);
 /// A search yt-dlp could not run (rate limit, network) is tried again within the hour.
 const SEARCH_ERROR_RETRY: Duration = Duration::from_secs(3_600);
-const MAX_BYTES: u64 = 2 << 30;
+/// googlevideo's addresses last hours: the tracks found are kept in memory well within that.
+const TRACKS_AGE: Duration = Duration::from_secs(3_600);
 const TIMEOUT: Duration = Duration::from_secs(120);
-/// Merging the two streams copies them: no encoding, a fraction of a second of CPU.
-const FORMAT: &str = "bv*[height<=720][vcodec^=avc1]+ba[ext=m4a]/b[ext=mp4][height<=720]";
+/// Two tracks MediaSource takes: fragmented MP4, H.264 and AAC.
+const FORMAT: &str = "bv*[height<=720][vcodec^=avc1][ext=mp4]+ba[ext=m4a]";
 
 /// One yt-dlp at a time for the whole server: cards passed over in a row would otherwise start a burst YouTube rate-limits.
 static TURN: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
-/// Two downloads through YouTube's API at once: each is a second or so.
-static NATIVE: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
 /// The waits before each of the three new tries when YouTube rate-limits yt-dlp; the turn is kept meanwhile, so the others wait too.
 const BACKOFF: [Duration; 3] = [Duration::from_secs(5), Duration::from_secs(15), Duration::from_secs(45)];
 
-pub enum Video {
-    Ready(PathBuf),
-    Coming,
-    /// yt-dlp could not fetch it within the day: the embed plays it.
-    Failed,
-    Missing,
+/// A trailer's video and audio tracks.
+#[derive(Clone)]
+pub struct Tracks {
+    pub video: Track,
+    pub audio: Track,
 }
+
+static TRACKS: Mutex<Option<HashMap<String, (Instant, Tracks)>>> = Mutex::new(None);
 
 /// YouTube's own word that the video is no more: removed, private, unavailable, not a network or bot check failure.
 fn gone(error: &str) -> bool {
@@ -87,11 +92,6 @@ pub async fn alive(key: &str) -> bool {
     false
 }
 
-/// Whether the video of `key` is already kept here: it plays without asking YouTube anything.
-pub async fn kept(key: &str) -> bool {
-    tokio::fs::metadata(dir().join(format!("{key}.mp4"))).await.is_ok()
-}
-
 /// A YouTube id: eleven letters, digits, `-` or `_`.
 pub fn valid(key: &str) -> bool {
     key.len() == 11 && key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
@@ -101,34 +101,82 @@ fn dir() -> PathBuf {
     Path::new(&laravel::config().section::<Transcoding>().transcode_dir).join(FOLDER)
 }
 
-/// The video of `key` when it is there; otherwise its download starts, unless one runs or it failed within a day.
-pub async fn video(key: &str) -> Video {
-    let dir = dir();
-    let file = dir.join(format!("{key}.mp4"));
-    if tokio::fs::metadata(&file).await.is_ok() {
-        return Video::Ready(file);
+fn gone_mark(key: &str) -> PathBuf {
+    dir().join(format!("{key}.gone"))
+}
+
+/// The tracks of `key`: those found within the hour, else YouTube's API's, else yt-dlp's. `Err(true)` when YouTube says
+/// the video is gone (marked for a day), `Err(false)` when neither could get them.
+pub async fn tracks(key: &str) -> Result<Tracks, bool> {
+    if let Some(found) = kept(key) {
+        return Ok(found);
     }
-    for (mark, answer, retry) in [("gone", Video::Missing, RETRY), ("failed", Video::Failed, FAILED_RETRY)] {
-        if let Ok(at) = tokio::fs::metadata(dir.join(format!("{key}.{mark}"))).await.and_then(|m| m.modified())
-            && at.elapsed().is_ok_and(|age| age < retry)
-        {
-            return answer;
+    if tokio::fs::metadata(gone_mark(key)).await.and_then(|m| m.modified()).is_ok_and(|at| at.elapsed().is_ok_and(|age| age < RETRY)) {
+        return Err(true);
+    }
+    let found = match innertube::tracks(key, false).await {
+        Ok((video, audio)) => Ok(Tracks { video, audio }),
+        Err(error) => {
+            tracing::info!(%error, key, "YouTube's API gave no tracks, yt-dlp");
+            yt_dlp_tracks(key).await
+        }
+    };
+    match found {
+        Ok(tracks) => Ok(keep(key, tracks)),
+        Err(error) => {
+            tracing::warn!(%error, key, "no YouTube video");
+            if !gone(&error) {
+                return Err(false);
+            }
+            drop(tokio::fs::create_dir_all(dir()).await);
+            drop(tokio::fs::write(gone_mark(key), b"").await);
+            Err(true)
         }
     }
-    let running = format!("youtube:{key}");
-    if super::RUNNING.lock().unwrap().insert(running.clone()) {
-        let key = key.to_owned();
-        laravel::task::spawn(async move {
-            let _running = super::Running(running);
-            if let Err(error) = download(&dir, &key).await {
-                tracing::warn!(%error, key, "no YouTube video");
-                let mark = if gone(&error) { "gone" } else { "failed" };
-                drop(tokio::fs::write(dir.join(format!("{key}.{mark}")), b"").await);
-            }
-            drop(trim(&dir).await);
-        });
+}
+
+fn kept(key: &str) -> Option<Tracks> {
+    let kept = TRACKS.lock().unwrap();
+    kept.as_ref()?.get(key).filter(|(at, _)| at.elapsed() < TRACKS_AGE).map(|(_, tracks)| tracks.clone())
+}
+
+fn keep(key: &str, tracks: Tracks) -> Tracks {
+    let mut kept = TRACKS.lock().unwrap();
+    let kept = kept.get_or_insert_with(HashMap::new);
+    kept.retain(|_, (at, _)| at.elapsed() < TRACKS_AGE);
+    kept.insert(key.to_owned(), (Instant::now(), tracks.clone()));
+    tracks
+}
+
+/// Bytes `start..=end` of a track of `key`, its audio or its video. googlevideo's passing 403 gets a new visitor's tracks once.
+pub async fn relay(key: &str, audio: bool, start: u64, end: u64) -> Result<laravel::axum::body::Bytes, String> {
+    let pick = |tracks: &Tracks| if audio { tracks.audio.clone() } else { tracks.video.clone() };
+    let tracks = tracks(key).await.map_err(|_| format!("no tracks for {key}"))?;
+    match innertube::range(&pick(&tracks), start, end).await {
+        Err(error) if error.contains("403 Forbidden") => {
+            tracing::info!(%error, key, "googlevideo refused a range, new tracks");
+            let (video, audio) = innertube::tracks(key, true).await?;
+            innertube::range(&pick(&keep(key, Tracks { video, audio })), start, end).await
+        }
+        done => done,
     }
-    Video::Coming
+}
+
+/// The tracks yt-dlp picks with `FORMAT`, with the addresses and user agent it would download them with.
+async fn yt_dlp_tracks(key: &str) -> Result<Tracks, String> {
+    let out = yt_dlp(|command| {
+        command.args(["--no-config", "--no-playlist", "--no-warnings", "-J", "-f", FORMAT]).arg(format!("https://www.youtube.com/watch?v={key}"));
+    })
+    .await?;
+    let info: Value = serde_json::from_str(&out).map_err(|e| e.to_string())?;
+    let track = |format: &Value, kind: &str, codec: &str| -> Option<Track> {
+        let size = format["filesize"].as_u64().filter(|size| *size > 0)?;
+        let ua = format["http_headers"]["User-Agent"].as_str().unwrap_or("Mozilla/5.0");
+        Some(Track::new(format["url"].as_str()?.to_owned(), size, format!("{kind}/mp4; codecs=\"{}\"", format[codec].as_str()?), ua.to_owned()))
+    };
+    let formats = info["requested_formats"].as_array().ok_or("yt-dlp gave no requested_formats")?;
+    let find = |kind: &str, codec: &str| formats.iter().filter(|f| f[codec].as_str().is_some_and(|c| c != "none")).find_map(|f| track(f, kind, codec));
+    Ok(Tracks { video: find("video", "vcodec").ok_or("yt-dlp gave no video track")?, audio: find("audio", "acodec").ok_or("yt-dlp gave no audio track")? })
 }
 
 /// What YouTube's search gave for an item: a trailer's key, nothing yet, or nothing that fits.
@@ -212,55 +260,6 @@ fn plain(text: &str) -> String {
     text.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(str::to_lowercase).collect::<Vec<_>>().join(" ")
 }
 
-async fn download(dir: &Path, key: &str) -> Result<(), String> {
-    tokio::fs::create_dir_all(dir).await.map_err(|e| e.to_string())?;
-    let config = laravel::config().section::<Transcoding>().clone();
-    let native = {
-        let queued = std::time::Instant::now();
-        let _turn = NATIVE.acquire().await.map_err(|e| e.to_string())?;
-        if queued.elapsed() > Duration::from_millis(200) {
-            tracing::info!(key, waited = queued.elapsed().as_millis(), "YouTube's API download waited its turn");
-        }
-        super::innertube::download(dir, key, &config.ffmpeg).await
-    };
-    match native {
-        Ok(()) => return Ok(()),
-        Err(error) => tracing::info!(%error, key, "YouTube's API download failed, yt-dlp"),
-    }
-    let part = dir.join(format!("{key}.part.mp4"));
-    yt_dlp(|command| {
-        command.args(["--no-config", "--no-playlist", "--quiet", "--no-warnings", "--no-progress", "-f", FORMAT, "--merge-output-format", "mp4", "-o"]).arg(&part);
-        if config.ffmpeg.contains('/') {
-            command.arg("--ffmpeg-location").arg(&config.ffmpeg);
-        }
-        command.arg(format!("https://www.youtube.com/watch?v={key}"));
-    })
-    .await?;
-    tokio::fs::rename(&part, dir.join(format!("{key}.mp4"))).await.map_err(|e| e.to_string())
-}
-
-/// Deletes the least recently made videos while the folder is over `MAX_BYTES`.
-async fn trim(dir: &Path) -> std::io::Result<()> {
-    let mut files = Vec::new();
-    let mut entries = tokio::fs::read_dir(dir).await?;
-    while let Some(entry) = entries.next_entry().await? {
-        let meta = entry.metadata().await?;
-        if entry.path().extension().is_some_and(|e| e == "mp4") {
-            files.push((meta.modified().unwrap_or(SystemTime::UNIX_EPOCH), meta.len(), entry.path()));
-        }
-    }
-    files.sort();
-    let mut total: u64 = files.iter().map(|f| f.1).sum();
-    for (_, size, path) in files {
-        if total <= MAX_BYTES {
-            break;
-        }
-        tokio::fs::remove_file(path).await?;
-        total -= size;
-    }
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     #[test]
@@ -271,8 +270,8 @@ mod tests {
     }
 
     #[test]
-    fn every_fallback_of_the_format_stays_within_720p() {
-        assert!(super::FORMAT.split('/').all(|alternative| alternative.contains("[height<=720]")));
+    fn the_format_is_two_mp4_tracks_within_720p() {
+        assert!(!super::FORMAT.contains('/') && super::FORMAT.contains("[height<=720]") && super::FORMAT.contains('+'));
     }
 
     #[test]

@@ -202,39 +202,100 @@ function park() {
     player.frame.classList.remove('on', 'shown');
 }
 
-/** The trailer as the server keeps it, a plain video in the card: none of the embed's chrome, no embed to boot. 'gone' when
- * YouTube no longer has it; null when the server cannot get it (or not within 30 s), the embed then plays it; else the undo.
- * `still` says the card still wants it. */
+/** The trailer streamed in a plain video in the card: none of the embed's chrome, no embed to boot. 'gone' when YouTube no
+ * longer has it; null when it cannot be streamed here, the embed then plays it; else the undo, once it plays. `still` says the
+ * card still wants it. */
 async function local(host, media, key, still) {
-    const path = `/extensions/${host.id}/youtube/${key}`;
-    // HEAD only says whether it is there: the video reads it in ranges and starts on its first bytes, not after the whole file.
-    // While yt-dlp fetches it (a few seconds), asked again every 250 ms (it shows up when ready, not up to a second later): the embed only for a copy the server cannot get.
-    let answer = null;
-    for (let tries = 0; tries < 120 && still(); tries++) {
-        if (tries) await new Promise((done) => setTimeout(done, 250));
-        answer = await host.api(path, { method: 'HEAD' }).catch(() => null);
-        if (!answer || answer.status !== 202) break;
-    }
-    if (answer && answer.status === 404) return 'gone';
-    if (!answer || answer.status !== 200 || !still()) return null;
-    const video = playVideo(media, host.url(path));
-    return () => discard(video);
+    const video = videoIn(media);
+    const got = await stream(host, key, video, () => start(media, video), still);
+    if (got === true && still()) return () => discard(video);
+    discard(video);
+    return got === 'gone' ? 'gone' : null;
 }
 
-/** A video playing in the card at once, as the server streams it; sound needs a gesture on the page, else muted. */
-/** A trailer let go: stopped and emptied of its source, so the browser's media keys and its cache no longer hold it. */
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+
+/** The YouTube video `key` streamed into `video` through the server, which relays its two tracks range by range: playing
+ * on its first fragments, about 30 s asked ahead of the playhead, nothing kept on the server. `play` starts the video once
+ * its source is set. 'gone' when YouTube no longer has it; true once it plays; false when it cannot (no MediaSource for
+ * its tracks, the server could not get them, a range failed before it played, `still` turned false). */
+async function stream(host, key, video, play, still) {
+    const base = `/extensions/${host.id}/youtube/${key}`;
+    const answer = await host.api(base).catch(() => null);
+    if (answer && answer.status === 404) return 'gone';
+    const tracks = answer && answer.ok ? await answer.json().catch(() => null) : null;
+    const Source = window.MediaSource;
+    if (!tracks || !Source || !Source.isTypeSupported(tracks.video.mime) || !Source.isTypeSupported(tracks.audio.mime) || !still()) return false;
+    const source = new Source();
+    const url = URL.createObjectURL(source);
+    let live = true;
+    // Chrome 61 has no AbortController: a stopped stream ends at its next range.
+    video.stop = () => ((live = false), URL.revokeObjectURL(url));
+    video.src = url;
+    play();
+    await new Promise((open) => source.addEventListener('sourceopen', open, { once: true }));
+    // Both buffers before any data: one added after the first init segment is refused.
+    const buffers = { video: source.addSourceBuffer(tracks.video.mime), audio: source.addSourceBuffer(tracks.audio.mime) };
+    const pump = async (kind) => {
+        const buffer = buffers[kind];
+        const size = tracks[kind].size;
+        // Small first ranges start it within a second; larger ones after, as googlevideo takes them.
+        for (let at = 0, step = 250000; at < size; ) {
+            if (!live || !still()) throw new Error('stopped');
+            const ranges = buffer.buffered;
+            if (ranges.length && ranges.end(ranges.length - 1) - video.currentTime > 30) {
+                await sleep(1000);
+                continue;
+            }
+            const end = Math.min(at + step, size) - 1;
+            const part = await host.api(`${base}/${kind}`, { headers: { Range: `bytes=${at}-${end}` } });
+            if (part.status !== 206) throw new Error(`${kind} ${part.status}`);
+            const data = await part.arrayBuffer();
+            if (!live) throw new Error('stopped');
+            await new Promise((done, failed) => {
+                buffer.addEventListener('updateend', done, { once: true });
+                buffer.addEventListener('error', failed, { once: true });
+                buffer.appendBuffer(data);
+            });
+            at = end + 1;
+            step = Math.min(step * 2, 2000000);
+        }
+    };
+    return new Promise((settle) => {
+        video.addEventListener('playing', () => settle(true), { once: true });
+        video.addEventListener('error', () => settle(false), { once: true });
+        Promise.all([pump('video'), pump('audio')]).then(() => live && source.readyState === 'open' && source.endOfStream(), () => settle(false));
+    });
+}
+
+/** A trailer let go: its stream stopped, the video emptied of its source, so the browser's media keys no longer hold it. */
 function discard(video) {
+    if (video.stop) video.stop();
     video.pause();
     video.removeAttribute('src');
     video.load();
     video.remove();
 }
 
+/** A video playing in the card from `src`. */
 function playVideo(media, src) {
+    const video = videoIn(media);
+    video.src = src;
+    start(media, video);
+    return video;
+}
+
+/** An empty video in the card, shown once it plays. */
+function videoIn(media) {
     const video = document.createElement('video');
-    Object.assign(video, { src, loop: true, muted: !conf.sound, playsInline: true, className: 'trailer-video' });
+    Object.assign(video, { loop: true, muted: !conf.sound, playsInline: true, className: 'trailer-video' });
     video.addEventListener('playing', () => (media.classList.remove('trailer-wait'), video.classList.add('on')), { once: true });
     media.append(video);
+    return video;
+}
+
+/** Plays `video`; sound needs a gesture on the page, else muted. */
+function start(media, video) {
     const unmute = () => {
         if (!video.isConnected) return;
         video.muted = false;
@@ -245,11 +306,10 @@ function playVideo(media, src) {
         }
     };
     video.play().catch(() => ((video.muted = true), video.play().catch(() => {}), onGesture(unmute, media)));
-    return video;
 }
 
 /** The trailer of item `id` in a dialog of the app, as the cards play it, each falling to the next as it fails: a file of
- * the item's own in a video, then the copy yt-dlp keeps on the server, then YouTube's embed; a gone trailer gives way to
+ * the item's own in a video, then the YouTube video streamed through the server, then YouTube's embed; a gone trailer gives way to
  * the next the route picks. */
 function popup(host, id, first) {
     const el = document.body.appendChild(document.createElement('div'));
@@ -282,17 +342,13 @@ function popup(host, id, first) {
     };
     const attempt = async (key) => {
         if (key.startsWith('local:')) return video(host.url(`/Videos/${key.slice(6)}/stream?static=true`), () => next(key));
-        // The server's copy while yt-dlp fetches it, for 30 s at most: past that, or when it cannot, the embed.
-        for (let tries = 0; tries < 120 && !closed; tries++) {
-            if (tries) await new Promise((done) => setTimeout(done, 250));
-            const path = `/extensions/${host.id}/youtube/${key}`;
-            const answer = await host.api(path, { method: 'HEAD' }).catch(() => null);
-            if (closed || !answer || answer.status === 202) continue;
-            if (answer.status === 404) return next(key);
-            if (answer.status !== 200) break;
-            return video(host.url(path), () => embed(key));
-        }
-        if (!closed) embed(key);
+        // Streamed through the server; the embed when it cannot be.
+        const v = show(Object.assign(document.createElement('video'), { controls: true, muted: !conf.sound }));
+        const got = await stream(host, key, v, () => v.play().catch(() => ((v.muted = true), v.play().catch(() => {}))), () => !closed);
+        if (closed || got === true) return;
+        discard(v);
+        if (got === 'gone') return next(key);
+        embed(key);
     };
     attempt(first);
 }
@@ -309,7 +365,7 @@ export default function (host) {
         conf = { delay: s.delay === undefined ? 0 : Number(s.delay), sound: s.sound === undefined ? true : !!s.sound };
     });
     host.slot('card.media', (el, item) => hover(host, el.closest('.group'), item, (root) => root.querySelector('.card-pop-media'), true));
-    // The home's spotlight: the kept video only, in the slide under its text; YouTube's embed would sit over the text and the buttons.
+    // The home's spotlight: the streamed video only, in the slide under its text; YouTube's embed would sit over the text and the buttons.
     host.slot('spotlight.media', (el, item) => hover(host, el.closest('.spotlight-slide'), item, () => el, false));
 }
 
@@ -351,7 +407,7 @@ function hover(host, root, item, find, embed) {
                 const r = media.getBoundingClientRect();
                 return { left: r.left, top: r.top, width: r.width, height: r.height };
             };
-            // Each trailer is tried as a kept video first, then in the embed; a gone one, or one the embed refuses, gives way to the next.
+            // Each trailer is tried streamed first, then in the embed; a gone one, or one the embed refuses, gives way to the next.
             const attempt = () => {
                 const wanted = key;
                 const still = () => key === wanted && live;

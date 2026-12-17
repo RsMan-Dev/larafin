@@ -213,22 +213,68 @@ fn answered(answer: calls::Answer) -> Response {
     response
 }
 
-/// `GET /extensions/{id}/youtube/{key}`: the YouTube video `key` as an MP4, for an extension with the `youtube` permission;
-/// 202 while the server fetches it, 404 when it cannot.
+/// A track of a YouTube video as the client's MediaSource needs it before asking its ranges.
+#[derive(Serialize)]
+pub struct TrackInfo {
+    mime: String,
+    size: u64,
+}
+
+#[derive(Serialize)]
+pub struct Tracks {
+    video: TrackInfo,
+    audio: TrackInfo,
+}
+
+/// The largest range relayed at once: googlevideo refuses big single requests, and the client asks ahead in small steps.
+const RANGE_MAX: u64 = 4_000_000;
+
+fn youtube_allowed(id: &str, key: &str) -> laravel::Result<()> {
+    extensions::get(id).filter(|e| e.enabled && e.may("youtube")).filter(|_| youtube::valid(key)).map(drop).ok_or_else(|| laravel::abort(404))
+}
+
+/// `GET /extensions/{id}/youtube/{key}`: the type and size of the video and audio tracks of the YouTube video `key`, for an
+/// extension with the `youtube` permission; 404 when YouTube says it is gone, 503 when neither its API nor yt-dlp answered.
 pub async fn youtube(Authenticated(_me): Authenticated<User>, Params((id, key)): Params<(String, String)>) -> laravel::Result<Response> {
-    extensions::get(&id).filter(|e| e.enabled && e.may("youtube")).filter(|_| youtube::valid(&key)).ok_or_else(|| laravel::abort(404))?;
-    match youtube::video(&key).await {
-        // Served in ranges: the card's video starts on its first bytes instead of after the whole file.
-        youtube::Video::Ready(file) => {
-            let (Some(folder), Some(name)) = (file.parent(), file.file_name().and_then(|n| n.to_str())) else { return Err(laravel::abort(404)) };
-            let mut response = laravel::storage::build(laravel::config::filesystems::LocalDisk::new(folder))?.response(name)?.content_type("video/mp4").into_response();
-            response.headers_mut().insert(laravel::http::header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=86400"));
-            Ok(response)
-        }
-        youtube::Video::Coming => Ok(StatusCode::ACCEPTED.into_response()),
-        youtube::Video::Failed => Ok(StatusCode::SERVICE_UNAVAILABLE.into_response()),
-        youtube::Video::Missing => Err(laravel::abort(404)),
+    youtube_allowed(&id, &key)?;
+    match youtube::tracks(&key).await {
+        Ok(t) => Ok(Json(Tracks { video: TrackInfo { mime: t.video.mime, size: t.video.size }, audio: TrackInfo { mime: t.audio.mime, size: t.audio.size } }).into_response()),
+        Err(true) => Err(laravel::abort(404)),
+        Err(false) => Ok(StatusCode::SERVICE_UNAVAILABLE.into_response()),
     }
+}
+
+/// `GET /extensions/{id}/youtube/{key}/{track}` with `Range: bytes=a-b`: those bytes of its `video` or `audio` track, relayed
+/// from googlevideo, `RANGE_MAX` at most.
+pub async fn youtube_track(Authenticated(_me): Authenticated<User>, Params((id, key, track)): Params<(String, String, String)>, request: Request) -> laravel::Result<Response> {
+    youtube_allowed(&id, &key)?;
+    let audio = match track.as_str() {
+        "audio" => true,
+        "video" => false,
+        _ => return Err(laravel::abort(404)),
+    };
+    let tracks = youtube::tracks(&key).await.map_err(|_| laravel::abort(404))?;
+    let size = if audio { tracks.audio.size } else { tracks.video.size };
+    let mime = if audio { tracks.audio.mime } else { tracks.video.mime };
+    let (start, end) = request.header("range").and_then(|r| byte_range(r, size)).ok_or_else(|| laravel::abort(416))?;
+    let bytes = youtube::relay(&key, audio, start, end).await.map_err(|error| {
+        tracing::warn!(%error, key, "YouTube range not relayed");
+        laravel::abort(502)
+    })?;
+    let mut response = (StatusCode::PARTIAL_CONTENT, bytes).into_response();
+    let headers = response.headers_mut();
+    headers.insert(CONTENT_TYPE, HeaderValue::from_str(&mime).map_err(|_| laravel::abort(502))?);
+    headers.insert(laravel::http::header::CONTENT_RANGE, HeaderValue::from_str(&format!("bytes {start}-{end}/{size}")).map_err(|_| laravel::abort(502))?);
+    headers.insert(laravel::http::header::CACHE_CONTROL, HeaderValue::from_static("private, max-age=3600"));
+    Ok(response)
+}
+
+/// `bytes=a-b` or `bytes=a-` within `size`, cut to `RANGE_MAX` bytes.
+fn byte_range(header: &str, size: u64) -> Option<(u64, u64)> {
+    let (start, end) = header.strip_prefix("bytes=")?.split_once('-')?;
+    let start: u64 = start.trim().parse().ok()?;
+    let end = if end.trim().is_empty() { size - 1 } else { end.trim().parse::<u64>().ok()?.min(size - 1) };
+    (start <= end && start < size).then(|| (start, end.min(start + RANGE_MAX - 1)))
 }
 
 /// `GET /extensions/{id}/youtube/trailer/{item}`: the trailer to play for a movie or series: `local:<id>` for a trailer file
@@ -255,14 +301,6 @@ pub async fn youtube_trailer(me: Authenticated<User>, Params((id, item)): Params
     let language = crate::jellyfin::api::metadata::language(&server).await?;
     let mut trailers = found.remote_trailers.as_deref().map_or(vec![], |t| t.to_vec());
     trailers.sort_by_key(|t| !t.language.as_deref().is_some_and(|l| language.starts_with(l)));
-    // A copy already kept answers at once: asking YouTube whether it still serves the video took a second or two a hover.
-    for trailer in &trailers {
-        if let Some(key) = youtube_key(&trailer.url)
-            && youtube::kept(key).await
-        {
-            return Ok(key.to_owned().into_response());
-        }
-    }
     for trailer in trailers {
         if let Some(key) = youtube_key(&trailer.url)
             && youtube::alive(key).await

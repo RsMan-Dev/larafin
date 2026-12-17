@@ -1,70 +1,53 @@
 //! YouTube's Innertube API, the one its own apps call: a trailer's streams and a search, without yt-dlp.
 
-use std::path::Path;
-use std::process::Stdio;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
-use laravel::stream::StreamExt;
-use tokio::io::AsyncWriteExt;
 
 use crate::prelude::*;
 
 const UA: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15";
 const PLAYER: &str = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false";
 const SEARCH: &str = "https://www.youtube.com/youtubei/v1/search?prettyPrint=false";
-/// Ranges of a stream: YouTube refuses a whole adaptive stream in one request past a few megabytes.
-const CHUNK: u64 = 4_000_000;
-/// Ranges asked at once: one connection to googlevideo is slower than the link, and the first hover waits for the whole file.
-const PARALLEL: usize = 4;
 const MAX_STREAM: u64 = 1 << 30;
 const VISITOR_AGE: Duration = Duration::from_secs(12 * 3600);
-const MERGE: Duration = Duration::from_secs(120);
 
 /// The visitor id of the web page, kept for hours: a fresh one is asked for when the player refuses.
 static VISITOR: Mutex<Option<(Instant, String)>> = Mutex::new(None);
 
-struct Stream {
-    url: String,
-    size: u64,
+/// One track of a trailer as googlevideo serves it, to this server's address only: its type for the client's MediaSource.
+#[derive(Clone)]
+pub struct Track {
+    pub url: String,
+    pub size: u64,
+    /// `video/mp4; codecs="avc1.4d401f"`, as MediaSource takes it.
+    pub mime: String,
+    pub ua: String,
     height: u64,
     bitrate: u64,
 }
 
-/// Downloads the trailer of `key` into `<dir>/<key>.mp4`, through `<key>.part.mp4`.
-pub async fn download(dir: &Path, key: &str, ffmpeg: &str) -> Result<(), String> {
-    tokio::fs::create_dir_all(dir).await.map_err(|e| e.to_string())?;
-    match attempt(dir, key, ffmpeg, false).await {
-        // googlevideo's 403 passes: a new visitor's player answer gives other stream addresses.
-        Err(error) if error.contains("403 Forbidden") => {
-            tracing::info!(%error, key, "YouTube refused a stream, asked again");
-            attempt(dir, key, ffmpeg, true).await
-        }
-        done => done,
+impl Track {
+    pub fn new(url: String, size: u64, mime: String, ua: String) -> Self {
+        Self { url, size, mime, ua, height: 0, bitrate: 0 }
     }
 }
 
-async fn attempt(dir: &Path, key: &str, ffmpeg: &str, renew: bool) -> Result<(), String> {
-    let start = Instant::now();
-    let (video, audio) = formats(&player(key, renew).await?)?;
-    let asked = start.elapsed().as_millis();
-    let (v, a, part) = (dir.join(format!("{key}.v.part")), dir.join(format!("{key}.a.part")), dir.join(format!("{key}.part.mp4")));
-    let done = async {
-        tokio::try_join!(fetch(&video, &v), fetch(&audio, &a))?;
-        let fetched = start.elapsed().as_millis();
-        merge(ffmpeg, &v, &a, &part).await?;
-        tokio::fs::rename(&part, dir.join(format!("{key}.mp4"))).await.map_err(|e| e.to_string())?;
-        tracing::info!(key, asked, fetched, merged = start.elapsed().as_millis(), bytes = video.size + audio.size, "YouTube's API download done");
-        Ok(())
+/// The video and audio tracks of `key`; a new visitor's player answer when `renew`.
+pub async fn tracks(key: &str, renew: bool) -> Result<(Track, Track), String> {
+    formats(&player(key, renew).await?)
+}
+
+/// Bytes `start..=end` of `track`: the answer must be 2xx and as long as the range asked for.
+pub async fn range(track: &Track, start: u64, end: u64) -> Result<laravel::axum::body::Bytes, String> {
+    let url = format!("{}&range={start}-{end}", track.url);
+    let answer = laravel::http::client::get(url).header("User-Agent", track.ua.as_str()).timeout(60.seconds()).ensure_successful().await.map_err(|e| e.to_string())?;
+    let bytes = answer.bytes().clone();
+    if bytes.len() as u64 != end - start + 1 {
+        return Err(format!("range {start}-{end} came with {} bytes", bytes.len()));
     }
-    .await;
-    drop(tokio::fs::remove_file(&v).await);
-    drop(tokio::fs::remove_file(&a).await);
-    if done.is_err() {
-        drop(tokio::fs::remove_file(&part).await);
-    }
-    done
+    Ok(bytes)
 }
 
 /// Up to five lines `key\tseconds\ttitle\n` for the videos of a search, each with a length; an error when there are none.
@@ -142,18 +125,20 @@ fn mime(format: &Value) -> &str {
     format["mimeType"].as_str().unwrap_or_default()
 }
 
-fn stream(format: &Value) -> Option<Stream> {
+fn stream(format: &Value) -> Option<Track> {
     let size = format["contentLength"].as_str()?.parse::<u64>().ok().filter(|size| (1..=MAX_STREAM).contains(size))?;
-    Some(Stream {
+    Some(Track {
         url: format["url"].as_str()?.to_owned(),
         size,
+        mime: mime(format).to_owned(),
+        ua: UA.to_owned(),
         height: format["height"].as_u64().unwrap_or(0),
         bitrate: format["bitrate"].as_u64().unwrap_or(0),
     })
 }
 
 /// The video (H.264 MP4, 720p at most, the tallest then the fattest) and the audio (MP4, the fattest) of a player answer.
-fn formats(player: &Value) -> Result<(Stream, Stream), String> {
+fn formats(player: &Value) -> Result<(Track, Track), String> {
     let status = player["playabilityStatus"]["status"].as_str().unwrap_or_default();
     if status != "OK" {
         return Err(format!("not playable: {status}"));
@@ -167,48 +152,6 @@ fn formats(player: &Value) -> Result<(Stream, Stream), String> {
         .ok_or("no 720p H.264 stream")?;
     let audio = formats.iter().filter(|f| mime(f).starts_with("audio/mp4")).filter_map(stream).max_by_key(|s| s.bitrate).ok_or("no audio/mp4 stream")?;
     Ok((video, audio))
-}
-
-/// Writes the stream in order, `PARALLEL` ranges asked at once; each answer must be 2xx and as long as the range asked for.
-async fn fetch(stream: &Stream, path: &Path) -> Result<(), String> {
-    let mut file = tokio::fs::File::create(path).await.map_err(|e| e.to_string())?;
-    let ranges = (0..stream.size).step_by(CHUNK as usize).map(|start| (start, start.saturating_add(CHUNK).min(stream.size) - 1));
-    let mut parts = laravel::stream::iter(ranges.map(|(start, end)| range(stream, start, end))).buffered(PARALLEL);
-    while let Some(bytes) = parts.next().await {
-        file.write_all(&bytes?).await.map_err(|e| e.to_string())?;
-    }
-    file.flush().await.map_err(|e| e.to_string())
-}
-
-async fn range(stream: &Stream, start: u64, end: u64) -> Result<laravel::axum::body::Bytes, String> {
-    let url = format!("{}&range={start}-{end}", stream.url);
-    let answer = laravel::http::client::get(url).header("User-Agent", UA).timeout(60.seconds()).ensure_successful().await.map_err(|e| e.to_string())?;
-    let bytes = answer.bytes().clone();
-    if bytes.len() as u64 != end - start + 1 {
-        return Err(format!("range {start}-{end} came with {} bytes", bytes.len()));
-    }
-    Ok(bytes)
-}
-
-async fn merge(ffmpeg: &str, video: &Path, audio: &Path, out: &Path) -> Result<(), String> {
-    let mut command = tokio::process::Command::new(ffmpeg);
-    command
-        .args(["-v", "error", "-y", "-i"])
-        .arg(video)
-        .args(["-i"])
-        .arg(audio)
-        .args(["-map", "0:v:0", "-map", "1:a:0", "-c", "copy", "-movflags", "+faststart"])
-        .arg(out)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped())
-        .kill_on_drop(true);
-    let done = tokio::time::timeout(MERGE, command.output()).await.map_err(|_| "ffmpeg ran for two minutes".to_owned())?.map_err(|e| e.to_string())?;
-    if done.status.success() {
-        return Ok(());
-    }
-    let error: String = String::from_utf8_lossy(&done.stderr).trim().chars().take(500).collect();
-    Err(format!("ffmpeg {}: {error}", done.status))
 }
 
 /// `"2:26"` is 146 seconds, `"1:02:03"` is 3723.

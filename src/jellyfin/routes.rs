@@ -70,6 +70,7 @@ pub fn routes(route: &mut Router) {
         route.get("/extensions/{id}/settings", extensions::settings);
         route.any("/extensions/{id}/api/{*path}", extensions::call);
         route.get("/extensions/{id}/youtube/{key}", extensions::youtube);
+        route.get("/extensions/{id}/youtube/{key}/{track}", extensions::youtube_track);
         route.get("/extensions/{id}/youtube/search/{item}", extensions::youtube_search);
         route.get("/extensions/{id}/youtube/trailer/{item}", extensions::youtube_trailer);
         route.post("/extensions/{id}/tasks/{name}", extensions::run_task);
