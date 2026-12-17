@@ -7,9 +7,9 @@ manifest:
       help: "Free key from opensubtitles.com, Consumers page"
     username:
       label: "OpenSubtitles username"
-      help: "Optional: raises the daily download quota"
+      help: "Required to download: a free OpenSubtitles account"
     password:
       label: "OpenSubtitles password"
-      help: "Optional: raises the daily download quota"
+      help: "Required to download: a free OpenSubtitles account"
     machine_translated:
       label: "Allow machine and AI translations"

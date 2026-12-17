@@ -7,9 +7,9 @@ manifest:
       help: "Clé gratuite sur opensubtitles.com, page Consumers"
     username:
       label: "Identifiant OpenSubtitles"
-      help: "Facultatif : augmente le quota de téléchargements quotidien"
+      help: "Obligatoire pour télécharger : un compte OpenSubtitles gratuit"
     password:
       label: "Mot de passe OpenSubtitles"
-      help: "Facultatif : augmente le quota de téléchargements quotidien"
+      help: "Obligatoire pour télécharger : un compte OpenSubtitles gratuit"
     machine_translated:
       label: "Autoriser les traductions automatiques et IA"
