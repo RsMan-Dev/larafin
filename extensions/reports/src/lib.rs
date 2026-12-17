@@ -147,8 +147,10 @@ fn scan(filter: &Filter, start: usize, limit: usize) -> Result<(usize, Vec<Row>)
     let (mut from, mut matched) = if paged { (start, start) } else { (0, 0) };
     let mut total;
     let mut out = Vec::new();
+    // A paged read asks for just the page: each item carries its media sources, the costly field.
+    let size = if paged { limit.min(PAGE) } else { PAGE };
     loop {
-        let page = api(&format!("/Items?Recursive=true&IncludeItemTypes={}{parent}&SortBy={}&SortOrder={order}&Fields={FIELDS}&StartIndex={from}&Limit={PAGE}", filter.kinds, filter.sort))?;
+        let page = api(&format!("/Items?Recursive=true&IncludeItemTypes={}{parent}&SortBy={}&SortOrder={order}&Fields={FIELDS}&StartIndex={from}&Limit={size}", filter.kinds, filter.sort))?;
         let items = page["Items"].as_array().map(Vec::as_slice).unwrap_or_default();
         total = page["TotalRecordCount"].as_u64().unwrap_or(0) as usize;
         for item in items {
