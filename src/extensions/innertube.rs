@@ -46,12 +46,17 @@ pub async fn download(dir: &Path, key: &str, ffmpeg: &str) -> Result<(), String>
 }
 
 async fn attempt(dir: &Path, key: &str, ffmpeg: &str, renew: bool) -> Result<(), String> {
+    let start = Instant::now();
     let (video, audio) = formats(&player(key, renew).await?)?;
+    let asked = start.elapsed().as_millis();
     let (v, a, part) = (dir.join(format!("{key}.v.part")), dir.join(format!("{key}.a.part")), dir.join(format!("{key}.part.mp4")));
     let done = async {
         tokio::try_join!(fetch(&video, &v), fetch(&audio, &a))?;
+        let fetched = start.elapsed().as_millis();
         merge(ffmpeg, &v, &a, &part).await?;
-        tokio::fs::rename(&part, dir.join(format!("{key}.mp4"))).await.map_err(|e| e.to_string())
+        tokio::fs::rename(&part, dir.join(format!("{key}.mp4"))).await.map_err(|e| e.to_string())?;
+        tracing::info!(key, asked, fetched, merged = start.elapsed().as_millis(), bytes = video.size + audio.size, "YouTube's API download done");
+        Ok(())
     }
     .await;
     drop(tokio::fs::remove_file(&v).await);

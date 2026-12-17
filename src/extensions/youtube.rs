@@ -216,7 +216,11 @@ async fn download(dir: &Path, key: &str) -> Result<(), String> {
     tokio::fs::create_dir_all(dir).await.map_err(|e| e.to_string())?;
     let config = laravel::config().section::<Transcoding>().clone();
     let native = {
+        let queued = std::time::Instant::now();
         let _turn = NATIVE.acquire().await.map_err(|e| e.to_string())?;
+        if queued.elapsed() > Duration::from_millis(200) {
+            tracing::info!(key, waited = queued.elapsed().as_millis(), "YouTube's API download waited its turn");
+        }
         super::innertube::download(dir, key, &config.ffmpeg).await
     };
     match native {
