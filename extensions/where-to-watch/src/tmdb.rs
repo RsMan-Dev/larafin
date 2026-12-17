@@ -51,6 +51,8 @@ pub fn providers(kind: &str, id: &str, key: &str) -> Result<Raw, String> {
 
 /// The error of a key TMDB refuses (HTTP 401), told apart from a service that did not answer.
 pub const REFUSED: &str = "TMDB refused the API key";
+/// The error of a TMDB that is down or limits the calls: the list is empty, and nothing is kept.
+pub const DOWN: &str = "TMDB is down or limits the calls";
 
 fn ask(kind: &str, id: &str, key: &str) -> Result<Raw, String> {
     let bearer = key.len() > 40;
@@ -60,8 +62,39 @@ fn ask(kind: &str, id: &str, key: &str) -> Result<Raw, String> {
         request = request.with_header("authorization", &format!("Bearer {key}"));
     }
     let answer = host::fetch(&request).map_err(|e| e.replace(key, "***"))?;
-    if answer.status == 401 {
-        return Err(REFUSED.into());
+    if outage(answer.status) {
+        host::log(larafin_sdk::LogLevel::Warn, &format!("TMDB {kind}/{id}: HTTP {}", answer.status));
     }
-    answer.parse().map_err(|e| e.replace(key, "***"))
+    read(answer.status, &answer.body).map_err(|e| e.replace(key, "***"))
+}
+
+/// Statuses that mean TMDB is down or limiting the calls; any other failure is about one title.
+fn outage(status: u16) -> bool {
+    status == 429 || status >= 500
+}
+
+/// The providers of TMDB's answer. An unknown title (404) has none; the body of a failure is not read as an answer.
+fn read(status: u16, body: &[u8]) -> Result<Raw, String> {
+    match status {
+        200..=299 => serde_json::from_slice(body).map_err(|e| e.to_string()),
+        404 => Ok(Raw { results: HashMap::new() }),
+        401 => Err(REFUSED.into()),
+        _ if outage(status) => Err(DOWN.into()),
+        _ => Err(format!("TMDB answered {status}")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_unknown_title_has_no_providers_and_a_failure_is_no_answer() {
+        let body = br#"{"success":false,"status_code":34,"status_message":"The resource you requested could not be found."}"#;
+        let raw = read(404, body).unwrap();
+        assert!(raw.results.is_empty());
+        assert!(crate::offers::answer(&raw, "FR", &crate::offers::kinds("flatrate,buy")).offers.is_empty());
+        assert_eq!(read(429, b"").err().as_deref(), Some(DOWN));
+        assert_eq!(read(503, body).err().as_deref(), Some(DOWN));
+    }
 }

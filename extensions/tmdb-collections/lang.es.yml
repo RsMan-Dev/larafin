@@ -8,5 +8,7 @@ manifest:
     min_movies:
       label: "Películas mínimas para una colección"
       help: "Una colección solo se crea si al menos este número de películas de la biblioteca pertenecen a la saga"
+    language:
+      label: "Idioma"
   tasks:
     sync: "Agrupar las películas de las colecciones de TMDB"

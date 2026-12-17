@@ -8,5 +8,7 @@ manifest:
     min_movies:
       label: "Fewest movies for a collection"
       help: "A collection is made only when this many library movies belong to the saga"
+    language:
+      label: "Language"
   tasks:
     sync: "Group the movies of TMDB collections"

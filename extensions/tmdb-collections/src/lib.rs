@@ -17,11 +17,12 @@ use tmdb::Tmdb;
 struct Settings {
     tmdb_key: String,
     min_movies: f64,
+    language: String,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { tmdb_key: String::new(), min_movies: 2.0 }
+        Settings { tmdb_key: String::new(), min_movies: 2.0, language: "en-US".into() }
     }
 }
 
@@ -134,7 +135,7 @@ fn sync() -> Result<(), String> {
     if s.tmdb_key.trim().is_empty() {
         return Err("no TMDB key in the settings".into());
     }
-    let tmdb = Tmdb::new(&s.tmdb_key);
+    let tmdb = Tmdb::new(&s.tmdb_key, &s.language);
     let movies = movies()?;
     let mut found: Vec<(String, String, Collection)> = Vec::new();
     let mut failed = 0;
@@ -143,6 +144,7 @@ fn sync() -> Result<(), String> {
         match tmdb.collection(movie) {
             Ok(Some(collection)) => found.push((item.clone(), movie.clone(), collection)),
             Ok(None) => {}
+            Err(e) if e == tmdb::STOP => return Err(e),
             Err(e) => {
                 host::log(LogLevel::Warn, &format!("tmdb-collections: {movie}: {e}"));
                 failed += 1;

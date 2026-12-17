@@ -8,5 +8,7 @@ manifest:
     min_movies:
       label: "合集所需的最少电影数"
       help: "仅当媒体库中至少有这么多部电影属于该系列时才会创建合集"
+    language:
+      label: "语言"
   tasks:
     sync: "归类 TMDB 合集的电影"

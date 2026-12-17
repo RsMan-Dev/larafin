@@ -8,5 +8,7 @@ manifest:
     min_movies:
       label: "Bir koleksiyon için en az film sayısı"
       help: "Koleksiyon, kütüphanedeki bu kadar film seriye aitse oluşturulur"
+    language:
+      label: "Dil"
   tasks:
     sync: "TMDB koleksiyonlarının filmlerini topla"

@@ -77,6 +77,7 @@ fn answer(request: &Request, id: &str) -> Result<Response, String> {
     Ok(match tmdb::providers(kind, &tmdb, key) {
         Ok(raw) => Response::json(&offers::answer(&raw, &region, &offers::kinds(&settings.types))),
         Err(e) if e == tmdb::REFUSED => Response::text(400, &e),
+        Err(e) if e == tmdb::DOWN => Response::json(&Answer { link: None, offers: Vec::new() }),
         Err(e) => Response::text(502, &e),
     })
 }

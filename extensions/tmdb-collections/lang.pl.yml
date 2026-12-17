@@ -8,5 +8,7 @@ manifest:
     min_movies:
       label: "Najmniej filmów w kolekcji"
       help: "Kolekcja powstaje tylko wtedy, gdy co najmniej tyle filmów z biblioteki należy do sagi"
+    language:
+      label: "Język"
   tasks:
     sync: "Grupowanie filmów z kolekcji TMDB"

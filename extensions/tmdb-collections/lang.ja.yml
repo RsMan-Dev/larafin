@@ -8,5 +8,7 @@ manifest:
     min_movies:
       label: "コレクションに必要な最少の映画数"
       help: "ライブラリ内でこの数以上の映画がシリーズに属する場合にのみコレクションを作成します"
+    language:
+      label: "言語"
   tasks:
     sync: "TMDBコレクションの映画をまとめる"

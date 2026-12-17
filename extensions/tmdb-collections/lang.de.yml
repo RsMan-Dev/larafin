@@ -8,5 +8,7 @@ manifest:
     min_movies:
       label: "Mindestanzahl Filme für eine Sammlung"
       help: "Eine Sammlung entsteht nur, wenn mindestens so viele Bibliotheksfilme zur Reihe gehören"
+    language:
+      label: "Sprache"
   tasks:
     sync: "Filme der TMDB-Sammlungen zusammenfassen"

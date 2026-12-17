@@ -10,6 +10,7 @@
     "disabled_by_default": true,
     "settings": [
         { "key": "tmdb_key", "default_from": "tmdb_key", "label": "TMDB API key or read token", "kind": "secret", "default": "", "help": "Needed: without it nothing is grouped" },
-        { "key": "min_movies", "label": "Fewest movies for a collection", "kind": "number", "default": 2, "help": "A collection is made only when this many library movies belong to the saga" }
+        { "key": "min_movies", "label": "Fewest movies for a collection", "kind": "number", "default": 2, "help": "A collection is made only when this many library movies belong to the saga" },
+        { "key": "language", "label": "Language", "kind": "text", "default": "en-US" }
     ]
 }

@@ -8,5 +8,7 @@ manifest:
     min_movies:
       label: "Minimum aantal films voor een collectie"
       help: "Een collectie wordt alleen gemaakt als minstens zoveel bibliotheekfilms bij de reeks horen"
+    language:
+      label: "Taal"
   tasks:
     sync: "Films van TMDB-collecties groeperen"

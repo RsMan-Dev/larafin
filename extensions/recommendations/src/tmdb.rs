@@ -4,7 +4,7 @@
 use std::cell::Cell;
 use std::collections::HashMap;
 
-use larafin_sdk::{Request, host};
+use larafin_sdk::{LogLevel, Request, host};
 use serde::{Deserialize, Serialize};
 
 /// TMDB's watch provider ids for the usual services; any other id is accepted as a number.
@@ -27,6 +27,34 @@ const EMPTY: u32 = 3600;
 /// Statuses that mean TMDB is down or limiting the calls; any other failure is about one title.
 fn outage(status: u16) -> bool {
     status == 429 || status >= 500
+}
+
+#[derive(Debug, PartialEq)]
+enum Verdict {
+    /// A list, kept as it is.
+    Cache,
+    /// TMDB is down or limits the calls: an empty list, not kept.
+    NoCache,
+    /// A refused key or request: an empty list, not kept, and an error in the log.
+    Error,
+}
+
+fn verdict(status: u16) -> Verdict {
+    match status {
+        200..=299 | 404 => Verdict::Cache,
+        _ if outage(status) => Verdict::NoCache,
+        _ => Verdict::Error,
+    }
+}
+
+#[derive(Deserialize)]
+struct Refusal {
+    status_message: Option<String>,
+}
+
+/// TMDB's `status_message` for a failed call, else the status.
+fn refusal(status: u16, body: &[u8]) -> String {
+    serde_json::from_slice::<Refusal>(body).ok().and_then(|r| r.status_message).unwrap_or_else(|| format!("HTTP {status}"))
 }
 
 /// Where the pause is kept: per key, so a corrected key is tried at once.
@@ -115,23 +143,27 @@ impl Tmdb {
             request = request.with_header("authorization", &format!("Bearer {}", self.key));
         }
         let response = match host::fetch(&request) {
-            Ok(r) if !outage(r.status) => r,
-            Ok(r) => return self.pause(path, &format!("HTTP {}", r.status)),
-            Err(e) => return self.pause(path, &e),
+            Ok(r) => r,
+            Err(e) => return self.pause(path, &e, LogLevel::Warn),
         };
-        response.parse::<Page>().map_or_else(
-            |e| {
-                host::log(larafin_sdk::LogLevel::Warn, &format!("TMDB {path}: {e}"));
-                Vec::new()
-            },
-            |page| page.results,
-        )
+        match verdict(response.status) {
+            Verdict::Cache => response.parse::<Page>().map_or_else(
+                |e| {
+                    host::log(LogLevel::Warn, &format!("TMDB {path}: {e}"));
+                    Vec::new()
+                },
+                |page| page.results,
+            ),
+            Verdict::NoCache => self.pause(path, &format!("HTTP {}", response.status), LogLevel::Warn),
+            Verdict::Error => self.pause(path, &refusal(response.status, &response.body), LogLevel::Error),
+        }
     }
 
-    fn pause(&self, path: &str, error: &str) -> Vec<Entry> {
+    /// Nothing is asked of TMDB for a while, and nothing is kept; the key never reaches the log.
+    fn pause(&self, path: &str, error: &str, level: LogLevel) -> Vec<Entry> {
         self.down.set(now() + u64::from(PAUSE));
         host::cache_put(&down(&self.key), &self.down.get().to_string(), PAUSE);
-        host::log(larafin_sdk::LogLevel::Warn, &format!("TMDB {path}: {error}"));
+        host::log(level, &format!("TMDB {path}: {}", error.replace(&self.key, "***")));
         Vec::new()
     }
 
@@ -241,6 +273,17 @@ mod tests {
     fn only_outages_pause_tmdb() {
         assert!(outage(429) && outage(503) && outage(500));
         assert!(!outage(200) && !outage(401) && !outage(404));
+    }
+
+    #[test]
+    fn a_refused_key_is_an_error_never_an_empty_list_kept() {
+        assert_eq!(verdict(401), Verdict::Error);
+        assert_eq!(verdict(429), Verdict::NoCache);
+        assert_eq!(verdict(200), Verdict::Cache);
+        assert_eq!(verdict(404), Verdict::Cache);
+        let body = br#"{"status_code":7,"status_message":"Invalid API key: You must be granted a valid key.","success":false}"#;
+        assert_eq!(refusal(401, body), "Invalid API key: You must be granted a valid key.");
+        assert_eq!(refusal(401, b"<html>"), "HTTP 401");
     }
 
     #[test]
