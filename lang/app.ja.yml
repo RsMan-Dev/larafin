@@ -1,6 +1,7 @@
 shell:
   home: ホーム
   favorites: お気に入り
+  lists: "リスト"
   media: メディア
   admin: 管理
   user: ユーザー
@@ -29,6 +30,7 @@ home:
   nextUp: 次に視聴
   latest: "{name} の最近の追加"
   noFavorites: お気に入りはありません
+  noLists: "リストはまだありません"
 search:
   title: 検索
   placeholder: "タイトル、人物、アルバム…"

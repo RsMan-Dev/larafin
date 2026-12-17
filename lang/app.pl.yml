@@ -1,6 +1,7 @@
 shell:
   home: Strona główna
   favorites: Ulubione
+  lists: "Listy"
   media: Multimedia
   admin: Administracja
   user: Użytkownik
@@ -29,6 +30,7 @@ home:
   nextUp: Następne
   latest: "{name}, ostatnio dodane"
   noFavorites: Brak ulubionych
+  noLists: "Brak list"
 search:
   title: Szukaj
   placeholder: "Tytuły, osoby, albumy…"

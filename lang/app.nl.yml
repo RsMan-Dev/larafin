@@ -1,6 +1,7 @@
 shell:
   home: Start
   favorites: Favorieten
+  lists: "Lijsten"
   media: Media
   admin: Beheer
   user: Gebruiker
@@ -29,6 +30,7 @@ home:
   nextUp: Volgende
   latest: "{name}, recent toegevoegd"
   noFavorites: Geen favorieten
+  noLists: "Nog geen lijst"
 search:
   title: Zoeken
   placeholder: "Titels, personen, albums…"

@@ -1,6 +1,7 @@
 shell:
   home: Ana Sayfa
   favorites: Favoriler
+  lists: "Listeler"
   media: Medya
   admin: Yönetim
   user: Kullanıcı
@@ -29,6 +30,7 @@ home:
   nextUp: Sırada
   latest: "{name}, son eklenenler"
   noFavorites: Favori yok
+  noLists: "Henüz liste yok"
 search:
   title: Ara
   placeholder: "Başlıklar, kişiler, albümler…"

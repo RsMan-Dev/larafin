@@ -1,6 +1,7 @@
 shell:
   home: Главная
   favorites: Избранное
+  lists: "Списки"
   media: Медиа
   admin: Администрирование
   user: Пользователь
@@ -29,6 +30,7 @@ home:
   nextUp: Далее
   latest: "{name}: недавно добавленные"
   noFavorites: Избранного нет
+  noLists: "Списков пока нет"
 search:
   title: Поиск
   placeholder: "Названия, люди, альбомы…"

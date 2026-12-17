@@ -1,6 +1,7 @@
 shell:
   home: Inicio
   favorites: Favoritos
+  lists: "Listas"
   media: Medios
   admin: Administración
   user: Usuario
@@ -29,6 +30,7 @@ home:
   nextUp: A continuación
   latest: "{name}, añadidos recientemente"
   noFavorites: No hay favoritos
+  noLists: "Aún no hay listas"
 search:
   title: Buscar
   placeholder: "Títulos, personas, álbumes…"
