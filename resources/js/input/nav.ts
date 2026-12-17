@@ -343,7 +343,12 @@ window.addEventListener('keydown', () => (pressed = true), true);
 // `data-pointer` hides the ring and the focus outline until the next arrow (Chrome 61 has no :focus-visible).
 // `data-keys`: the arrows hold the page, the mouse is ignored there (shell.css) until it moves.
 const flags = document.documentElement.dataset;
-const pointing = () => ((flags.pointer = ''), delete flags.keys);
+// The mouse taking over leaves nothing focused: the ring's element would keep its focus look.
+const pointing = () => {
+    if (!('pointer' in flags)) (document.activeElement as HTMLElement | null)?.blur();
+    flags.pointer = '';
+    delete flags.keys;
+};
 window.addEventListener('keydown', (e) => e.key in DIRS && (delete flags.pointer, (flags.keys = '')), true);
 window.addEventListener('pointerdown', () => ((pressed = true), pointing()), true);
 window.addEventListener('wheel', pointing, { capture: true, passive: true });
