@@ -255,6 +255,14 @@ pub async fn youtube_trailer(me: Authenticated<User>, Params((id, item)): Params
     let language = crate::jellyfin::api::metadata::language(&server).await?;
     let mut trailers = found.remote_trailers.as_deref().map_or(vec![], |t| t.to_vec());
     trailers.sort_by_key(|t| !t.language.as_deref().is_some_and(|l| language.starts_with(l)));
+    // A copy already kept answers at once: asking YouTube whether it still serves the video took a second or two a hover.
+    for trailer in &trailers {
+        if let Some(key) = youtube_key(&trailer.url)
+            && youtube::kept(key).await
+        {
+            return Ok(key.to_owned().into_response());
+        }
+    }
     for trailer in trailers {
         if let Some(key) = youtube_key(&trailer.url)
             && youtube::alive(key).await

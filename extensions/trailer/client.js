@@ -218,10 +218,18 @@ async function local(host, media, key, still) {
     if (answer && answer.status === 404) return 'gone';
     if (!answer || answer.status !== 200 || !still()) return null;
     const video = playVideo(media, host.url(path));
-    return () => video.remove();
+    return () => discard(video);
 }
 
 /** A video playing in the card at once, as the server streams it; sound needs a gesture on the page, else muted. */
+/** A trailer let go: stopped and emptied of its source, so the browser's media keys and its cache no longer hold it. */
+function discard(video) {
+    video.pause();
+    video.removeAttribute('src');
+    video.load();
+    video.remove();
+}
+
 function playVideo(media, src) {
     const video = document.createElement('video');
     Object.assign(video, { src, loop: true, muted: !conf.sound, playsInline: true, className: 'trailer-video' });
@@ -250,7 +258,7 @@ function popup(host, id, first) {
     const button = Object.assign(document.createElement('button'), { type: 'button', className: 'btn', textContent: host.t('close'), autofocus: true });
     let closed = false;
     let undo = () => {};
-    const close = () => ((closed = true), undo(), el.remove());
+    const close = () => ((closed = true), el.querySelectorAll('video').forEach(discard), undo(), el.remove());
     button.addEventListener('click', close);
     undo = host.mount(el, host.ui.Dialog, { label: host.t('popup'), wide: true, onClose: close, children: box, footer: button });
     const dialog = el.querySelector('dialog');
@@ -349,8 +357,8 @@ function hover(host, root, item, find, embed) {
                 const still = () => key === wanted && live;
                 if (wanted.startsWith('local:')) {
                     const video = playVideo(media, host.url(`/Videos/${wanted.slice(6)}/stream?static=true`));
-                    drop = () => video.remove();
-                    video.addEventListener('error', () => still() && ((drop = null), video.remove(), fail()), { once: true });
+                    drop = () => discard(video);
+                    video.addEventListener('error', () => still() && ((drop = null), discard(video), fail()), { once: true });
                     return;
                 }
                 local(host, media, key, still).then((got) => {

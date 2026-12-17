@@ -86,6 +86,11 @@ pub async fn alive(key: &str) -> bool {
     false
 }
 
+/// Whether the video of `key` is already kept here: it plays without asking YouTube anything.
+pub async fn kept(key: &str) -> bool {
+    tokio::fs::metadata(dir().join(format!("{key}.mp4"))).await.is_ok()
+}
+
 /// A YouTube id: eleven letters, digits, `-` or `_`.
 pub fn valid(key: &str) -> bool {
     key.len() == 11 && key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
