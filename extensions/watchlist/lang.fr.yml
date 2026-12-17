@@ -2,7 +2,7 @@ manifest:
   name: "Watchlist"
   description: "Une liste de films et séries à regarder plus tard, à part des favoris, avec une page pour la voir. Un film ou un épisode regardé jusqu'au bout en sort tout seul, si l'utilisateur le veut."
 title: "Ma liste"
-empty: "Rien dans ta liste pour le moment."
+empty: "Rien dans votre liste pour le moment."
 addToList: "Ajouter à ma liste"
 removeFromList: "Retirer de ma liste"
 removeCard: "Retirer"

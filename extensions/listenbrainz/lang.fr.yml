@@ -5,7 +5,7 @@ manifest:
     flush: "Envoyer à ListenBrainz les écoutes en attente"
 title: "ListenBrainz"
 linked: "Relié au compte :"
-unlinked: "Non relié. Colle ici ton jeton utilisateur ListenBrainz (listenbrainz.org, réglages)."
+unlinked: "Non relié. Collez ici votre jeton utilisateur ListenBrainz (listenbrainz.org, réglages)."
 token: "Jeton utilisateur"
 link: "Relier ListenBrainz"
 unlink: "Délier"

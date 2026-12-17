@@ -1,6 +1,6 @@
 manifest:
   name: "Où regarder"
-  description: "Affiche sur la page d'un film ou d'une série les services qui le proposent dans ton pays : abonnement, gratuit, avec pub, location, achat. Données JustWatch via TMDB."
+  description: "Affiche sur la page d'un film ou d'une série les services qui le proposent dans votre pays : abonnement, gratuit, avec pub, location, achat. Données JustWatch via TMDB."
   settings:
     tmdb_key:
       label: "Clé API TMDB ou jeton de lecture"

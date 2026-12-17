@@ -1,8 +1,8 @@
 manifest:
   name: "Notes utilisateur"
-  description: "Notes personnelles d'une demi-étoile à cinq étoiles sur les films, séries, épisodes et albums, avec la moyenne du serveur et une page de tes notes."
+  description: "Notes personnelles d'une demi-étoile à cinq étoiles sur les films, séries, épisodes et albums, avec la moyenne du serveur et une page de vos notes."
 title: "Mes notes"
-label: "Ta note"
+label: "Votre note"
 valueText: "{stars} étoiles"
 unrated: "Pas notée"
 average: "Moyenne {value} ({count})"
