@@ -34,9 +34,9 @@ impl Track {
     }
 }
 
-/// The video and audio tracks of `key`; a new visitor's player answer when `renew`.
-pub async fn tracks(key: &str, renew: bool) -> Result<(Track, Track), String> {
-    formats(&player(key, renew).await?)
+/// The video and audio tracks of `key`, its audio in `language` when YouTube dubbed it; a new visitor's player answer when `renew`.
+pub async fn tracks(key: &str, renew: bool, language: &str) -> Result<(Track, Track), String> {
+    formats(&player(key, renew).await?, language)
 }
 
 /// Bytes `start..=end` of `track`: the answer must be 2xx and as long as the range asked for.
@@ -137,8 +137,9 @@ fn stream(format: &Value) -> Option<Track> {
     })
 }
 
-/// The video (H.264 MP4, 720p at most, the tallest then the fattest) and the audio (MP4, the fattest) of a player answer.
-fn formats(player: &Value) -> Result<(Track, Track), String> {
+/// The video (H.264 MP4, 720p at most, the tallest then the fattest) and the audio (MP4: in `language`, else the original,
+/// then without range compression, then the fattest) of a player answer. Auto-dubbed videos carry a track per language.
+fn formats(player: &Value, language: &str) -> Result<(Track, Track), String> {
     let status = player["playabilityStatus"]["status"].as_str().unwrap_or_default();
     if status != "OK" {
         return Err(format!("not playable: {status}"));
@@ -150,7 +151,18 @@ fn formats(player: &Value) -> Result<(Track, Track), String> {
         .filter_map(stream)
         .max_by_key(|s| (s.height, s.bitrate))
         .ok_or("no 720p H.264 stream")?;
-    let audio = formats.iter().filter(|f| mime(f).starts_with("audio/mp4")).filter_map(stream).max_by_key(|s| s.bitrate).ok_or("no audio/mp4 stream")?;
+    let rank = |f: &Value| {
+        let track = &f["audioTrack"];
+        let code = track["id"].as_str().unwrap_or_default().split(['.', '-']).next().unwrap_or_default();
+        (!code.is_empty() && language.starts_with(code), track["audioIsDefault"].as_bool().unwrap_or(true), !f["isDrc"].as_bool().unwrap_or(false))
+    };
+    let audio = formats
+        .iter()
+        .filter(|f| mime(f).starts_with("audio/mp4"))
+        .filter_map(|f| stream(f).map(|s| (rank(f), s)))
+        .max_by_key(|(rank, s)| (*rank, s.bitrate))
+        .map(|(_, s)| s)
+        .ok_or("no audio/mp4 stream")?;
     Ok((video, audio))
 }
 
@@ -206,13 +218,22 @@ mod tests {
             {"mimeType": "audio/mp4; codecs=\"mp4a\"", "bitrate": 160000, "contentLength": "10", "url": "a160"},
             {"mimeType": "audio/webm", "bitrate": 999999, "contentLength": "10", "url": "webm"}
         ]}});
-        let (video, audio) = formats(&player).unwrap();
+        let (video, audio) = formats(&player, "fr").unwrap();
         assert_eq!((video.url.as_str(), audio.url.as_str()), ("v720", "a160"));
     }
 
     #[test]
+    fn a_dubbed_video_plays_in_the_metadata_language_else_the_original() {
+        let track = |id: &str, default: bool, drc: bool, bitrate: u64| json!({"mimeType": "audio/mp4", "bitrate": bitrate, "contentLength": "10", "url": format!("{id}{}", if drc { "drc" } else { "" }), "isDrc": drc, "audioTrack": {"id": format!("{id}.4"), "audioIsDefault": default}});
+        let video = json!({"mimeType": "video/mp4; codecs=\"avc1\"", "height": 720, "bitrate": 1, "contentLength": "100", "url": "v"});
+        let player = json!({"playabilityStatus": {"status": "OK"}, "streamingData": {"adaptiveFormats": [video, track("en-US", true, false, 130), track("it", false, false, 140), track("fr-FR", false, true, 150), track("fr-FR", false, false, 130)]}});
+        assert_eq!(formats(&player, "fr").unwrap().1.url, "fr-FR");
+        assert_eq!(formats(&player, "de").unwrap().1.url, "en-US");
+    }
+
+    #[test]
     fn a_refused_player_is_an_error() {
-        assert!(formats(&json!({"playabilityStatus": {"status": "ERROR"}})).is_err());
+        assert!(formats(&json!({"playabilityStatus": {"status": "ERROR"}}), "fr").is_err());
     }
 
     #[test]

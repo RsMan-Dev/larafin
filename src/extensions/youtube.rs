@@ -13,6 +13,7 @@ use serde_json::Value;
 
 use super::innertube::{self, Track};
 
+use crate::config::server::Server;
 use crate::config::transcoding::Transcoding;
 
 const FOLDER: &str = "youtube";
@@ -107,14 +108,15 @@ fn gone_mark(key: &str) -> PathBuf {
 
 /// The tracks of `key`: those found within the hour, else YouTube's API's, else yt-dlp's. `Err(true)` when YouTube says
 /// the video is gone (marked for a day), `Err(false)` when neither could get them.
-pub async fn tracks(key: &str) -> Result<Tracks, bool> {
+pub async fn tracks(key: &str, server: &Server) -> Result<Tracks, bool> {
     if let Some(found) = kept(key) {
         return Ok(found);
     }
     if tokio::fs::metadata(gone_mark(key)).await.and_then(|m| m.modified()).is_ok_and(|at| at.elapsed().is_ok_and(|age| age < RETRY)) {
         return Err(true);
     }
-    let found = match innertube::tracks(key, false).await {
+    let language = crate::jellyfin::api::metadata::language(server).await.unwrap_or_else(|_| "en".to_owned());
+    let found = match innertube::tracks(key, false, &language).await {
         Ok((video, audio)) => Ok(Tracks { video, audio }),
         Err(error) => {
             tracing::info!(%error, key, "YouTube's API gave no tracks, yt-dlp");
@@ -149,13 +151,14 @@ fn keep(key: &str, tracks: Tracks) -> Tracks {
 }
 
 /// Bytes `start..=end` of a track of `key`, its audio or its video. googlevideo's passing 403 gets a new visitor's tracks once.
-pub async fn relay(key: &str, audio: bool, start: u64, end: u64) -> Result<laravel::axum::body::Bytes, String> {
+pub async fn relay(key: &str, audio: bool, start: u64, end: u64, server: &Server) -> Result<laravel::axum::body::Bytes, String> {
     let pick = |tracks: &Tracks| if audio { tracks.audio.clone() } else { tracks.video.clone() };
-    let tracks = tracks(key).await.map_err(|_| format!("no tracks for {key}"))?;
+    let tracks = tracks(key, server).await.map_err(|_| format!("no tracks for {key}"))?;
     match innertube::range(&pick(&tracks), start, end).await {
         Err(error) if error.contains("403 Forbidden") => {
             tracing::info!(%error, key, "googlevideo refused a range, new tracks");
-            let (video, audio) = innertube::tracks(key, true).await?;
+            let language = crate::jellyfin::api::metadata::language(server).await.unwrap_or_else(|_| "en".to_owned());
+            let (video, audio) = innertube::tracks(key, true, &language).await?;
             innertube::range(&pick(&keep(key, Tracks { video, audio })), start, end).await
         }
         done => done,
