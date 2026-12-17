@@ -4,7 +4,7 @@ mod format;
 mod jellyfin;
 
 use format::{Entry, Notice};
-use jellyfin::{ItemDto, ServerInfo, User};
+use jellyfin::{Context, ItemDto, ServerInfo, SessionInfo, User};
 use larafin_sdk::{Event, EventKind, Extension, LogLevel, Request, host};
 use serde::{Deserialize, de::DeserializeOwned};
 use std::time::SystemTime;
@@ -102,19 +102,27 @@ fn jellyfin_request(event: &Event, settings: &Settings) -> Result<Option<Request
         Some(item) if !settings.jellyfin_url.is_empty() => item,
         _ => return Ok(None),
     };
-    let (user, entry) = match event.kind {
-        EventKind::ItemAdded => (None, api::<ItemDto>(&format!("/Items/{item}"))?),
+    let (user, base, session) = match event.kind {
+        EventKind::ItemAdded => (None, String::new(), None),
         EventKind::PlaybackStart | EventKind::PlaybackProgress | EventKind::PlaybackStop => {
             let Some(id) = &event.user else { return Ok(None) };
             let user: User = api(&format!("/Users/{id}"))?;
-            (Some(user), api(&format!("/Users/{id}/Items/{item}"))?)
+            let sessions: Vec<SessionInfo> = api("/Sessions")?;
+            let session = jellyfin::session_of(&sessions, id, item).cloned();
+            (Some(user), format!("/Users/{id}"), session)
         }
         _ => return Ok(None),
+    };
+    let entry: ItemDto = api(&format!("{base}/Items/{item}"))?;
+    let series = match entry.series_id.as_deref() {
+        Some(series) if matches!(entry.kind.as_str(), "Season" | "Episode") => Some(api::<ItemDto>(&format!("{base}/Items/{series}"))?),
+        _ => None,
     };
     let mut server: ServerInfo = api("/System/Info/Public")?;
     server.url = format::base(&settings.public_url).unwrap_or_default().to_owned();
     let position = serde_json::from_str::<i64>(&event.data).ok();
-    let payload = jellyfin::body(&event.kind, user.as_ref(), &entry, position, &server, SystemTime::now());
+    let context = Context { user: user.as_ref(), series: series.as_ref(), session: session.as_ref(), position, server: &server, now: SystemTime::now() };
+    let payload = jellyfin::body(&event.kind, &entry, context);
     let mut request = Request::get(&settings.jellyfin_url);
     request.method = "POST".into();
     request.body = serde_json::to_vec(&payload).map_err(|e| e.to_string())?;
