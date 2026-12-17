@@ -161,6 +161,22 @@ async fn without_a_key_jellyfins_public_key_is_sent(app: Application) -> laravel
 }
 
 #[laravel::test]
+async fn refreshing_a_series_refreshes_its_seasons_and_episodes(app: Application) -> laravel::Result<()> {
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
+    let t = token(&app, &admin).await;
+    let series = create!(Item { kind: "Series", name: "Frieren", sort_name: "frieren" }).await?;
+    let season = create!(Item { kind: "Season", name: "Saison 1", sort_name: "saison 1", parent_id: Some(series.id), series_id: Some(series.id) }).await?;
+    let episode = create!(Item { kind: "Episode", name: "Fin", sort_name: "fin", parent_id: Some(season.id), series_id: Some(series.id) }).await?;
+    let queue = laravel::queue::fake();
+    app.post(format!("/Items/{}/Refresh", series.id.simple())).header("authorization", format!("MediaBrowser Token=\"{t}\"")).await.assert_no_content();
+    let jobs: Vec<_> = queue.pushed::<app::jobs::RefreshItem>().iter().map(|p| (p.job().item_id, p.job().alone)).collect();
+    assert_eq!(jobs[0], (series.id, true));
+    assert_eq!(jobs.len(), 3);
+    assert!(jobs.contains(&(season.id, true)) && jobs.contains(&(episode.id, true)));
+    Ok(())
+}
+
+#[laravel::test]
 async fn refresh_passes_regenerate_trickplay_to_the_job(app: Application) -> laravel::Result<()> {
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
     let t = token(&app, &admin).await;

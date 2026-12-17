@@ -135,7 +135,7 @@ pub async fn update(Authenticated(user): Authenticated<User>, Params(id): Params
         }
     }
     if order_changed {
-        crate::jobs::RefreshItem { item_id: item.id, replace_all_metadata: true, replace_all_images: false, full_refresh: true, regenerate_trickplay: false }.dispatch().on_queue("high").await?;
+        crate::jobs::RefreshItem { item_id: item.id, replace_all_metadata: true, replace_all_images: false, full_refresh: true, regenerate_trickplay: false, alone: false }.dispatch().on_queue("high").await?;
     }
     sync_genres(&item, &input.genres).await?;
     if let Some(people) = input.people {
@@ -404,10 +404,24 @@ pub struct RefreshOptions {
     regenerate_trickplay: bool,
 }
 
+/// Dispatches the refresh of an item, then of each item below it with the same options.
+async fn refresh_tree(job: crate::jobs::RefreshItem) -> laravel::Result<()> {
+    let id = job.item_id;
+    let below = Item::query().filter(Item::id.ne(id) & (Item::parent_id.eq(id) | Item::series_id.eq(id) | Item::primary_version_id.eq(id))).pluck(Item::id).await?;
+    for item_id in std::iter::once(id).chain(below) {
+        crate::jobs::RefreshItem { item_id, ..job }.dispatch().on_queue("high").await?;
+    }
+    Ok(())
+}
+
 /// `POST /items/{id}/refresh`: the files are probed again in the queue, and with `ReplaceAllMetadata` TMDB too.
 pub async fn refresh(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(options): Query<RefreshOptions>) -> laravel::Result<NoContent> {
     user.authorize(AdminPolicy::manage, ()).await?;
     let item = Item::find(parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
-    crate::jobs::RefreshItem { item_id: item.id, replace_all_metadata: options.replace_all_metadata, replace_all_images: options.replace_all_images, full_refresh: options.metadata_refresh_mode == "FullRefresh" || options.image_refresh_mode == "FullRefresh", regenerate_trickplay: options.regenerate_trickplay }.dispatch().on_queue("high").await?;
+    let id = item.id;
+    // As Jellyfin's `Folder.ValidateChildren`, each item below is refreshed with the same options, in its own job.
+    let job = crate::jobs::RefreshItem { item_id: id, replace_all_metadata: options.replace_all_metadata, replace_all_images: options.replace_all_images, full_refresh: options.metadata_refresh_mode == "FullRefresh" || options.image_refresh_mode == "FullRefresh", regenerate_trickplay: options.regenerate_trickplay, alone: true };
+    // Boxed: a sync queue runs the jobs inside this future, which would weigh on the route's stack.
+    Box::pin(refresh_tree(job)).await?;
     Ok(NoContent)
 }

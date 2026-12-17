@@ -81,7 +81,7 @@ async fn refresh_stale(library: &Library, days: i64) -> laravel::Result<()> {
     let kinds = ["Movie", "Series", "MusicAlbum", "MusicArtist", "Video"];
     let stale = Item::query().filter(Item::library_id.eq(library.id) & Item::lock_data.eq(false) & Item::kind.is_in(kinds) & (Item::refreshed_at.is_null() | Item::refreshed_at.lt(cutoff))).pluck(Item::id).await?;
     for item_id in stale {
-        RefreshItem { item_id, replace_all_metadata: false, replace_all_images: false, full_refresh: false, regenerate_trickplay: false }.dispatch().await?;
+        RefreshItem { item_id, replace_all_metadata: false, replace_all_images: false, full_refresh: false, regenerate_trickplay: false, alone: false }.dispatch().await?;
     }
     Ok(())
 }

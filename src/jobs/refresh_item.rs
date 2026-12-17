@@ -29,6 +29,9 @@ pub struct RefreshItem {
     /// `RegenerateTrickplay`: the seek thumbnails of each video are made again.
     #[serde(default)]
     pub regenerate_trickplay: bool,
+    /// From the API: each item below has its own job, as Jellyfin's `Folder.ValidateChildren` refreshes them.
+    #[serde(default)]
+    pub alone: bool,
 }
 
 #[job(timeout = 30.minutes())]
@@ -49,8 +52,9 @@ impl RefreshItem {
                 }
             }
         laravel::task::spawn(from_extensions(self.item_id)).await??;
-        let below = Item::query().with(Item::media).filter(Item::id.eq(self.item_id) | Item::parent_id.eq(self.item_id) | Item::series_id.eq(self.item_id) | Item::primary_version_id.eq(self.item_id));
-        for mut item in below.get().await?.into_iter().filter(|i| matches!(i.kind.as_str(), "Movie" | "Episode")) {
+        let id = self.item_id;
+        let below = Item::query().with(Item::media).filter(Item::id.eq(id) | Item::parent_id.eq(id) | Item::series_id.eq(id) | Item::primary_version_id.eq(id));
+        for mut item in below.get().await?.into_iter().filter(|i| matches!(i.kind.as_str(), "Movie" | "Episode") && (!self.alone || i.id == self.item_id)) {
             let Some(path) = item.path.clone() else { continue };
             let file = media_file(&path)?;
             let options = match item.library_id {
