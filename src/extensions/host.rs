@@ -606,6 +606,22 @@ impl larafin::extension::host::Host for State {
         }
     }
 
+    async fn wait_turn(&mut self, key: String, max: u32, seconds: u32, within: u32) -> bool {
+        let limit = laravel::rate_limit::Limit::per(max.max(1), i64::from(seconds.max(1)).seconds());
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(within.into());
+        loop {
+            let wait = match laravel::rate_limit::attempt(&self.cache_key(&key), limit).await {
+                Ok(Err(refused)) => Duration::from_secs_f64(refused.retry_after().as_secs_f64()).max(Duration::from_millis(50)),
+                // a cache that fails does not hold the extension back: the API's own refusal still stops it
+                _ => return true,
+            };
+            if tokio::time::Instant::now() + wait > deadline {
+                return false;
+            }
+            tokio::time::sleep(wait).await;
+        }
+    }
+
     async fn authenticated_user(&mut self) -> Option<larafin::extension::types::Account> {
         let (id, name, is_admin) = self.caller.me.clone()?;
         Some(larafin::extension::types::Account { id: id.simple().to_string(), name, is_admin })

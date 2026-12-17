@@ -154,6 +154,9 @@ interface host {
     unlock: func(name: string, owner: string);
     /// Counts an attempt under `key`: none when allowed, else the seconds before the next one (`max` per `seconds`).
     throttle: func(key: string, max: u32, seconds: u32) -> option<u32>;
+    /// `throttle`, waiting for a free attempt up to `within` seconds: false when none came in time. Called before each request to
+    /// an outside API with its documented limit, it keeps larafin under that limit across workers.
+    wait-turn: func(key: string, max: u32, seconds: u32, within: u32) -> bool;
 
     /// An outgoing HTTP request to `request.path` (a full URL). Permission `http`.
     fetch: func(request: request) -> result<response, string>;

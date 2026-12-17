@@ -95,9 +95,10 @@ async fn an_extension_answers_its_routes_keeps_its_data_and_detects_segments(app
     assert_eq!(cached(&app, &guest).await.text(), "none");
     assert_eq!(cached(&app, &guest).await.text(), "yes");
 
-    // Its host tools: the admin flag, the counter, the cache, the locks and the throttle.
+    // Its host tools: the admin flag, the counter, the cache, the locks, the throttle, and the wait for a turn (refused past its
+    // deadline, else given once the window passes).
     let tools = |app: &Application, token: &str| app.get("/extensions/hello/api/tools").header("authorization", token);
-    assert_eq!(tools(&app, &guest).await.text(), "false|2|true|false|true|false|true|true|1");
+    assert_eq!(tools(&app, &guest).await.text(), "false|2|true|false|true|false|true|true|1|true|false|true");
     assert!(tools(&app, &guest).await.text().starts_with("false|4|false|false|"));
     assert!(tools(&app, &root).await.text().starts_with("true|"));
     assert_eq!(app.get("/extensions/hello/api/user").header("authorization", &guest).await.text(), "guest|guest");

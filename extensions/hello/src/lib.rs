@@ -35,7 +35,7 @@ impl Extension for Hello {
             "/tools" => {
                 let owner = host::lock("l", 10);
                 let text = format!(
-                    "{}|{}|{}|{}|{}|{}|{}|{}|{}",
+                    "{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}|{}",
                     host::authenticated_user().is_some_and(|u| u.is_admin),
                     host::increment("n", 2),
                     host::cache_add("a", "1", 60),
@@ -45,6 +45,9 @@ impl Extension for Hello {
                     host::throttle("t", 1, 60).is_none(),
                     host::throttle("t", 1, 60).is_some(),
                     host::values("n").len(),
+                    host::wait_turn("w", 1, 60, 5),
+                    host::wait_turn("w", 1, 60, 5),
+                    host::wait_turn("s", 1, 1, 3) && host::wait_turn("s", 1, 1, 3),
                 );
                 if let Some(owner) = owner {
                     host::unlock("l", &owner);
