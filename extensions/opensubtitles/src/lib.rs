@@ -15,6 +15,8 @@ const MISS: u32 = 3 * 24 * 3600;
 const DAY: u64 = 24 * 3600;
 const QUOTA: &str = "quota";
 const MAX_WAIT: u64 = 60;
+/// OpenSubtitles' documented limit: 40 calls every 10 seconds; each call waits its turn under it.
+const RATE: (u32, u32) = (40, 10);
 
 #[derive(Deserialize, Default)]
 #[serde(default)]
@@ -213,6 +215,9 @@ fn subtitles(body: &[u8], language: &str) -> Result<Vec<SubtitleInfo>, String> {
 
 /// Sends a request with the headers every OpenSubtitles call carries.
 fn send(settings: &Settings, request: Request) -> Result<Response, String> {
+    if !host::wait_turn("rate", RATE.0, RATE.1, 20) {
+        return Err("OpenSubtitles busy: no turn within 20 s".into());
+    }
     host::fetch(&request.with_header("Api-Key", &settings.api_key).with_header("User-Agent", AGENT).with_header("Accept", "application/json"))
 }
 
@@ -350,6 +355,9 @@ impl Extension for Ext {
         let Some(url) = link.link else {
             return Err(link.message.unwrap_or_else(|| "OpenSubtitles gave no link".into()));
         };
+        if !host::wait_turn("rate", RATE.0, RATE.1, 20) {
+            return Err("OpenSubtitles busy: no turn within 20 s".into());
+        }
         let file = check(host::fetch(&Request::get(&url))?)?;
         Ok(SubtitleFile { format: "srt".into(), language: language.to_owned(), data: file.body })
     }

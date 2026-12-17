@@ -13,6 +13,9 @@ pub const LIMIT: usize = 1000;
 const TTL: u32 = 3 * 3600;
 /// Seconds of pause after a 429 that gives no `Retry-After`: the 5-minute window.
 const FALLBACK_WAIT: u32 = 300;
+/// MDBList's documented limits: 1000 calls a day (free tier), and 1000 every 300 seconds; each call waits its turn under both.
+const DAY: (u32, u32) = (1000, 86400);
+const RATE: (u32, u32) = (1000, 300);
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Kind {
@@ -156,6 +159,12 @@ pub fn fetch_all(key: &str, source: &Source) -> Result<Vec<Entry>, String> {
         collect(|query| {
             if host::cache_get("backoff").is_some() {
                 return Err("MDBList rate limit: paused".into());
+            }
+            if !host::wait_turn("day", DAY.0, DAY.1, 0) {
+                return Err("MDBList daily limit reached".into());
+            }
+            if !host::wait_turn("rate", RATE.0, RATE.1, 20) {
+                return Err("MDBList busy: no turn within 20 s".into());
             }
             let url = format!("{API}/{}/items?apikey={}&limit={LIMIT}{query}", source.path(), encode(key));
             let response = host::fetch(&Request::get(&url))?;

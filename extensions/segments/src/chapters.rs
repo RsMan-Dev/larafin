@@ -10,6 +10,10 @@ const TICKS: f64 = 10_000_000.0;
 /// Seconds a database's answer about an item is kept: segments found for a month, nothing found for three days.
 const FOUND: u32 = 30 * 24 * 3600;
 const EMPTY: u32 = 3 * 24 * 3600;
+/// TheIntroDB's documented limit for `GET /media`: 30 calls every 10 seconds; each call waits its turn under it.
+const INTRODB: (u32, u32) = (30, 10);
+/// SkipDB's documented limit for `GET /api/segments`: 120 calls every 60 seconds; each call waits its turn under it.
+const SKIPDB: (u32, u32) = (120, 60);
 
 #[derive(Deserialize)]
 #[serde(default)]
@@ -142,6 +146,9 @@ fn theintrodb(item: &Item, key: &str, length: f64) -> Result<Vec<Segment>, Strin
     if !key.is_empty() {
         request = request.with_header("authorization", &format!("Bearer {key}"));
     }
+    if !host::wait_turn("introdb", INTRODB.0, INTRODB.1, 20) {
+        return Err("TheIntroDB busy: no turn within 20 s".into());
+    }
     let answer = host::fetch(&request)?;
     if answer.status == 404 {
         return Ok(Vec::new());
@@ -160,6 +167,9 @@ fn skipdb(item: &Item, length: f64) -> Result<Vec<Segment>, String> {
     }
     if length > 0.0 {
         query += &format!("&duration={}", length.round() as i64);
+    }
+    if !host::wait_turn("skipdb", SKIPDB.0, SKIPDB.1, 20) {
+        return Err("SkipDB busy: no turn within 20 s".into());
     }
     let answer = host::fetch(&Request::get(&format!("https://api.skipdb.tv/api/segments?{query}")))?;
     if answer.status == 404 {

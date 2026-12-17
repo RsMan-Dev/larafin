@@ -7,6 +7,8 @@ const API: &str = "https://www.omdbapi.com/";
 const WEEK: u32 = 7 * 24 * 3600;
 const DAY: u32 = 24 * 3600;
 const HOUR: u32 = 3600;
+/// OMDb's documented limit for a free key: 1000 calls a day; each call waits its turn under it.
+const CALLS_PER_DAY: u32 = 1000;
 
 /// OMDb's answer for the item: by its IMDb id (kept a week), else by its title when that matches exactly. Nothing found is kept a day.
 pub fn lookup(settings: &Settings, item: &Brief) -> Result<Option<Answer>, String> {
@@ -59,6 +61,9 @@ fn missing(key: &str) {
 fn call(settings: &Settings, query: &str) -> Result<Option<Vec<u8>>, String> {
     if host::cache_get("backoff").is_some() {
         return Ok(None);
+    }
+    if !host::wait_turn("day", CALLS_PER_DAY, DAY, 0) {
+        return Err("OMDb daily limit reached".into());
     }
     let url = format!("{API}?apikey={}&{query}", encode(&settings.api_key));
     let response = host::fetch(&Request::get(&url)).map_err(|_| "OMDb unreachable".to_owned())?;

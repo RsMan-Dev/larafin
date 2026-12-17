@@ -13,6 +13,8 @@ const HOUR: u32 = 3600;
 const DAY: u32 = 24 * 3600;
 /// How long a refused login is not tried again.
 const LOGIN_REFUSAL: u32 = 10 * 60;
+/// TheTVDB documents no limit; 10 calls a second is a modest pace of our own. Each call waits its turn under it.
+const RATE: (u32, u32) = (10, 1);
 
 pub fn series(settings: &Settings, id: u64) -> Result<Option<Series>, String> {
     cached(settings, &format!("series:{id}"), &format!("/series/{id}/extended?meta=translations"), 7 * DAY)
@@ -115,6 +117,9 @@ fn get(settings: &Settings, path: &str) -> Result<Option<Vec<u8>>, String> {
     for _ in 0..2 {
         let bearer = format!("Bearer {}", token(settings)?);
         let request = Request::get(&format!("{API}{path}")).with_header("Authorization", &bearer).with_header("User-Agent", AGENT);
+        if !host::wait_turn("rate", RATE.0, RATE.1, 20) {
+            return Err("TheTVDB busy: no turn within 20 s".into());
+        }
         let response = host::fetch(&request)?;
         match response.status {
             401 => host::cache_forget("token"),
@@ -141,6 +146,9 @@ fn token(settings: &Settings) -> Result<String, String> {
     let mut body = json!({ "apikey": settings.api_key });
     if !settings.pin.is_empty() {
         body["pin"] = json!(settings.pin);
+    }
+    if !host::wait_turn("rate", RATE.0, RATE.1, 20) {
+        return Err("TheTVDB busy: no turn within 20 s".into());
     }
     let response = host::fetch(&Request::post_json(&format!("{API}/login"), &body).with_header("User-Agent", AGENT))?;
     if !(200..300).contains(&response.status) {

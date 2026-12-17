@@ -145,6 +145,13 @@ fn jellyfin_request(event: &Event, settings: &Settings) -> Result<Option<Request
 }
 
 fn send(request: &Request) -> Result<(), String> {
+    if request.path.starts_with("https://api.telegram.org/") {
+        let body: serde_json::Value = serde_json::from_slice(&request.body).map_err(|e| e.to_string())?;
+        let key = format!("telegram:{}", body["chat_id"].as_str().unwrap_or_default());
+        if !host::wait_turn(&key, 1, 1, 20) {
+            return Err("Telegram busy: no turn within 20 s".into());
+        }
+    }
     let answer = host::fetch(request)?;
     if (200..300).contains(&answer.status) { Ok(()) } else { Err(format!("HTTP {}", answer.status)) }
 }
