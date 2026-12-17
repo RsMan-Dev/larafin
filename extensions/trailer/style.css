@@ -75,13 +75,14 @@
     border: 0;
 }
 /* Sound held back by the browser until a gesture: said over the card's trailer, gone at the first click or key; a click
- * on it only brings the sound. At the foot of the card, on one line; above the YouTube player, which sits over the card. */
+ * on it only brings the sound. In the middle of the video, on one line, clear of the actions along the card's foot;
+ * above the YouTube player, which sits over the card. */
 .trailer-hint {
     position: absolute;
     z-index: 40;
-    bottom: 0.5rem;
+    top: 50%;
     left: 50%;
-    transform: translateX(-50%);
+    transform: translate(-50%, -50%);
     display: block;
     width: max-content;
     max-width: calc(100% - 1.5rem);

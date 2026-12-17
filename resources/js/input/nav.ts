@@ -305,7 +305,7 @@ function onKey(e: KeyboardEvent) {
           // The end of a row of cards stops the move: it never jumps to a row above or below.
           (dir[0] ? (own?.matches('.scroller') ? undefined : nearest(cur, among(ruledOut(root, undefined, dir)), dir, true)) : nearest(cur, among(ruledOut(root, undefined, dir)), dir)) ??
           (up ? nearest(cur, all.filter((el) => el.closest('header')), dir) : undefined))
-        : (all.find((el) => el.closest('main') && near(el)) ?? all.find(near));
+        : (firstOnScreen() ?? all.find(near));
     if (next) follow(next, e.repeat);
     // On TV, Left with nothing further left anywhere opens the side drawer, as the remote has no other way to it.
     else if (isTv() && dir[0] < 0 && !topLayer()) document.querySelector<HTMLElement>('[data-drawer-open]')?.click();
@@ -318,8 +318,16 @@ document.addEventListener('keydown', onKey);
  * Called on every page change: arrows already work everywhere once this module is loaded; this only gives a remote,
  * which has no pointer, the page's main action, as jellyfin-web's autoFocuser does. Pages fill in after their fetch: wait up to 0.5 s for it, then take the first control that is not a text field.
  */
-// Any control inside a row or grid of cards, in page order (no :is() on Chrome 61).
-const IN_ROW = TARGETS.split(', ').flatMap((t) => ROW.split(', ').map((row) => `main ${row} ${t}`)).join(', ');
+/** Where the focus starts from nothing, on TV as on a computer: the page's first control on screen, the header left out. */
+function firstOnScreen() {
+    // A page outside the app's shell (the login) has no inner main: its whole body then.
+    const page = document.querySelector('main main') ?? document;
+    return [...page.querySelectorAll<HTMLElement>(TARGETS)].find((el) => {
+        if (!near(el) || isField(el)) return false;
+        const r = el.getBoundingClientRect();
+        return r.bottom > 0 && r.top < window.innerHeight;
+    });
+}
 
 let timer = 0;
 // Any key or click since the page changed: from then on the focus is the user's.
@@ -344,11 +352,6 @@ export function installNav(url: string) {
     clearTimeout(timer);
     stopGlides();
     pressed = false;
-    // A row's first card before anything else, as on Netflix; then the page's own controls.
-    const first = () =>
-        [...document.querySelectorAll<HTMLElement>(IN_ROW), ...document.querySelectorAll<HTMLElement>('main [data-nav]:not([disabled])'), ...document.querySelectorAll<HTMLElement>(TARGETS)].find(
-            (el) => visible(el) && !isField(el),
-        );
     // Counted in time, not ticks: webOS slows a page's timers to one a second at times.
     const start = performance.now();
     const autofocus = () => {
@@ -357,7 +360,7 @@ export function installNav(url: string) {
         // Until the user presses a key, a control loaded higher up takes the focus over: rows arrive in any order.
         // Not 'until the focus moves': a control of the page left behind can hold it a moment, then drop it to the body.
         if (pressed) return;
-        const el = document.querySelector<HTMLElement>('[data-autofocus]') ?? (waited < 500 ? undefined : first());
+        const el = document.querySelector<HTMLElement>('[data-autofocus]') ?? (waited < 500 ? undefined : firstOnScreen());
         if (el && el !== active) {
             // In the webOS app the page sits in an iframe: until the page asks for the focus, no key reaches it.
             window.focus();

@@ -42,11 +42,11 @@ function onGesture(fn, where) {
     document.body.append(hint);
     placeHint();
 }
-/** The hint at the foot of the player's visible part, which moves with its card. */
+/** The hint in the middle of the player's visible part, which moves with its card. */
 function placeHint() {
     if (!hint || !hint.over) return;
     const r = (target || hint.over).getBoundingClientRect();
-    Object.assign(hint.style, { left: `${r.left + r.width / 2}px`, top: `${r.bottom - 8}px`, bottom: 'auto', transform: 'translate(-50%, -100%)', maxWidth: `${r.width - 24}px` });
+    Object.assign(hint.style, { left: `${r.left + r.width / 2}px`, top: `${r.top + r.height / 2}px`, bottom: 'auto', transform: 'translate(-50%, -50%)', maxWidth: `${r.width - 24}px` });
 }
 const activated = () => !!(navigator.userActivation && navigator.userActivation.hasBeenActive);
 
