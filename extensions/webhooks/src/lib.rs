@@ -1,10 +1,13 @@
 //! Posts library additions, and optionally playback and user events, to chat services and a generic webhook.
 
 mod format;
+mod jellyfin;
 
 use format::{Entry, Notice};
+use jellyfin::{ItemDto, ServerInfo, User};
 use larafin_sdk::{Event, EventKind, Extension, LogLevel, Request, host};
 use serde::{Deserialize, de::DeserializeOwned};
+use std::time::SystemTime;
 
 #[derive(Deserialize)]
 struct Settings {
@@ -32,6 +35,8 @@ struct Settings {
     telegram_chat: String,
     #[serde(default)]
     generic_url: String,
+    #[serde(default)]
+    jellyfin_url: String,
 }
 
 fn yes() -> bool {
@@ -91,6 +96,31 @@ fn notices_for(event: &Event, settings: &Settings) -> Result<Vec<Notice>, String
     }
 }
 
+/// The request for the Jellyfin Webhook plugin's body, for the events it covers; none while `jellyfin_url` is empty.
+fn jellyfin_request(event: &Event, settings: &Settings) -> Result<Option<Request>, String> {
+    let item = match &event.item {
+        Some(item) if !settings.jellyfin_url.is_empty() => item,
+        _ => return Ok(None),
+    };
+    let (user, entry) = match event.kind {
+        EventKind::ItemAdded => (None, api::<ItemDto>(&format!("/Items/{item}"))?),
+        EventKind::PlaybackStart | EventKind::PlaybackProgress | EventKind::PlaybackStop => {
+            let Some(id) = &event.user else { return Ok(None) };
+            let user: User = api(&format!("/Users/{id}"))?;
+            (Some(user), api(&format!("/Users/{id}/Items/{item}"))?)
+        }
+        _ => return Ok(None),
+    };
+    let mut server: ServerInfo = api("/System/Info/Public")?;
+    server.url = format::base(&settings.public_url).unwrap_or_default().to_owned();
+    let position = serde_json::from_str::<i64>(&event.data).ok();
+    let payload = jellyfin::body(&event.kind, user.as_ref(), &entry, position, &server, SystemTime::now());
+    let mut request = Request::get(&settings.jellyfin_url);
+    request.method = "POST".into();
+    request.body = serde_json::to_vec(&payload).map_err(|e| e.to_string())?;
+    Ok(Some(request.with_header("Content-Type", "text/plain; charset=utf-8")))
+}
+
 fn send(request: &Request) -> Result<(), String> {
     let answer = host::fetch(request)?;
     if (200..300).contains(&answer.status) { Ok(()) } else { Err(format!("HTTP {}", answer.status)) }
@@ -105,6 +135,15 @@ impl Extension for Webhooks {
             Ok(settings) => settings,
             Err(e) => return host::log(LogLevel::Warn, &format!("{kind}: settings: {e}")),
         };
+        match jellyfin_request(&event, &settings) {
+            Ok(Some(request)) => {
+                if let Err(e) = send(&request) {
+                    host::log(LogLevel::Warn, &format!("{kind}: jellyfin: {e}"));
+                }
+            }
+            Ok(None) => {}
+            Err(e) => host::log(LogLevel::Warn, &format!("{kind}: jellyfin: {e}")),
+        }
         let notices = match notices_for(&event, &settings) {
             Ok(notices) => notices,
             Err(e) => return host::log(LogLevel::Warn, &format!("{kind}: {e}")),

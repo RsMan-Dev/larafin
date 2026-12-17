@@ -6,7 +6,7 @@
     "description": "Announces library additions, and optionally playback and user events, on Discord, Slack, ntfy, Gotify, Telegram or a generic JSON webhook.",
     "permissions": ["http", "api", "admin"],
     "hooks": ["events"],
-    "events": ["library-scanned", "playback-start", "playback-stop", "user-created", "user-signed-in"],
+    "events": ["library-scanned", "playback-start", "playback-progress", "playback-stop", "item-added", "user-created", "user-signed-in"],
     "disabled_by_default": true,
     "settings": [
         { "key": "public_url", "label": "Public address", "kind": "text", "default": "", "help": "This server's address as seen from outside, for links and posters" },
@@ -20,6 +20,7 @@
         { "key": "gotify_token", "label": "Gotify application token", "kind": "secret", "default": "" },
         { "key": "telegram_token", "label": "Telegram bot token", "kind": "secret", "default": "" },
         { "key": "telegram_chat", "label": "Telegram chat ID", "kind": "secret", "default": "" },
-        { "key": "generic_url", "label": "Generic JSON webhook URL", "kind": "secret", "default": "" }
+        { "key": "generic_url", "label": "Generic JSON webhook URL", "kind": "secret", "default": "" },
+        { "key": "jellyfin_url", "label": "Jellyfin Webhook plugin URL (Ryot…)", "kind": "secret", "default": "", "help": "Receives the same JSON as Jellyfin's Webhook plugin (Generic destination, Send All Properties)" }
     ]
 }

@@ -27,3 +27,5 @@ manifest:
       label: "Telegram 聊天 ID"
     generic_url:
       label: "通用 JSON Webhook 地址"
+    jellyfin_url:
+      label: "Jellyfin Webhook 插件地址 (Ryot…)"

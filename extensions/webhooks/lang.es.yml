@@ -27,3 +27,5 @@ manifest:
       label: "ID del chat de Telegram"
     generic_url:
       label: "URL del webhook JSON genérico"
+    jellyfin_url:
+      label: "URL del plugin Webhook de Jellyfin (Ryot…)"

@@ -27,3 +27,5 @@ manifest:
       label: "Identyfikator czatu Telegram"
     generic_url:
       label: "Adres ogólnego webhooka JSON"
+    jellyfin_url:
+      label: "Adres wtyczki Webhook Jellyfin (Ryot…)"

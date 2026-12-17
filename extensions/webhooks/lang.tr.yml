@@ -27,3 +27,5 @@ manifest:
       label: "Telegram sohbet kimliği"
     generic_url:
       label: "Genel JSON webhook URL'si"
+    jellyfin_url:
+      label: "Jellyfin Webhook eklentisi URL'si (Ryot…)"
