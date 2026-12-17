@@ -63,6 +63,7 @@ mod library_extras;
 mod library_music_videos;
 mod library_options;
 mod local_metadata;
+mod mail_smtp;
 mod models;
 mod openapi;
 mod path_substitutions;

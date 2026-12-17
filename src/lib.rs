@@ -7,6 +7,7 @@ pub mod http;
 pub mod jellyfin;
 pub mod jobs;
 pub mod listeners;
+pub mod mail;
 pub mod models;
 pub mod monitor;
 pub mod openapi;

@@ -14,8 +14,12 @@ pub fn configure() -> ApplicationBuilder {
     Application::configure()
         .with_migrations(migrations())
         .with_schema(laravel::db::schema!("database/schema"))
+        .with_config(|config, _| {
+            config.mail.add_mailer("smtp", laravel::config::mail::MailerConfig::custom("smtp"));
+        })
         .with_services(|app| {
             app.search().extend("embedded", crate::search::embedded::engine);
+            app.mail().extend("smtp", async |_, _| crate::mail::smtp::SmtpTransport::new(laravel::config().section::<crate::mail::smtp::Smtp>().clone()));
         })
         .with_auth(|auth, _| {
             auth.session::<model::Users<User>>();

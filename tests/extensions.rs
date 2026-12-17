@@ -277,11 +277,15 @@ async fn a_route_sends_mail_to_a_valid_address_only(app: Application) -> laravel
     let guest = token(&app, "guest").await;
     let mail = laravel::mail::fake();
 
-    app.get("/extensions/hello/api/mail").header("authorization", &guest).await.assert_ok();
-    mail.assert_sent_where::<laravel::mail::Message>(|sent| sent.subject() == "Hello" && sent.to()[0].email() == "test@example.com");
+    // The testing app sends with the `log` mailer, which refuses: a valid address gets that refusal, an invalid one the address check first.
+    let refused = app.get("/extensions/hello/api/mail").header("authorization", &guest).await;
+    refused.assert_status(400);
+    assert_eq!(refused.text(), "no mail transport configured");
 
-    app.get("/extensions/hello/api/mail?to=nobody").header("authorization", &guest).await.assert_status(400);
-    mail.assert_sent_times::<laravel::mail::Message>(1);
+    let invalid = app.get("/extensions/hello/api/mail?to=nobody").header("authorization", &guest).await;
+    invalid.assert_status(400);
+    assert!(invalid.text().contains("is not an e-mail address"));
+    mail.assert_sent_times::<laravel::mail::Message>(0);
     // Hello also supplies lyrics: off again, as the registry is shared by the whole suite.
     extensions::set_enabled("hello", false).await?;
     Ok(())

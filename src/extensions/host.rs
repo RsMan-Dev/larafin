@@ -793,9 +793,22 @@ impl larafin::extension::host::Host for State {
         if mail.html.len() + mail.text.len() > 1 << 20 {
             return Err("the e-mail body is over 1 MB".into());
         }
+        let config = laravel::config();
+        if config.mail.mailers.get(&config.mail.default).is_none_or(|mailer| mailer.driver() == "log") {
+            return Err("no mail transport configured".into());
+        }
         let message = laravel::mail::Message::new().subject(mail.subject).html(mail.html).text(mail.text);
-        laravel::mail::to(mail.to).send(message).await.map_err(|e| e.to_string())?;
-        Ok(())
+        // One message per recipient: no one sees the others' addresses. A failure doesn't stop the rest.
+        let mut failed = Vec::new();
+        for to in &mail.to {
+            if let Err(e) = laravel::mail::to(to.as_str()).send(message.clone()).await {
+                failed.push(e.to_string());
+            }
+        }
+        match failed.first() {
+            Some(e) => Err(format!("{} of {} e-mails failed: {e}", failed.len(), mail.to.len())),
+            None => Ok(()),
+        }
     }
 
     async fn translate(&mut self, key: String, params: Vec<(String, String)>, locale: Option<String>) -> String {
