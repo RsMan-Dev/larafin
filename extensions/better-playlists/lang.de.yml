@@ -1,0 +1,5 @@
+tab: "Reihen"
+empty: "Noch keine Playlist"
+manifest:
+  name: "Bessere Playlists"
+  description: "Zeigt die Playlists als Reihen wie auf der Startseite, eine pro Playlist, mit „Aus der Playlist entfernen“ im Menü jeder Karte; der ursprüngliche Reiter bleibt daneben."

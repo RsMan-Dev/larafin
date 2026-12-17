@@ -30,7 +30,6 @@ home:
   nextUp: Далее
   latest: "{name}: недавно добавленные"
   noFavorites: Избранного нет
-  noLists: "Списков пока нет"
 search:
   title: Поиск
   placeholder: "Названия, люди, альбомы…"

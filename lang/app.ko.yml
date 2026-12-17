@@ -30,7 +30,6 @@ home:
   nextUp: 다음 항목
   latest: "{name}, 최근 추가됨"
   noFavorites: 즐겨찾기가 없습니다
-  noLists: "아직 목록이 없습니다"
 search:
   title: 검색
   placeholder: "제목, 인물, 앨범…"

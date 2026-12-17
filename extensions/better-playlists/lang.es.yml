@@ -1,0 +1,5 @@
+tab: "Filas"
+empty: "Aún no hay listas de reproducción"
+manifest:
+  name: "Mejores listas de reproducción"
+  description: "Muestra las listas de reproducción en filas como la página de inicio, una por lista, con «Quitar de la lista» en el menú de cada tarjeta; la pestaña original sigue al lado."

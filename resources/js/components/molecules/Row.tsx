@@ -2,6 +2,7 @@ import { Link } from '../../lib/inertia';
 import { For, Show, createEffect, createSignal, on, onCleanup } from 'solid-js';
 import type { JSX } from 'solid-js';
 import type { CardShape } from '../../types';
+import type { MenuContext } from '../organisms/ItemMenu/commands';
 import type { Entry } from '../../lib/items';
 import Card from './Card';
 import Icon from '../atoms/Icon';
@@ -28,6 +29,7 @@ export default function Row(props: {
     items: Entry[];
     shape?: CardShape;
     card?: (item: Entry) => JSX.Element;
+    menu?: MenuContext;
     ref?: (el: HTMLElement) => void;
 }) {
     let box!: HTMLDivElement;
@@ -192,7 +194,7 @@ export default function Row(props: {
                     class={`scroller rail ${isTv() ? '' : 'snap-x snap-proximity [&>*]:snap-start'}`}
                 >
                     <For each={props.items.slice(0, shown())}>
-                        {(item) => (props.card ? props.card(item) : <Card item={item} shape={props.shape} />)}
+                        {(item) => (props.card ? props.card(item) : <Card item={item} shape={props.shape} menu={props.menu} />)}
                     </For>
                 </div>
             </section>

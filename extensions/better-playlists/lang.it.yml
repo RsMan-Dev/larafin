@@ -1,0 +1,5 @@
+tab: "Righe"
+empty: "Nessuna playlist per ora"
+manifest:
+  name: "Playlist migliorate"
+  description: "Mostra le playlist come righe in stile home, una per playlist, con «Rimuovi dalla playlist» nel menu di ogni scheda; la scheda originale resta accanto."

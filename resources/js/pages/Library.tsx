@@ -8,7 +8,11 @@ import { Artists, Genres, MusicSuggestions, Playlists, Studios, Suggestions, Upc
 import { AUDIO_SORTS, DEFAULT_TABS, EPISODE_SORTS, ITEM_TYPE, TABS, error, fail } from '../components/organisms/Library/state';
 import { loadDisplay } from '../components/organisms/Preferences/common';
 import { t } from '../lib/i18n';
+import Slot from '../extensions/Slot';
+import { applyFilter } from '../extensions/slots';
 import type { Detail, DisplayPrefs, View } from '../api/types.gen';
+
+type Tab = { key: string; label: string; ext?: boolean };
 
 // The folder kinds a library page can show; the other details are items, people, names.
 const isView = (d: Detail): d is View => ['CollectionFolder', 'UserView', 'Folder', 'ManualPlaylistsFolder', 'UserRootFolder'].includes(d.Type);
@@ -19,11 +23,14 @@ export default function Library(props: { id: string; sent?: { view?: Detail; dis
     const [view] = createResource(() =>
         (props.sent?.view ? Promise.resolve(props.sent.view) : Items_showForUser({ path: { userId: userId(), itemId: props.id } })).then((d) => (isView(d) ? d : undefined)).catch((e) => (fail(e), undefined)),
     );
-    const tabs = () => TABS[view()?.CollectionType ?? ''] ?? DEFAULT_TABS;
+    // ext: the tab is an extension's, drawn into the library.pane slot; its label is already translated.
+    const tabs = createMemo(() =>
+        applyFilter<Tab[]>('library.tabs', (TABS[view()?.CollectionType ?? ''] ?? DEFAULT_TABS).map(([key, label]) => ({ key, label })), { view: view() }),
+    );
     const [prefs] = createResource(() => loadDisplay(props.sent?.display).catch(() => undefined));
     const landing = () => prefs()?.CustomPrefs?.[`landing-${props.id}`];
     // A memo: a sort or filter change in the URL must not rebuild the tab.
-    const tab = createMemo(() => params().get('tab') ?? (landing() && tabs().some((t) => t[0] === landing()) ? landing()! : tabs()[0][0]));
+    const tab = createMemo(() => params().get('tab') ?? (landing() && tabs().some((x) => x.key === landing()) ? landing()! : tabs()[0].key));
     const type = () => ITEM_TYPE[view()?.CollectionType ?? ''];
 
     const panes: Record<string, (v: Accessor<View>) => JSX.Element> = {
@@ -48,14 +55,14 @@ export default function Library(props: { id: string; sent?: { view?: Detail; dis
         <AppShell
             title={view()?.Name}
             back
-            tabs={view() ? tabs().map(([key, label]) => ({ label: t(label), href: `/web/libraries/${props.id}?tab=${key}`, current: key === tab() })) : undefined}
+            tabs={view() ? tabs().map((x) => ({ label: x.ext ? x.label : t(x.label), href: `/web/libraries/${props.id}?tab=${x.key}`, current: x.key === tab() })) : undefined}
         >
             <Show when={error()}>
                 <p class="mb-4 rounded-lg bg-red-500/20 px-4 py-2 text-sm text-red-200">{error()}</p>
             </Show>
             <Show when={view()}>
                 {/* The fragment tracks tab(): Show runs its callback untracked. */}
-                {(v) => <>{(panes[tab()] ?? browse)(v)}</>}
+                {(v) => <>{tabs().find((x) => x.key === tab())?.ext ? <Slot name="library.pane" ctx={{ view: v(), tab: tab() }} /> : (panes[tab()] ?? browse)(v)}</>}
             </Show>
         </AppShell>
     );

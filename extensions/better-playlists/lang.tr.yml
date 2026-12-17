@@ -1,0 +1,5 @@
+tab: "Satırlar"
+empty: "Henüz oynatma listesi yok"
+manifest:
+  name: "Gelişmiş oynatma listeleri"
+  description: "Oynatma listelerini ana sayfa tarzı satırlar olarak, her liste için bir satır, her kartın menüsünde «Listeden kaldır» ile gösterir; özgün sekme yanda kalır."

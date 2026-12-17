@@ -487,6 +487,7 @@ WebAssembly components with declared permissions, reloaded live when their folde
 | `anilist` (AniList) | Anime metadata from AniList: overview, score, genres, tags, studios and artwork |
 | `auto-collections` (Auto collections) | Collections kept in step with rules on tags, genres, studios, people, title, year and ratings |
 | `badges` (Poster badges) | Quality, language, genre, rating, age, people, studio, status and direct-play badges on posters, each in a corner you choose |
+| `better-playlists` (Better playlists) | The Playlists page as home-style rows, one per playlist, with Remove from playlist in each card's menu; the original tab stays alongside |
 | `cinema-mode` (Cinema mode) | Trailers of unwatched movies and a pre-roll before a movie, for users who turn cinema mode on |
 | `continue-watching` (Remove from Continue Watching) | A menu command that takes a started title out of Continue Watching without marking it played |
 | `custom-tabs` (Custom tabs) | Tabs in the navigation, set by the administrator: a link to a web page or a Markdown page, for everyone or some users |

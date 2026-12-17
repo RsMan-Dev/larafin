@@ -30,7 +30,6 @@ home:
   nextUp: 接下来
   latest: "{name}：最近添加"
   noFavorites: 暂无收藏
-  noLists: "暂无列表"
 search:
   title: 搜索
   placeholder: "标题、人物、专辑…"

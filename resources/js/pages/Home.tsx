@@ -3,9 +3,9 @@ import { useSearchParams } from '../lib/inertia';
 import AppShell from '../components/templates/AppShell';
 import Feed, { type FeedSent } from '../components/organisms/Home/Feed';
 import { t } from '../lib/i18n';
+import { userId } from '../lib/api';
 
 const Favorites = lazy(() => import('../components/organisms/Home/Favorites'));
-const Lists = lazy(() => import('../components/organisms/Home/Lists'));
 
 export default function Home(props: { sent?: FeedSent }) {
     const params = useSearchParams();
@@ -16,13 +16,13 @@ export default function Home(props: { sent?: FeedSent }) {
             tabs={[
                 { label: t('app.shell.home'), href: '/web', icon: 'home', current: !tab() },
                 { label: t('app.shell.favorites'), href: '/web?tab=favorites', icon: 'favorite', current: tab() === 'favorites' },
-                { label: t('app.shell.lists'), href: '/web?tab=lists', icon: 'playlist_play', current: tab() === 'lists' },
+                { label: t('app.shell.lists'), href: `/web/libraries/${userId()}`, icon: 'playlist_play', current: false },
             ]}
         >
-            {tab() === 'favorites' ? <Favorites /> : tab() === 'lists' ? <Lists /> : <Feed sent={props.sent} />}
+            {tab() === 'favorites' ? <Favorites /> : <Feed sent={props.sent} />}
         </AppShell>
     );
 }
 
-// Intent on a link to /web (the Favoris and Listes tabs included) loads the other tabs' chunks.
-Home.preload = () => void (Favorites.preload(), Lists.preload());
+// Intent on a link to /web (the Favoris tab included) loads the other tab's chunk.
+Home.preload = () => void Favorites.preload();

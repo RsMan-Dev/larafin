@@ -30,7 +30,6 @@ home:
   nextUp: Prossimi
   latest: "{name}, aggiunti di recente"
   noFavorites: Nessun preferito
-  noLists: "Nessuna lista per ora"
 search:
   title: Ricerca
   placeholder: "Titoli, persone, album…"

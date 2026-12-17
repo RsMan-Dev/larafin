@@ -1,0 +1,5 @@
+tab: "Rijen"
+empty: "Nog geen afspeellijst"
+manifest:
+  name: "Betere afspeellijsten"
+  description: "Toont afspeellijsten als rijen zoals de startpagina, één per afspeellijst, met „Verwijderen uit afspeellijst” in het menu van elke kaart; het oorspronkelijke tabblad blijft ernaast."

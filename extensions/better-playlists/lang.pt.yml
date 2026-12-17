@@ -1,0 +1,5 @@
+tab: "Linhas"
+empty: "Ainda não há playlists"
+manifest:
+  name: "Playlists melhoradas"
+  description: "Mostra as playlists como linhas no estilo da página inicial, uma por playlist, com «Remover da playlist» no menu de cada cartão; a aba original continua ao lado."

@@ -1,0 +1,5 @@
+tab: "Rzędy"
+empty: "Brak playlist"
+manifest:
+  name: "Lepsze playlisty"
+  description: "Pokazuje playlisty jako rzędy w stylu strony głównej, po jednym na playlistę, z „Usuń z playlisty” w menu każdej karty; oryginalna zakładka zostaje obok."
