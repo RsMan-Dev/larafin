@@ -33,7 +33,8 @@ const ADMIN_GROUPS: [string, [string, string, string][]][] = [
     ]],
 ];
 
-/** The admin side bar: every admin page, by group, then one entry per configurable extension, then the `admin.links` slot
+/** The admin side bar: every admin page, by group, then one entry per configurable extension (named as its settings: its own
+ * page may carry the same name), then the `admin.links` slot
  * where an extension adds its own admin pages (a `menu-item` link to `/web/extensions/<id>/...`). */
 export default function AdminNav() {
     const [exts] = createResource(extensionsVersion, () => listExtensions().catch(() => []));
@@ -46,7 +47,7 @@ export default function AdminNav() {
                         <For each={links}>{([href, label, icon]) => <NavEntry href={href} icon={icon} label={t(label)} exact={href === '/web/admin' || href === '/web/admin/extensions'} />}</For>
                         <Show when={title === 'app.shell.adminGroups.plugins'}>
                             <For each={exts()?.filter(configurable)}>
-                                {(e) => <NavEntry href={`/web/admin/extensions/${e.id}`} icon="tune" label={manifestText(e, 'manifest.name', e.name || e.id)} />}
+                                {(e) => <NavEntry href={`/web/admin/extensions/${e.id}`} icon="tune" label={`${manifestText(e, 'manifest.name', e.name || e.id)} · ${t('common.settings')}`} />}
                             </For>
                         </Show>
                     </section>

@@ -10,8 +10,9 @@ const [version, bump] = createSignal(undefined, { equals: false });
 const slots = new Map<string, Entry<Render>[]>();
 const filters = new Map<string, Entry<Filter>[]>();
 
+// Equal orders fall back to the extension id: the scripts load in any order, the page must not.
 function add<T>(map: Map<string, Entry<T>[]>, name: string, entry: Entry<T>) {
-    map.set(name, [...(map.get(name) ?? []), entry].sort((a, b) => a.order - b.order));
+    map.set(name, [...(map.get(name) ?? []), entry].sort((a, b) => a.order - b.order || a.id.localeCompare(b.id)));
     bump();
 }
 

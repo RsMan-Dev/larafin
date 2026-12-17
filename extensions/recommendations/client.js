@@ -39,10 +39,18 @@ function more(host, next) {
 
 function hide(host, el, item) {
     if (!item || !['Movie', 'Series'].includes(item.Type)) return;
-    const button = Object.assign(document.createElement('button'), { type: 'button', className: 'btn' });
+    // An icon among the item's icon actions, as the watchlist's bookmark: the label is its tooltip.
+    const button = Object.assign(document.createElement('button'), { type: 'button', className: 'icon action' });
     button.dataset.nav = '';
-    button.style.height = '44px';
-    const show = (r) => r.ok && r.json().then(({ hidden }) => (button.textContent = host.t(hidden ? 'recommendAgain' : 'stopRecommending')));
+    const paint = (hidden) => {
+        const label = host.t(hidden ? 'recommendAgain' : 'stopRecommending');
+        button.title = label;
+        button.setAttribute('aria-label', label);
+        button.setAttribute('aria-pressed', String(hidden));
+        const slash = hidden ? '' : '<path d="M3 3l18 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>';
+        button.innerHTML = `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/>${slash}</svg>`;
+    };
+    const show = (r) => r.ok && r.json().then(({ hidden }) => paint(hidden));
     host.fetch(`/hidden/${item.Id}`).then((r) => (r.ok ? show(r) : button.remove()), () => button.remove());
     button.onclick = () => post(host, `/hidden/${item.Id}`).then(show);
     el.append(button);
