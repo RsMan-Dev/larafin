@@ -12,7 +12,7 @@ manifest:
       help: "Пусто для публичного клиента"
     scopes:
       label: "Области (scopes)"
-      help: "Через пробел"
+      help: "Через пробел. Добавьте groups для провайдеров, которые его отдают"
     username_claim:
       label: "Claim имени пользователя"
     groups_claim:

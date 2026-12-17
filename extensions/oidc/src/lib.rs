@@ -6,7 +6,7 @@ mod flow;
 use std::fmt::Display;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use flow::{authorize_url, base_url, form, id_token_nonce, identity, page, pkce_challenge, random, same_issuer, secure_url};
+use flow::{authorize_url, base_url, basic_header, check_id_token, form, id_token_claims, identity, page, pkce_challenge, random, same_issuer, same_subject, secure_url, uses_basic};
 use larafin_sdk::{Extension, LogLevel, Request, Response, cached_json, host};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -38,7 +38,7 @@ impl Default for Settings {
             issuer: String::new(),
             client_id: String::new(),
             client_secret: String::new(),
-            scopes: "openid profile email groups".into(),
+            scopes: "openid profile email".into(),
             username_claim: "preferred_username".into(),
             groups_claim: "groups".into(),
             allowed_group: String::new(),
@@ -54,6 +54,8 @@ struct Endpoints {
     authorization_endpoint: String,
     token_endpoint: String,
     userinfo_endpoint: String,
+    #[serde(rename = "token_endpoint_auth_methods_supported", default)]
+    auth_methods: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -96,7 +98,7 @@ fn login(request: &Request) -> Step<Response> {
     let settings = larafin_sdk::settings::<Settings>().map_err(|e| fail("reading the settings", e))?;
     match request.path.as_str() {
         "/start" => start(request, &settings),
-        "/callback" => callback(request, &settings),
+        "/callback" => Ok(clear_state(callback(request, &settings).unwrap_or_else(|failure| failure))),
         _ => Err(page(404, "Unknown sign-in step.")),
     }
 }
@@ -159,32 +161,42 @@ fn callback(request: &Request, settings: &Settings) -> Step<Response> {
 
     let endpoints = discovery(&settings.issuer).map_err(|e| fail("reading the provider configuration", e))?;
     let callback = redirect_uri(request, settings);
+    let secret = settings.client_secret.as_str();
+    let basic = !secret.is_empty() && uses_basic(&endpoints.auth_methods);
     let mut pairs = vec![
         ("grant_type", "authorization_code"),
         ("code", code.as_str()),
         ("redirect_uri", callback.as_str()),
         ("code_verifier", pending.verifier.as_str()),
-        ("client_id", settings.client_id.as_str()),
     ];
-    if !settings.client_secret.is_empty() {
-        pairs.push(("client_secret", settings.client_secret.as_str()));
+    if !basic {
+        pairs.push(("client_id", settings.client_id.as_str()));
     }
-    let token = Request { method: "POST".into(), body: form(&pairs).into_bytes(), ..Request::get(&endpoints.token_endpoint) }
+    if !basic && !secret.is_empty() {
+        pairs.push(("client_secret", secret));
+    }
+    let mut token = Request { method: "POST".into(), body: form(&pairs).into_bytes(), ..Request::get(&endpoints.token_endpoint) }
         .with_header("content-type", "application/x-www-form-urlencoded");
-    let tokens: Value = answer(host::fetch(&token)).map_err(|e| fail("exchanging the code", e))?;
-    if tokens["id_token"].as_str().is_some_and(|id| id_token_nonce(id).as_deref() != Some(pending.nonce.as_str())) {
-        return Err(fail("exchanging the code", "the ID token nonce does not match"));
+    if basic {
+        token = token.with_header("authorization", &basic_header(&settings.client_id, secret));
     }
+    let tokens: Value = answer(host::fetch(&token)).map_err(|e| fail("exchanging the code", e))?;
+    let id_token = field(&tokens, "id_token").map_err(|e| fail("exchanging the code", e))?;
+    let claims = id_token_claims(&id_token).ok_or_else(|| fail("exchanging the code", "the ID token has no JSON payload"))?;
+    check_id_token(&claims, &settings.issuer, &settings.client_id, &pending.nonce, now()).map_err(|e| fail("exchanging the code", e))?;
     let access = field(&tokens, "access_token").map_err(|e| fail("exchanging the code", e))?;
     let userinfo = Request::get(&endpoints.userinfo_endpoint).with_header("authorization", &format!("Bearer {access}"));
     let info: Value = answer(host::fetch(&userinfo)).map_err(|e| fail("reading the user", e))?;
+    if !same_subject(&claims, &info) {
+        return Err(fail("reading the user", "the user info subject is not the ID token one"));
+    }
 
     let (name, groups) = identity(&info, &settings.username_claim, &settings.groups_claim);
     let name = name.ok_or_else(|| fail("reading the user", "no user name in the claims"))?;
     if !settings.allowed_group.is_empty() && !groups.contains(&settings.allowed_group) {
         return Err(page(403, "Your account is not allowed to sign in here."));
     }
-    let subject = field(&info, "sub").map_err(|e| fail("reading the user", e))?;
+    let subject = field(&claims, "sub").map_err(|e| fail("exchanging the code", e))?;
     // an account answers to the provider identity it was linked to, never to whoever takes its name
     let key = format!("sub:{subject}");
     let known = host::get(&key).and_then(|b| String::from_utf8(b).ok()).or_else(|| migrate(&subject, &key));
@@ -312,6 +324,12 @@ fn redirect_uri(request: &Request, settings: &Settings) -> String {
     format!("{}/web/login/oidc/callback", base_url(&settings.public_url, proto, authority))
 }
 
+/// Expires the sign-in cookie: the callback is its last use.
+fn clear_state(mut response: Response) -> Response {
+    response.headers.push(("set-cookie".into(), format!("{STATE_COOKIE}=; Path=/web/login/oidc; HttpOnly; SameSite=Lax; Max-Age=0")));
+    response
+}
+
 fn redirect(location: &str) -> Response {
     Response { status: 302, headers: vec![("location".into(), location.into())], body: Vec::new() }
 }
@@ -371,6 +389,11 @@ mod tests {
         assert!(!admin_change(true, false, 1, false));
         assert!(!admin_change(true, false, 0, false));
         assert!(!admin_change(false, true, 0, false));
+    }
+
+    #[test]
+    fn a_token_answer_without_id_token_is_refused() {
+        assert!(field(&json!({"access_token": "a"}), "id_token").is_err());
     }
 
     #[test]

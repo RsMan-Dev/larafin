@@ -12,7 +12,7 @@ manifest:
       help: "Vacío para un cliente público"
     scopes:
       label: "Ámbitos (scopes)"
-      help: "Separados por espacios"
+      help: "Separados por espacios. Añade groups para los proveedores que lo ofrezcan"
     username_claim:
       label: "Claim del nombre de usuario"
     groups_claim:

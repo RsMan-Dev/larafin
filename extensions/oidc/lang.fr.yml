@@ -12,7 +12,7 @@ manifest:
       help: "Vide pour un client public"
     scopes:
       label: "Portées (scopes)"
-      help: "Séparées par des espaces"
+      help: "Séparées par des espaces. Ajouter groups pour les fournisseurs qui le servent"
     username_claim:
       label: "Claim du nom d'utilisateur"
     groups_claim:

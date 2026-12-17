@@ -12,7 +12,7 @@ manifest:
       help: "공개 클라이언트라면 비워 두세요"
     scopes:
       label: "스코프"
-      help: "공백으로 구분"
+      help: "공백으로 구분. groups는 이를 제공하는 제공자에 추가"
     username_claim:
       label: "사용자 이름 클레임"
     groups_claim:

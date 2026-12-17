@@ -12,7 +12,7 @@ manifest:
       help: "Leer bei einem öffentlichen Client"
     scopes:
       label: "Scopes"
-      help: "Durch Leerzeichen getrennt"
+      help: "Durch Leerzeichen getrennt. groups für Anbieter ergänzen, die es liefern"
     username_claim:
       label: "Claim für den Benutzernamen"
     groups_claim:

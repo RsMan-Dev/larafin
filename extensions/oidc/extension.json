@@ -11,7 +11,7 @@
         { "key": "issuer", "label": "Issuer", "kind": "text", "default": "", "help": "https://auth.example.com" },
         { "key": "client_id", "label": "Client ID", "kind": "text", "default": "" },
         { "key": "client_secret", "label": "Client secret", "kind": "secret", "default": "", "help": "Empty for a public client" },
-        { "key": "scopes", "label": "Scopes", "kind": "text", "default": "openid profile email groups", "help": "Separated by spaces" },
+        { "key": "scopes", "label": "Scopes", "kind": "text", "default": "openid profile email", "help": "Separated by spaces. Add groups for the providers that serve it" },
         { "key": "username_claim", "label": "Username claim", "kind": "text", "default": "preferred_username" },
         { "key": "groups_claim", "label": "Groups claim", "kind": "text", "default": "groups" },
         { "key": "allowed_group", "label": "Group allowed to sign in", "kind": "text", "default": "", "help": "Empty: anyone the provider lets sign in" },

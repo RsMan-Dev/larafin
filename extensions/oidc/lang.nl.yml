@@ -12,7 +12,7 @@ manifest:
       help: "Leeg voor een publieke client"
     scopes:
       label: "Scopes"
-      help: "Gescheiden door spaties"
+      help: "Gescheiden door spaties. Voeg groups toe voor aanbieders die het leveren"
     username_claim:
       label: "Claim voor de gebruikersnaam"
     groups_claim:

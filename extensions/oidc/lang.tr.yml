@@ -12,7 +12,7 @@ manifest:
       help: "Genel bir istemci için boş bırakın"
     scopes:
       label: "Kapsamlar (scopes)"
-      help: "Boşlukla ayrılmış"
+      help: "Boşlukla ayrılmış. groups değerini sunan sağlayıcılar için ekleyin"
     username_claim:
       label: "Kullanıcı adı talebi"
     groups_claim:

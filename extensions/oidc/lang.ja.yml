@@ -12,7 +12,7 @@ manifest:
       help: "公開クライアントの場合は空欄"
     scopes:
       label: "スコープ"
-      help: "スペース区切り"
+      help: "スペース区切り。groups は提供するプロバイダーで追加"
     username_claim:
       label: "ユーザー名のクレーム"
     groups_claim:

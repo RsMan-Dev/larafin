@@ -12,7 +12,7 @@ manifest:
       help: "Vuoto per un client pubblico"
     scopes:
       label: "Ambiti (scopes)"
-      help: "Separati da spazi"
+      help: "Separati da spazi. Aggiungi groups per i provider che lo forniscono"
     username_claim:
       label: "Claim del nome utente"
     groups_claim:

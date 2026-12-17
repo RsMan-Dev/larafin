@@ -12,7 +12,7 @@ manifest:
       help: "Puste dla klienta publicznego"
     scopes:
       label: "Zakresy (scopes)"
-      help: "Oddzielone spacjami"
+      help: "Oddzielone spacjami. Dodaj groups dla dostawców, którzy go udostępniają"
     username_claim:
       label: "Claim nazwy użytkownika"
     groups_claim:
