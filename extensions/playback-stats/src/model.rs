@@ -40,6 +40,16 @@ pub struct Play {
     pub device: String,
     #[serde(default)]
     pub method: String,
+    /// Seconds east of UTC of the server's time zone at the stop; plays kept before it count in UTC.
+    #[serde(default)]
+    pub utc_offset: i32,
+}
+
+impl Play {
+    /// The start in the server's local time, which days, hours and weekdays count in, as Jellyfin's.
+    pub fn local(&self) -> u64 {
+        self.started_at.saturating_add_signed(i64::from(self.utc_offset))
+    }
 }
 
 /// The key of a play, dated by the day it started (UTC).
@@ -134,7 +144,7 @@ pub struct Day {
 
 impl Day {
     pub fn add(&mut self, p: &Play) {
-        self.weekday = weekday(p.started_at);
+        self.weekday = weekday(p.local());
         self.total.count(p.seconds);
         let user = Group { name: p.user_name.clone(), ..Group::default() };
         let item = Group { name: p.name.clone(), series: p.series.clone(), kind: p.kind.clone(), ..Group::default() };
@@ -142,7 +152,7 @@ impl Day {
         group(&mut self.items, &p.item, item).count(p.seconds);
         self.kinds.entry(p.kind.clone()).or_default().count(p.seconds);
         self.clients.entry(p.client.clone()).or_default().count(p.seconds);
-        self.hours.entry(hour(p.started_at)).or_default().count(p.seconds);
+        self.hours.entry(hour(p.local())).or_default().count(p.seconds);
     }
 
     pub fn merge(&mut self, other: &Day) {
@@ -174,7 +184,7 @@ fn merge_groups<K: Ord + Clone>(into: &mut BTreeMap<K, Group>, from: &BTreeMap<K
 pub fn by_day(plays: &[Play]) -> BTreeMap<String, Day> {
     let mut days: BTreeMap<String, Day> = BTreeMap::new();
     for p in plays {
-        days.entry(date(p.started_at)).or_default().add(p);
+        days.entry(date(p.local())).or_default().add(p);
     }
     days
 }

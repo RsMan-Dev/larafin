@@ -119,6 +119,7 @@ fn finish(user: &str, item: &str, open: Option<Open>, stop: u64, found: &Value) 
         client,
         device,
         method,
+        utc_offset: host::utc_offset(),
     };
     ensure_days();
     host::set(&model::key(started_at, &model::new_id()), &serde_json::to_vec(&play).map_err(|e| e.to_string())?);
@@ -127,7 +128,7 @@ fn finish(user: &str, item: &str, open: Option<Open>, stop: u64, found: &Value) 
 
 /// Adds a play to the counters of its day.
 fn count_day(play: &Play) -> Result<(), String> {
-    let key = format!("day:{}", model::date(play.started_at));
+    let key = format!("day:{}", model::date(play.local()));
     let owner = (0..3).find_map(|_| host::lock(&key, 10));
     let Some(owner) = owner else {
         host::log(larafin_sdk::LogLevel::Warn, &format!("{key} locked by another stop, count skipped"));

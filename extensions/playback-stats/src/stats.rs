@@ -70,7 +70,18 @@ mod tests {
             client: "web".into(),
             device: "pc".into(),
             method: String::new(),
+            utc_offset: 0,
         }
+    }
+
+    #[test]
+    fn plays_count_in_the_server_local_time() {
+        // 23:30 UTC on 1970-01-01 is 00:30 on the 2nd at UTC+01:00.
+        let at = 23 * 3_600 + 1_800;
+        let days = model::by_day(&[Play { utc_offset: 3_600, ..play("a", "Movie", at, 60) }]);
+        let day = &days["1970-01-02"];
+        assert_eq!(day.hours.keys().copied().collect::<Vec<_>>(), [0]);
+        assert_eq!(day.weekday, 4);
     }
 
     #[test]
