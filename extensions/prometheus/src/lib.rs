@@ -1,5 +1,5 @@
 //! Prometheus metrics (text format 0.0.4) of the server, at `/extensions/prometheus/api/metrics`. Each metric is read
-//! through its own API call; one that fails is left out and the others still answer.
+//! through its own API call; one that fails is left out, flagged by `larafin_scrape_error`, and the others still answer.
 
 use larafin_sdk::serde_json::Value;
 use larafin_sdk::{Extension, Request, Response, host};
@@ -73,24 +73,34 @@ fn info(out: &mut String, value: &Value) {
     }
 }
 
-fn metrics() -> String {
+type Render = fn(&mut String, &Value);
+
+/// Each API read behind the metrics: its source label, its path and the renderer of its answer.
+const SOURCES: [(&str, &str, Render); 5] = [
+    ("users", "/Users", users),
+    ("items", "/Items/Counts", items),
+    ("sessions", "/Sessions?ActiveWithinSeconds=120", sessions),
+    ("libraries", "/Library/VirtualFolders", libraries),
+    ("info", "/System/Info", info),
+];
+
+/// A failed read leaves its metric out and sets its `larafin_scrape_error` to 1.
+fn page(reads: Vec<(&str, Result<Value, String>, Render)>) -> String {
     let mut out = String::new();
-    if let Ok(value) = api("/Users") {
-        users(&mut out, &value);
+    let mut errors = Vec::new();
+    for (source, read, render) in reads {
+        errors.push((label("source", source), read.is_err() as u64));
+        if let Ok(value) = read {
+            render(&mut out, &value);
+        }
     }
-    if let Ok(value) = api("/Items/Counts") {
-        items(&mut out, &value);
-    }
-    if let Ok(value) = api("/Sessions?ActiveWithinSeconds=120") {
-        sessions(&mut out, &value);
-    }
-    if let Ok(value) = api("/Library/VirtualFolders") {
-        libraries(&mut out, &value);
-    }
-    if let Ok(value) = api("/System/Info") {
-        info(&mut out, &value);
-    }
+    gauge(&mut out, "larafin_up", "The server answered the scrape.", &[(String::new(), 1)]);
+    gauge(&mut out, "larafin_scrape_error", "Whether the API read of this source failed.", &errors);
     out
+}
+
+fn metrics() -> String {
+    page(SOURCES.into_iter().map(|(source, path, render)| (source, api(path), render)).collect())
 }
 
 /// Seconds the metrics are kept: scrapers asking more often than this read Jellyfin once per window.
@@ -105,6 +115,8 @@ fn cached_metrics() -> String {
     text
 }
 
+const CONTENT_TYPE: &str = "text/plain; version=0.0.4; charset=utf-8";
+
 struct Prometheus;
 
 impl Extension for Prometheus {
@@ -116,7 +128,7 @@ impl Extension for Prometheus {
             return Response::text(403, "administrators only");
         }
         match (request.method.as_str(), request.path.as_str()) {
-            ("GET", "/metrics") => Response::new(200, "text/plain; version=0.0.4", cached_metrics().into_bytes()),
+            ("GET", "/metrics") => Response::new(200, CONTENT_TYPE, cached_metrics().into_bytes()),
             _ => Response::text(404, "not found"),
         }
     }
@@ -171,5 +183,28 @@ mod tests {
         let mut out = String::new();
         info(&mut out, &json!({"Version": "1.2.3"}));
         assert!(out.ends_with("larafin_info{version=\"1.2.3\"} 1\n"));
+    }
+
+    #[test]
+    fn failed_source_is_flagged_and_left_out() {
+        let reads: Vec<(&str, Result<Value, String>, Render)> = vec![
+            ("users", Ok(json!([{"Id": "a"}, {"Id": "b"}])), users),
+            ("items", Err("503".into()), items),
+            ("sessions", Ok(json!([])), sessions),
+            ("libraries", Ok(json!([])), libraries),
+            ("info", Ok(json!({"Version": "1.2.3"})), info),
+        ];
+        let out = page(reads);
+        assert!(out.contains("# HELP larafin_up The server answered the scrape.\n# TYPE larafin_up gauge\nlarafin_up 1\n"));
+        assert!(out.contains("# HELP larafin_scrape_error Whether the API read of this source failed.\n# TYPE larafin_scrape_error gauge\n"));
+        assert!(out.contains("larafin_scrape_error{source=\"items\"} 1\n"));
+        assert!(out.contains("larafin_scrape_error{source=\"users\"} 0\n"));
+        assert!(out.contains("larafin_users 2\n"));
+        assert!(!out.contains("larafin_items"));
+    }
+
+    #[test]
+    fn content_type_is_the_0_0_4_text_format() {
+        assert_eq!(CONTENT_TYPE, "text/plain; version=0.0.4; charset=utf-8");
     }
 }

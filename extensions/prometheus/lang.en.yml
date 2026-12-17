@@ -1,3 +1,3 @@
 manifest:
   name: "Prometheus"
-  description: "Serves the server's users, items, sessions, streams, libraries and version as Prometheus metrics at /extensions/prometheus/api/metrics, for administrators. Scrapers authenticate with an API key, as ApiKey in the query or a MediaBrowser Token header."
+  description: "Serves the server's users, items, sessions, streams, libraries and version as Prometheus metrics, for administrators. Set metrics_path to /extensions/prometheus/api/metrics. Authenticate with an API key: header `Authorization: MediaBrowser Token=\"KEY\"`, or query parameter `ApiKey=KEY`."

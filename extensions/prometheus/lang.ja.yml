@@ -1,3 +1,3 @@
 manifest:
   name: "Prometheus"
-  description: "サーバーのユーザー、アイテム、セッション、ストリーム、ライブラリ、バージョンを、管理者向けに /extensions/prometheus/api/metrics で Prometheus メトリクスとして公開します。収集側は API キーで認証します（クエリの ApiKey、または MediaBrowser Token ヘッダー）。"
+  description: "サーバーのユーザー、アイテム、セッション、ストリーム、ライブラリ、バージョンを、管理者向けに Prometheus メトリクスとして公開します。metrics_path には /extensions/prometheus/api/metrics を設定します。API キーで認証します：ヘッダー `Authorization: MediaBrowser Token=\"キー\"`、またはクエリパラメータ `ApiKey=キー`。"

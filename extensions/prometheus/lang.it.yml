@@ -1,3 +1,3 @@
 manifest:
   name: "Prometheus"
-  description: "Espone utenti, elementi, sessioni, flussi, librerie e versione del server come metriche Prometheus su /extensions/prometheus/api/metrics, per gli amministratori. I collector si autenticano con una chiave API, come ApiKey nella query o nell'intestazione MediaBrowser Token."
+  description: "Espone utenti, elementi, sessioni, flussi, librerie e versione del server come metriche Prometheus, per gli amministratori. Percorso da impostare in metrics_path: /extensions/prometheus/api/metrics. Autenticazione con chiave API: intestazione `Authorization: MediaBrowser Token=\"CHIAVE\"` oppure parametro di query `ApiKey=CHIAVE`."

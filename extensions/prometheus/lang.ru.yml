@@ -1,3 +1,3 @@
 manifest:
   name: "Prometheus"
-  description: "Отдаёт пользователей, элементы, сеансы, потоки, библиотеки и версию сервера как метрики Prometheus по адресу /extensions/prometheus/api/metrics, для администраторов. Сборщики проходят авторизацию ключом API: как ApiKey в строке запроса или заголовком MediaBrowser Token."
+  description: "Отдаёт пользователей, элементы, сеансы, потоки, библиотеки и версию сервера как метрики Prometheus, для администраторов. В metrics_path укажите /extensions/prometheus/api/metrics. Авторизация ключом API: заголовок `Authorization: MediaBrowser Token=\"КЛЮЧ\"` или параметр запроса `ApiKey=КЛЮЧ`."

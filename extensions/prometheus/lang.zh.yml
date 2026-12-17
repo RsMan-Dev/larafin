@@ -1,3 +1,3 @@
 manifest:
   name: "Prometheus"
-  description: "以 Prometheus 指标的形式，在 /extensions/prometheus/api/metrics 提供服务器的用户、项目、会话、播放流、媒体库和版本，仅限管理员。采集器使用 API 密钥认证：可作为查询参数 ApiKey，或 MediaBrowser Token 请求头。"
+  description: "以 Prometheus 指标的形式，为管理员提供服务器的用户、项目、会话、播放流、媒体库和版本。metrics_path 设为 /extensions/prometheus/api/metrics。使用 API 密钥认证：请求头 `Authorization: MediaBrowser Token=\"密钥\"`，或查询参数 `ApiKey=密钥`。"

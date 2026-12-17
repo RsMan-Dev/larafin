@@ -1,3 +1,3 @@
 manifest:
   name: "Prometheus"
-  description: "Stellt Benutzer, Medien, Sitzungen, Streams, Bibliotheken und Version des Servers als Prometheus-Metriken unter /extensions/prometheus/api/metrics bereit, für Administratoren. Collectoren authentifizieren sich mit einem API-Schlüssel, als ApiKey in der Abfrage oder als MediaBrowser-Token-Header."
+  description: "Stellt Benutzer, Medien, Sitzungen, Streams, Bibliotheken und Version des Servers als Prometheus-Metriken bereit, für Administratoren. metrics_path setzen auf /extensions/prometheus/api/metrics. Authentifizierung mit API-Schlüssel: Header `Authorization: MediaBrowser Token=\"SCHLÜSSEL\"` oder Abfrageparameter `ApiKey=SCHLÜSSEL`."

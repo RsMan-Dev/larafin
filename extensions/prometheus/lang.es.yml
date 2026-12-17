@@ -1,3 +1,3 @@
 manifest:
   name: "Prometheus"
-  description: "Sirve usuarios, elementos, sesiones, flujos, bibliotecas y versión del servidor como métricas de Prometheus en /extensions/prometheus/api/metrics, para administradores. Los recolectores se autentican con una clave de API, como ApiKey en la consulta o en la cabecera MediaBrowser Token."
+  description: "Sirve usuarios, elementos, sesiones, flujos, bibliotecas y versión del servidor como métricas de Prometheus, para administradores. Ruta para metrics_path: /extensions/prometheus/api/metrics. Autenticación con clave de API: cabecera `Authorization: MediaBrowser Token=\"CLAVE\"` o parámetro de consulta `ApiKey=CLAVE`."

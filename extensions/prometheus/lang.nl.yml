@@ -1,3 +1,3 @@
 manifest:
   name: "Prometheus"
-  description: "Toont gebruikers, items, sessies, streams, bibliotheken en de versie van de server als Prometheus-metrieken op /extensions/prometheus/api/metrics, voor beheerders. Verzamelaars authenticeren met een API-sleutel, als ApiKey in de query of als MediaBrowser Token-header."
+  description: "Toont gebruikers, items, sessies, streams, bibliotheken en de versie van de server als Prometheus-metrieken, voor beheerders. Pad voor metrics_path: /extensions/prometheus/api/metrics. Authenticatie met een API-sleutel: header `Authorization: MediaBrowser Token=\"SLEUTEL\"` of queryparameter `ApiKey=SLEUTEL`."
