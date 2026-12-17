@@ -507,7 +507,7 @@ impl State {
         }
         let admin = User::first_where(User::is_admin.eq(true)).await.map_err(|e| e.to_string())?.ok_or("no administrator")?;
         let device = format!("larafin-extension-{}", self.id);
-        let (device, token) = crate::jellyfin::api::users::issue_token(&admin, &device, &self.name, "larafin extension", env!("CARGO_PKG_VERSION"), "127.0.0.1").await.map_err(|e| e.to_string())?;
+        let (device, token) = crate::jellyfin::api::users::issue_token(&admin, &device, &self.name, "larafin extension", env!("CARGO_PKG_VERSION")).await.map_err(|e| e.to_string())?;
         ADMIN_TOKENS.lock().unwrap().insert(self.id.to_string(), (device.id, token.clone()));
         Ok(token)
     }

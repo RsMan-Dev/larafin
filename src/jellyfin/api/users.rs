@@ -193,7 +193,8 @@ pub(crate) async fn sign_in(user: &User, request: &Request) -> laravel::Result<S
             return Err(laravel::abort(403));
         }
     }
-    let (device, token) = issue_token(user, &field("DeviceId"), &field("Device"), &field("Client"), &field("Version"), &request.ip().to_string()).await?;
+    let (device, token) = issue_token(user, &field("DeviceId"), &field("Device"), &field("Client"), &field("Version")).await?;
+    log_sign_in(user, &field("Device"), &request.ip().to_string()).await?;
     let name = strings::server("AuthenticationSucceededWithUserName", &[&user.name]).await?;
     Activity::log("AuthenticationSucceeded", name, Some(address(request).await?), Some(user.id), None).await?;
     crate::extensions::calls::dispatch(crate::extensions::EventKind::UserSignedIn, Some(user.id), None, field("Client"));
@@ -225,7 +226,7 @@ pub(crate) async fn sign_in(user: &User, request: &Request) -> laravel::Result<S
 }
 
 /// A new session for `user` on one device, replacing the device's previous one; the token is only known here.
-pub(crate) async fn issue_token(user: &User, device_id: &str, device_name: &str, client: &str, version: &str, ip: &str) -> laravel::Result<(Device, String)> {
+pub(crate) async fn issue_token(user: &User, device_id: &str, device_name: &str, client: &str, version: &str) -> laravel::Result<(Device, String)> {
     let token = laravel::str::random(32);
     // A session started before the start time was fixed would be hidden from the sessions list.
     std::sync::LazyLock::force(&super::dashboard::BOOTED);
@@ -241,9 +242,13 @@ pub(crate) async fn issue_token(user: &User, device_id: &str, device_name: &str,
         last_activity_at: laravel::now(),
     })
     .await?;
-    let name = strings::server("UserOnlineFromDevice", &[&user.name, device_name]).await?;
-    Activity::log("SessionStarted", name, Some(strings::server("LabelIpAddressValue", &[ip]).await?), Some(user.id), None).await?;
     Ok((device, token))
+}
+
+/// Jellyfin's sign-in line; an extension's own session is no sign-in, as a plugin's API key is none.
+pub(crate) async fn log_sign_in(user: &User, device_name: &str, ip: &str) -> laravel::Result<()> {
+    let name = strings::server("UserOnlineFromDevice", &[&user.name, device_name]).await?;
+    Activity::log("SessionStarted", name, Some(strings::server("LabelIpAddressValue", &[ip]).await?), Some(user.id), None).await
 }
 
 /// The body of a successful sign-in: the user, the new session and its token.

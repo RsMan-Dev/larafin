@@ -3,7 +3,7 @@
 use crate::prelude::*;
 use serde::Serialize;
 
-use crate::jellyfin::api::users::issue_token;
+use crate::jellyfin::api::users::{issue_token, log_sign_in};
 use crate::jellyfin::auth::{hash, token};
 use crate::models::{Device, User};
 
@@ -28,7 +28,8 @@ pub async fn of(request: &Request) -> laravel::Result<Option<Api>> {
         Some(token) => token,
         None => {
             let device = format!("larafin-web-{}", laravel::str::random(16));
-            let (_, token) = issue_token(&user, &device, "Navigateur", "larafin web", env!("CARGO_PKG_VERSION"), &request.ip().to_string()).await?;
+            let (_, token) = issue_token(&user, &device, "Navigateur", "larafin web", env!("CARGO_PKG_VERSION")).await?;
+            log_sign_in(&user, "Navigateur", &request.ip().to_string()).await?;
             session.put(TOKEN, &token);
             token
         }
