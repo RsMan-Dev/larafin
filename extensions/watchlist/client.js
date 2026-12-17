@@ -99,7 +99,7 @@ export default function (host) {
             const footer = Object.assign(tag('button', 'btn', t('close')), { type: 'button', autofocus: true });
             footer.dataset.nav = '';
             footer.onclick = close;
-            undo = host.mount(el, host.ui.Dialog, { label: t('addToList'), onClose: close, children: body, footer });
+            undo = host.mount(el, host.ui.Dialog, { title: t('addToList'), onClose: close, children: body, footer });
         });
     }
 

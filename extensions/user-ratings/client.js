@@ -3,8 +3,6 @@
 const KINDS = ['Movie', 'Series', 'Episode', 'MusicAlbum'];
 const SORTS = ['rating', 'date'];
 const BATCH = 100;
-const STEPS = { ArrowRight: 1, ArrowLeft: -1 };
-const CANCEL = ['Escape', 'Backspace', 'GoBack', 'BrowserBack'];
 
 const tag = (name, className, text) => Object.assign(document.createElement(name), className ? { className } : {}, text == null ? {} : { textContent: text });
 const navLink = (href, icon, label) => {
@@ -31,113 +29,78 @@ export default function (host) {
         return () => link.remove();
     });
 
+    // The server's average, shown, and a button opening the dialog where the user rates.
     host.slot('item.actions', (el, item) => {
         if (!item || !KINDS.includes(item.Type)) return;
         let gone = false;
         let mine = null;
-        let editing = false;
-        let draft = 0;
-        const spans = stars(0);
-        const row = tag('span', 'ur-row');
-        const average = tag('span', 'ur-average');
-        const note = Object.assign(tag('div', '', 'alert ur-note'), { hidden: true });
-        const fail = (status) => {
-            draw(mine);
-            Object.assign(note, { textContent: t(status === 409 ? 'full' : 'failed'), hidden: false });
-        };
-        row.setAttribute('role', 'slider');
-        row.setAttribute('aria-valuemin', '1');
-        row.setAttribute('aria-valuemax', '10');
-        row.setAttribute('aria-label', t('label'));
-        row.title = t('rateHint');
-        row.tabIndex = 0;
-        row.dataset.nav = '';
-        row.append(...spans);
-
-        const draw = (value) => {
-            spans.forEach((s, i) => (s.className = starClass(value || 0, i)));
-            row.setAttribute('aria-valuetext', value ? t('valueText', { stars: num(value / 2) }) : t('unrated'));
-            if (value) row.setAttribute('aria-valuenow', value);
-            else row.removeAttribute('aria-valuenow');
-        };
-        const paint = (value) => {
-            mine = value;
-            draw(value);
-        };
+        const row = tag('span', 'ur-stars');
+        row.append(...stars(0));
+        const average = tag('span', 'ur-average', t('noAverage'));
+        const button = Object.assign(tag('button', 'btn ur-rate', t('rate')), { type: 'button' });
+        button.dataset.nav = '';
         const show = (d) => {
-            paint(d.mine);
+            mine = d.mine;
+            row.replaceChildren(...stars(d.average == null ? 0 : Math.round(d.average * 2)));
+            row.setAttribute('aria-label', d.average == null ? t('noAverage') : t('valueText', { stars: num(d.average) }));
             average.textContent = d.average == null ? t('noAverage') : t('average', { value: num(d.average), count: d.count });
+            button.textContent = mine ? t('mine', { stars: num(mine / 2) }) : t('rate');
         };
         const load = () => host.fetch(`/item/${item.Id}`).then(json).then((d) => !gone && show(d), () => undefined);
-        // Rating the current value again clears it.
-        const rate = (value) => {
-            const same = value === mine;
-            editing = false;
-            row.classList.remove('ur-editing');
-            send(`/item/${item.Id}`, same ? 'DELETE' : 'PUT', same ? undefined : { stars: value }).then((r) => {
-                note.hidden = true;
-                if (r.ok) load();
-                else fail(r.status);
-            }, () => fail());
-        };
-        const start = () => {
-            if (editing) return;
-            editing = true;
-            row.classList.add('ur-editing');
-            draft = mine || 6;
-            draw(draft);
-        };
-        const cancel = () => {
-            if (!editing) return;
-            editing = false;
-            row.classList.remove('ur-editing');
-            draw(mine);
-        };
-
-        spans.forEach((s, i) => {
-            s.onclick = (e) => {
-                if (!e.detail) return;
-                const box = s.getBoundingClientRect();
-                rate(2 * i + (e.clientX - box.left < box.width / 2 ? 1 : 2));
-            };
-        });
-        // A click without a mouse (Enter on the focused row) edits instead of rating.
-        row.onclick = (e) => {
-            if (!e.detail) start();
-        };
-        row.onblur = cancel;
-        row.onkeydown = (e) => {
-            if (e.key === 'Delete') {
-                if (mine) rate(mine);
-                return;
-            }
-            if (!editing) {
-                if (e.key !== 'Enter') return;
-                e.preventDefault();
-                return start();
-            }
-            // Confirming the saved value keeps it: only Delete or a click on it clears a rating.
-            if (e.key === 'Enter') draft === mine ? cancel() : rate(draft);
-            else if (CANCEL.includes(e.key)) cancel();
-            else if (STEPS[e.key]) {
-                draft = Math.min(10, Math.max(1, draft + STEPS[e.key]));
-                draw(draft);
-            }
-            else return;
-            e.preventDefault();
-            e.stopPropagation();
-        };
-
-        el.append(row, average, note);
-        paint(null);
+        button.onclick = () => dialog(item, mine).then((changed) => changed && load());
+        el.append(row, average, button);
         load();
         return () => {
             gone = true;
             row.remove();
             average.remove();
-            note.remove();
+            button.remove();
         };
     });
+
+    // One button per half star; choosing one saves it and closes. Resolves true when the rating changed.
+    function dialog(item, mine) {
+        return new Promise((done) => {
+            const el = document.body.appendChild(document.createElement('div'));
+            const grid = tag('div', 'ur-choices');
+            let closed = false;
+            let undo = () => {};
+            const close = (changed) => {
+                if (closed) return;
+                closed = true;
+                undo();
+                el.remove();
+                done(changed === true);
+            };
+            const save = (method, body) =>
+                send(`/item/${item.Id}`, method, body).then((r) => (r.ok ? close(true) : Promise.reject(r.status))).catch((status) => host.toast(t(status === 409 ? 'full' : 'failed'), 'error'));
+            for (let value = 1; value <= 10; value++) {
+                const choice = Object.assign(tag('button', 'btn ur-choice' + (value === mine ? ' ur-current' : '')), { type: 'button' });
+                choice.dataset.nav = '';
+                choice.setAttribute('aria-label', t('valueText', { stars: num(value / 2) }));
+                if (value === mine) choice.setAttribute('aria-pressed', 'true');
+                choice.append(tag('span', 'ur-stars', ''), tag('span', '', num(value / 2)));
+                choice.firstChild.append(...stars(value));
+                choice.onclick = () => (value === mine ? close() : save('PUT', { stars: value }));
+                grid.append(choice);
+            }
+            const body = tag('div');
+            body.append(grid);
+            const footer = tag('div', 'ur-footer');
+            if (mine) {
+                const remove = Object.assign(tag('button', 'btn', t('remove')), { type: 'button' });
+                remove.dataset.nav = '';
+                remove.onclick = () => save('DELETE');
+                footer.append(remove);
+            }
+            const shut = Object.assign(tag('button', 'btn', t('close')), { type: 'button' });
+            shut.dataset.nav = '';
+            shut.onclick = () => close();
+            footer.append(shut);
+            undo = host.mount(el, host.ui.Dialog, { title: t('label'), onClose: () => close(), children: body, footer });
+            (grid.querySelector('.ur-current') || grid.children[5]).focus();
+        });
+    }
 
     host.page((el) => {
         const box = tag('div', 'mx-auto max-w-5xl px-4 py-6');
