@@ -10,6 +10,7 @@ use serde_json::{Map, Value};
 
 use super::host::{Event, EventKind, Pace, Port, PlaybackDecision, RemoteImage, Request, Response, SubtitleFile, SubtitleInfo, kind_name, language, replace_segments};
 use super::{Caller, Extension};
+use crate::jellyfin::resources;
 use crate::models::{Document, Item};
 
 const ROUTE_BUDGET: Duration = Duration::from_secs(30);
@@ -172,6 +173,9 @@ pub struct Brief {
     provider_ids: BTreeMap<String, String>,
     series_provider_ids: BTreeMap<String, String>,
     genres: Vec<String>,
+    artists: Vec<String>,
+    album_artist: Option<String>,
+    album: Option<String>,
     chapters: Vec<BriefChapter>,
 }
 
@@ -191,6 +195,10 @@ pub async fn brief(item: &Item) -> laravel::Result<Brief> {
         Some(id) => Item::find(id).await?.and_then(|s| s.provider_ids.map(|p| p.value().clone())).unwrap_or_default(),
         None => BTreeMap::new(),
     };
+    let (album, album_artist) = match item.parent_id.filter(|_| item.kind == "Audio") {
+        Some(id) => Item::find(id).await?.map_or((None, None), |a| (Some(a.name.clone()), resources::album_artist_names(&a).first().cloned())),
+        None => (None, None),
+    };
     let simple = |id: Uuid| id.simple().to_string();
     Ok(Brief {
         id: simple(item.id),
@@ -205,6 +213,9 @@ pub async fn brief(item: &Item) -> laravel::Result<Brief> {
         provider_ids: item.provider_ids.clone().map(|p| p.value().clone()).unwrap_or_default(),
         series_provider_ids,
         genres: item.genres().get().await?.into_iter().map(|g| g.name).collect(),
+        artists: resources::artist_names(item).to_vec(),
+        album_artist,
+        album,
         chapters: chapters.into_iter().map(|c| BriefChapter { start_position_ticks: (c.start_seconds * 10_000_000.0) as i64, name: c.name }).collect(),
     })
 }

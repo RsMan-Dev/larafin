@@ -498,6 +498,27 @@ async fn the_brief_sent_to_a_hook_carries_the_genres_of_the_item(_app: Applicati
 }
 
 #[laravel::test(app = extensions_app)]
+async fn the_brief_of_a_track_carries_its_artists_and_its_album(_app: Application) -> laravel::Result<()> {
+    let library = create!(Library { name: "Music", kind: "music", paths: laravel::db::Json(vec!["music".into()]) }).await?;
+    let artist = create!(Item { library_id: library.id, kind: "MusicArtist", name: "Daft Punk", sort_name: "Daft Punk" }).await?;
+    let album = create!(Item {
+        library_id: library.id, parent_id: Some(artist.id), kind: "MusicAlbum", name: "Random Access Memories", sort_name: "Random Access Memories",
+        album_artist_list: Some(LazyJson::from(vec!["Daft Punk".to_owned()])),
+    })
+    .await?;
+    let track = create!(Item {
+        library_id: library.id, parent_id: Some(album.id), kind: "Audio", name: "Get Lucky", sort_name: "Get Lucky",
+        artists: Some(LazyJson::from(vec!["Daft Punk".to_owned(), "Pharrell Williams".to_owned()])),
+    })
+    .await?;
+    let brief = serde_json::to_value(extensions::calls::brief(&track).await?)?;
+    assert_eq!(brief["Artists"], json!(["Daft Punk", "Pharrell Williams"]));
+    assert_eq!(brief["AlbumArtist"], json!("Daft Punk"));
+    assert_eq!(brief["Album"], json!("Random Access Memories"));
+    Ok(())
+}
+
+#[laravel::test(app = extensions_app)]
 async fn an_extension_fills_only_what_the_item_lacks(_app: Application) -> laravel::Result<()> {
     let library = create!(Library { name: "Anime", kind: "tvshows", paths: laravel::db::Json(vec!["anime".into()]) }).await?;
     let mut show = create!(Item {

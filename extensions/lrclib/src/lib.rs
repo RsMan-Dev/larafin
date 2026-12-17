@@ -42,10 +42,14 @@ struct Record {
     plain_lyrics: Option<String>,
 }
 
+fn url(path: &str, query: &[(&str, String)]) -> String {
+    let query: Vec<String> = query.iter().map(|(key, value)| format!("{key}={}", larafin_sdk::encode(value))).collect();
+    format!("{API}/{path}?{}", query.join("&"))
+}
+
 /// A GET's answer; none when LRCLIB has nothing (404), an error for any other status that is not 2xx.
 fn get(path: &str, query: &[(&str, String)]) -> Result<Option<Response>, String> {
-    let query: Vec<String> = query.iter().map(|(key, value)| format!("{key}={}", larafin_sdk::encode(value))).collect();
-    let response = host::fetch(&Request::get(&format!("{API}/{path}?{}", query.join("&"))).with_header("User-Agent", AGENT))?;
+    let response = host::fetch(&Request::get(&url(path, query)).with_header("User-Agent", AGENT))?;
     match response.status {
         404 => Ok(None),
         200..=299 => Ok(Some(response)),
@@ -86,7 +90,7 @@ impl Extension for Lrclib {
         if item.kind != "Audio" {
             return Ok(None);
         }
-        let Some(artist) = item.artists.first().or(item.album_artist.as_ref()) else { return Ok(None) };
+        let Some(artist) = item.album_artist.as_ref().or(item.artists.first()) else { return Ok(None) };
         let seconds = item.run_time_ticks.map(|ticks| ticks / 10_000_000);
         let key = format!(
             "lyrics:{}|{}|{}|{}",
@@ -124,6 +128,23 @@ mod tests {
         assert_eq!(found.duration, Some(181.5));
         assert!(closest(vec![record(200.0)], Some(182.0)).is_none());
         assert_eq!(closest(vec![record(200.0)], None).unwrap().duration, Some(200.0));
+    }
+
+    #[test]
+    fn url_encodes_spaces_and_accents() {
+        let query = [("track_name", "Café del Mar".to_owned()), ("artist_name", "Energy 52".to_owned()), ("duration", "367".to_owned())];
+        assert_eq!(url("get", &query), "https://lrclib.net/api/get?track_name=Caf%C3%A9%20del%20Mar&artist_name=Energy%2052&duration=367");
+    }
+
+    #[test]
+    fn search_answer_takes_the_first_record_within_two_seconds() {
+        // LRCLIB's /api/search shape: the 367 s record copies the real /api/get answer (Daft Punk), the 249 s one is made up.
+        let answer = r#"[{"id":1,"duration":249.0,"instrumental":false,"syncedLyrics":null,"plainLyrics":"Radio"},
+            {"id":3606695,"duration":367.0,"instrumental":false,"syncedLyrics":null,"plainLyrics":"Like the legend of the phoenix, huh"}]"#;
+        let found = |seconds| lyrics_of(closest(serde_json::from_str(answer).unwrap(), Some(seconds)).unwrap(), true);
+        assert_eq!(found(250.0).as_deref(), Some("Radio"));
+        assert_eq!(found(367.0).as_deref(), Some("Like the legend of the phoenix, huh"));
+        assert!(closest(serde_json::from_str(answer).unwrap(), Some(300.0)).is_none());
     }
 
     #[test]
