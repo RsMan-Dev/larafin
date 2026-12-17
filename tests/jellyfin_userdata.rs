@@ -92,3 +92,23 @@ async fn an_unknown_id_has_no_favorite(app: Application) -> laravel::Result<()> 
     app.post("/user_favorite_items/00000000000000000000000000000001").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_not_found();
     Ok(())
 }
+
+#[laravel::test]
+async fn a_rating_is_a_number_out_of_ten_and_likes_follow_it(app: Application) -> laravel::Result<()> {
+    let (user, movie) = seed().await?;
+    let token = token(&app, &user).await;
+    let auth = format!("MediaBrowser Token=\"{}\"", token);
+    let data = format!("/UserItems/{}/UserData", movie.id.simple());
+    let rating = format!("/UserItems/{}/Rating", movie.id.simple());
+    app.post(&data).header("authorization", &auth).json(serde_json::json!({ "Rating": 7 })).await.assert_ok()
+        .assert_json_path("Rating", 7.0)
+        .assert_json_path("Likes", true);
+    app.post(format!("{rating}?likes=false")).header("authorization", &auth).await.assert_ok()
+        .assert_json_path("Rating", 1.0)
+        .assert_json_path("Likes", false);
+    app.post(&data).header("authorization", &auth).json(serde_json::json!({ "Rating": 12 })).await.assert_status(400);
+    let cleared = app.delete(&rating).header("authorization", &auth).await.assert_ok().json();
+    assert!(cleared["Rating"].is_null());
+    assert!(cleared.get("Likes").is_none());
+    Ok(())
+}

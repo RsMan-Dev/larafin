@@ -180,7 +180,7 @@ async fn an_extension_answers_its_routes_keeps_its_data_and_detects_segments(app
     // Its playback decision refuses the stream.
     app.post("/extensions/hello").header("authorization", &root).json(json!({ "values": { "greeting": "stop" } })).await.assert_status(204);
     let refused = app.post(format!("/Items/{}/PlaybackInfo", film.id.simple())).header("authorization", &guest).json(json!({})).await;
-    assert_eq!(refused.json()["ErrorCode"], "NotAllowed");
+    assert_eq!(refused.json()["ErrorCode"], "RateLimitExceeded");
     app.post("/extensions/hello").header("authorization", &root).json(json!({ "values": { "greeting": "yo" } })).await.assert_status(204);
 
     // Its password check decides before the account's own password; it signs a browser in from its login pages.

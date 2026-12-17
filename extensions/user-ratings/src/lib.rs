@@ -6,7 +6,7 @@ mod store;
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use larafin_sdk::{Extension, Request, Response};
+use larafin_sdk::{Extension, LogLevel, Request, Response, host};
 use serde::Deserialize;
 use serde_json::json;
 
@@ -72,10 +72,9 @@ fn put(request: &Request, user: &str, id: &str) -> Result<Response, String> {
     if old.is_none() && !ratings::room(store::count(user)) {
         return Ok(Response::text(409, "the ratings are full"));
     }
-    let mut total = store::total(id)?;
-    ratings::set(&mut total, old, stars);
+    store::change_total(id, |total| ratings::set(total, old, stars))?;
     store::save_note(user, id, &ratings::Note { stars, at: now() })?;
-    store::save_total(id, &total)?;
+    mirror(id, Some(stars));
     Ok(no_content())
 }
 
@@ -94,10 +93,17 @@ fn remove_many(request: &Request, user: &str) -> Result<Response, String> {
 /// Drops the note of `id` and its share of the total; nothing is written when there is no note.
 fn remove(user: &str, id: &str) -> Result<(), String> {
     let Some(old) = store::note(user, id)? else { return Ok(()) };
-    let mut total = store::total(id)?;
-    ratings::unlink(&mut total, old.stars);
+    store::change_total(id, |total| ratings::unlink(total, old.stars))?;
     store::delete_note(user, id);
-    store::save_total(id, &total)
+    mirror(id, None);
+    Ok(())
+}
+
+/// Copies the note into the item's Jellyfin data; a failure is logged and the note stands.
+fn mirror(id: &str, stars: Option<u8>) {
+    if let Err(e) = jellyfin::set_rating(id, stars) {
+        host::log(LogLevel::Warn, &format!("rating of {id} not written to Jellyfin: {e}"));
+    }
 }
 
 fn no_content() -> Response {

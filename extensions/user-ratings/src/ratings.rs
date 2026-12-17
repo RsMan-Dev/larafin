@@ -65,7 +65,7 @@ pub fn average(total: &Total) -> Option<f64> {
 /// The notes of a user, the latest first.
 pub fn mine(notes: &Notes) -> Vec<Mine> {
     let mut list: Vec<Mine> = notes.iter().map(|(id, n)| Mine { id: id.clone(), stars: n.stars, at: n.at }).collect();
-    list.sort_by(|a, b| b.at.cmp(&a.at));
+    list.sort_by_key(|m| std::cmp::Reverse(m.at));
     list
 }
 

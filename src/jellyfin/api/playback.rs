@@ -147,7 +147,7 @@ pub async fn info_for(item: Option<Item>, user: User, choice: StreamChoice, inpu
     // shortcut: a `redirect` decision plays as `allow`, until an extension needs to serve the stream from elsewhere.
     if let PlaybackDecision::Deny(reason) = calls::playback_start(item.id, user.id, device.clone()).await {
         tracing::info!(user = %user.id, item = %item.id, "playback refused: {reason}");
-        return Ok(Json(PlaybackInfo { media_sources: Vec::new(), play_session_id, error_code: Some("NotAllowed") }));
+        return Ok(Json(PlaybackInfo { media_sources: Vec::new(), play_session_id, error_code: Some("RateLimitExceeded") }));
     }
     let token = auth::token(&request, legacy).unwrap_or_default();
     let device_id = device.unwrap_or_default();

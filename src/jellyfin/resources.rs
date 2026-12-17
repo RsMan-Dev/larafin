@@ -228,6 +228,7 @@ pub struct UserDataResource {
     pub is_favorite: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub likes: Option<bool>,
+    pub rating: Option<f64>,
     pub played: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_played_date: Option<String>,
@@ -241,7 +242,7 @@ pub struct UserDataResource {
 impl UserDataResource {
     /// The data of an item the user never played nor marked.
     pub fn untouched(key: String, item_id: Uuid) -> Self {
-        Self { playback_position_ticks: 0, played_percentage: None, play_count: 0, is_favorite: false, likes: None, played: false,
+        Self { playback_position_ticks: 0, played_percentage: None, play_count: 0, is_favorite: false, likes: None, rating: None, played: false,
             last_played_date: None, key, item_id, unplayed_item_count: None }
     }
 
@@ -253,7 +254,8 @@ impl UserDataResource {
             played_percentage: runtime.filter(|_| data.position_ms > 0).map(|r| 100.0 * data.position_ms as f64 / (1000.0 * f64::from(r))),
             play_count: data.play_count,
             is_favorite: data.is_favorite,
-            likes: data.likes,
+            likes: data.rating.map(|r| r >= 6.5),
+            rating: data.rating,
             played: data.played,
             last_played_date: data.last_played_at.map(|t| t.to_string()),
             key: data.data_key.clone().unwrap_or_else(|| data_key(item, series)),

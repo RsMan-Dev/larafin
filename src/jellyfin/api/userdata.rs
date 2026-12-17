@@ -23,6 +23,7 @@ pub struct UserDataInput {
     is_favorite: Option<bool>,
     played: Option<bool>,
     playback_position_ticks: Option<i64>,
+    rating: Option<f64>,
 }
 
 /// The item at `id` when the user can see it; none for a person, genre or studio, or an unknown id.
@@ -168,7 +169,7 @@ pub async fn rate(Authenticated(me): Authenticated<User>, Query(choice): Query<U
     user.authorize(AdminPolicy::edit_preferences, ()).await?;
     let Some(item) = visible_item(&id, &user).await? else { return set_channel_rating(&user, &id, Some(rating.likes)).await };
     let mut row = user_item(&user, item.id).await?;
-    update!(row { likes: Some(rating.likes) }).await?;
+    update!(row { rating: Some(if rating.likes { 10.0 } else { 1.0 }), likes: Some(rating.likes) }).await?;
     calls::dispatch(EventKind::UserDataSaved, Some(user.id), Some(item.id), "UpdateUserRating");
     changed(&user, &row, &item).await
 }
@@ -179,7 +180,7 @@ pub async fn unrate(Authenticated(me): Authenticated<User>, Query(choice): Query
     user.authorize(AdminPolicy::edit_preferences, ()).await?;
     let Some(item) = visible_item(&id, &user).await? else { return set_channel_rating(&user, &id, None).await };
     let mut row = user_item(&user, item.id).await?;
-    update!(row { likes: None }).await?;
+    update!(row { rating: None, likes: None }).await?;
     calls::dispatch(EventKind::UserDataSaved, Some(user.id), Some(item.id), "UpdateUserRating");
     changed(&user, &row, &item).await
 }
@@ -253,6 +254,12 @@ pub async fn update_data(Authenticated(me): Authenticated<User>, Query(choice): 
     user.authorize(AdminPolicy::edit_preferences, ()).await?;
     let item = find_item(&id, &user).await?;
     let mut row = user_item(&user, item.id).await?;
+    if let Some(rating) = input.rating {
+        if !(0.0..=10.0).contains(&rating) {
+            return Err(laravel::abort(400));
+        }
+        update!(row { rating: Some(rating), likes: Some(rating >= 6.5) }).await?;
+    }
     let mut update = row.update();
     if let Some(on) = input.is_favorite {
         update = update.is_favorite(on);

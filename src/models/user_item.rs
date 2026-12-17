@@ -22,6 +22,7 @@ pub struct UserItem {
     pub audio_stream_index: Option<i32>,
     pub subtitle_stream_index: Option<i32>,
     pub likes: Option<bool>,
+    pub rating: Option<f64>,
     pub data_key: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,

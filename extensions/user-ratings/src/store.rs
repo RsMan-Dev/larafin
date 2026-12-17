@@ -46,7 +46,19 @@ pub fn total(id: &str) -> Result<Total, String> {
     Ok(load(&format!("item:{id}"))?.unwrap_or_default())
 }
 
-pub fn save_total(id: &str, total: &Total) -> Result<(), String> {
+/// Changes the total of `id` under the host's lock, read then written, so two notes at once keep both.
+pub fn change_total(id: &str, change: impl FnOnce(&mut Total)) -> Result<(), String> {
+    let key = format!("rating:{id}");
+    let Some(owner) = (0..3).find_map(|_| host::lock(&key, 10)) else { return Err("the ratings are busy, try again".into()) };
+    let written = total(id).and_then(|mut t| {
+        change(&mut t);
+        save_total(id, &t)
+    });
+    host::unlock(&key, &owner);
+    written
+}
+
+fn save_total(id: &str, total: &Total) -> Result<(), String> {
     let key = format!("item:{id}");
     if total.count == 0 {
         host::delete(&key);
