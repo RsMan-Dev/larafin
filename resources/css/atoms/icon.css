@@ -5,8 +5,8 @@
 .icon {
     @apply bg-transparent p-0;
 }
-.icon:hover,
-html[data-pointer]:not([data-layout='tv']) .icon:focus {
+html[data-pointer] .icon:hover,
+html[data-pointer] .icon:focus {
     @apply bg-veil/10;
 }
 .icon.big {

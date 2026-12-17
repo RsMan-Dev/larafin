@@ -44,9 +44,8 @@
     .spinner {
         animation-duration: 3s;
     }
-    html .group:hover .poster,
-    html .group:focus-within .poster {
-        transform: none;
+    html .poster {
+        transform: none !important;
     }
     html [data-pop] .card-pop,
     html [data-pop] .card-pop[data-closing] {

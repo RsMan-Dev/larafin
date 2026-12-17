@@ -8,8 +8,9 @@
 .poster:not([src]) {
     display: none;
 }
-.group:hover .poster,
-.group:focus-within .poster {
+/* With the arrows the ring is the mark: the zoom and the frame are the pointer's. */
+html[data-pointer] .group:hover .poster,
+html[data-pointer] .group:focus-within .poster {
     transform: scale(1.025);
 }
 .card-frame {
@@ -21,7 +22,7 @@
 .group > .focusable:focus {
     outline: none;
 }
-.group:focus-within .card-frame {
+html[data-pointer] .group:focus-within .card-frame {
     box-shadow: 0 0 0 2px rgb(var(--c-fg));
 }
 

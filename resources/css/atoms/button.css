@@ -3,24 +3,24 @@ button,
 .btn {
     @apply inline-flex items-center justify-center rounded-full bg-veil/10 px-5 py-2.5 text-sm font-semibold whitespace-nowrap text-fg transition-colors disabled:opacity-50;
 }
-button:hover,
-html[data-pointer]:not([data-layout='tv']) button:focus,
-.btn:hover,
-html[data-pointer]:not([data-layout='tv']) .btn:focus {
+html[data-pointer] button:hover,
+html[data-pointer] button:focus,
+html[data-pointer] .btn:hover,
+html[data-pointer] .btn:focus {
     @apply bg-veil/20;
 }
 .primary {
     @apply bg-accent text-accent-on;
 }
-.primary:hover,
-html[data-pointer]:not([data-layout='tv']) .primary:focus {
+html[data-pointer] .primary:hover,
+html[data-pointer] .primary:focus {
     @apply bg-accent-strong;
 }
 .danger {
     @apply bg-red-500/15 text-red-300;
 }
-.danger:hover,
-html[data-pointer]:not([data-layout='tv']) .danger:focus {
+html[data-pointer] .danger:hover,
+html[data-pointer] .danger:focus {
     @apply bg-red-500/30;
 }
 /* Space between an icon and its text: flex gap is unknown to Chrome 61. */
@@ -41,8 +41,8 @@ button > * + *,
     color: inherit;
     text-align: inherit;
 }
-.bare:hover,
-html[data-pointer]:not([data-layout='tv']) .bare:focus {
+html[data-pointer] .bare:hover,
+html[data-pointer] .bare:focus {
     background: none;
 }
 .bare > * + * {

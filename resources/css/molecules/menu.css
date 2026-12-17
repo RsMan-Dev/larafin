@@ -2,7 +2,7 @@
     @apply flex w-full items-center justify-start rounded-lg bg-transparent px-4 py-3 text-left text-base font-normal text-soft transition-colors;
     outline: none;
 }
-.menu-item:hover,
-html[data-pointer]:not([data-layout='tv']) .menu-item:focus {
+html[data-pointer] .menu-item:hover,
+html[data-pointer] .menu-item:focus {
     @apply bg-veil/10 text-fg;
 }
