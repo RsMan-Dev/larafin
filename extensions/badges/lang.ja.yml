@@ -117,6 +117,8 @@ manifest:
       label: "ステータス：新規とみなす期間（日）"
     status_added_days:
       label: "ステータス：追加されたばかりとみなす期間（日）"
+    status_series:
+      label: "ステータス：終了・継続中のシリーズ"
     playback:
       label: "ダイレクト再生"
     playback_corner:

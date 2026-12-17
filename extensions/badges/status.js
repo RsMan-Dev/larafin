@@ -12,8 +12,8 @@ function text(item, settings, t) {
     if (premiered && item.Type === 'Series') return t('status.newSeries');
     if (premiered && !played && (item.Type === 'Season' || item.Type === 'Episode')) return t('status.newEpisode');
     if (within(item.DateCreated, settings.status_added_days)) return t('status.justAdded');
-    if (item.Type === 'Series' && item.Status === 'Ended') return t('status.ended');
-    if (item.Type === 'Series' && item.Status === 'Continuing') return t('status.returning');
+    if (settings.status_series && item.Type === 'Series' && item.Status === 'Ended') return t('status.ended');
+    if (settings.status_series && item.Type === 'Series' && item.Status === 'Continuing') return t('status.returning');
     return '';
 }
 

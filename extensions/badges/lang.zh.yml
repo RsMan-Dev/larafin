@@ -117,6 +117,8 @@ manifest:
       label: "状态：新内容持续天数"
     status_added_days:
       label: "状态：刚刚添加持续天数"
+    status_series:
+      label: "状态：已完结 / 连载中的剧集"
     playback:
       label: "直接播放"
     playback_corner:

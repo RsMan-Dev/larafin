@@ -117,6 +117,8 @@ manifest:
       label: "Statut : nouveau pendant (jours)"
     status_added_days:
       label: "Statut : tout juste ajouté pendant (jours)"
+    status_series:
+      label: "Statut : séries terminées / en cours"
     playback:
       label: "Lecture directe"
     playback_corner:

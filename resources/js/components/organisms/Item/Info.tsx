@@ -52,40 +52,46 @@ export default function Info(props: { item: Entry }) {
                 </div>
             )}
             <Show when={item()?.ExternalUrls?.length}>
-                <div class="wrap">
+                <p class="text-muted text-sm">
                     <For each={item()?.ExternalUrls}>
-                        {(l) => (
-                            <a
-                                href={l.Url}
-                                target="_blank"
-                                rel="noopener"
-                                class="tag focusable mb-2"
-                                data-nav
-                            >
-                                {l.Name}
-                            </a>
+                        {(l, i) => (
+                            <>
+                                {i() > 0 && ' · '}
+                                <a
+                                    href={l.Url}
+                                    target="_blank"
+                                    rel="noopener"
+                                    class="focusable hover:text-soft focus:text-soft"
+                                    data-nav
+                                >
+                                    {l.Name}
+                                </a>
+                            </>
                         )}
                     </For>
-                </div>
+                </p>
             </Show>
             {/* items-start: a short table must not stretch to the stream pickers' height. */}
             <div class="grid items-start gap-6 md:grid-cols-2">
                 {rows().length > 0 && (
-                    <dl class="surface overflow-hidden text-sm">
+                    <dl class="grid gap-y-1.5 text-sm">
                         <For each={rows()}>
                             {([label, list]) => (
-                                <div class="flex items-center justify-between space-x-4 border-b border-line px-3.5 py-2 last:border-b-0">
-                                    <dt class="font-semibold text-soft">{label}</dt>
-                                    <dd class="flex flex-wrap justify-end gap-2">
+                                <div class="flex items-baseline">
+                                    <dt class="w-28 shrink-0 text-muted">{label}</dt>
+                                    <dd class="min-w-0">
                                         <For each={list}>
-                                            {(x) => (
-                                                <Link
-                                                    href={`/web/items/${x.Id ?? ''}`}
-                                                    class="tag focusable"
-                                                    data-nav
-                                                >
-                                                    {x.Name}
-                                                </Link>
+                                            {(x, i) => (
+                                                <>
+                                                    {i() > 0 && ', '}
+                                                    <Link
+                                                        href={`/web/items/${x.Id ?? ''}`}
+                                                        class="focusable hover:text-accent"
+                                                        data-nav
+                                                    >
+                                                        {x.Name}
+                                                    </Link>
+                                                </>
                                             )}
                                         </For>
                                     </dd>

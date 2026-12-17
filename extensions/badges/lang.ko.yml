@@ -117,6 +117,8 @@ manifest:
       label: "상태: 신규 기간(일)"
     status_added_days:
       label: "상태: 방금 추가됨 기간(일)"
+    status_series:
+      label: "상태: 종료 / 방영 중인 시리즈"
     playback:
       label: "직접 재생"
     playback_corner:

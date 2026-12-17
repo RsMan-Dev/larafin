@@ -117,6 +117,8 @@ manifest:
       label: "Status: new for days"
     status_added_days:
       label: "Status: just added for days"
+    status_series:
+      label: "Status: ended / continuing series"
     playback:
       label: "Direct play"
     playback_corner:

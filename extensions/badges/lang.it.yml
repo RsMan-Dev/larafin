@@ -117,6 +117,8 @@ manifest:
       label: "Stato: nuovo per (giorni)"
     status_added_days:
       label: "Stato: appena aggiunto per (giorni)"
+    status_series:
+      label: "Stato: serie concluse / in corso"
     playback:
       label: "Riproduzione diretta"
     playback_corner:

@@ -117,6 +117,8 @@ manifest:
       label: "Durum: yeni (gün)"
     status_added_days:
       label: "Durum: yeni eklendi (gün)"
+    status_series:
+      label: "Durum: biten / devam eden diziler"
     playback:
       label: "Doğrudan oynatma"
     playback_corner:

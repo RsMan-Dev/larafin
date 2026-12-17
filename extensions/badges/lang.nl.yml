@@ -117,6 +117,8 @@ manifest:
       label: "Status: nieuw gedurende (dagen)"
     status_added_days:
       label: "Status: net toegevoegd gedurende (dagen)"
+    status_series:
+      label: "Status: beëindigde / lopende series"
     playback:
       label: "Directe weergave"
     playback_corner:

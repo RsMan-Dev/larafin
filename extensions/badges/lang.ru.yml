@@ -117,6 +117,8 @@ manifest:
       label: "Статус: новое в течение (дней)"
     status_added_days:
       label: "Статус: только что добавлено в течение (дней)"
+    status_series:
+      label: "Статус: завершённые / продолжающиеся сериалы"
     playback:
       label: "Прямое воспроизведение"
     playback_corner:

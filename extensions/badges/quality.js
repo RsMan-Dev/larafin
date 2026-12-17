@@ -11,8 +11,8 @@ const RES = [
     [(w, h) => h >= 400 || w >= 640, '480p'],
 ];
 const RES_CLASS = {
-    '8K': 'q-8k', '4K': 'q-4k', '1440p': 'q-1440p', '1080p': 'q-1080p', '720p': 'q-720p q-dark',
-    '576p': 'q-576p q-dark', '480p': 'q-480p q-dark', 'LOW-RES': 'q-lowres',
+    '8K': 'q-8k', '4K': 'q-4k', '1440p': 'q-1440p', '1080p': 'q-1080p', '720p': 'q-720p',
+    '576p': 'q-576p', '480p': 'q-480p', 'LOW-RES': 'q-lowres',
 };
 const SOURCES = [
     ['remux', 'REMUX'], ['bluray|blu-ray|bdrip|brrip', 'BluRay'], ['web-dl|webrip|web', 'WEB'], ['hddvd', 'HD DVD'],
@@ -126,7 +126,7 @@ export function labels(item, settings, series, t) {
     if (video && settings.quality_range) {
         const r = range(video);
         if (r && !(r === 'SDR' && settings.quality_hide_sdr)) {
-            add(r, r === 'Dolby Vision' ? 'q-dv' : r === 'SDR' ? 'q-sdr' : 'q-hdr q-dark');
+            add(r, r === 'Dolby Vision' ? 'q-dv' : r === 'SDR' ? 'q-sdr' : 'q-hdr');
         }
     }
     if (settings.quality_special) {
@@ -159,6 +159,8 @@ export default {
     types: ['Movie', 'Episode', 'Video', 'MusicVideo', 'Series', 'Season'],
     episode: true,
     chips(item, settings, ctx) {
-        return labels(item, settings, !!ctx.series, ctx.host.t).map(({ text, cls }) => chip(text, cls));
+        const row = Object.assign(document.createElement('div'), { className: 'badge-quality-row' });
+        row.append(...labels(item, settings, !!ctx.series, ctx.host.t).map(({ text, cls }) => chip(text, cls)));
+        return row.childElementCount ? [row] : [];
     },
 };
