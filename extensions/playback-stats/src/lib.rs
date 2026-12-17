@@ -64,7 +64,7 @@ fn started(user: &str, item: &str, data: &str) -> Result<(), String> {
         started_at: now(),
         client: session.map(|s| text(s, "Client")).unwrap_or_default(),
         device: session.map(|s| text(s, "DeviceName")).unwrap_or_default(),
-        method: String::new(),
+        method: session.and_then(|s| s["PlayState"]["PlayMethod"].as_str()).unwrap_or_default().into(),
         seen_at: now(),
         last_position: position.max(0) as u64,
     };
