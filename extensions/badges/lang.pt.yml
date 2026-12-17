@@ -18,13 +18,10 @@ people:
   years: "{count} anos"
 manifest:
   name: "Selos do pôster"
-  description: "Todos os selos do pôster do Jellyfin Enhanced: qualidade, idiomas, gêneros, notas, classificação etária, pessoas, estúdios, tags personalizadas, status e reprodução direta, cada um no canto de sua escolha."
+  description: "Todos os selos do pôster do Jellyfin Enhanced: qualidade, idiomas, gêneros, notas, classificação etária, pessoas, estúdios, tags personalizadas, status e reprodução direta."
   settings:
     quality:
       label: "Qualidade"
-    quality_corner:
-      label: "Canto da qualidade"
-      help: "tl, tr, bl ou br"
     quality_resolution:
       label: "Qualidade: resolução"
     quality_source:
@@ -53,9 +50,6 @@ manifest:
       label: "Qualidade: ocultar o SDR"
     languages:
       label: "Idiomas"
-    languages_corner:
-      label: "Canto dos idiomas"
-      help: "tl, tr, bl ou br"
     languages_audio:
       label: "Idiomas: áudio"
     languages_subtitles:
@@ -69,16 +63,10 @@ manifest:
       label: "Idiomas: dupla e multi"
     genres:
       label: "Gêneros"
-    genres_corner:
-      label: "Canto dos gêneros"
-      help: "tl, tr, bl ou br"
     genres_max:
       label: "Gêneros: máximo exibido"
     ratings:
       label: "Notas"
-    ratings_corner:
-      label: "Canto das notas"
-      help: "tl, tr, bl ou br"
     ratings_community:
       label: "Notas: comunidade"
     ratings_critic:
@@ -87,32 +75,17 @@ manifest:
       label: "Notas: ocultar abaixo de"
     age:
       label: "Classificação etária"
-    age_corner:
-      label: "Canto da classificação etária"
-      help: "tl, tr, bl ou br"
     people:
       label: "Pessoas"
-    people_corner:
-      label: "Canto das pessoas"
-      help: "tl, tr, bl ou br"
     logos:
       label: "Estúdios"
-    logos_corner:
-      label: "Canto dos estúdios"
-      help: "tl, tr, bl ou br"
     custom:
       label: "Tags personalizadas"
-    custom_corner:
-      label: "Canto das tags personalizadas"
-      help: "tl, tr, bl ou br"
     custom_rules:
       label: "Tags personalizadas: regras"
       help: "Uma regra por linha: tag=Rótulo"
     status:
       label: "Status"
-    status_corner:
-      label: "Canto do status"
-      help: "tl, tr, bl ou br"
     status_new_days:
       label: "Status: novo durante (dias)"
     status_added_days:
@@ -121,6 +94,3 @@ manifest:
       label: "Status: séries terminadas / em exibição"
     playback:
       label: "Reprodução direta"
-    playback_corner:
-      label: "Canto da reprodução direta"
-      help: "tl, tr, bl ou br"

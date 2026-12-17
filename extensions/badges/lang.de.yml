@@ -18,13 +18,10 @@ people:
   years: "{count} J."
 manifest:
   name: "Plakat-Plaketten"
-  description: "Alle Plakat-Plaketten von Jellyfin Enhanced: Qualität, Sprachen, Genres, Bewertungen, Altersfreigabe, Personen, Studios, eigene Tags, Status und Direktwiedergabe, jede in der Ecke deiner Wahl."
+  description: "Alle Plakat-Plaketten von Jellyfin Enhanced: Qualität, Sprachen, Genres, Bewertungen, Altersfreigabe, Personen, Studios, eigene Tags, Status und Direktwiedergabe."
   settings:
     quality:
       label: "Qualität"
-    quality_corner:
-      label: "Ecke der Qualität"
-      help: "tl, tr, bl oder br"
     quality_resolution:
       label: "Qualität: Auflösung"
     quality_source:
@@ -53,9 +50,6 @@ manifest:
       label: "Qualität: SDR ausblenden"
     languages:
       label: "Sprachen"
-    languages_corner:
-      label: "Ecke der Sprachen"
-      help: "tl, tr, bl oder br"
     languages_audio:
       label: "Sprachen: Audio"
     languages_subtitles:
@@ -69,16 +63,10 @@ manifest:
       label: "Sprachen: doppelt und mehrsprachig"
     genres:
       label: "Genres"
-    genres_corner:
-      label: "Ecke der Genres"
-      help: "tl, tr, bl oder br"
     genres_max:
       label: "Genres: maximal angezeigt"
     ratings:
       label: "Bewertungen"
-    ratings_corner:
-      label: "Ecke der Bewertungen"
-      help: "tl, tr, bl oder br"
     ratings_community:
       label: "Bewertungen: Community"
     ratings_critic:
@@ -87,32 +75,17 @@ manifest:
       label: "Bewertungen: ausblenden unterhalb von"
     age:
       label: "Altersfreigabe"
-    age_corner:
-      label: "Ecke der Altersfreigabe"
-      help: "tl, tr, bl oder br"
     people:
       label: "Personen"
-    people_corner:
-      label: "Ecke der Personen"
-      help: "tl, tr, bl oder br"
     logos:
       label: "Studios"
-    logos_corner:
-      label: "Ecke der Studios"
-      help: "tl, tr, bl oder br"
     custom:
       label: "Eigene Tags"
-    custom_corner:
-      label: "Ecke der eigenen Tags"
-      help: "tl, tr, bl oder br"
     custom_rules:
       label: "Eigene Tags: Regeln"
       help: "Eine Regel pro Zeile: tag=Bezeichnung"
     status:
       label: "Status"
-    status_corner:
-      label: "Ecke des Status"
-      help: "tl, tr, bl oder br"
     status_new_days:
       label: "Status: neu während (Tage)"
     status_added_days:
@@ -121,6 +94,3 @@ manifest:
       label: "Status: beendete und laufende Serien"
     playback:
       label: "Direktwiedergabe"
-    playback_corner:
-      label: "Ecke der Direktwiedergabe"
-      help: "tl, tr, bl oder br"

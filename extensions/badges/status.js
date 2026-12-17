@@ -19,7 +19,7 @@ function text(item, settings, t) {
 
 export default {
     key: 'status',
-    corner: 'tr',
+    corner: 'tl',
     fields: ['DateCreated', 'PremiereDate', 'Status', 'UserData'],
     types: ['Movie', 'Series', 'Season', 'Episode'],
     chips(item, settings, { host }) {

@@ -18,13 +18,10 @@ people:
   years: "{count} yaş"
 manifest:
   name: "Afiş rozetleri"
-  description: "Jellyfin Enhanced'ın tüm afiş rozetleri: kalite, diller, türler, puanlar, yaş derecelendirmesi, kişiler, stüdyolar, özel etiketler, durum ve doğrudan oynatma; her biri istediğiniz köşede."
+  description: "Jellyfin Enhanced'ın tüm afiş rozetleri: kalite, diller, türler, puanlar, yaş derecelendirmesi, kişiler, stüdyolar, özel etiketler, durum ve doğrudan oynatma."
   settings:
     quality:
       label: "Kalite"
-    quality_corner:
-      label: "Kalite köşesi"
-      help: "tl, tr, bl veya br"
     quality_resolution:
       label: "Kalite: çözünürlük"
     quality_source:
@@ -53,9 +50,6 @@ manifest:
       label: "Kalite: SDR'yi gizle"
     languages:
       label: "Diller"
-    languages_corner:
-      label: "Diller köşesi"
-      help: "tl, tr, bl veya br"
     languages_audio:
       label: "Diller: ses"
     languages_subtitles:
@@ -69,16 +63,10 @@ manifest:
       label: "Diller: çift ve çoklu"
     genres:
       label: "Türler"
-    genres_corner:
-      label: "Türler köşesi"
-      help: "tl, tr, bl veya br"
     genres_max:
       label: "Türler: en çok gösterilen"
     ratings:
       label: "Puanlar"
-    ratings_corner:
-      label: "Puanlar köşesi"
-      help: "tl, tr, bl veya br"
     ratings_community:
       label: "Puanlar: topluluk"
     ratings_critic:
@@ -87,32 +75,17 @@ manifest:
       label: "Puanlar: şunun altında gizle"
     age:
       label: "Yaş derecelendirmesi"
-    age_corner:
-      label: "Yaş derecelendirmesi köşesi"
-      help: "tl, tr, bl veya br"
     people:
       label: "Kişiler"
-    people_corner:
-      label: "Kişiler köşesi"
-      help: "tl, tr, bl veya br"
     logos:
       label: "Stüdyolar"
-    logos_corner:
-      label: "Stüdyolar köşesi"
-      help: "tl, tr, bl veya br"
     custom:
       label: "Özel etiketler"
-    custom_corner:
-      label: "Özel etiketler köşesi"
-      help: "tl, tr, bl veya br"
     custom_rules:
       label: "Özel etiketler: kurallar"
       help: "Her satıra bir kural: etiket=Görünen ad"
     status:
       label: "Durum"
-    status_corner:
-      label: "Durum köşesi"
-      help: "tl, tr, bl veya br"
     status_new_days:
       label: "Durum: yeni (gün)"
     status_added_days:
@@ -121,6 +94,3 @@ manifest:
       label: "Durum: biten / devam eden diziler"
     playback:
       label: "Doğrudan oynatma"
-    playback_corner:
-      label: "Doğrudan oynatma köşesi"
-      help: "tl, tr, bl veya br"

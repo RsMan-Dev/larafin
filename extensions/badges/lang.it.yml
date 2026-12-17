@@ -18,13 +18,10 @@ people:
   years: "{count} anni"
 manifest:
   name: "Badge sulle locandine"
-  description: "Tutti i badge delle locandine di Jellyfin Enhanced: qualità, lingue, generi, valutazioni, classificazione per età, persone, studi, etichette personalizzate, stato e riproduzione diretta, ciascuno nell'angolo che preferisci."
+  description: "Tutti i badge delle locandine di Jellyfin Enhanced: qualità, lingue, generi, valutazioni, classificazione per età, persone, studi, etichette personalizzate, stato e riproduzione diretta."
   settings:
     quality:
       label: "Qualità"
-    quality_corner:
-      label: "Angolo della qualità"
-      help: "tl, tr, bl o br"
     quality_resolution:
       label: "Qualità: risoluzione"
     quality_source:
@@ -53,9 +50,6 @@ manifest:
       label: "Qualità: nascondi SDR"
     languages:
       label: "Lingue"
-    languages_corner:
-      label: "Angolo delle lingue"
-      help: "tl, tr, bl o br"
     languages_audio:
       label: "Lingue: audio"
     languages_subtitles:
@@ -69,16 +63,10 @@ manifest:
       label: "Lingue: doppia e multi"
     genres:
       label: "Generi"
-    genres_corner:
-      label: "Angolo dei generi"
-      help: "tl, tr, bl o br"
     genres_max:
       label: "Generi: massimo visualizzato"
     ratings:
       label: "Valutazioni"
-    ratings_corner:
-      label: "Angolo delle valutazioni"
-      help: "tl, tr, bl o br"
     ratings_community:
       label: "Valutazioni: community"
     ratings_critic:
@@ -87,32 +75,17 @@ manifest:
       label: "Valutazioni: nascondi sotto"
     age:
       label: "Classificazione per età"
-    age_corner:
-      label: "Angolo della classificazione per età"
-      help: "tl, tr, bl o br"
     people:
       label: "Persone"
-    people_corner:
-      label: "Angolo delle persone"
-      help: "tl, tr, bl o br"
     logos:
       label: "Studi"
-    logos_corner:
-      label: "Angolo degli studi"
-      help: "tl, tr, bl o br"
     custom:
       label: "Etichette personalizzate"
-    custom_corner:
-      label: "Angolo delle etichette personalizzate"
-      help: "tl, tr, bl o br"
     custom_rules:
       label: "Etichette personalizzate: regole"
       help: "Una regola per riga: etichetta=Testo"
     status:
       label: "Stato"
-    status_corner:
-      label: "Angolo dello stato"
-      help: "tl, tr, bl o br"
     status_new_days:
       label: "Stato: nuovo per (giorni)"
     status_added_days:
@@ -121,6 +94,3 @@ manifest:
       label: "Stato: serie concluse / in corso"
     playback:
       label: "Riproduzione diretta"
-    playback_corner:
-      label: "Angolo della riproduzione diretta"
-      help: "tl, tr, bl o br"

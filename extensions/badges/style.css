@@ -7,15 +7,36 @@
     overflow: hidden;
 }
 .badges-corner > * + * { margin-top: 4px; }
-.badges-tl { top: 0.4rem; left: 0.4rem; }
-/* Below the played mark (.card-mark, top-right of the card), which would otherwise overlap this corner. */
-.badges-tr { top: 0.4rem; right: 0.4rem; align-items: flex-end; }
-.badges-bl { bottom: 0.4rem; left: 0.4rem; justify-content: flex-end; }
-.badges-br { bottom: 0.4rem; right: 0.4rem; align-items: flex-end; justify-content: flex-end; }
+.badges-tl { top: 0.5rem; left: 0.5rem; }
+.badges-tr { top: 0.5rem; right: 0.5rem; align-items: flex-end; }
+/* Above the progress bar of a resumed item. */
+.badges-bl { bottom: 0.6rem; left: 0.5rem; justify-content: flex-end; }
+.badges-br { bottom: 0.6rem; right: 0.5rem; align-items: flex-end; justify-content: flex-end; }
 
 .badge-quality-row { display: flex; gap: 3px; }
 
+/* One sober look for every chip: dark translucent pill, light text, no colour coding. */
 .badge-quality, .badge-status, .badge-playback, .badge-chip {
+    padding: 0 0.45rem;
+    border-radius: 999px;
+    background: rgba(10, 10, 12, 0.6);
+    color: rgba(255, 255, 255, 0.88);
+    font-size: 0.6rem;
+    font-weight: 600;
+    line-height: 1.05rem;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+}
+.badge-quality { font-weight: 500; text-transform: uppercase; }
+/* The status is the one chip meant to be noticed: the palette's accent. */
+.badge-status {
+    background: rgb(var(--c-accent));
+    color: rgb(var(--c-on-accent));
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+}
+.badge-playback { background: rgba(10, 10, 12, 0.6); }
+
+.badge-chip {
     padding: 0 0.32rem;
     border: 1px solid rgba(255, 255, 255, 0.14);
     border-radius: 4px;

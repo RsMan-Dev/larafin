@@ -38,7 +38,7 @@ const chip = (text, title) => Object.assign(document.createElement('span'), { cl
 
 export default {
     key: 'playback',
-    corner: 'tr',
+    corner: 'tl',
     fields: [],
     types: ['Movie', 'Episode', 'Video'],
     chips(item, settings, ctx) {

@@ -1,5 +1,7 @@
 // Each family is its own module, imported only once its setting is on.
 const FAMILIES = [
+    // First: the status leads the top left corner.
+    ['status', () => import('./status.js')],
     ['quality', () => import('./quality.js')],
     ['languages', () => import('./languages.js')],
     ['genres', () => import('./genres.js')],
@@ -8,10 +10,8 @@ const FAMILIES = [
     ['people', () => import('./people.js')],
     ['logos', () => import('./logos.js')],
     ['custom', () => import('./custom.js')],
-    ['status', () => import('./status.js')],
     ['playback', () => import('./playback.js')],
 ];
-const CORNERS = ['tl', 'tr', 'bl', 'br'];
 
 // The cards built within 200 ms are asked for in one request: a TV builds a card per frame, and one request per
 // card cost about 16 ms each on a TV-paced bench while its row filled.
@@ -92,13 +92,9 @@ function run(f, c, item, series) {
         });
 }
 
-function cornerOf(settings, f) {
-    const picked = settings[`${f.key}_corner`];
-    return CORNERS.includes(picked) ? picked : f.corner;
-}
-
-function corner(el, settings, f) {
-    const name = cornerOf(settings, f);
+// Each family has a fixed place: the top right corner stays free for the card's played mark.
+function corner(el, f) {
+    const name = f.corner;
     let box = el.querySelector(`.badges-${name}`);
     if (!box) {
         box = Object.assign(document.createElement('div'), { className: `badges-corner badges-${name}` });
@@ -109,8 +105,6 @@ function corner(el, settings, f) {
 
 export default function (host) {
     config = host.settings().then((settings) => Promise.all(FAMILIES.filter(([key]) => settings[key]).map(([, load]) => load().then((m) => m.default))).then((families) => {
-        // Badges in the top right corner: style.css moves the card's played mark onto the card's corner.
-        document.documentElement.classList.toggle('badges-tr', families.some((f) => cornerOf(settings, f) === 'tr'));
         const fields = [...new Set([].concat(...families.map((f) => f.fields)))].join(',');
         return { host, settings, families, fields };
     }));
@@ -127,7 +121,7 @@ export default function (host) {
                     if (gone) return;
                     el.textContent = '';
                     applying.forEach((f, i) => {
-                        if (lists[i].length) corner(el, c.settings, f).append(...lists[i]);
+                        if (lists[i].length) corner(el, f).append(...lists[i]);
                     });
                 });
             });

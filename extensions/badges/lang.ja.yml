@@ -18,13 +18,10 @@ people:
   years: "{count} 歳"
 manifest:
   name: "ポスターのバッジ"
-  description: "Jellyfin Enhanced のポスターバッジをすべて提供します：画質、言語、ジャンル、評価、年齢区分、人物、スタジオ、カスタムタグ、ステータス、ダイレクト再生。それぞれ好きな角に表示できます。"
+  description: "Jellyfin Enhanced のポスターバッジをすべて提供します：画質、言語、ジャンル、評価、年齢区分、人物、スタジオ、カスタムタグ、ステータス、ダイレクト再生。"
   settings:
     quality:
       label: "画質"
-    quality_corner:
-      label: "画質の角"
-      help: "tl、tr、bl、br のいずれか"
     quality_resolution:
       label: "画質：解像度"
     quality_source:
@@ -53,9 +50,6 @@ manifest:
       label: "画質：SDR を非表示"
     languages:
       label: "言語"
-    languages_corner:
-      label: "言語の角"
-      help: "tl、tr、bl、br のいずれか"
     languages_audio:
       label: "言語：音声"
     languages_subtitles:
@@ -69,16 +63,10 @@ manifest:
       label: "言語：2 言語と多言語"
     genres:
       label: "ジャンル"
-    genres_corner:
-      label: "ジャンルの角"
-      help: "tl、tr、bl、br のいずれか"
     genres_max:
       label: "ジャンル：表示の最大数"
     ratings:
       label: "評価"
-    ratings_corner:
-      label: "評価の角"
-      help: "tl、tr、bl、br のいずれか"
     ratings_community:
       label: "評価：コミュニティ"
     ratings_critic:
@@ -87,32 +75,17 @@ manifest:
       label: "評価：これ未満は非表示"
     age:
       label: "年齢区分"
-    age_corner:
-      label: "年齢区分の角"
-      help: "tl、tr、bl、br のいずれか"
     people:
       label: "人物"
-    people_corner:
-      label: "人物の角"
-      help: "tl、tr、bl、br のいずれか"
     logos:
       label: "スタジオ"
-    logos_corner:
-      label: "スタジオの角"
-      help: "tl、tr、bl、br のいずれか"
     custom:
       label: "カスタムタグ"
-    custom_corner:
-      label: "カスタムタグの角"
-      help: "tl、tr、bl、br のいずれか"
     custom_rules:
       label: "カスタムタグ：ルール"
       help: "1 行に 1 ルール：タグ=ラベル"
     status:
       label: "ステータス"
-    status_corner:
-      label: "ステータスの角"
-      help: "tl、tr、bl、br のいずれか"
     status_new_days:
       label: "ステータス：新規とみなす期間（日）"
     status_added_days:
@@ -121,6 +94,3 @@ manifest:
       label: "ステータス：終了・継続中のシリーズ"
     playback:
       label: "ダイレクト再生"
-    playback_corner:
-      label: "ダイレクト再生の角"
-      help: "tl、tr、bl、br のいずれか"

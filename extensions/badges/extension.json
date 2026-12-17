@@ -4,10 +4,9 @@
     "version": "2.0.0",
     "api": 1,
     "slots": ["card.badges"],
-    "description": "Every poster badge of Jellyfin Enhanced: quality, languages, genres, ratings, age rating, people, studios, custom tags, status and direct play, each in the corner you choose.",
+    "description": "Every poster badge of Jellyfin Enhanced: quality, languages, genres, ratings, age rating, people, studios, custom tags, status and direct play.",
     "settings": [
         { "key": "quality", "label": "Quality", "kind": "bool", "default": false },
-        { "key": "quality_corner", "label": "Quality corner", "kind": "text", "default": "tl", "help": "tl, tr, bl or br" },
         { "key": "quality_resolution", "label": "Quality: resolution", "kind": "bool", "default": true },
         { "key": "quality_source", "label": "Quality: source", "kind": "bool", "default": false },
         { "key": "quality_range", "label": "Quality: HDR and Dolby Vision", "kind": "bool", "default": true },
@@ -23,7 +22,6 @@
         { "key": "quality_hide_sdr", "label": "Quality: hide SDR", "kind": "bool", "default": true },
 
         { "key": "languages", "label": "Languages", "kind": "bool", "default": false },
-        { "key": "languages_corner", "label": "Languages corner", "kind": "text", "default": "bl", "help": "tl, tr, bl or br" },
         { "key": "languages_audio", "label": "Languages: audio", "kind": "bool", "default": true },
         { "key": "languages_subtitles", "label": "Languages: subtitles", "kind": "bool", "default": false },
         { "key": "languages_style", "label": "Languages: style", "kind": "text", "default": "flags", "help": "flags or codes" },
@@ -31,35 +29,27 @@
         { "key": "languages_count", "label": "Languages: dual and multi", "kind": "bool", "default": false },
 
         { "key": "genres", "label": "Genres", "kind": "bool", "default": false },
-        { "key": "genres_corner", "label": "Genres corner", "kind": "text", "default": "tr", "help": "tl, tr, bl or br" },
         { "key": "genres_max", "label": "Genres: maximum shown", "kind": "number", "default": 3 },
 
         { "key": "ratings", "label": "Ratings", "kind": "bool", "default": false },
-        { "key": "ratings_corner", "label": "Ratings corner", "kind": "text", "default": "br", "help": "tl, tr, bl or br" },
         { "key": "ratings_community", "label": "Ratings: community", "kind": "bool", "default": true },
         { "key": "ratings_critic", "label": "Ratings: critic", "kind": "bool", "default": false },
         { "key": "ratings_min", "label": "Ratings: hide below", "kind": "number", "default": 0 },
 
         { "key": "age", "label": "Age rating", "kind": "bool", "default": false },
-        { "key": "age_corner", "label": "Age rating corner", "kind": "text", "default": "br", "help": "tl, tr, bl or br" },
 
         { "key": "people", "label": "People", "kind": "bool", "default": true },
-        { "key": "people_corner", "label": "People corner", "kind": "text", "default": "tl", "help": "tl, tr, bl or br" },
 
         { "key": "logos", "label": "Studios", "kind": "bool", "default": false },
-        { "key": "logos_corner", "label": "Studios corner", "kind": "text", "default": "bl", "help": "tl, tr, bl or br" },
 
         { "key": "custom", "label": "Custom tags", "kind": "bool", "default": false },
-        { "key": "custom_corner", "label": "Custom tags corner", "kind": "text", "default": "tl", "help": "tl, tr, bl or br" },
         { "key": "custom_rules", "label": "Custom tags: rules", "kind": "area", "default": "", "help": "One rule per line: tag=Label" },
 
         { "key": "status", "label": "Status", "kind": "bool", "default": true },
-        { "key": "status_corner", "label": "Status corner", "kind": "text", "default": "tl", "help": "tl, tr, bl or br" },
         { "key": "status_new_days", "label": "Status: new for days", "kind": "number", "default": 30 },
         { "key": "status_added_days", "label": "Status: just added for days", "kind": "number", "default": 7 },
         { "key": "status_series", "label": "Status: ended / continuing series", "kind": "bool", "default": false },
 
-        { "key": "playback", "label": "Direct play", "kind": "bool", "default": false },
-        { "key": "playback_corner", "label": "Direct play corner", "kind": "text", "default": "tr", "help": "tl, tr, bl or br" }
+        { "key": "playback", "label": "Direct play", "kind": "bool", "default": false }
     ]
 }

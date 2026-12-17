@@ -18,13 +18,10 @@ people:
   years: "{count} l."
 manifest:
   name: "Plakietki plakatów"
-  description: "Wszystkie plakietki plakatów z Jellyfin Enhanced: jakość, języki, gatunki, oceny, klasyfikacja wiekowa, osoby, studia, własne tagi, status i odtwarzanie bezpośrednie, każda w wybranym przez Ciebie rogu."
+  description: "Wszystkie plakietki plakatów z Jellyfin Enhanced: jakość, języki, gatunki, oceny, klasyfikacja wiekowa, osoby, studia, własne tagi, status i odtwarzanie bezpośrednie."
   settings:
     quality:
       label: "Jakość"
-    quality_corner:
-      label: "Narożnik jakości"
-      help: "tl, tr, bl lub br"
     quality_resolution:
       label: "Jakość: rozdzielczość"
     quality_source:
@@ -53,9 +50,6 @@ manifest:
       label: "Jakość: ukryj SDR"
     languages:
       label: "Języki"
-    languages_corner:
-      label: "Narożnik języków"
-      help: "tl, tr, bl lub br"
     languages_audio:
       label: "Języki: audio"
     languages_subtitles:
@@ -69,16 +63,10 @@ manifest:
       label: "Języki: dwujęzyczny i wielojęzyczny"
     genres:
       label: "Gatunki"
-    genres_corner:
-      label: "Narożnik gatunków"
-      help: "tl, tr, bl lub br"
     genres_max:
       label: "Gatunki: maksimum wyświetlane"
     ratings:
       label: "Oceny"
-    ratings_corner:
-      label: "Narożnik ocen"
-      help: "tl, tr, bl lub br"
     ratings_community:
       label: "Oceny: społeczność"
     ratings_critic:
@@ -87,32 +75,17 @@ manifest:
       label: "Oceny: ukryj poniżej"
     age:
       label: "Klasyfikacja wiekowa"
-    age_corner:
-      label: "Narożnik klasyfikacji wiekowej"
-      help: "tl, tr, bl lub br"
     people:
       label: "Osoby"
-    people_corner:
-      label: "Narożnik osób"
-      help: "tl, tr, bl lub br"
     logos:
       label: "Studia"
-    logos_corner:
-      label: "Narożnik studiów"
-      help: "tl, tr, bl lub br"
     custom:
       label: "Własne tagi"
-    custom_corner:
-      label: "Narożnik własnych tagów"
-      help: "tl, tr, bl lub br"
     custom_rules:
       label: "Własne tagi: reguły"
       help: "Jedna reguła w wierszu: etykieta=Opis"
     status:
       label: "Status"
-    status_corner:
-      label: "Narożnik statusu"
-      help: "tl, tr, bl lub br"
     status_new_days:
       label: "Status: nowy przez (dni)"
     status_added_days:
@@ -121,6 +94,3 @@ manifest:
       label: "Status: zakończone / trwające seriale"
     playback:
       label: "Odtwarzanie bezpośrednie"
-    playback_corner:
-      label: "Narożnik odtwarzania bezpośredniego"
-      help: "tl, tr, bl lub br"

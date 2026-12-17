@@ -18,13 +18,10 @@ people:
   years: "{count} ans"
 manifest:
   name: "Pastilles d'affiche"
-  description: "Toutes les pastilles d'affiche de Jellyfin Enhanced : qualité, langues, genres, notes, classification d'âge, personnes, studios, étiquettes personnalisées, statut et lecture directe, chacune dans le coin de votre choix."
+  description: "Toutes les pastilles d'affiche de Jellyfin Enhanced : qualité, langues, genres, notes, classification d'âge, personnes, studios, étiquettes personnalisées, statut et lecture directe."
   settings:
     quality:
       label: "Qualité"
-    quality_corner:
-      label: "Coin de la qualité"
-      help: "tl, tr, bl ou br"
     quality_resolution:
       label: "Qualité : résolution"
     quality_source:
@@ -53,9 +50,6 @@ manifest:
       label: "Qualité : masquer le SDR"
     languages:
       label: "Langues"
-    languages_corner:
-      label: "Coin des langues"
-      help: "tl, tr, bl ou br"
     languages_audio:
       label: "Langues : audio"
     languages_subtitles:
@@ -69,16 +63,10 @@ manifest:
       label: "Langues : double et multi"
     genres:
       label: "Genres"
-    genres_corner:
-      label: "Coin des genres"
-      help: "tl, tr, bl ou br"
     genres_max:
       label: "Genres : maximum affiché"
     ratings:
       label: "Notes"
-    ratings_corner:
-      label: "Coin des notes"
-      help: "tl, tr, bl ou br"
     ratings_community:
       label: "Notes : communauté"
     ratings_critic:
@@ -87,32 +75,17 @@ manifest:
       label: "Notes : masquer en dessous de"
     age:
       label: "Classification d'âge"
-    age_corner:
-      label: "Coin de la classification d'âge"
-      help: "tl, tr, bl ou br"
     people:
       label: "Personnes"
-    people_corner:
-      label: "Coin des personnes"
-      help: "tl, tr, bl ou br"
     logos:
       label: "Studios"
-    logos_corner:
-      label: "Coin des studios"
-      help: "tl, tr, bl ou br"
     custom:
       label: "Étiquettes personnalisées"
-    custom_corner:
-      label: "Coin des étiquettes personnalisées"
-      help: "tl, tr, bl ou br"
     custom_rules:
       label: "Étiquettes personnalisées : règles"
       help: "Une règle par ligne : étiquette=Libellé"
     status:
       label: "Statut"
-    status_corner:
-      label: "Coin du statut"
-      help: "tl, tr, bl ou br"
     status_new_days:
       label: "Statut : nouveau pendant (jours)"
     status_added_days:
@@ -121,6 +94,3 @@ manifest:
       label: "Statut : séries terminées / en cours"
     playback:
       label: "Lecture directe"
-    playback_corner:
-      label: "Coin de la lecture directe"
-      help: "tl, tr, bl ou br"

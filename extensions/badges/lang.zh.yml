@@ -18,13 +18,10 @@ people:
   years: "{count} 岁"
 manifest:
   name: "海报角标"
-  description: "Jellyfin Enhanced 的全部海报角标：画质、语言、类型、评分、年龄分级、人物、工作室、自定义标签、状态和直接播放，各自显示在你选择的角落。"
+  description: "Jellyfin Enhanced 的全部海报角标：画质、语言、类型、评分、年龄分级、人物、工作室、自定义标签、状态和直接播放。"
   settings:
     quality:
       label: "画质"
-    quality_corner:
-      label: "画质的位置"
-      help: "tl、tr、bl 或 br"
     quality_resolution:
       label: "画质：分辨率"
     quality_source:
@@ -53,9 +50,6 @@ manifest:
       label: "画质：隐藏 SDR"
     languages:
       label: "语言"
-    languages_corner:
-      label: "语言的位置"
-      help: "tl、tr、bl 或 br"
     languages_audio:
       label: "语言：音频"
     languages_subtitles:
@@ -69,16 +63,10 @@ manifest:
       label: "语言：双语和多语"
     genres:
       label: "类型"
-    genres_corner:
-      label: "类型的位置"
-      help: "tl、tr、bl 或 br"
     genres_max:
       label: "类型：最多显示"
     ratings:
       label: "评分"
-    ratings_corner:
-      label: "评分的位置"
-      help: "tl、tr、bl 或 br"
     ratings_community:
       label: "评分：社区"
     ratings_critic:
@@ -87,32 +75,17 @@ manifest:
       label: "评分：低于此值时隐藏"
     age:
       label: "年龄分级"
-    age_corner:
-      label: "年龄分级的位置"
-      help: "tl、tr、bl 或 br"
     people:
       label: "人物"
-    people_corner:
-      label: "人物的位置"
-      help: "tl、tr、bl 或 br"
     logos:
       label: "工作室"
-    logos_corner:
-      label: "工作室的位置"
-      help: "tl、tr、bl 或 br"
     custom:
       label: "自定义标签"
-    custom_corner:
-      label: "自定义标签的位置"
-      help: "tl、tr、bl 或 br"
     custom_rules:
       label: "自定义标签：规则"
       help: "每行一条规则：标签=显示文字"
     status:
       label: "状态"
-    status_corner:
-      label: "状态的位置"
-      help: "tl、tr、bl 或 br"
     status_new_days:
       label: "状态：新内容持续天数"
     status_added_days:
@@ -121,6 +94,3 @@ manifest:
       label: "状态：已完结 / 连载中的剧集"
     playback:
       label: "直接播放"
-    playback_corner:
-      label: "直接播放的位置"
-      help: "tl、tr、bl 或 br"

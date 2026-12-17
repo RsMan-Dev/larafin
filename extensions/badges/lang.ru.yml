@@ -18,13 +18,10 @@ people:
   years: "{count} г."
 manifest:
   name: "Значки на постерах"
-  description: "Все значки постеров из Jellyfin Enhanced: качество, языки, жанры, оценки, возрастной рейтинг, люди, студии, пользовательские метки, статус и прямое воспроизведение, каждый в углу на ваш выбор."
+  description: "Все значки постеров из Jellyfin Enhanced: качество, языки, жанры, оценки, возрастной рейтинг, люди, студии, пользовательские метки, статус и прямое воспроизведение."
   settings:
     quality:
       label: "Качество"
-    quality_corner:
-      label: "Угол качества"
-      help: "tl, tr, bl или br"
     quality_resolution:
       label: "Качество: разрешение"
     quality_source:
@@ -53,9 +50,6 @@ manifest:
       label: "Качество: скрыть SDR"
     languages:
       label: "Языки"
-    languages_corner:
-      label: "Угол языков"
-      help: "tl, tr, bl или br"
     languages_audio:
       label: "Языки: аудио"
     languages_subtitles:
@@ -69,16 +63,10 @@ manifest:
       label: "Языки: двуязычный и мультиязычный"
     genres:
       label: "Жанры"
-    genres_corner:
-      label: "Угол жанров"
-      help: "tl, tr, bl или br"
     genres_max:
       label: "Жанры: максимум на экране"
     ratings:
       label: "Оценки"
-    ratings_corner:
-      label: "Угол оценок"
-      help: "tl, tr, bl или br"
     ratings_community:
       label: "Оценки: зрители"
     ratings_critic:
@@ -87,32 +75,17 @@ manifest:
       label: "Оценки: скрыть ниже"
     age:
       label: "Возрастной рейтинг"
-    age_corner:
-      label: "Угол возрастного рейтинга"
-      help: "tl, tr, bl или br"
     people:
       label: "Люди"
-    people_corner:
-      label: "Угол людей"
-      help: "tl, tr, bl или br"
     logos:
       label: "Студии"
-    logos_corner:
-      label: "Угол студий"
-      help: "tl, tr, bl или br"
     custom:
       label: "Пользовательские метки"
-    custom_corner:
-      label: "Угол пользовательских меток"
-      help: "tl, tr, bl или br"
     custom_rules:
       label: "Пользовательские метки: правила"
       help: "Одно правило на строку: метка=Надпись"
     status:
       label: "Статус"
-    status_corner:
-      label: "Угол статуса"
-      help: "tl, tr, bl или br"
     status_new_days:
       label: "Статус: новое в течение (дней)"
     status_added_days:
@@ -121,6 +94,3 @@ manifest:
       label: "Статус: завершённые / продолжающиеся сериалы"
     playback:
       label: "Прямое воспроизведение"
-    playback_corner:
-      label: "Угол прямого воспроизведения"
-      help: "tl, tr, bl или br"

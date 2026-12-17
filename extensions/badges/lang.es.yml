@@ -18,13 +18,10 @@ people:
   years: "{count} años"
 manifest:
   name: "Insignias de póster"
-  description: "Todas las insignias de póster de Jellyfin Enhanced: calidad, idiomas, géneros, valoraciones, clasificación por edad, personas, estudios, etiquetas personalizadas, estado y reproducción directa, cada una en la esquina que elijas."
+  description: "Todas las insignias de póster de Jellyfin Enhanced: calidad, idiomas, géneros, valoraciones, clasificación por edad, personas, estudios, etiquetas personalizadas, estado y reproducción directa."
   settings:
     quality:
       label: "Calidad"
-    quality_corner:
-      label: "Esquina de la calidad"
-      help: "tl, tr, bl o br"
     quality_resolution:
       label: "Calidad: resolución"
     quality_source:
@@ -53,9 +50,6 @@ manifest:
       label: "Calidad: ocultar el SDR"
     languages:
       label: "Idiomas"
-    languages_corner:
-      label: "Esquina de los idiomas"
-      help: "tl, tr, bl o br"
     languages_audio:
       label: "Idiomas: audio"
     languages_subtitles:
@@ -69,16 +63,10 @@ manifest:
       label: "Idiomas: doble y multi"
     genres:
       label: "Géneros"
-    genres_corner:
-      label: "Esquina de los géneros"
-      help: "tl, tr, bl o br"
     genres_max:
       label: "Géneros: máximo mostrado"
     ratings:
       label: "Valoraciones"
-    ratings_corner:
-      label: "Esquina de las valoraciones"
-      help: "tl, tr, bl o br"
     ratings_community:
       label: "Valoraciones: comunidad"
     ratings_critic:
@@ -87,32 +75,17 @@ manifest:
       label: "Valoraciones: ocultar por debajo de"
     age:
       label: "Clasificación por edad"
-    age_corner:
-      label: "Esquina de la clasificación por edad"
-      help: "tl, tr, bl o br"
     people:
       label: "Personas"
-    people_corner:
-      label: "Esquina de las personas"
-      help: "tl, tr, bl o br"
     logos:
       label: "Estudios"
-    logos_corner:
-      label: "Esquina de los estudios"
-      help: "tl, tr, bl o br"
     custom:
       label: "Etiquetas personalizadas"
-    custom_corner:
-      label: "Esquina de las etiquetas personalizadas"
-      help: "tl, tr, bl o br"
     custom_rules:
       label: "Etiquetas personalizadas: reglas"
       help: "Una regla por línea: etiqueta=Texto"
     status:
       label: "Estado"
-    status_corner:
-      label: "Esquina del estado"
-      help: "tl, tr, bl o br"
     status_new_days:
       label: "Estado: nuevo durante (días)"
     status_added_days:
@@ -121,6 +94,3 @@ manifest:
       label: "Estado: series terminadas / en emisión"
     playback:
       label: "Reproducción directa"
-    playback_corner:
-      label: "Esquina de la reproducción directa"
-      help: "tl, tr, bl o br"

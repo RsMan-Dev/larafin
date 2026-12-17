@@ -2,7 +2,7 @@ const chip = (cls, text) => Object.assign(document.createElement('span'), { clas
 
 export default {
     key: 'genres',
-    corner: 'tr',
+    corner: 'tl',
     fields: ['Genres'],
     types: ['Movie', 'Series', 'Season', 'Video', 'MusicVideo'],
     episode: false,

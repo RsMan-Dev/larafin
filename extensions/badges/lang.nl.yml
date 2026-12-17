@@ -18,13 +18,10 @@ people:
   years: "{count} j"
 manifest:
   name: "Posterlabels"
-  description: "Alle posterlabels van Jellyfin Enhanced: kwaliteit, talen, genres, waarderingen, leeftijdsclassificatie, personen, studio's, eigen tags, status en directe weergave, elk in de hoek van je keuze."
+  description: "Alle posterlabels van Jellyfin Enhanced: kwaliteit, talen, genres, waarderingen, leeftijdsclassificatie, personen, studio's, eigen tags, status en directe weergave."
   settings:
     quality:
       label: "Kwaliteit"
-    quality_corner:
-      label: "Hoek van de kwaliteit"
-      help: "tl, tr, bl of br"
     quality_resolution:
       label: "Kwaliteit: resolutie"
     quality_source:
@@ -53,9 +50,6 @@ manifest:
       label: "Kwaliteit: SDR verbergen"
     languages:
       label: "Talen"
-    languages_corner:
-      label: "Hoek van de talen"
-      help: "tl, tr, bl of br"
     languages_audio:
       label: "Talen: audio"
     languages_subtitles:
@@ -69,16 +63,10 @@ manifest:
       label: "Talen: dubbel en meertalig"
     genres:
       label: "Genres"
-    genres_corner:
-      label: "Hoek van de genres"
-      help: "tl, tr, bl of br"
     genres_max:
       label: "Genres: maximaal getoond"
     ratings:
       label: "Waarderingen"
-    ratings_corner:
-      label: "Hoek van de waarderingen"
-      help: "tl, tr, bl of br"
     ratings_community:
       label: "Waarderingen: community"
     ratings_critic:
@@ -87,32 +75,17 @@ manifest:
       label: "Waarderingen: verbergen onder"
     age:
       label: "Leeftijdsclassificatie"
-    age_corner:
-      label: "Hoek van de leeftijdsclassificatie"
-      help: "tl, tr, bl of br"
     people:
       label: "Personen"
-    people_corner:
-      label: "Hoek van de personen"
-      help: "tl, tr, bl of br"
     logos:
       label: "Studio's"
-    logos_corner:
-      label: "Hoek van de studio's"
-      help: "tl, tr, bl of br"
     custom:
       label: "Eigen tags"
-    custom_corner:
-      label: "Hoek van de eigen tags"
-      help: "tl, tr, bl of br"
     custom_rules:
       label: "Eigen tags: regels"
       help: "Eén regel per lijn: tag=Label"
     status:
       label: "Status"
-    status_corner:
-      label: "Hoek van de status"
-      help: "tl, tr, bl of br"
     status_new_days:
       label: "Status: nieuw gedurende (dagen)"
     status_added_days:
@@ -121,6 +94,3 @@ manifest:
       label: "Status: beëindigde / lopende series"
     playback:
       label: "Directe weergave"
-    playback_corner:
-      label: "Hoek van de directe weergave"
-      help: "tl, tr, bl of br"

@@ -154,7 +154,7 @@ const chip = (text, cls) => Object.assign(document.createElement('span'), { clas
 
 export default {
     key: 'quality',
-    corner: 'tl',
+    corner: 'br',
     fields: ['MediaStreams', 'MediaSources'],
     types: ['Movie', 'Episode', 'Video', 'MusicVideo', 'Series', 'Season'],
     episode: true,

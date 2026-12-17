@@ -18,13 +18,10 @@ people:
   years: "{count}y"
 manifest:
   name: "Poster badges"
-  description: "Every poster badge of Jellyfin Enhanced: quality, languages, genres, ratings, age rating, people, studios, custom tags, status and direct play, each in the corner you choose."
+  description: "Every poster badge of Jellyfin Enhanced: quality, languages, genres, ratings, age rating, people, studios, custom tags, status and direct play."
   settings:
     quality:
       label: "Quality"
-    quality_corner:
-      label: "Quality corner"
-      help: "tl, tr, bl or br"
     quality_resolution:
       label: "Quality: resolution"
     quality_source:
@@ -53,9 +50,6 @@ manifest:
       label: "Quality: hide SDR"
     languages:
       label: "Languages"
-    languages_corner:
-      label: "Languages corner"
-      help: "tl, tr, bl or br"
     languages_audio:
       label: "Languages: audio"
     languages_subtitles:
@@ -69,16 +63,10 @@ manifest:
       label: "Languages: dual and multi"
     genres:
       label: "Genres"
-    genres_corner:
-      label: "Genres corner"
-      help: "tl, tr, bl or br"
     genres_max:
       label: "Genres: maximum shown"
     ratings:
       label: "Ratings"
-    ratings_corner:
-      label: "Ratings corner"
-      help: "tl, tr, bl or br"
     ratings_community:
       label: "Ratings: community"
     ratings_critic:
@@ -87,32 +75,17 @@ manifest:
       label: "Ratings: hide below"
     age:
       label: "Age rating"
-    age_corner:
-      label: "Age rating corner"
-      help: "tl, tr, bl or br"
     people:
       label: "People"
-    people_corner:
-      label: "People corner"
-      help: "tl, tr, bl or br"
     logos:
       label: "Studios"
-    logos_corner:
-      label: "Studios corner"
-      help: "tl, tr, bl or br"
     custom:
       label: "Custom tags"
-    custom_corner:
-      label: "Custom tags corner"
-      help: "tl, tr, bl or br"
     custom_rules:
       label: "Custom tags: rules"
       help: "One rule per line: tag=Label"
     status:
       label: "Status"
-    status_corner:
-      label: "Status corner"
-      help: "tl, tr, bl or br"
     status_new_days:
       label: "Status: new for days"
     status_added_days:
@@ -121,6 +94,3 @@ manifest:
       label: "Status: ended / continuing series"
     playback:
       label: "Direct play"
-    playback_corner:
-      label: "Direct play corner"
-      help: "tl, tr, bl or br"
