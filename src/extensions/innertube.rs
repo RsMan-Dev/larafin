@@ -6,6 +6,7 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
+use laravel::stream::StreamExt;
 use tokio::io::AsyncWriteExt;
 
 use crate::prelude::*;
@@ -14,7 +15,9 @@ const UA: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605
 const PLAYER: &str = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false";
 const SEARCH: &str = "https://www.youtube.com/youtubei/v1/search?prettyPrint=false";
 /// Ranges of a stream: YouTube refuses a whole adaptive stream in one request past a few megabytes.
-const CHUNK: u64 = 10_000_000;
+const CHUNK: u64 = 4_000_000;
+/// Ranges asked at once: one connection to googlevideo is slower than the link, and the first hover waits for the whole file.
+const PARALLEL: usize = 4;
 const MAX_STREAM: u64 = 1 << 30;
 const VISITOR_AGE: Duration = Duration::from_secs(12 * 3600);
 const MERGE: Duration = Duration::from_secs(120);
@@ -32,7 +35,18 @@ struct Stream {
 /// Downloads the trailer of `key` into `<dir>/<key>.mp4`, through `<key>.part.mp4`.
 pub async fn download(dir: &Path, key: &str, ffmpeg: &str) -> Result<(), String> {
     tokio::fs::create_dir_all(dir).await.map_err(|e| e.to_string())?;
-    let (video, audio) = formats(&player(key).await?)?;
+    match attempt(dir, key, ffmpeg, false).await {
+        // googlevideo's 403 passes: a new visitor's player answer gives other stream addresses.
+        Err(error) if error.contains("403 Forbidden") => {
+            tracing::info!(%error, key, "YouTube refused a stream, asked again");
+            attempt(dir, key, ffmpeg, true).await
+        }
+        done => done,
+    }
+}
+
+async fn attempt(dir: &Path, key: &str, ffmpeg: &str, renew: bool) -> Result<(), String> {
+    let (video, audio) = formats(&player(key, renew).await?)?;
     let (v, a, part) = (dir.join(format!("{key}.v.part")), dir.join(format!("{key}.a.part")), dir.join(format!("{key}.part.mp4")));
     let done = async {
         tokio::try_join!(fetch(&video, &v), fetch(&audio, &a))?;
@@ -87,8 +101,8 @@ fn visitor_of(sw: &str) -> Option<String> {
 }
 
 /// The player answer for `key`; a refusal for a bot check or a login gets one retry with a new visitor.
-async fn player(key: &str) -> Result<Value, String> {
-    let first = request_player(key, &visitor(false).await?).await?;
+async fn player(key: &str, renew: bool) -> Result<Value, String> {
+    let first = request_player(key, &visitor(renew).await?).await?;
     if !blocked(&first) {
         return Ok(first);
     }
@@ -150,22 +164,25 @@ fn formats(player: &Value) -> Result<(Stream, Stream), String> {
     Ok((video, audio))
 }
 
-/// Writes the stream range by range; each answer must be 2xx and as long as the range asked for.
+/// Writes the stream in order, `PARALLEL` ranges asked at once; each answer must be 2xx and as long as the range asked for.
 async fn fetch(stream: &Stream, path: &Path) -> Result<(), String> {
     let mut file = tokio::fs::File::create(path).await.map_err(|e| e.to_string())?;
-    let mut start = 0;
-    while start < stream.size {
-        let end = start.saturating_add(CHUNK).min(stream.size) - 1;
-        let url = format!("{}&range={start}-{end}", stream.url);
-        let answer = laravel::http::client::get(url).header("User-Agent", UA).timeout(60.seconds()).ensure_successful().await.map_err(|e| e.to_string())?;
-        let bytes = answer.bytes();
-        if bytes.len() as u64 != end - start + 1 {
-            return Err(format!("range {start}-{end} came with {} bytes", bytes.len()));
-        }
-        file.write_all(bytes).await.map_err(|e| e.to_string())?;
-        start = end + 1;
+    let ranges = (0..stream.size).step_by(CHUNK as usize).map(|start| (start, start.saturating_add(CHUNK).min(stream.size) - 1));
+    let mut parts = laravel::stream::iter(ranges.map(|(start, end)| range(stream, start, end))).buffered(PARALLEL);
+    while let Some(bytes) = parts.next().await {
+        file.write_all(&bytes?).await.map_err(|e| e.to_string())?;
     }
     file.flush().await.map_err(|e| e.to_string())
+}
+
+async fn range(stream: &Stream, start: u64, end: u64) -> Result<laravel::axum::body::Bytes, String> {
+    let url = format!("{}&range={start}-{end}", stream.url);
+    let answer = laravel::http::client::get(url).header("User-Agent", UA).timeout(60.seconds()).ensure_successful().await.map_err(|e| e.to_string())?;
+    let bytes = answer.bytes().clone();
+    if bytes.len() as u64 != end - start + 1 {
+        return Err(format!("range {start}-{end} came with {} bytes", bytes.len()));
+    }
+    Ok(bytes)
 }
 
 async fn merge(ffmpeg: &str, video: &Path, audio: &Path, out: &Path) -> Result<(), String> {

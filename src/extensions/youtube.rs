@@ -40,9 +40,10 @@ fn gone(error: &str) -> bool {
     ["video is unavailable", "Private video", "has been removed", "account associated with this video has been terminated"].iter().any(|s| error.contains(s))
 }
 
-/// YouTube refusing for the number of requests, or the passing 403 it gives on a video's data: not for the video.
+/// YouTube refusing for the number of requests. Not its passing 403 on a video's data: waiting for it held the turn a minute
+/// while every other card queued; the native download already asked twice.
 fn limited(error: &str) -> bool {
-    ["HTTP Error 429", "Too Many Requests", "rate-limit", "rate limit", "HTTP Error 403"].iter().any(|s| error.contains(s))
+    ["HTTP Error 429", "Too Many Requests", "rate-limit", "rate limit"].iter().any(|s| error.contains(s))
 }
 
 /// yt-dlp's output for the arguments `args` sets, run in its turn and tried again three times when rate-limited; else its error.
@@ -274,7 +275,7 @@ mod tests {
     fn only_youtube_s_word_makes_a_video_gone() {
         assert!(super::gone("ERROR: [youtube] CycCFqSRSiI: This video is unavailable"));
         assert!(!super::gone("ERROR: unable to download video data: HTTP Error 403: Forbidden"));
-        assert!(super::limited("ERROR: unable to download video data: HTTP Error 403: Forbidden"));
+        assert!(!super::limited("ERROR: unable to download video data: HTTP Error 403: Forbidden"));
     }
 
     #[test]
