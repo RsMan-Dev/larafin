@@ -7,7 +7,7 @@ use larafin_sdk::{Extension, RemoteImage, Request, encode, host};
 use serde::Deserialize;
 use serde_json::{Map, Value};
 
-const API: &str = "https://webservice.fanart.tv/v3";
+const API: &str = "https://webservice.fanart.tv/v3.2";
 const TTL: u32 = 7 * 24 * 3600;
 const MISS: u32 = 3 * 24 * 3600;
 const AGENT: &str = "larafin (https://github.com/RsMan-Dev/larafin)";
@@ -16,19 +16,23 @@ const PER_TYPE: usize = 3;
 /// fanart.tv's image lists by item kind, as (list name, larafin image type).
 const MOVIE: &[(&str, &str)] = &[
     ("hdmovielogo", "Logo"),
+    ("movielogo", "Logo"),
     ("moviebackground", "Backdrop"),
     ("moviebanner", "Banner"),
     ("moviethumb", "Thumb"),
     ("moviedisc", "Disc"),
     ("hdmovieclearart", "Art"),
+    ("movieart", "Art"),
     ("movieposter", "Primary"),
 ];
 const SERIES: &[(&str, &str)] = &[
     ("hdtvlogo", "Logo"),
+    ("clearlogo", "Logo"),
     ("showbackground", "Backdrop"),
     ("tvbanner", "Banner"),
     ("tvthumb", "Thumb"),
     ("hdclearart", "Art"),
+    ("clearart", "Art"),
     ("tvposter", "Primary"),
 ];
 const SEASON: &[(&str, &str)] = &[("seasonposter", "Primary"), ("seasonthumb", "Thumb"), ("seasonbanner", "Banner")];
@@ -76,6 +80,8 @@ struct Target {
     path: String,
     table: &'static [(&'static str, &'static str)],
     season: Option<u32>,
+    /// For an album: its MusicBrainz release ids, to find it in the artist's answer.
+    albums: Option<Vec<String>>,
 }
 
 fn provider(ids: &HashMap<String, String>, names: &[&str]) -> Option<String> {
@@ -83,6 +89,12 @@ fn provider(ids: &HashMap<String, String>, names: &[&str]) -> Option<String> {
 }
 
 fn target(item: &Item) -> Result<Option<Target>, String> {
+    if item.kind == "MusicAlbum" {
+        // as the plugin: the album is in its artist's answer, found by release group
+        let Some(artist) = provider(&item.provider_ids, &["MusicBrainzAlbumArtist"]) else { return Ok(None) };
+        let releases = ["MusicBrainzAlbum", "MusicBrainzReleaseGroup"].iter().filter_map(|name| item.provider_ids.get(*name).cloned()).collect();
+        return Ok(Some(Target { key: format!("fanart:artist:{artist}"), path: format!("/music/{}", encode(&artist)), table: ALBUM, season: None, albums: Some(releases) }));
+    }
     let (kind, path, id, table, season) = match item.kind.as_str() {
         "Movie" => ("movie", "movies", provider(&item.provider_ids, &["Tmdb", "Imdb"]), MOVIE, None),
         "Series" => ("tv", "tv", provider(&item.provider_ids, &["Tvdb"]), SERIES, None),
@@ -92,10 +104,18 @@ fn target(item: &Item) -> Result<Option<Target>, String> {
             ("tv", "tv", provider(&show.provider_ids, &["Tvdb"]), SEASON, Some(number))
         }
         "MusicArtist" => ("artist", "music", provider(&item.provider_ids, &["MusicBrainzArtist"]), ARTIST, None),
-        "MusicAlbum" => ("album", "music/albums", provider(&item.provider_ids, &["MusicBrainzReleaseGroup"]), ALBUM, None),
         _ => return Ok(None),
     };
-    Ok(id.map(|id| Target { key: format!("fanart:{kind}:{id}"), path: format!("/{path}/{}", encode(&id)), table, season }))
+    Ok(id.map(|id| Target { key: format!("fanart:{kind}:{id}"), path: format!("/{path}/{}", encode(&id)), table, season, albums: None }))
+}
+
+/// The album of an artist's answer whose release group is one of `releases`, as its own answer (its lists).
+fn album(body: &[u8], releases: &[String]) -> Vec<u8> {
+    let artist: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
+    let found = artist["albums"].as_array().and_then(|albums| {
+        albums.iter().find(|album| album["release_group_id"].as_str().is_some_and(|id| releases.iter().any(|release| release.eq_ignore_ascii_case(id))))
+    });
+    found.map_or_else(Vec::new, |album| serde_json::to_vec(album).unwrap_or_default())
 }
 
 /// The answer under the target's key when it is cached, else a new one, kept a week; an absence (empty) three days.
@@ -168,6 +188,10 @@ impl Extension for Fanart {
         }
         let Some(target) = target(&item)? else { return Ok(Vec::new()) };
         let body = cached(&target, &settings)?;
+        let body = match &target.albums {
+            Some(releases) => album(&body, releases),
+            None => body,
+        };
         Ok(pick(&body, target.table, &settings.language, target.season))
     }
 }
@@ -208,6 +232,32 @@ mod tests {
         assert_eq!(urls(&pick(BODY.as_bytes(), SEASON, "en", Some(2))), vec![("Primary", "s2")]);
         assert_eq!(urls(&pick(BODY.as_bytes(), SEASON, "en", Some(1))), vec![("Primary", "s1")]);
         assert!(pick(BODY.as_bytes(), SEASON, "en", Some(7)).is_empty());
+    }
+
+    #[test]
+    fn movie_logo_and_art_map_to_types() {
+        let body = br#"{"name":"The Matrix","movielogo":[{"url":"m1","lang":"en","likes":"2"}],"movieart":[{"url":"a1","lang":"en","likes":"1"}]}"#;
+        assert_eq!(urls(&pick(body, MOVIE, "en", None)), vec![("Logo", "m1"), ("Art", "a1")]);
+    }
+
+    #[test]
+    fn album_takes_its_own_release_group_from_the_artist() {
+        const ANSWER: &str = r#"{"name":"Artist","mbid_id":"a1","albums":[
+            {"release_group_id":"rg1","albumcover":[{"url":"c1","likes":"1"}],"cdart":[{"url":"d1","likes":"2"}]},
+            {"release_group_id":"rg2","albumcover":[{"url":"c2","likes":"5"}],"cdart":[]}]}"#;
+        let second = pick(&album(ANSWER.as_bytes(), &["rg2".into()]), ALBUM, "en", None);
+        assert_eq!(urls(&second), vec![("Primary", "c2")]);
+        let first = pick(&album(ANSWER.as_bytes(), &["x".into(), "RG1".into()]), ALBUM, "en", None);
+        assert_eq!(urls(&first), vec![("Primary", "c1"), ("Disc", "d1")]);
+        assert!(album(ANSWER.as_bytes(), &["rg3".into()]).is_empty());
+    }
+
+    #[test]
+    fn album_without_artist_is_not_looked_up() {
+        let no_artist: Item = serde_json::from_str(r#"{"Type":"MusicAlbum","ProviderIds":{"MusicBrainzReleaseGroup":"rg1"}}"#).unwrap();
+        assert!(target(&no_artist).unwrap().is_none());
+        let with_artist: Item = serde_json::from_str(r#"{"Type":"MusicAlbum","ProviderIds":{"MusicBrainzAlbumArtist":"a1","MusicBrainzReleaseGroup":"rg1"}}"#).unwrap();
+        assert_eq!(target(&with_artist).unwrap().map(|t| t.path), Some("/music/a1".into()));
     }
 
     #[test]
