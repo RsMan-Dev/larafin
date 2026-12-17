@@ -20,6 +20,18 @@
 .shell-drawer {
     overflow-x: hidden;
 }
+/* Push drawer: the page slides aside by the drawer's width (w-80, at most 85vw), under the veil. */
+.shell-main {
+    transition: transform 240ms ease-out;
+}
+.shell-open .shell-main {
+    transform: translateX(20rem);
+}
+@media (max-width: 23.5rem) {
+    .shell-open .shell-main {
+        transform: translateX(85vw);
+    }
+}
 /* Pinned side bar: in the row from 768px, the drawer and its veil are not used. */
 @media (min-width: 768px) {
     html:not([data-layout='tv']) .shell-pinned .shell-drawer {
@@ -32,5 +44,8 @@
     }
     html:not([data-layout='tv']) .shell-pinned .shell-veil {
         display: none;
+    }
+    html:not([data-layout='tv']) .shell-pinned .shell-main {
+        transform: none;
     }
 }

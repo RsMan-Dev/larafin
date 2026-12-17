@@ -73,7 +73,7 @@ export default function AppShell(props: {
     });
 
     return (
-        <div class={`shell text-soft${props.pinned ? ' shell-pinned' : ''}`}>
+        <div class={`shell text-soft${props.pinned ? ' shell-pinned' : ''}${open() ? ' shell-open' : ''}`}>
             <div
                 class="shell-veil fixed inset-0 z-50 bg-black/40 transition-opacity duration-[240ms] ease-out"
                 classList={{ 'opacity-100': open(), 'pointer-events-none opacity-0': !open() }}
