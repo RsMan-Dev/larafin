@@ -85,16 +85,29 @@ pub struct Episode {
     pub translations: Option<Translations>,
 }
 
+/// An object with `overviewTranslations` (series, episodes), or a list of translations (seasons, per the swagger).
 #[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Translations {
-    #[serde(default)]
-    overview_translations: Vec<Translation>,
+#[serde(untagged)]
+pub enum Translations {
+    Object {
+        #[serde(rename = "overviewTranslations", default)]
+        overview_translations: Vec<Translation>,
+    },
+    List(Vec<Translation>),
+}
+
+impl Translations {
+    fn items(&self) -> &[Translation] {
+        match self {
+            Translations::Object { overview_translations } => overview_translations,
+            Translations::List(list) => list,
+        }
+    }
 }
 
 #[derive(Deserialize)]
 pub struct Translation {
-    language: String,
+    language: Option<String>,
     overview: Option<String>,
 }
 
@@ -260,10 +273,10 @@ pub fn single(kind: &str, image: Option<&str>) -> Vec<RemoteImage> {
 
 /// The overview in `language`, then in English, then the base one; TheTVDB's images stay on its own host.
 fn text(translations: Option<&Translations>, base: Option<&str>, language: &str) -> Option<String> {
-    let translations = translations.map_or(&[][..], |t| &t.overview_translations[..]);
+    let translations = translations.map_or(&[][..], Translations::items);
     [language, "eng"]
         .into_iter()
-        .find_map(|wanted| translations.iter().find(|t| t.language.eq_ignore_ascii_case(wanted)).and_then(|t| non_empty(t.overview.as_deref())))
+        .find_map(|wanted| translations.iter().find(|t| t.language.as_deref().is_some_and(|l| l.eq_ignore_ascii_case(wanted))).and_then(|t| non_empty(t.overview.as_deref())))
         .or_else(|| non_empty(base))
 }
 

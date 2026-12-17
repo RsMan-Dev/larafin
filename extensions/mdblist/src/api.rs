@@ -1,6 +1,6 @@
 //! MDBList's list items, a page at a time, in the two shapes its answer takes.
 
-use larafin_sdk::{Request, cached_json, encode, host};
+use larafin_sdk::{LogLevel, Request, cached_json, encode, host};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -11,6 +11,8 @@ const API: &str = "https://api.mdblist.com";
 pub const LIMIT: usize = 1000;
 /// Seconds a list's items are kept in the cache before MDBList is asked again.
 const TTL: u32 = 3 * 3600;
+/// Seconds of pause after a 429 that gives no `Retry-After`: the 5-minute window.
+const FALLBACK_WAIT: u32 = 300;
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Kind {
@@ -43,10 +45,19 @@ pub struct Entry {
     pub ids: Ids,
 }
 
-/// One answer: its entries, and how many items it counted (those of an unknown kind included).
+/// What the answer gives for the next page: a cursor, nothing more, or nothing at all (then the offset counts).
+#[derive(Debug, PartialEq)]
+pub enum Next {
+    Cursor(String),
+    Done,
+    Offset,
+}
+
+/// One answer: its entries, how many items it counted (those of an unknown kind included), and the next page.
 pub struct Page {
     pub entries: Vec<Entry>,
     pub size: usize,
+    pub next: Next,
 }
 
 fn id(value: &Value) -> Option<String> {
@@ -57,9 +68,18 @@ fn id(value: &Value) -> Option<String> {
     }
 }
 
+/// The ids of a list item: its `ids` when it has them (movies), else its own `id`, `imdb_id` and `tvdb_id` (shows).
+fn ids(item: &Value) -> Ids {
+    let nested = &item["ids"];
+    Ids {
+        tmdb: id(&nested["tmdb"]).or_else(|| id(&item["id"])),
+        imdb: id(&nested["imdb"]).or_else(|| id(&item["imdb_id"])),
+        tvdb: id(&nested["tvdb"]).or_else(|| id(&item["tvdb_id"])),
+    }
+}
+
 fn entry(kind: Kind, item: &Value) -> Entry {
-    let ids = &item["ids"];
-    Entry { kind, ids: Ids { tmdb: id(&ids["tmdb"]), imdb: id(&ids["imdb"]), tvdb: id(&ids["tvdb"]) } }
+    Entry { kind, ids: ids(item) }
 }
 
 fn section(value: &Value) -> &[Value] {
@@ -81,28 +101,44 @@ pub fn parse(body: &Value) -> Result<Page, String> {
                 Some(entry(kind, item))
             })
             .collect();
-        return Ok(Page { entries, size: items.len() });
+        return Ok(Page { entries, size: items.len(), next: Next::Offset });
     }
     if body.get("movies").is_none() && body.get("shows").is_none() {
         return Err("MDBList answered something else than a list".into());
     }
     let (movies, shows) = (section(&body["movies"]), section(&body["shows"]));
     let entries = movies.iter().map(|i| entry(Kind::Movie, i)).chain(shows.iter().map(|i| entry(Kind::Show, i))).collect();
-    Ok(Page { entries, size: movies.len() + shows.len() })
+    let next = match body["next_cursor"].as_str().or(body["pagination"]["next_cursor"].as_str()) {
+        Some(cursor) => Next::Cursor(cursor.into()),
+        None if body.get("pagination").is_some() || body.get("next_cursor").is_some() => Next::Done,
+        None => Next::Offset,
+    };
+    Ok(Page { entries, size: movies.len() + shows.len(), next })
 }
 
-/// Asks the pages in turn, each after the entries counted so far, while a page comes back full.
-pub fn collect(mut page: impl FnMut(usize) -> Result<Page, String>) -> Result<Vec<Entry>, String> {
+/// Asks the pages in turn, each after the cursor the last answer gave, or else after the items counted so far while a page comes back full.
+pub fn collect(mut page: impl FnMut(&str) -> Result<Page, String>) -> Result<Vec<Entry>, String> {
     let mut all = Vec::new();
-    let mut offset = 0;
+    let mut query = String::new();
+    let mut counted = 0;
     loop {
-        let Page { entries, size } = page(offset)?;
+        let Page { entries, size, next } = page(&query)?;
         all.extend(entries);
-        if size < LIMIT {
-            return Ok(all);
-        }
-        offset += size;
+        counted += size;
+        query = match next {
+            Next::Cursor(cursor) => format!("&cursor={}", encode(&cursor)),
+            Next::Offset if size == LIMIT => format!("&offset={counted}"),
+            _ => return Ok(all),
+        };
     }
+}
+
+/// The JSON of a 2xx answer; another status is refused without reading its body.
+fn read(status: u16, body: &[u8]) -> Result<Value, String> {
+    if !(200..300).contains(&status) {
+        return Err(format!("HTTP {status}"));
+    }
+    serde_json::from_slice(body).map_err(|e| e.to_string())
 }
 
 fn cache_key(source: &Source) -> String {
@@ -117,9 +153,20 @@ pub fn forget(source: &Source) {
 /// The list's items, as cached when they are less than `TTL` old, else read from MDBList and cached.
 pub fn fetch_all(key: &str, source: &Source) -> Result<Vec<Entry>, String> {
     cached_json(&cache_key(source), TTL, || {
-        collect(|offset| {
-            let url = format!("{API}/{}/items?apikey={}&limit={LIMIT}&offset={offset}", source.path(), encode(key));
-            parse(&host::fetch(&Request::get(&url))?.parse::<Value>()?)
+        collect(|query| {
+            if host::cache_get("backoff").is_some() {
+                return Err("MDBList rate limit: paused".into());
+            }
+            let url = format!("{API}/{}/items?apikey={}&limit={LIMIT}{query}", source.path(), encode(key));
+            let response = host::fetch(&Request::get(&url))?;
+            if response.status == 429 {
+                let wait = response.header("retry-after").and_then(|s| s.parse().ok()).unwrap_or(FALLBACK_WAIT);
+                host::cache_put("backoff", "", wait);
+            }
+            if !(200..300).contains(&response.status) {
+                host::log(LogLevel::Error, &format!("mdblist {}: HTTP {}", source.path(), response.status));
+            }
+            parse(&read(response.status, &response.body)?)
         })
     })
 }
@@ -160,13 +207,49 @@ mod tests {
     #[test]
     fn pages_go_on_while_a_page_is_full() {
         let mut asked = Vec::new();
-        let all = collect(|offset| {
-            asked.push(offset);
-            Ok(if offset == 0 { Page { entries: vec![movie()], size: LIMIT } } else { Page { entries: vec![movie()], size: 3 } })
+        let all = collect(|query| {
+            asked.push(query.to_string());
+            Ok(if query.is_empty() { Page { entries: vec![movie()], size: LIMIT, next: Next::Offset } } else { Page { entries: vec![movie()], size: 3, next: Next::Offset } })
         })
         .unwrap();
-        assert_eq!(asked, vec![0, LIMIT]);
+        assert_eq!(asked, vec!["".to_string(), format!("&offset={LIMIT}")]);
         assert_eq!(all.len(), 2);
+    }
+
+    #[test]
+    fn pages_follow_the_cursor_until_none_is_given() {
+        assert_eq!(parse(&json!({"shows": [{"id": 1}], "pagination": {"next_cursor": "abc"}})).unwrap().next, Next::Cursor("abc".into()));
+        assert_eq!(parse(&json!({"shows": [], "next_cursor": "abc"})).unwrap().next, Next::Cursor("abc".into()));
+        assert_eq!(parse(&json!({"shows": [], "pagination": {"next_cursor": null}})).unwrap().next, Next::Done);
+        let mut asked = Vec::new();
+        let all = collect(|query| {
+            asked.push(query.to_string());
+            Ok(match query {
+                "" => Page { entries: vec![movie()], size: 1, next: Next::Cursor("abc".into()) },
+                _ => Page { entries: vec![movie()], size: LIMIT, next: Next::Done },
+            })
+        })
+        .unwrap();
+        assert_eq!(asked, vec!["".to_string(), "&cursor=abc".to_string()]);
+        assert_eq!(all.len(), 2);
+    }
+
+    #[test]
+    fn movies_and_shows_give_their_ids_whatever_the_shape() {
+        let page = parse(&json!({
+            "movies": [{"id": 917496, "imdb_id": "tt2049403", "tvdb_id": null, "ids": {"mdblist": "m917496", "imdb": "tt2049403", "tmdb": 917496, "tvdb": null}}],
+            "shows": [{"id": 258902, "imdb_id": "tt20782190", "tvdb_id": 421968, "mediatype": "show"}]
+        }))
+        .unwrap();
+        assert_eq!(page.entries[0].ids, Ids { tmdb: Some("917496".into()), imdb: Some("tt2049403".into()), tvdb: None });
+        assert_eq!(page.entries[1].ids, Ids { tmdb: Some("258902".into()), imdb: Some("tt20782190".into()), tvdb: Some("421968".into()) });
+    }
+
+    #[test]
+    fn a_rate_limited_answer_is_refused_unread() {
+        assert_eq!(read(429, br#"{"error":"Daily API limit exceeded!"}"#), Err("HTTP 429".into()));
+        assert_eq!(read(429, b"not json"), Err("HTTP 429".into()));
+        assert!(read(200, b"[]").is_ok());
     }
 
     #[test]

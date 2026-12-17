@@ -81,6 +81,18 @@ fn season_is_the_official_order() {
 }
 
 #[test]
+fn a_season_reads_its_translations_as_a_list_an_object_or_null() {
+    for (translations, expected) in [
+        (r#"[{"language":"fra","name":"Saison 1","overview":"Saison.","isPrimary":false},{"overview":"Sans langue."}]"#, "Saison."),
+        (r#"{"overviewTranslations":[{"language":"fra","overview":"Saison."}]}"#, "Saison."),
+        ("null", "Base."),
+    ] {
+        let season: Season = serde_json::from_str(&format!(r#"{{"overview":"Base.","translations":{translations}}}"#)).unwrap();
+        assert_eq!(season_fields(&season, 7, "fra")["Overview"], expected);
+    }
+}
+
+#[test]
 fn season_and_episode_fields() {
     let season: Season = serde_json::from_str(r#"{"overview":"S.","image":"/banners/s.jpg","translations":null}"#).unwrap();
     assert_eq!(season_fields(&season, 7, "fra"), json!({ "Overview": "S.", "ProviderIds": { "Tvdb": "7" } }));

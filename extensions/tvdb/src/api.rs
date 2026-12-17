@@ -24,7 +24,7 @@ pub fn season_id(settings: &Settings, show: u64, number: i64) -> Result<Option<u
 }
 
 pub fn season(settings: &Settings, id: u64) -> Result<Option<Season>, String> {
-    cached(settings, &format!("season:{id}"), &format!("/seasons/{id}/extended?meta=translations"), 7 * DAY)
+    cached(settings, &format!("season:{id}"), &format!("/seasons/{id}/extended"), 7 * DAY)
 }
 
 pub fn episode(settings: &Settings, id: u64) -> Result<Option<Episode>, String> {
