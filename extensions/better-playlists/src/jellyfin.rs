@@ -64,9 +64,9 @@ fn get<T: DeserializeOwned>(path: &str) -> Result<T, String> {
     host::api(&Request::get(path))?.parse()
 }
 
-/// The playlist, or none when it is gone (a 404); other failures are errors.
-pub fn playlist(id: &str) -> Result<Option<Playlist>, String> {
-    let response = host::api(&Request::get(&format!("/Playlists/{id}")))?;
+/// The playlist, or none when it is gone (a 404); other failures are errors. `/Playlists/{id}` has no name, the item has.
+pub fn playlist(user: &str, id: &str) -> Result<Option<Playlist>, String> {
+    let response = host::api(&Request::get(&format!("/Items/{id}?userId={user}")))?;
     match response.status {
         200..=299 => response.parse().map(Some),
         404 => Ok(None),
@@ -79,6 +79,19 @@ pub fn create(user: &str, kind: Kind, name: &str) -> Result<String, String> {
     let body = json!({ "Name": name, "UserId": user, "MediaType": kind.media(), "IsPublic": false });
     let created: Created = host::api(&Request::post_json("/Playlists", &body))?.parse()?;
     Ok(created.id)
+}
+
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "PascalCase")]
+struct Display {
+    #[serde(default)]
+    custom_prefs: std::collections::HashMap<String, Option<String>>,
+}
+
+/// The watch-later playlist the core used to keep in the user's display preferences, if any.
+pub fn legacy(user: &str) -> Option<String> {
+    let display: Display = get(&format!("/DisplayPreferences/usersettings?client=emby&userId={user}")).ok()?;
+    display.custom_prefs.get("watchLaterPlaylist").cloned().flatten().filter(|id| is_id(id))
 }
 
 pub fn add(user: &str, playlist: &str, items: &[String]) -> Result<(), String> {

@@ -26,7 +26,7 @@ fn get(user: &str) -> Response {
     let mut body = Map::new();
     for kind in KINDS {
         let id = match store::get(user, kind) {
-            Some(id) => match jellyfin::playlist(&id) {
+            Some(id) => match jellyfin::playlist(user, &id) {
                 Ok(Some(_)) => Some(id),
                 Ok(None) => {
                     store::forget(user, kind);
@@ -34,39 +34,41 @@ fn get(user: &str) -> Response {
                 }
                 Err(e) => return Response::text(502, &e),
             },
-            None => None,
+            None => adopt(user, kind),
         };
         body.insert(kind.name().into(), json!(id));
     }
     Response::json(&body)
 }
 
-/// Adds the `ids` to the list, which is made first when it is missing; `legacy` (watch only) is an existing
-/// playlist to adopt in that case.
+/// Adds the `ids` to the list, which is made first when it is missing.
 fn add(request: &Request, user: &str, kind: Kind) -> Response {
     let Some(items) = request.param("ids").and_then(|csv| ids(&csv)) else { return Response::text(400, "bad ids") };
-    let legacy = match kind {
-        Kind::Watch => request.param("legacy").filter(|id| jellyfin::is_id(id)),
-        Kind::Listen => None,
-    };
-    let list = ensure(user, kind, legacy).and_then(|(id, name)| jellyfin::add(user, &id, &items).map(|_| (id, name)));
+    let list = ensure(user, kind).and_then(|(id, name)| jellyfin::add(user, &id, &items).map(|_| (id, name)));
     match list {
         Ok((id, name)) => Response::json(&json!({ "id": id, "name": name })),
         Err(e) => Response::text(500, &e),
     }
 }
 
-/// The list's id and name: the stored playlist, else `legacy`, else a new one, which is stored.
-fn ensure(user: &str, kind: Kind, legacy: Option<String>) -> Result<(String, String), String> {
+/// The watch-later playlist the core kept, stored as the user's list when it still exists.
+fn adopt(user: &str, kind: Kind) -> Option<String> {
+    let id = matches!(kind, Kind::Watch).then(|| jellyfin::legacy(user)).flatten()?;
+    jellyfin::playlist(user, &id).ok().flatten()?;
+    store::set(user, kind, &id);
+    Some(id)
+}
+
+/// The list's id and name: the stored playlist, else the core's old one, else a new one, which is stored.
+fn ensure(user: &str, kind: Kind) -> Result<(String, String), String> {
     if let Some(id) = store::get(user, kind) {
-        match jellyfin::playlist(&id)? {
+        match jellyfin::playlist(user, &id)? {
             Some(playlist) => return Ok((id, playlist.name)),
             None => store::forget(user, kind),
         }
     }
-    if let Some(id) = legacy {
-        if let Some(playlist) = jellyfin::playlist(&id)? {
-            store::set(user, kind, &id);
+    if let Some(id) = adopt(user, kind) {
+        if let Some(playlist) = jellyfin::playlist(user, &id)? {
             return Ok((id, playlist.name));
         }
     }

@@ -11,13 +11,6 @@ export default function (host) {
     var lists = function () {
         return host.fetch('/lists').then(json).then(function (d) { return (known = d); }, function () { return known; });
     };
-    // The watch-later id the core kept in the display preferences, adopted by the server on the first add.
-    var legacy = function () {
-        return host.api('/DisplayPreferences/usersettings?client=emby').then(json).then(function (p) {
-            return (p.CustomPrefs && p.CustomPrefs.watchLaterPlaylist) || undefined;
-        }, function () { return undefined; });
-    };
-
     lists();
 
     host.filter('item.menu', function (commands, ctx) {
@@ -32,12 +25,10 @@ export default function (host) {
             name: host.t(kind === 'watch' ? 'addWatch' : 'addListen'),
             icon: kind === 'watch' ? 'schedule' : 'headphones',
             run: function () {
-                return (kind === 'watch' ? legacy() : Promise.resolve(undefined)).then(function (old) {
-                    return host.fetch('/lists/' + kind + '/items?ids=' + item.Id + (old ? '&legacy=' + old : ''), { method: 'POST' }).then(json).then(function (d) {
-                        known[kind] = d.id;
-                        host.toast(host.t('added', { name: d.name }));
-                        return 'changed';
-                    });
+                return host.fetch('/lists/' + kind + '/items?ids=' + item.Id, { method: 'POST' }).then(json).then(function (d) {
+                    known[kind] = d.id;
+                    host.toast(host.t('added', { name: d.name }));
+                    return 'changed';
                 }).catch(function () {
                     host.toast(host.t('failed'), 'error');
                     return 'none';
