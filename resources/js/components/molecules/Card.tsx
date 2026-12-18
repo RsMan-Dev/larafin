@@ -9,7 +9,7 @@ import { shapeOf, type Family } from '../../lib/shapes';
 import Icon from '../atoms/Icon';
 import { loadItemMenu, openItemMenu } from '../organisms/ItemMenu/open';
 import { isTv } from '../../hooks/appearance';
-import { isHeld, popWidth } from '../../input/nav';
+import { isHeld } from '../../input/nav';
 import { createLongPress } from '../../hooks/longPress';
 import type { MenuContext } from '../organisms/ItemMenu/commands';
 import { active, gone as isGone, has, mountSelectionBar, patched, register, start, toggle as toggleSelect } from '../organisms/Library/selectionStore';
@@ -79,11 +79,10 @@ export default function Card(props: {
                 if (outcome === 'removed') setGone(true);
                 else if (outcome === 'changed') props.menu?.refresh?.();
             }));
-    // jellyfin-web's multiSelect: in a list, holding a card selects it; touch browsers but Safari hold through contextmenu.
-    const select = () => (sel() ? menu().onSelect : undefined);
+    // Holding a card opens its menu, as a list row does; selecting is one of its commands. Touch browsers but Safari hold through contextmenu.
     let touch = false;
     let el!: HTMLDivElement;
-    createLongPress(() => el, () => select()?.(), 550, (e) => !!select() && e.button === 0 && !(e.pointerType === 'touch' && !SAFARI));
+    createLongPress(() => el, openMenu, 550, (e) => acts && e.button === 0 && (e.pointerType !== 'touch' || SAFARI));
     // OK held on the link opens the menu (card.css shows the hold); a short press opens the item as before.
     let hold = 0;
     const cancelHold = () => (clearTimeout(hold), hold = 0, el.removeAttribute('data-hold'));
@@ -125,8 +124,6 @@ export default function Card(props: {
     };
     const openPop = () => {
         if (pop() === 'open' || !pops() || !el.parentElement?.classList.contains('scroller')) return;
-        // The last card opens to the left when its panel needs room there: a margin on it would widen the row past its end (card.css).
-        el.toggleAttribute('data-end', !el.nextElementSibling && el.offsetLeft >= popWidth(el) - el.offsetWidth);
         // One panel at a time, whichever opened it: the pointer on a card folds the one the keys left open, and the other way round.
         if (shown && shown !== closeSelf) shown(el);
         shown = closeSelf;
@@ -223,9 +220,7 @@ export default function Card(props: {
             onContextMenu={(e) => {
                 if (!acts) return;
                 e.preventDefault();
-                const onSelect = select();
-                if (touch && onSelect) onSelect();
-                else openMenu();
+                openMenu();
             }}
         >
             <Link
