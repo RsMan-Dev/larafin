@@ -120,6 +120,10 @@ async fn routes_jellyfin_12_no_longer_serves_are_404_with_no_body(app: Applicati
         assert!(response.text().is_empty(), "{path}");
     }
     // Still served by Jellyfin 12 (hidden from its OpenAPI), behind sign-in.
+    let sizes = || serde_json::json!(["original"]);
+    let _http = laravel::http::client::fake().with("*/configuration*", serde_json::json!({ "images": {
+        "base_url": "http://image.tmdb.org/t/p/", "secure_base_url": "https://image.tmdb.org/t/p/", "backdrop_sizes": sizes(),
+        "logo_sizes": sizes(), "poster_sizes": sizes(), "profile_sizes": sizes(), "still_sizes": sizes() } }));
     app.get("/Tmdb/ClientConfiguration").await.assert_status(401);
     let config = app.get("/Tmdb/ClientConfiguration").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await;
     config.assert_status(200).assert_json_path("SecureBaseUrl", "https://image.tmdb.org/t/p/");

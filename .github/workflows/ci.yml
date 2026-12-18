@@ -25,6 +25,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
+          targets: wasm32-wasip2
       - uses: Swatinem/rust-cache@v2
       # Without a .env the database defaults to PostgreSQL; the example file selects SQLite.
       - run: cp .env.example .env
@@ -35,6 +36,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: cargo clippy --all-targets --locked -- -D warnings
+      # Tests load the bundled extensions from storage/extensions.
+      - run: sh extensions/build.sh --locked
       # Tests and migrations run on SQLite files: no external service.
       - run: cargo test --locked
       # The committed client must be the one the spec gives: run `npm run api` with every API change.
