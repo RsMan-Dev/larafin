@@ -403,9 +403,12 @@ fn quality(query: &ImageQuery) -> u8 {
     query.quality.clamp(1, 100) as u8
 }
 
+/// The box a picture must fit in, each side optional.
+type Bounds = (Option<u32>, Option<u32>);
+
 /// What a request asks of the picture: the box to fit in, the smallest width and height asked for, and the effects.
 /// `None` when it asks for neither a size nor an effect.
-fn asked(query: &ImageQuery) -> Option<((Option<u32>, Option<u32>), Effects)> {
+fn asked(query: &ImageQuery) -> Option<(Bounds, Effects)> {
     let min = |sizes: [Option<u32>; 3]| sizes.into_iter().flatten().min();
     let bounds = (min([query.max_width, query.width, query.fill_width]), min([query.max_height, query.height, query.fill_height]));
     let fx = Effects::of(query);
@@ -595,10 +598,11 @@ const DIGITS: [[u8; 5]; 10] = [
 
 /// Sets a pixel if it is on the canvas.
 fn put(canvas: &mut RgbaImage, x: i64, y: i64, src: [u8; 4]) {
-    if let (Ok(x), Ok(y)) = (u32::try_from(x), u32::try_from(y)) {
-        if x < canvas.width() && y < canvas.height() {
-            over(canvas.get_pixel_mut(x, y), src);
-        }
+    if let (Ok(x), Ok(y)) = (u32::try_from(x), u32::try_from(y))
+        && x < canvas.width()
+        && y < canvas.height()
+    {
+        over(canvas.get_pixel_mut(x, y), src);
     }
 }
 

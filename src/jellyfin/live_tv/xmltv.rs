@@ -137,6 +137,14 @@ fn xmltv_time(text: &str) -> Option<Timestamp> {
     }
 }
 
+fn star_rating(node: &Node) -> Option<f64> {
+    let text = node.kids.iter().find(|k| k.name == "star-rating").and_then(|r| child(r, "value"))?;
+    match text.split_once('/') {
+        Some((num, den)) => Some(num.trim().parse::<f64>().ok()? / den.trim().parse::<f64>().ok().filter(|d| *d > 0.0)? * 10.0),
+        None => text.trim().parse().ok(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -179,13 +187,5 @@ mod tests {
         let stars = |s: &str| parse_xmltv(&format!(r#"<tv><programme start="20261203180000" stop="20261203190000" channel="a"><title>T</title><star-rating><value>{s}</value></star-rating></programme></tv>"#)).1[0].community_rating;
         assert_eq!((stars("3/5"), stars("7.5")), (Some(6.0), Some(7.5)));
         assert_eq!(stars("3/0"), None);
-    }
-}
-
-fn star_rating(node: &Node) -> Option<f64> {
-    let text = node.kids.iter().find(|k| k.name == "star-rating").and_then(|r| child(r, "value"))?;
-    match text.split_once('/') {
-        Some((num, den)) => Some(num.trim().parse::<f64>().ok()? / den.trim().parse::<f64>().ok().filter(|d| *d > 0.0)? * 10.0),
-        None => text.trim().parse().ok(),
     }
 }

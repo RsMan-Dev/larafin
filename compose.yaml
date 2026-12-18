@@ -1,8 +1,8 @@
-# Builds larafin from this repository and runs it on PostgreSQL.
+# Runs the prebuilt larafin image on PostgreSQL; `build: .` in place of `image:` builds it from this repository.
 # Needs a .env beside it with APP_KEY and DB_PASSWORD; MEDIA_DIR points at the media library.
 services:
   larafin: &larafin
-    build: .
+    image: ghcr.io/rsman-dev/larafin:latest
     depends_on:
       db:
         condition: service_healthy

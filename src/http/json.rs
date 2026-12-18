@@ -52,6 +52,7 @@ pub fn msgpack<T: Serialize + ?Sized>(value: &T) -> Option<Response> {
     Some(([("content-type", "application/msgpack")], bytes).into_response())
 }
 
+#[allow(clippy::disallowed_types)] // the one place that wraps the framework's extractor
 impl<S: Send + Sync, T: FromInput> FromRequest<S> for Json<T> {
     type Rejection = <Framework<T> as FromRequest<S>>::Rejection;
 

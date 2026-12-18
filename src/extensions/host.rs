@@ -288,9 +288,12 @@ pub struct Caller {
     pub stream: Option<Arc<Port>>,
 }
 
+/// A streamed answer's status and headers.
+pub type StreamHead = (u16, Vec<(String, String)>);
+
 /// A route's streamed answer: its head goes out once, then its chunks through a bounded channel.
 pub struct Port {
-    pub head: Mutex<Option<tokio::sync::oneshot::Sender<(u16, Vec<(String, String)>)>>>,
+    pub head: Mutex<Option<tokio::sync::oneshot::Sender<StreamHead>>>,
     pub body: tokio::sync::mpsc::Sender<Result<Vec<u8>, String>>,
     pub pace: Mutex<Pace>,
 }
@@ -909,7 +912,7 @@ async fn in_process(router: axum::Router, request: Request, timeout: Duration, i
     sent.extensions_mut().insert(axum::extract::ConnectInfo(SocketAddr::new(ip.unwrap_or(Ipv4Addr::LOCALHOST.into()), 0)));
     in_process_marks(&mut sent);
     let call = tower::ServiceExt::oneshot(router, sent);
-    let answer = tokio::time::timeout(timeout, call).await.map_err(|_| "the request timed out".to_owned())?.map_err(|e| e.to_string())?;
+    let answer = tokio::time::timeout(timeout, call).await.map_err(|_| "the request timed out".to_owned())?.unwrap_or_else(|never| match never {});
     let status = answer.status().as_u16();
     let headers = answer.headers().iter().filter_map(|(n, v)| Some((n.as_str().to_owned(), v.to_str().ok()?.to_owned()))).collect();
     let body = axum::body::to_bytes(answer.into_body(), 64 << 20).await.map_err(|e| e.to_string())?.to_vec();

@@ -77,6 +77,17 @@ pub fn folder(name: &str) -> String {
     format!("{}{suffix}", &valid[..end])
 }
 
+/// Jellyfin's id of a live TV channel, `GetInternalChannelId("Emby", external)`: the external id is the tuner's own,
+/// `m3u_` + the GUIDs of the playlist and the stream for M3U (M3uParser.cs:104), `hdhr_` + the guide number for HDHomeRun.
+pub fn channel_id(kind: &str, tuner_url: &str, stream_url: &str, number: Option<&str>) -> Option<Uuid> {
+    let external = match kind {
+        "m3u" => format!("m3u_{}{}", guid(tuner_url).simple(), guid(stream_url).simple()),
+        "hdhomerun" => format!("hdhr_{}", number?),
+        _ => return None,
+    };
+    Some(guid(&format!("MediaBrowser.Controller.LiveTv.LiveTvChannel{}", format!("emby{external}4").to_lowercase())))
+}
+
 #[cfg(test)]
 mod tests {
     use super::{channel_id, guid, name_id};
@@ -117,15 +128,4 @@ mod tests {
         assert_eq!(hdhr.unwrap().simple().to_string().to_uppercase(), "C5EEC3A0F756DC266F8CCB4155D5177A");
         assert!(channel_id("other", "", "", None).is_none());
     }
-}
-
-/// Jellyfin's id of a live TV channel, `GetInternalChannelId("Emby", external)`: the external id is the tuner's own,
-/// `m3u_` + the GUIDs of the playlist and the stream for M3U (M3uParser.cs:104), `hdhr_` + the guide number for HDHomeRun.
-pub fn channel_id(kind: &str, tuner_url: &str, stream_url: &str, number: Option<&str>) -> Option<Uuid> {
-    let external = match kind {
-        "m3u" => format!("m3u_{}{}", guid(tuner_url).simple(), guid(stream_url).simple()),
-        "hdhomerun" => format!("hdhr_{}", number?),
-        _ => return None,
-    };
-    Some(guid(&format!("MediaBrowser.Controller.LiveTv.LiveTvChannel{}", format!("emby{external}4").to_lowercase())))
 }

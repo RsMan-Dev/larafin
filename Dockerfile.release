@@ -6,6 +6,7 @@ RUN wget -qO /yt-dlp "https://github.com/yt-dlp/yt-dlp/releases/latest/download/
 
 # Debian with jellyfin-ffmpeg alone, from Jellyfin's apt repository: the ffmpeg its clients expect, without the .NET server.
 FROM debian:trixie-slim
+LABEL org.opencontainers.image.source=https://github.com/RsMan-Dev/larafin org.opencontainers.image.licenses=GPL-2.0-only
 ADD --chmod=644 https://repo.jellyfin.org/jellyfin_team.gpg.key /etc/apt/keyrings/jellyfin.asc
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates fonts-dejavu-core \
     && printf 'Types: deb\nURIs: https://repo.jellyfin.org/debian\nSuites: trixie\nComponents: main\nSigned-By: /etc/apt/keyrings/jellyfin.asc\n' > /etc/apt/sources.list.d/jellyfin.sources \

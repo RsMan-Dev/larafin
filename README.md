@@ -30,18 +30,22 @@ A slow route is a bug, a broken app is a bug, a shortcut around the framework is
 
 ## Running with Docker Compose
 
-A server and a queue worker (scans, refreshes, scheduled tasks). Pick a database and a [search engine](#choosing-the-search-engine) below and copy that block into `compose.yaml`; the repository's own file is PostgreSQL with database search.
+Use the prebuilt image, `ghcr.io/rsman-dev/larafin`: multi-arch (amd64, arm64), built by each release with jellyfin-ffmpeg and yt-dlp inside, nothing to compile. The server and a queue worker (scans, refreshes, scheduled tasks) both run from it. Pick a database and a [search engine](#choosing-the-search-engine) below and save that block as `compose.yaml` in an empty folder; the repository's own file is PostgreSQL with database search.
 
 ```sh
-git clone https://github.com/RsMan-Dev/larafin.git && cd larafin
+mkdir larafin && cd larafin                # save the compose.yaml chosen below here
 cat > .env <<EOF
 APP_KEY=base64:$(openssl rand -base64 32)
 DB_PASSWORD=$(openssl rand -hex 16)        # PostgreSQL only
 MEILI_MASTER_KEY=$(openssl rand -hex 16)   # Meilisearch only
 MEDIA_DIR=/path/to/your/media              # mounted at /media
 EOF
-docker compose up -d                       # the first build takes a while (full LTO)
+docker compose up -d                       # pulls the image, migrates, starts
 ```
+
+**Updating:** `docker compose pull && docker compose up -d`; migrations run at start. `latest` follows releases: pin a version (`ghcr.io/rsman-dev/larafin:0.2.0`) to choose when to update.
+
+**Building the image yourself** (a fork, local changes): clone the repository, replace `image: ghcr.io/rsman-dev/larafin:latest` with `build: .` in the block, then `docker compose up -d --build`. The first build takes a while (full LTO).
 
 Then open <http://localhost:8096> and run the setup wizard. Optional: `PORT` (8096), `APP_URL`.
 
@@ -51,11 +55,11 @@ PostgreSQL is reached through its Unix socket and runs with `synchronous_commit`
 <summary>SQLite, database search</summary>
 
 ```yaml
-# Builds larafin from this repository and runs it on SQLite.
+# Runs the prebuilt larafin image on SQLite.
 # Needs a .env beside it with APP_KEY; MEDIA_DIR points at the media library.
 services:
   larafin: &larafin
-    build: .
+    image: ghcr.io/rsman-dev/larafin:latest
     environment:
       APP_KEY: ${APP_KEY:?set APP_KEY in .env}
       APP_URL: ${APP_URL:-http://localhost:8096}
@@ -94,11 +98,11 @@ volumes:
 <summary>SQLite, embedded search</summary>
 
 ```yaml
-# Builds larafin from this repository and runs it on SQLite, searching through its embedded index.
+# Runs the prebuilt larafin image on SQLite, searching through its embedded index.
 # Needs a .env beside it with APP_KEY; MEDIA_DIR points at the media library.
 services:
   larafin: &larafin
-    build: .
+    image: ghcr.io/rsman-dev/larafin:latest
     environment:
       APP_KEY: ${APP_KEY:?set APP_KEY in .env}
       APP_URL: ${APP_URL:-http://localhost:8096}
@@ -138,11 +142,11 @@ volumes:
 <summary>PostgreSQL, database search (this repository's <code>compose.yaml</code>)</summary>
 
 ```yaml
-# Builds larafin from this repository and runs it on PostgreSQL.
+# Runs the prebuilt larafin image on PostgreSQL.
 # Needs a .env beside it with APP_KEY and DB_PASSWORD; MEDIA_DIR points at the media library.
 services:
   larafin: &larafin
-    build: .
+    image: ghcr.io/rsman-dev/larafin:latest
     depends_on:
       db:
         condition: service_healthy
@@ -206,11 +210,11 @@ volumes:
 <summary>PostgreSQL, embedded search</summary>
 
 ```yaml
-# Builds larafin from this repository and runs it on PostgreSQL, searching through its embedded index.
+# Runs the prebuilt larafin image on PostgreSQL, searching through its embedded index.
 # Needs a .env beside it with APP_KEY and DB_PASSWORD; MEDIA_DIR points at the media library.
 services:
   larafin: &larafin
-    build: .
+    image: ghcr.io/rsman-dev/larafin:latest
     depends_on:
       db:
         condition: service_healthy
@@ -275,11 +279,11 @@ volumes:
 <summary>SQLite, Meilisearch</summary>
 
 ```yaml
-# Builds larafin from this repository and runs it on SQLite, searching through Meilisearch.
+# Runs the prebuilt larafin image on SQLite, searching through Meilisearch.
 # Needs a .env beside it with APP_KEY and MEILI_MASTER_KEY; MEDIA_DIR points at the media library.
 services:
   larafin: &larafin
-    build: .
+    image: ghcr.io/rsman-dev/larafin:latest
     depends_on:
       meilisearch:
         condition: service_healthy
@@ -339,11 +343,11 @@ volumes:
 <summary>PostgreSQL, Meilisearch</summary>
 
 ```yaml
-# Builds larafin from this repository and runs it on PostgreSQL, searching through Meilisearch.
+# Runs the prebuilt larafin image on PostgreSQL, searching through Meilisearch.
 # Needs a .env beside it with APP_KEY, DB_PASSWORD and MEILI_MASTER_KEY; MEDIA_DIR points at the media library.
 services:
   larafin: &larafin
-    build: .
+    image: ghcr.io/rsman-dev/larafin:latest
     depends_on:
       db:
         condition: service_healthy
@@ -422,8 +426,6 @@ volumes:
 ```
 
 </details>
-
-**Prebuilt image:** replace `build: .` with `image: ghcr.io/rsman-dev/larafin:0.1.0` (multi-arch, the worker inherits it), then `docker compose pull && docker compose up -d`.
 
 **First start:** the wizard stays open to anyone who reaches the port until the first account exists: finish it before exposing the port, or bind `127.0.0.1:8096:8096`. Headless: `POST /Startup/User` with `{"Name":"admin","Password":"…"}`, then `POST /Startup/Complete`. A Jellyfin import creates the accounts and skips the wizard.
 

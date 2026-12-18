@@ -344,10 +344,10 @@ async fn stored_types(server: &Section<Server>) -> laravel::Result<ContentTypes>
     let by_id: Vec<(String, Uuid)> = stored.0.keys().filter_map(|k| Uuid::parse_str(k).ok().map(|id| (k.clone(), id))).collect();
     for (key, id) in by_id {
         let value = stored.0.remove(&key).flatten();
-        if let (Some(item), Some(value)) = (Item::find(id).await?, value) {
-            if let Some(folder) = containing_folder(&item) {
-                stored.0.entry(folder).or_insert(Some(value));
-            }
+        if let (Some(item), Some(value)) = (Item::find(id).await?, value)
+            && let Some(folder) = containing_folder(&item)
+        {
+            stored.0.entry(folder).or_insert(Some(value));
         }
     }
     Ok(stored)

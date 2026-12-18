@@ -1,6 +1,7 @@
 use std::process::ExitCode;
 
 // jemalloc with background threads hands idle pages back without a call; see Cargo.toml.
+#[cfg(not(target_env = "msvc"))]
 #[global_allocator]
 static GLOBAL: tikv_jemallocator::Jemalloc = tikv_jemallocator::Jemalloc;
 
