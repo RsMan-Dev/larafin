@@ -37,6 +37,11 @@ export default function (host) {
         }]);
     });
 
+    host.filter('library.tabs', function (tabs, ctx) {
+        var view = ctx && ctx.view;
+        return view && view.CollectionType === 'playlists' ? [{ key: 'rows', label: host.t('tab'), ext: true }].concat(tabs) : tabs;
+    });
+
     host.slot('library.pane', function (el, ctx) {
         if (!ctx || ctx.tab !== 'rows') return;
         var gone = false;
