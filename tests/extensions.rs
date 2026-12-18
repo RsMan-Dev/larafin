@@ -38,8 +38,7 @@ fn extensions_app() -> Application {
     std::fs::write(root.join("users-mount/extension.json"), r#"{ "id": "users-mount", "name": "Users", "version": "1.0.0", "api": 1, "mounts": ["/Users"] }"#).unwrap();
     std::fs::create_dir_all(root.join("twin")).unwrap();
     std::fs::write(root.join("twin/extension.json"), r#"{ "id": "twin", "name": "Twin", "version": "1.0.0", "api": 1, "mounts": ["/hello_mount"] }"#).unwrap();
-    let app = app::testing::configure().with_envs([("EXTENSIONS_ROOT", root.to_str().unwrap())]).create();
-    app
+    app::testing::configure().with_envs([("EXTENSIONS_ROOT", root.to_str().unwrap())]).create()
 }
 
 async fn lyrics_and_tags(app: &Application, root: &str, guest: &str, library: laravel::str::Uuid) -> laravel::Result<()> {
