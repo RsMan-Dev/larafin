@@ -84,8 +84,6 @@ menu:
   select: Выбрать
   addToCollection: Добавить в коллекцию
   addToPlaylist: Добавить в плейлист
-  watchLater: "Посмотреть позже"
-  watchLaterList: "Посмотреть позже"
   addedTo: "Добавлено в «{name}»"
   addFailed: Не удалось добавить.
   removeFromList: "Убрать из «{name}»"
@@ -114,6 +112,7 @@ menu:
   record: "Запись / управление записью"
   refreshMetadata: Обновить метаданные
   removeFromPlaylist: Убрать из плейлиста
+  expand: "Заменить содержимым"
   moveTop: Переместить в начало
   moveBottom: Переместить в конец
   removeFromCollection: Убрать из коллекции
@@ -121,6 +120,7 @@ menu:
   viewArtist: Открыть исполнителя
   viewLyrics: Открыть текст песни
   playlistPublic: Публичный плейлист
+  contentsOnly: "Только содержимое"
   destination: Назначение
   create: Создать
   newPlaylist: Новый плейлист

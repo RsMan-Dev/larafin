@@ -3208,6 +3208,7 @@ export type PlaylistQuery = {
     ids?: string;
     position?: number | null;
     userId?: string | null;
+    expandFolders?: boolean | null;
 };
 
 export type PlaylistInput = {
@@ -12238,6 +12239,7 @@ export type PlaylistsStoreData = {
         ids?: string;
         position?: number | null;
         userId?: string | null;
+        expandFolders?: boolean | null;
     };
     url: '/Playlists';
 };
@@ -12343,6 +12345,7 @@ export type PlaylistsAddData = {
         ids?: string;
         position?: number | null;
         userId?: string | null;
+        expandFolders?: boolean | null;
     };
     url: '/Playlists/{playlistId}/Items';
 };
@@ -12375,6 +12378,28 @@ export type PlaylistsMoveItemResponses = {
 };
 
 export type PlaylistsMoveItemResponse = PlaylistsMoveItemResponses[keyof PlaylistsMoveItemResponses];
+
+export type PlaylistsExpandData = {
+    body?: never;
+    path: {
+        playlistId: string;
+        entryId: string;
+    };
+    query?: {
+        entryIds?: string;
+        userId?: string | null;
+    };
+    url: '/Playlists/{playlistId}/Items/{entryId}/Expand';
+};
+
+export type PlaylistsExpandResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type PlaylistsExpandResponse = PlaylistsExpandResponses[keyof PlaylistsExpandResponses];
 
 export type PlaylistsUsersData = {
     body?: never;

@@ -5,6 +5,7 @@ import { Items_showForUser } from '../../api/apis/Items';
 import { imageUrl, itemHref, toggleFavorite, togglePlayed, yearLine } from '../../lib/items';
 import type { Entry, ImageKind } from '../../lib/items';
 import type { CardShape } from '../../types';
+import { shapeOf, type Family } from '../../lib/shapes';
 import Icon from '../atoms/Icon';
 import { loadItemMenu, openItemMenu } from '../organisms/ItemMenu/open';
 import { isTv } from '../../hooks/appearance';
@@ -43,6 +44,8 @@ const ICONS: Record<string, string> = {
 export default function Card(props: {
     item: Entry;
     shape?: Shape;
+    /** In a row: the card's shape follows its item in this family. */
+    family?: Family;
     /** Look of a Browse view: its shape, image type, frame and caption flags. */
     look?: CardLook;
     selectable?: boolean;
@@ -57,7 +60,7 @@ export default function Card(props: {
 }) {
     // A view's look changes in place (its settings): what derives from it stays reactive.
     const look = () => props.look;
-    const shape = () => look()?.shape ?? props.shape ?? 'portrait';
+    const shape = () => look()?.shape ?? props.shape ?? (props.family ? shapeOf(props.item, props.family) : 'portrait');
     const [data, setData] = createSignal(props.item.UserData);
     const [gone, setGone] = createSignal(false);
     const info = () => ({ ...data(), ...patched(props.item.Id) });
@@ -71,7 +74,10 @@ export default function Card(props: {
         void Items_showForUser({ path: { userId: userId(), itemId: props.item.Id } })
             .catch(() => props.item)
             .then((item) => openItemMenu(item, menu()))
-            .then((outcome) => outcome === 'removed' && setGone(true)));
+            .then((outcome) => {
+                if (outcome === 'removed') setGone(true);
+                else if (outcome === 'changed') props.menu?.refresh?.();
+            }));
     // jellyfin-web's multiSelect: in a list, holding a card selects it; touch browsers but Safari hold through contextmenu.
     const select = () => (sel() ? menu().onSelect : undefined);
     let touch = false;
@@ -149,8 +155,16 @@ export default function Card(props: {
         const l = look();
         return l ? (l.image === 'Disc' && !props.item.ImageTags?.Disc ? 'Primary' : l.image) : backdrop() && !library ? 'Thumb' : 'Primary';
     };
-    const image = () =>
-        failed() ? null : props.image !== undefined ? props.image : imageUrl(props.item, kind(), backdrop() || shape() === 'banner' ? 640 : 400);
+    // In a row, a tall episode shows its series' poster, a wide card with no thumb or backdrop its own poster.
+    const image = () => {
+        if (failed()) return null;
+        if (props.image !== undefined) return props.image;
+        const width = backdrop() || shape() === 'banner' ? 640 : 400;
+        const it = props.item;
+        if (!props.family) return imageUrl(it, kind(), width);
+        const series = it.Type === 'Episode' && 'SeriesId' in it && it.SeriesId ? { ...it, Id: it.SeriesId, ImageTags: { Primary: it.SeriesPrimaryImageTag } } : null;
+        return (!backdrop() && series && imageUrl(series as Entry, 'Primary', width)) || imageUrl(it, kind(), width) || (kind() === 'Thumb' ? imageUrl(it, 'Primary', width) : null);
+    };
     // A season shown away from its series (the latest rows) is titled by the series, as jellyfin-web does; on the series' own pages, by itself.
     const it = props.item;
     const away = it.Type === 'Season' && 'SeriesName' in it && !!it.SeriesName && !(it.SeriesId && location.pathname.includes(it.SeriesId));

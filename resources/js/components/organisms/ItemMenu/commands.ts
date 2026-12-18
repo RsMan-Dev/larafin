@@ -17,19 +17,20 @@ export type MenuContext = {
     canQueue?: boolean;
     /** Entries that need a host page: present only when it supplies the handler. */
     onSelect?: () => void;
+    /** Reloads the list the item sits in, after the menu changed the item. */
+    refresh?: () => void;
     onRecord?: () => void;
     /** The user's playlists holding the item, from `Playlists_ofItem`, one entry per playlist. */
     memberOf?: { Id: string; Name: string; entryIds: string[] }[];
-    /** The "watch later" playlist id, from the display preferences. */
-    watchLaterId?: string;
 };
 
 const NOT_COLLECTABLE = ['Genre', 'MusicGenre', 'Studio', 'UserView', 'CollectionFolder', 'Audio', 'Program', 'TvChannel', 'Photo', 'Book', 'BoxSet', 'Playlist', 'Person'];
 const NOT_LISTABLE = ['Genre', 'MusicGenre', 'Studio', 'UserView', 'CollectionFolder', 'Program', 'TvChannel', 'Photo', 'Book', 'Playlist', 'Person'];
 const IDENTIFY = ['Movie', 'Trailer', 'Series', 'BoxSet', 'Person', 'Book', 'MusicAlbum', 'MusicArtist', 'MusicVideo'];
-const WATCHABLE = ['Movie', 'Series', 'Season', 'Episode', 'MusicVideo', 'Video'];
+/** Types whose playlist entry can be replaced by its contents, and that "contents only" adds expanded. */
+export const EXPANDABLE = ['Series', 'Season', 'MusicAlbum', 'MusicArtist', 'MusicGenre', 'BoxSet', 'Folder', 'PhotoAlbum'];
 const FOLDER_DOWNLOAD = ['Season', 'Series', 'MusicAlbum', 'BoxSet'];
-const TOP = ['played', 'favorite', 'watchlater', 'removefromwatchlater', 'addtoplaylist'];
+const TOP = ['played', 'favorite', 'addtoplaylist'];
 const MORE = ['addtocollection', 'downloadall', 'download', 'copystreamurl', 'moremediainfo'];
 export const ADMIN = ['edit', 'editimages', 'editsubtitles', 'editlyrics', 'identify', 'refresh', 'editplaylist', 'delete'];
 const groupOf = (id: string): Command['group'] => (TOP.includes(id) ? 'top' : id.startsWith('removefrom:') ? 'remove' : MORE.includes(id) || ADMIN.includes(id) ? 'more' : 'main');
@@ -54,12 +55,9 @@ export function getCommands(item: Entry, a: Access, ctx: MenuContext = {}): Comm
     const played = !!item.UserData?.Played;
     const favorite = !!item.UserData?.IsFavorite;
     const memberOf = ctx.memberOf ?? [];
-    const later = memberOf.find((m) => m.Id === ctx.watchLaterId);
 
     add(hasUserData, 'played', t(played ? 'item.menu.markUnplayed' : 'item.menu.markPlayed'), played ? 'remove_done' : 'check');
     add(hasUserData, 'favorite', t(favorite ? 'item.menu.removeFavorite' : 'item.menu.addFavorite'), favorite ? 'favorite' : 'favorite_border');
-    add(hasUserData && WATCHABLE.includes(type) && !later, 'watchlater', t('item.menu.watchLater'), 'watch_later');
-    add(!!later && ctx.playlistId !== ctx.watchLaterId, 'removefromwatchlater', t('item.menu.removeFromList', { name: later?.Name ?? '' }), 'watch_later');
     add(canPlaylist(item), 'addtoplaylist', t('item.menu.addToPlaylist'), 'playlist_add');
     add(playable && item.MediaType !== 'Photo', 'resume', t('common.play'), 'play_arrow');
     add(type === 'PhotoAlbum', 'slideshow', t('item.menu.slideshow'), 'slideshow');
@@ -86,7 +84,8 @@ export function getCommands(item: Entry, a: Access, ctx: MenuContext = {}): Comm
     add(ctx.onRecord && type === 'Program', 'record', t('item.menu.record'), 'fiber_manual_record');
     add(a.admin && type !== 'Program', 'refresh', t('item.menu.refreshMetadata'), 'refresh');
     add(inPlaylist, 'removefromplaylist', t('item.menu.removeFromPlaylist'), 'remove');
-    for (const m of memberOf) if (m !== later && m.Id !== ctx.playlistId) add(true, `removefrom:${m.Id}`, t('item.menu.removeFromList', { name: m.Name }), 'playlist_remove');
+    add(inPlaylist && EXPANDABLE.includes(type), 'expand', t('item.menu.expand'), 'unfold_more');
+    for (const m of memberOf) if (m.Id !== ctx.playlistId) add(true, `removefrom:${m.Id}`, t('item.menu.removeFromList', { name: m.Name }), 'playlist_remove');
     add(inPlaylist, 'movetop', t('item.menu.moveTop'), 'vertical_align_top');
     add(inPlaylist, 'movebottom', t('item.menu.moveBottom'), 'vertical_align_bottom');
     add(ctx.collectionId, 'removefromcollection', t('item.menu.removeFromCollection'), 'remove');

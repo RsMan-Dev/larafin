@@ -19,7 +19,7 @@ export function Specials(props: { item: Item }) {
 
     return (
         <>
-            <Row title={t('item.details.extras.bonus')} items={features() ?? []} shape="backdrop" />
+            <Row title={t('item.details.extras.bonus')} items={features() ?? []} family="wide" />
             <Show when={parts()?.length}>
                 <section class="mb-10">
                     <h2 class="mb-3 text-2xl font-semibold">{t('item.details.extras.parts')}</h2>

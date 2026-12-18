@@ -82,8 +82,6 @@ menu:
   select: Selecteren
   addToCollection: Toevoegen aan een collectie
   addToPlaylist: Toevoegen aan een afspeellijst
-  watchLater: "Later kijken"
-  watchLaterList: "Later kijken"
   addedTo: "Toegevoegd aan “{name}”"
   addFailed: Toevoegen is mislukt.
   removeFromList: "Verwijderen uit “{name}”"
@@ -110,6 +108,7 @@ menu:
   record: "Opnemen / opname beheren"
   refreshMetadata: Metadata vernieuwen
   removeFromPlaylist: Verwijderen uit afspeellijst
+  expand: "Vervangen door inhoud"
   moveTop: Naar boven
   moveBottom: Naar onder
   removeFromCollection: Verwijderen uit collectie
@@ -117,6 +116,7 @@ menu:
   viewArtist: Artiest bekijken
   viewLyrics: Songteksten bekijken
   playlistPublic: Openbare afspeellijst
+  contentsOnly: "Alleen inhoud"
   destination: Bestemming
   create: Maken
   newPlaylist: Nieuwe afspeellijst

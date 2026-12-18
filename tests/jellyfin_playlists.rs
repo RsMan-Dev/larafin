@@ -133,3 +133,77 @@ async fn an_admin_acts_for_a_user_and_a_plain_user_cannot(app: Application) -> l
     app.get(format!("/Playlists/{mine}/Items?userId=00000000000000000000000000000001")).header("authorization", admin_auth.as_str()).await.assert_status(404);
     Ok(())
 }
+
+#[laravel::test]
+async fn expanding_a_series_puts_its_episodes_in_its_place(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let film_a = create!(Item { kind: "Movie", name: "Heat", sort_name: "Heat" }).await?;
+    let film_b = create!(Item { kind: "Movie", name: "Thief", sort_name: "Thief" }).await?;
+    let show = create!(Item { kind: "Series", name: "Show", sort_name: "Show" }).await?;
+    for number in 1..=2 {
+        let season = create!(Item { kind: "Season", parent_id: show.id, series_id: show.id, name: format!("Season {number}"), sort_name: format!("Season {number:02}"), index_number: Some(number) }).await?;
+        for episode in 1..=2 {
+            create!(Item { kind: "Episode", parent_id: season.id, series_id: show.id, name: format!("S{number}E{episode}"), sort_name: format!("S{number}E{episode}"), index_number: Some(episode), parent_index_number: Some(number) }).await?;
+        }
+    }
+    let token = token(&app, &owner).await;
+    let ids = [film_a.id, show.id, film_b.id].map(|id| id.simple().to_string());
+    let list = app.post("/playlists").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).json(serde_json::json!({ "Name": "Friday", "Ids": ids })).await.json()["Id"].as_str().unwrap().to_owned();
+    let listed = app.get(format!("/Playlists/{list}/Items")).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await;
+    let series_entry = listed.json()["Items"][1]["PlaylistItemId"].as_str().unwrap().to_owned();
+
+    app.post(format!("/Playlists/{list}/Items/{series_entry}/Expand")).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_no_content();
+    app.get(format!("/Playlists/{list}/Items")).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await
+        .assert_json_path("TotalRecordCount", 6)
+        .assert_json_path("Items.0.Name", "Heat")
+        .assert_json_path("Items.1.Name", "S1E1")
+        .assert_json_path("Items.2.Name", "S1E2")
+        .assert_json_path("Items.3.Name", "S2E1")
+        .assert_json_path("Items.4.Name", "S2E2")
+        .assert_json_path("Items.5.Name", "Thief");
+    Ok(())
+}
+
+#[laravel::test]
+async fn adding_a_folder_with_expand_folders_adds_its_tracks(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let album = create!(Item { kind: "MusicAlbum", name: "Album", sort_name: "Album" }).await?;
+    create!(Item { kind: "Audio", parent_id: album.id, name: "Two", sort_name: "Two", index_number: Some(2) }).await?;
+    create!(Item { kind: "Audio", parent_id: album.id, name: "One", sort_name: "One", index_number: Some(1) }).await?;
+    let token = token(&app, &owner).await;
+    let auth = format!("MediaBrowser Token=\"{}\"", token);
+
+    let plain = app.post("/playlists").header("authorization", auth.clone()).json(serde_json::json!({ "Name": "Plain" })).await.json()["Id"].as_str().unwrap().to_owned();
+    app.post(format!("/Playlists/{plain}/Items?ids={}", album.id.simple())).header("authorization", auth.clone()).await.assert_no_content();
+    app.get(format!("/Playlists/{plain}/Items")).header("authorization", auth.clone()).await
+        .assert_json_path("TotalRecordCount", 1)
+        .assert_json_path("Items.0.Name", "Album");
+
+    let expanded = app.post("/playlists").header("authorization", auth.clone()).json(serde_json::json!({ "Name": "Expanded" })).await.json()["Id"].as_str().unwrap().to_owned();
+    app.post(format!("/Playlists/{expanded}/Items?ids={}&expandFolders=true", album.id.simple())).header("authorization", auth.clone()).await.assert_no_content();
+    app.get(format!("/Playlists/{expanded}/Items")).header("authorization", auth).await
+        .assert_json_path("TotalRecordCount", 2)
+        .assert_json_path("Items.0.Name", "One")
+        .assert_json_path("Items.1.Name", "Two");
+    Ok(())
+}
+
+#[laravel::test]
+async fn expanding_an_episode_changes_nothing(app: Application) -> laravel::Result<()> {
+    let owner = User::factory().create().await?;
+    let episode = create!(Item { kind: "Episode", name: "Pilot", sort_name: "Pilot", index_number: Some(1), parent_index_number: Some(1) }).await?;
+    let film = create!(Item { kind: "Movie", name: "Heat", sort_name: "Heat" }).await?;
+    let token = token(&app, &owner).await;
+    let auth = format!("MediaBrowser Token=\"{}\"", token);
+    let ids = [episode.id, film.id].map(|id| id.simple().to_string());
+    let list = app.post("/playlists").header("authorization", auth.clone()).json(serde_json::json!({ "Name": "Friday", "Ids": ids })).await.json()["Id"].as_str().unwrap().to_owned();
+    let listed = app.get(format!("/Playlists/{list}/Items")).header("authorization", auth.clone()).await;
+    let first = listed.json()["Items"][0]["PlaylistItemId"].as_str().unwrap().to_owned();
+
+    app.post(format!("/Playlists/{list}/Items/{first}/Expand")).header("authorization", auth.clone()).await.assert_no_content();
+    app.get(format!("/Playlists/{list}/Items")).header("authorization", auth).await
+        .assert_json_path("TotalRecordCount", 2)
+        .assert_json_path("Items.0.PlaylistItemId", &first)
+        .assert_json_path("Items.1.Name", "Heat");
+    Ok(())
+}

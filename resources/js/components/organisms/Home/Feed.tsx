@@ -19,10 +19,10 @@ const resume = (mediaTypes: string) => () => Latest_resumeUsersByUserIdItems({ p
 
 /** The plain home shelves, keyed by their home section setting. */
 const SHELVES: Record<string, ComponentProps<typeof Shelf>> = {
-    resume: { title: 'app.home.resume', shape: 'backdrop', load: resume('Video') }, // i18n-ignore
-    resumeaudio: { title: 'app.home.resumeAudio', shape: 'square', load: resume('Audio') }, // i18n-ignore
-    resumebook: { title: 'app.home.resumeBook', shape: 'portrait', load: resume('Book') }, // i18n-ignore
-    nextup: { title: 'app.home.nextUp', shape: 'backdrop', load: () => Shows_nextUp({ query: { ...LIST, limit: 24 } }) }, // i18n-ignore
+    resume: { title: 'app.home.resume', family: 'wide', load: resume('Video') }, // i18n-ignore
+    resumeaudio: { title: 'app.home.resumeAudio', family: 'wide', load: resume('Audio') }, // i18n-ignore
+    resumebook: { title: 'app.home.resumeBook', family: 'tall', load: resume('Book') }, // i18n-ignore
+    nextup: { title: 'app.home.nextUp', family: 'wide', load: () => Shows_nextUp({ query: { ...LIST, limit: 24 } }) }, // i18n-ignore
 };
 
 /** A home shelf: `section` is its home section setting, `key` tells the libraries' latest apart. */
@@ -41,7 +41,7 @@ export default function Feed(props: { sent?: FeedSent }) {
 
     const latest = () => mine().filter((v) => !['boxsets', 'playlists', 'livetv'].includes(v.CollectionType ?? '') && !(config()?.LatestItemsExcludes as string[] | undefined)?.includes(v.Id));
     const home: Record<string, () => JSX.Element> = {
-        smallLibraryTiles: () => <Row title={t('app.home.myMedia')} shape="backdrop" items={mine()} />,
+        smallLibraryTiles: () => <Row title={t('app.home.myMedia')} family="wide" items={mine()} />,
         livetv: () => views()?.some((v) => v.CollectionType === 'livetv') && <LiveTvSection />,
     };
     // An entry keeps its first object, so a shelf already drawn stays when the list changes.
@@ -60,7 +60,7 @@ export default function Feed(props: { sent?: FeedSent }) {
                               <Shelf
                                   title={t('app.home.latest', { name: String(view.Name) })}
                                   href={`/web/libraries/${view.Id}`}
-                                  shape={view.CollectionType === 'music' ? 'square' : 'portrait'}
+                                  family={view.CollectionType === 'music' ? 'wide' : 'tall'}
                                   load={() =>
                                       Latest_latestUsersByUserId({
                                           path: { userId: userId() },

@@ -11,7 +11,7 @@ import Skeleton from '../components/atoms/Skeleton';
 import Row from '../components/molecules/Row';
 import type { Entry } from '../lib/items';
 import Slot from '../extensions/Slot';
-import type { CardShape } from '../types';
+import type { Family } from '../lib/shapes';
 import { t } from '../lib/i18n';
 
 const find = (types: string) => (term: string) =>
@@ -27,32 +27,32 @@ const find = (types: string) => (term: string) =>
         },
     }).then((r) => r.Items, () => []);
 
-const ROWS: [string, CardShape, (term: string) => Promise<Entry[]>][] = [
-    ['app.types.movies', 'portrait', find('Movie')],
-    ['app.types.series', 'portrait', find('Series')],
-    ['app.types.episodes', 'backdrop', find('Episode')],
-    ['app.types.people', 'portrait', (term) => Browse_persons({ query: { searchTerm: term, limit: 24, fields: FIELDS, ...IMAGE_QUERY } }).then((r) => r.Items, () => [])],
-    ['app.types.collections', 'portrait', find('BoxSet')],
-    ['app.types.artists', 'square', find('MusicArtist')],
-    ['app.types.albums', 'square', find('MusicAlbum')],
-    ['app.types.tracks', 'square', find('Audio')],
-    ['app.types.videos', 'backdrop', find('Video')],
+const ROWS: [string, Family, (term: string) => Promise<Entry[]>][] = [
+    ['app.types.movies', 'tall', find('Movie')],
+    ['app.types.series', 'tall', find('Series')],
+    ['app.types.episodes', 'wide', find('Episode')],
+    ['app.types.people', 'tall', (term) => Browse_persons({ query: { searchTerm: term, limit: 24, fields: FIELDS, ...IMAGE_QUERY } }).then((r) => r.Items, () => [])],
+    ['app.types.collections', 'tall', find('BoxSet')],
+    ['app.types.artists', 'wide', find('MusicArtist')],
+    ['app.types.albums', 'wide', find('MusicAlbum')],
+    ['app.types.tracks', 'wide', find('Audio')],
+    ['app.types.videos', 'wide', find('Video')],
 ];
 
 const SKELETON = Array.from({ length: 6 }, (_, i): Entry => ({ Id: `${i}`, Name: '', ServerId: '', Type: 'Genre', MediaType: '', ImageBlurHashes: {} }));
 
 /** One request per row for the debounced term; the resource drops stale answers. */
 function Results(props: { term: () => string; kind: () => string }) {
-    const rows = ROWS.map(([title, shape, fetch]) => ({
+    const rows = ROWS.map(([title, family, fetch]) => ({
         title,
-        shape,
+        family,
         res: createResource(() => (props.kind() === '' || props.kind() === title ? props.term() || null : null), fetch)[0],
     }));
     const waiting = (r: (typeof rows)[number]) => r.res.loading && r.res.latest === undefined;
     return (
         <>
             <For each={rows}>
-                {(r) => <Row title={t(r.title)} shape={r.shape} items={waiting(r) ? SKELETON : (r.res.latest ?? [])} card={waiting(r) ? () => <Skeleton shape={r.shape} nav /> : undefined} />}
+                {(r) => <Row title={t(r.title)} family={r.family} items={waiting(r) ? SKELETON : (r.res.latest ?? [])} card={waiting(r) ? () => <Skeleton family={r.family} nav /> : undefined} />}
             </For>
             {rows.every((r) => !r.res.loading && !r.res()?.length) && <p class="empty">{t('app.search.noResults')}</p>}
         </>

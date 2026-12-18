@@ -27,14 +27,8 @@ html[data-pointer] .group:focus-within .card-frame {
 }
 
 /* A card's height: its picture, its two-line caption (3.525rem) and the row's padding (0.75rem). */
-html[data-layout='tv'] .scroller[data-filling='portrait'] {
-    min-height: calc(var(--card-portrait) * 1.5 + 4.275rem);
-}
-html[data-layout='tv'] .scroller[data-filling='backdrop'] {
-    min-height: calc(var(--card-backdrop) * 0.5625 + 4.275rem);
-}
-html[data-layout='tv'] .scroller[data-filling='square'] {
-    min-height: calc(var(--card-square) + 4.275rem);
+html[data-layout='tv'] .scroller[data-filling] {
+    min-height: calc(var(--row-h) + 4.275rem);
 }
 /* Its own layer: a card joining a row, or the focused one growing its panel, repaints alone; the others only move. Measured: a held arrow
    along a row went from 39 to 7 frames over 34 ms on the throttled bench. */

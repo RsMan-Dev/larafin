@@ -84,8 +84,6 @@ menu:
   select: Zaznacz
   addToCollection: Dodaj do kolekcji
   addToPlaylist: Dodaj do playlisty
-  watchLater: "Obejrzyj później"
-  watchLaterList: "Obejrzyj później"
   addedTo: "Dodano do „{name}”"
   addFailed: Nie udało się dodać elementów.
   removeFromList: "Usuń z „{name}”"
@@ -114,6 +112,7 @@ menu:
   record: "Nagraj / zarządzaj nagrywaniem"
   refreshMetadata: Odśwież metadane
   removeFromPlaylist: Usuń z playlisty
+  expand: "Zastąp zawartością"
   moveTop: Przenieś na początek
   moveBottom: Przenieś na koniec
   removeFromCollection: Usuń z kolekcji
@@ -121,6 +120,7 @@ menu:
   viewArtist: Wyświetl wykonawcę
   viewLyrics: Wyświetl tekst piosenki
   playlistPublic: Publiczna playlista
+  contentsOnly: "Tylko zawartość"
   destination: Miejsce docelowe
   create: Utwórz
   newPlaylist: Nowa playlista

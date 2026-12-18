@@ -8,7 +8,6 @@ import { access } from './access';
 import { runCommand, type Outcome } from './actions';
 import { ADMIN, canPlaylist, getCommands, type Command, type MenuContext } from './commands';
 import { openLayer } from './host';
-import { watchLaterId } from './AddTo';
 import { Playlists_ofItem } from '../../../api/apis/Playlists';
 import { applyFilter, want } from '../../../extensions/slots';
 
@@ -85,8 +84,8 @@ async function memberships(item: Entry): Promise<NonNullable<MenuContext['member
 /** The one item context menu (cards, item page, lists): resolves once the chosen command has finished. */
 export async function openItemMenu(item: Entry, ctx: MenuContext = {}): Promise<Outcome> {
     // The extensions filtering this menu start on its first opening: their filters are in place before it reads them.
-    const [rights, memberOf, watchLater] = await Promise.all([access(), memberships(item), watchLaterId(), want('item.menu')]);
-    const full: MenuContext = { ...ctx, memberOf, watchLaterId: watchLater };
+    const [rights, memberOf] = await Promise.all([access(), memberships(item), want('item.menu')]);
+    const full: MenuContext = { ...ctx, memberOf };
     const commands = applyFilter('item.menu', getCommands(item, rights, { playerActive: !!player.state.itemId, canQueue: !!player.state.itemId, ...full }), { item, ctx: full });
     if (!commands.length) return 'none';
     const id = await openLayer<string | undefined>((done) => <Sheet item={item} commands={commands} onPick={done} />);

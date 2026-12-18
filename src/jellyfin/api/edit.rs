@@ -157,7 +157,7 @@ pub async fn update(Authenticated(user): Authenticated<User>, Params(id): Params
 }
 
 /// The items under `roots`, children and grandchildren alike, each once.
-async fn descendants(roots: Vec<Uuid>) -> laravel::Result<Vec<Uuid>> {
+pub(crate) async fn descendants(roots: Vec<Uuid>) -> laravel::Result<Vec<Uuid>> {
     let mut seen: std::collections::HashSet<Uuid> = roots.iter().copied().collect();
     let mut frontier = roots;
     let mut all = Vec::new();

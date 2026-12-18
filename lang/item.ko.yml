@@ -81,8 +81,6 @@ menu:
   select: 선택
   addToCollection: 컬렉션에 추가
   addToPlaylist: 재생목록에 추가
-  watchLater: "나중에 보기"
-  watchLaterList: "나중에 보기"
   addedTo: "“{name}”에 추가했습니다"
   addFailed: 추가하지 못했습니다.
   removeFromList: "“{name}”에서 제거"
@@ -108,6 +106,7 @@ menu:
   record: "녹화 / 녹화 관리"
   refreshMetadata: 메타데이터 새로고침
   removeFromPlaylist: 재생목록에서 제거
+  expand: "내용으로 바꾸기"
   moveTop: 맨 위로 이동
   moveBottom: 맨 아래로 이동
   removeFromCollection: 컬렉션에서 제거
@@ -115,6 +114,7 @@ menu:
   viewArtist: 아티스트 보기
   viewLyrics: 가사 보기
   playlistPublic: 공개 재생목록
+  contentsOnly: "내용만"
   destination: 대상
   create: 만들기
   newPlaylist: 새 재생목록

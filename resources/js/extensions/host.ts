@@ -12,6 +12,7 @@ import Dialog from '../components/molecules/Dialog';
 import Slot from './Slot';
 import { date, extensionTexts, type Params } from '../lib/i18n';
 import { addFilter, addSlot, isWanted, onWant, removeAll, want, type Filter, type Render } from './slots';
+import { onSocket } from '../player/bus';
 
 export type Client = { id: string; module: string | null; style: string | null; texts: string[]; strings: Record<string, unknown>; slots: string[]; settings: Record<string, unknown> };
 
@@ -80,13 +81,23 @@ function hostFor(id: string, settings: Record<string, unknown>, texts: { t: (key
         t: texts.t,
         /** A date in the user's language: `date(value, Intl options)`. */
         date,
+        /** Receives what its server sends with `host::notify`, while the extension runs; returns the unsubscribe. */
+        onMessage: (fn: (data: string) => void) => {
+            const off = onSocket('ExtensionMessage', (m: { Extension: string; Data: string }) => m.Extension === id && fn(m.Data));
+            listeners.set(id, [...(listeners.get(id) ?? []), off]);
+            return off;
+        },
     };
 }
+
+const listeners = new Map<string, (() => void)[]>();
 
 export type Host = ReturnType<typeof hostFor>;
 
 function unload(id: string) {
     removeAll(id);
+    listeners.get(id)?.forEach((off) => off());
+    listeners.delete(id);
     document.querySelector(`link[data-extension="${CSS.escape(id)}"]`)?.remove();
     loaded.delete(id);
     started.delete(id);

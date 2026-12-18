@@ -7,7 +7,7 @@ import { t } from '../../../lib/i18n';
 export default function Series(props: { item: Item }) {
     return (
         <>
-            <Shelf title={t('item.details.series.nextUp')} load={() => Shows_nextUp({ query: { seriesId: props.item.Id } })} shape="backdrop" />
+            <Shelf title={t('item.details.series.nextUp')} load={() => Shows_nextUp({ query: { seriesId: props.item.Id } })} />
             <Shelf title={t('item.details.series.seasons')}load={() => Shows_seasons({ path: { seriesId: props.item.Id } })} />
         </>
     );

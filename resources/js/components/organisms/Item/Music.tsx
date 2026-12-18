@@ -74,7 +74,7 @@ export function MoreFromArtist(props: { item: Entry }) {
             <Shelf
                 title={artist() ? t('item.details.music.appearsOn') : t('item.details.music.moreFrom', { name: owners()[0]?.Name ?? '' })}
                 load={() => Items_indexUsersByUserId({ path: { userId: userId() }, query: query() })}
-                shape="square"
+                family="wide"
             />
         )
     );

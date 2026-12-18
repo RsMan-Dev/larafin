@@ -20,3 +20,9 @@
 [data-shape] {
     width: var(--card-width);
 }
+/* A row's cards share its height (--row-h): a card is as wide as its ratio allows. Outside a row, the shape's own width. */
+[data-family='tall'] { --row-h: calc(var(--card-portrait) * 1.5); }
+[data-family='wide'] { --row-h: calc(var(--card-backdrop) * 0.5625); }
+.scroller > [data-shape='portrait'] { --card-width: calc(var(--row-h) * 2 / 3); }
+.scroller > [data-shape='backdrop'] { --card-width: calc(var(--row-h) * 16 / 9); }
+.scroller > [data-shape='square'] { --card-width: var(--row-h); }

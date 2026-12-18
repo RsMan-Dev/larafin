@@ -54,7 +54,6 @@ function Kind(props: { item: Entry }) {
             <Shelf
                 title={t('item.page.moreEpisodes')}
                 load={() => Shows_episodes({ path: { seriesId: media(props.item)?.SeriesId ?? '' }, query: { seasonId: media(props.item)?.SeasonId ?? '' } })}
-                shape="backdrop"
             />
         ),
         Person: () => <Related id={props.item.Id} by="PersonIds" />,
@@ -123,7 +122,7 @@ function Detail(props: { id: string; sent?: Sent }) {
                     <Cast title={t('item.page.guests')} people={(media(it())?.People ?? []).filter((p) => p.Type === 'GuestStar')} />
                     <Kind item={it()} />
                     {['MusicArtist', 'MusicAlbum', 'Audio'].includes(it().Type) && <MoreFromArtist item={it()} />}
-                    <Shelf title={t('item.page.similar')} load={() => calls.similar} shape={it().Type === 'Episode' ? 'backdrop' : it().Type.startsWith('Music') ? 'square' : 'portrait'} />
+                    <Shelf title={t('item.page.similar')} load={() => calls.similar} />
                     <Slot name="item.sections" ctx={it()} />
                 </>
             )}

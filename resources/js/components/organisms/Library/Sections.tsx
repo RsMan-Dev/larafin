@@ -9,12 +9,13 @@ import { isItem, type Entry } from '../../../lib/items';
 import Grid from '../../atoms/Grid';
 import Row from '../../molecules/Row';
 import { fail, list } from './state';
+import type { Family } from '../../../lib/shapes';
 import { date, t } from '../../../lib/i18n';
 
 type Props = { view: View };
 type Query = NonNullable<ItemsIndexUsersByUserIdData['query']>;
 
-const rowShape = (view: View) => (view.CollectionType === 'music' ? 'square' : 'portrait');
+const rowFamily = (view: View): Family => (view.CollectionType === 'music' ? 'wide' : 'tall');
 
 export function Suggestions(props: Props) {
     const [resume] = createResource(() =>
@@ -26,8 +27,8 @@ export function Suggestions(props: Props) {
 
     return (
         <>
-            <Row title={t('library.sections.resume')} items={resume() ?? []} shape="backdrop" />
-            <Row title={t('library.sections.latest')} items={latest() ?? []} shape={rowShape(props.view)} />
+            <Row title={t('library.sections.resume')} items={resume() ?? []} family="wide" />
+            <Row title={t('library.sections.latest')} items={latest() ?? []} family={rowFamily(props.view)} />
         </>
     );
 }
@@ -52,7 +53,7 @@ function GenreRow(props: Props & { genre: Entry; types?: string }) {
         ),
     );
 
-    return <Row title={props.genre.Name} href={`/web/items/${props.genre.Id}`} items={items() ?? []} shape={rowShape(props.view)} />;
+    return <Row title={props.genre.Name} href={`/web/items/${props.genre.Id}`} items={items() ?? []} family={rowFamily(props.view)} />;
 }
 
 export function Genres(props: Props & { types?: string }) {
@@ -132,7 +133,7 @@ function MusicRow(props: Props & { title: string; artists?: boolean; query: Quer
         return list(props.artists ? Browse_artists({ query }) : Items_indexUsersByUserId({ path: { userId: userId() }, query }));
     });
 
-    return <Row title={props.title} items={items() ?? []} shape="square" />;
+    return <Row title={props.title} items={items() ?? []} family="wide" />;
 }
 
 export function MusicSuggestions(props: Props) {

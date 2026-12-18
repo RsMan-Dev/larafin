@@ -75,7 +75,7 @@ export default function (host) {
 
     const shelf = (s) => {
         if (!kept.has(s.key))
-            kept.set(s.key, { key: `rec:${s.key}`, section: 'recommendations', view: () => createComponent(host.ui.Shelf, { title: titleOf(host, s.title), shape: 'portrait', load: () => ready.get(s.key) || Promise.resolve([]) }) });
+            kept.set(s.key, { key: `rec:${s.key}`, section: 'recommendations', view: () => createComponent(host.ui.Shelf, { title: titleOf(host, s.title), family: 'tall', load: () => ready.get(s.key) || Promise.resolve([]) }) });
         return kept.get(s.key);
     };
     // One button for the session: drawn again after each page, a new one would drop the remote's focus to the top of the page.

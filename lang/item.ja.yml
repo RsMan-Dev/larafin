@@ -81,8 +81,6 @@ menu:
   select: 選択
   addToCollection: コレクションに追加
   addToPlaylist: プレイリストに追加
-  watchLater: "後で見る"
-  watchLaterList: "後で見る"
   addedTo: "「{name}」に追加しました"
   addFailed: 追加に失敗しました。
   removeFromList: "「{name}」から削除"
@@ -108,6 +106,7 @@ menu:
   record: "録画 / 録画の管理"
   refreshMetadata: メタデータを更新
   removeFromPlaylist: プレイリストから削除
+  expand: "中身に置き換える"
   moveTop: 先頭へ移動
   moveBottom: 末尾へ移動
   removeFromCollection: コレクションから削除
@@ -115,6 +114,7 @@ menu:
   viewArtist: アーティストを表示
   viewLyrics: 歌詞を表示
   playlistPublic: 公開プレイリスト
+  contentsOnly: "中身のみ"
   destination: 移動先
   create: 作成
   newPlaylist: 新しいプレイリスト

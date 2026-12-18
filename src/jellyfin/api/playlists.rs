@@ -14,11 +14,12 @@ use crate::jellyfin::scoped::Scoped;
 use crate::jellyfin::item_attributes::ItemView;
 use crate::config::server::server_id;
 use crate::jellyfin::api::collections::Created;
+use crate::jellyfin::api::edit::descendants;
 use crate::jellyfin::api::users::target;
 use crate::jellyfin::api::listing::{self, Page};
 use crate::jellyfin::shape::Shape;
 use crate::jellyfin::resources::{csv_ids, parse_id};
-use crate::models::{Item, PlaylistEntry, PlaylistUser, User};
+use crate::models::{Genre, Item, PlaylistEntry, PlaylistUser, User};
 
 #[laravel::query]
 #[derive(schemars::JsonSchema)]
@@ -29,6 +30,7 @@ pub struct PlaylistQuery {
     ids: String,
     position: Option<i32>,
     user_id: Option<String>,
+    expand_folders: Option<bool>,
 }
 
 #[laravel::query]
@@ -266,11 +268,94 @@ pub async fn entries(Authenticated(me): Authenticated<User>, Params(id): Params<
     Ok(Scoped(view, Page { items, total_record_count, start_index, owner_id: None }))
 }
 
-/// `POST /playlists/{id}/items?ids=`: appends at the end.
+/// Tracks in Jellyfin's album order: album artist, album, then sort name.
+async fn by_album(tracks: Vec<Item>) -> laravel::Result<Vec<Item>> {
+    let albums: HashMap<Uuid, Item> = Item::query().filter(Item::id.is_in(tracks.iter().filter_map(|t| t.parent_id).collect::<Vec<_>>())).get().await?.into_iter().map(|a| (a.id, a)).collect();
+    let key = |t: &Item| {
+        let album = t.parent_id.and_then(|p| albums.get(&p));
+        let artist = album.and_then(|a| a.album_artist_list.as_deref().or(a.artists.as_deref()).and_then(|v| v.first()).cloned());
+        (artist.unwrap_or_default(), album.map(|a| a.name.clone()).unwrap_or_default(), t.sort_name.clone())
+    };
+    let mut tracks = tracks;
+    tracks.sort_by_cached_key(key);
+    Ok(tracks)
+}
+
+/// The media a folder plays, in Jellyfin's order, that `user` may see; a folder is never its own content.
+async fn folder_contents(user: &User, folder: &Item) -> laravel::Result<Vec<Item>> {
+    let visible = access::visible(user).await?;
+    let found: Vec<Item> = match folder.kind.as_str() {
+        "MusicArtist" => {
+            let tracks = Item::query().filter(Item::kind.eq("Audio") & Item::artists.json_contains(folder.name.as_str()) & visible).get().await?;
+            return by_album(tracks).await;
+        }
+        "MusicGenre" => {
+            let tracks = Item::query().filter(Item::kind.eq("Audio") & Item::genres.exists_where(Genre::name.eq(folder.name.as_str())) & visible).get().await?;
+            return by_album(tracks).await;
+        }
+        "BoxSet" => {
+            let members: Vec<Uuid> = db::table("collection_item").filter(db::col("collection_id").eq(folder.id)).pluck(db::col("item_id")).await?;
+            let mut roots = descendants(members.clone()).await?;
+            roots.extend(members);
+            Item::query().filter(Item::id.is_in(roots) & visible).get().await?
+        }
+        _ => Item::query().filter(Item::id.is_in(descendants(vec![folder.id]).await?) & visible).get().await?,
+    };
+    let mut media: Vec<Item> = found.into_iter().filter(|i| matches!(i.media_type(), "Audio" | "Video")).collect();
+    media.sort_by(|a, b| (a.parent_index_number, a.index_number, &a.sort_name, a.id).cmp(&(b.parent_index_number, b.index_number, &b.sort_name, b.id)));
+    Ok(media)
+}
+
+/// What a playlist takes for these ids, in order: a folder gives its contents, anything else itself; only what `user` sees.
+pub async fn playable_contents(user: &User, ids: Vec<Uuid>) -> laravel::Result<Vec<Uuid>> {
+    let items: Vec<Item> = Item::query().filter(Item::id.is_in(&ids) & access::visible(user).await?).get().await?;
+    let mut out = Vec::new();
+    for id in ids {
+        let Some(item) = items.iter().find(|i| i.id == id) else { continue };
+        if crate::jellyfin::api::listing::leaf(item) {
+            out.push(id);
+        } else {
+            out.extend(folder_contents(user, item).await?.iter().map(|i| i.id));
+        }
+    }
+    Ok(out)
+}
+
+/// `POST /playlists/{id}/items?ids=`: appends at the end; `expandFolders` adds the contents of folders instead.
 pub async fn add(Authenticated(me): Authenticated<User>, Params(id): Params<String>, Query(query): Query<PlaylistQuery>) -> laravel::Result<NoContent> {
     let user = target(&me, query.user_id.as_deref()).await?;
     let list = editable(&user, &id).await?;
-    append(&user, &list, csv_ids(&query.ids), query.position).await?;
+    let mut ids = csv_ids(&query.ids);
+    if query.expand_folders.unwrap_or(false) {
+        ids = playable_contents(&user, ids).await?;
+    }
+    append(&user, &list, ids, query.position).await?;
+    Ok(NoContent)
+}
+
+/// `POST /playlists/{id}/items/{entry_id}/expand`: the entry becomes its contents, in place; nothing changes without any.
+pub async fn expand(Authenticated(me): Authenticated<User>, Params((id, entry_id)): Params<(String, String)>, Query(query): Query<EntryQuery>) -> laravel::Result<NoContent> {
+    let user = target(&me, query.user_id.as_deref()).await?;
+    let list = editable(&user, &id).await?;
+    let entry_id = parse_id(&entry_id).or_abort(404)?;
+    let entries = ordered(&list).await?;
+    let entry = entries.iter().find(|e| e.id == entry_id).or_abort(404)?;
+    let (at, item) = (entry.position, entry.item_id);
+    let contents = playable_contents(&user, vec![item]).await?;
+    if contents.is_empty() || contents == [item] {
+        return Ok(NoContent);
+    }
+    let n = contents.len() as i32;
+    db::transaction(async |_| {
+        PlaylistEntry::query().filter(PlaylistEntry::id.eq(entry_id)).delete().await?;
+        PlaylistEntry::query().filter(PlaylistEntry::playlist_id.eq(list.id) & PlaylistEntry::position.ge(at + 1)).increment(PlaylistEntry::position, n - 1).await?;
+        let rows = contents.iter().enumerate().map(|(offset, id)| row!(PlaylistEntry { playlist_id: list.id, item_id: *id, position: at + offset as i32 }));
+        PlaylistEntry::insert(rows).await?;
+        Item::refresh_members(vec![list.id]).await?;
+        Item::reindex_after_commit(contents.iter().copied().chain([item]).collect()).await?;
+        Ok(())
+    })
+    .await?;
     Ok(NoContent)
 }
 

@@ -1,14 +1,16 @@
 import { createResource } from 'solid-js';
 import type { CardShape } from '../../types';
 import type { Entry } from '../../lib/items';
+import type { Family } from '../../lib/shapes';
 import Grid from '../atoms/Grid';
 import Row from './Row';
 
-/** A row or a grid fed by one API call; renders nothing when empty. */
+/** A row or a grid fed by one API call; renders nothing when empty. `shape` is the grid's; a row takes its items' family. */
 export default function Shelf(props: {
     title: string;
     load: () => Promise<Entry[] | { Items: Entry[] }>;
     shape?: CardShape;
+    family?: Family;
     grid?: boolean;
 }) {
     const [res] = createResource(() => props.load().then((r) => ('Items' in r ? r.Items : r), () => []));
@@ -21,6 +23,6 @@ export default function Shelf(props: {
                 </section>
             )
         ) : (
-            <Row title={props.title} items={res() ?? []} shape={props.shape} />
+            <Row title={props.title} items={res() ?? []} family={props.family} />
         )}</>;
 }

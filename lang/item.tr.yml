@@ -82,8 +82,6 @@ menu:
   select: Seç
   addToCollection: Koleksiyona ekle
   addToPlaylist: Çalma listesine ekle
-  watchLater: "Daha sonra izle"
-  watchLaterList: "Daha sonra izle"
   addedTo: "“{name}” listesine eklendi"
   addFailed: Ekleme başarısız oldu.
   removeFromList: "“{name}” listesinden kaldır"
@@ -110,6 +108,7 @@ menu:
   record: "Kaydet / kaydı yönet"
   refreshMetadata: Meta verileri yenile
   removeFromPlaylist: Çalma listesinden çıkar
+  expand: "İçeriğiyle değiştir"
   moveTop: En üste taşı
   moveBottom: En alta taşı
   removeFromCollection: Koleksiyondan çıkar
@@ -117,6 +116,7 @@ menu:
   viewArtist: Sanatçıyı göster
   viewLyrics: Şarkı sözlerini göster
   playlistPublic: Genel çalma listesi
+  contentsOnly: "Yalnızca içerik"
   destination: Hedef
   create: Oluştur
   newPlaylist: Yeni çalma listesi

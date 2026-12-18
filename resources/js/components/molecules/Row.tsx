@@ -1,7 +1,7 @@
 import { Link } from '../../lib/inertia';
 import { For, Show, createEffect, createSignal, on, onCleanup } from 'solid-js';
 import type { JSX } from 'solid-js';
-import type { CardShape } from '../../types';
+import { familyOf, type Family } from '../../lib/shapes';
 import type { MenuContext } from '../organisms/ItemMenu/commands';
 import type { Entry } from '../../lib/items';
 import Card from './Card';
@@ -27,12 +27,13 @@ export default function Row(props: {
     title: string;
     href?: string;
     items: Entry[];
-    shape?: CardShape;
+    family?: Family;
     card?: (item: Entry) => JSX.Element;
     menu?: MenuContext;
     ref?: (el: HTMLElement) => void;
 }) {
     let box!: HTMLDivElement;
+    const family = () => props.family ?? familyOf(props.items);
     let frame = 0;
     const [atStart, setAtStart] = createSignal(true);
     const [atEnd, setAtEnd] = createSignal(true);
@@ -189,12 +190,13 @@ export default function Row(props: {
                         if (!frame) frame = requestAnimationFrame(update);
                     }}
                     // While cards (or skeletons) are still joining, the row keeps a full row's height: growing, it would shift and re-raster the page below.
-                    data-filling={shown() < Math.min(want(), props.items.length) || (props.card && props.shape) ? (props.shape ?? 'cards') : undefined}
+                    data-family={family()}
+                    data-filling={shown() < Math.min(want(), props.items.length) || props.card ? family() : undefined}
                     // On TV glide.ts eases the scroll: snapping would pull every step back onto a card.
                     class={`scroller rail ${isTv() ? '' : 'snap-x snap-proximity [&>*]:snap-start'}`}
                 >
                     <For each={props.items.slice(0, shown())}>
-                        {(item) => (props.card ? props.card(item) : <Card item={item} shape={props.shape} menu={props.menu} />)}
+                        {(item) => (props.card ? props.card(item) : <Card item={item} family={family()} menu={props.menu} />)}
                     </For>
                 </div>
             </section>

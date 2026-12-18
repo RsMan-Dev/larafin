@@ -364,6 +364,7 @@ pub fn routes(route: &mut Router) {
         route.delete("/Playlists/{playlistId}/Items", api(playlists::remove));
         route.get("/Playlists/{playlistId}/Items", api(playlists::entries));
         route.post("/Playlists/{playlistId}/Items/{itemId}/Move/{newIndex}", api(playlists::move_item));
+        route.post("/Playlists/{playlistId}/Items/{entryId}/Expand", api(playlists::expand));
         route.get("/Playlists/{playlistId}/Users", api(playlists::users));
         route.get("/Playlists/{playlistId}/Users/{userId}", api(playlists::user));
         route.post("/Playlists/{playlistId}/Users/{userId}", api(playlists::share_with));

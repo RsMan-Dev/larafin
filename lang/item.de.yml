@@ -82,8 +82,6 @@ menu:
   select: Auswählen
   addToCollection: Zu Sammlung hinzufügen
   addToPlaylist: Zu Wiedergabeliste hinzufügen
-  watchLater: "Später ansehen"
-  watchLaterList: "Später ansehen"
   addedTo: "Zu „{name}“ hinzugefügt"
   addFailed: Das Hinzufügen ist fehlgeschlagen.
   removeFromList: "Aus „{name}“ entfernen"
@@ -110,6 +108,7 @@ menu:
   record: "Aufnehmen / Aufnahme verwalten"
   refreshMetadata: Metadaten aktualisieren
   removeFromPlaylist: Aus Wiedergabeliste entfernen
+  expand: "Durch Inhalt ersetzen"
   moveTop: Nach oben setzen
   moveBottom: Ans Ende setzen
   removeFromCollection: Aus Sammlung entfernen
@@ -117,6 +116,7 @@ menu:
   viewArtist: Künstler anzeigen
   viewLyrics: Liedtexte anzeigen
   playlistPublic: Öffentliche Wiedergabeliste
+  contentsOnly: "Nur Inhalt"
   destination: Ziel
   create: Erstellen
   newPlaylist: Neue Wiedergabeliste

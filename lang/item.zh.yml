@@ -81,8 +81,6 @@ menu:
   select: 选择
   addToCollection: 添加到合集
   addToPlaylist: 添加到播放列表
-  watchLater: "稍后观看"
-  watchLaterList: "稍后观看"
   addedTo: "已添加到“{name}”"
   addFailed: 添加失败。
   removeFromList: "从“{name}”中移除"
@@ -108,6 +106,7 @@ menu:
   record: "录制 / 管理录制"
   refreshMetadata: 刷新元数据
   removeFromPlaylist: 从播放列表移除
+  expand: "替换为其内容"
   moveTop: 移到顶部
   moveBottom: 移到底部
   removeFromCollection: 从合集移除
@@ -115,6 +114,7 @@ menu:
   viewArtist: 查看艺术家
   viewLyrics: 查看歌词
   playlistPublic: 公开播放列表
+  contentsOnly: "仅内容"
   destination: 目标
   create: 创建
   newPlaylist: 新建播放列表

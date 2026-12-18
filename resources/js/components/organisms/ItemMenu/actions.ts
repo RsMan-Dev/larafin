@@ -4,7 +4,7 @@ import { downloadUrl, isItem, toggleFavorite, togglePlayed } from '../../../lib/
 import type { Entry } from '../../../lib/items';
 import { openEditor, type EditorKind } from '../Editors';
 import { player } from '../../../player/controller';
-import { addToCollection, addToPlaylist, watchLater } from './AddTo';
+import { addToCollection, addToPlaylist } from './AddTo';
 import type { MenuContext } from './commands';
 import { deleteItem } from './Delete';
 import { showMediaInfo } from './MediaInfo';
@@ -16,7 +16,7 @@ import { descendantIds, instantMix, playItem, shuffle } from '../Item/playback';
 import { refreshItem } from './Refresh';
 import { Collections_remove } from '../../../api/apis/Collections';
 import { Items_index } from '../../../api/apis/Items';
-import { Playlists_entries, Playlists_moveItem, Playlists_remove } from '../../../api/apis/Playlists';
+import { Playlists_entries, Playlists_expand, Playlists_moveItem, Playlists_remove } from '../../../api/apis/Playlists';
 
 /** What the host should do afterwards: nothing, reload the item, or drop it from its list. */
 export type Outcome = 'none' | 'changed' | 'removed';
@@ -55,7 +55,6 @@ function download(id: string) {
 /** Runs one menu command on an item. */
 export async function runCommand(id: string, item: Entry, ctx: MenuContext): Promise<Outcome> {
     const ids = () => ('IsFolder' in item && item.IsFolder ? descendantIds(item, 'SortName') : Promise.resolve([item.Id]));
-    if (id === 'removefromwatchlater' && ctx.watchLaterId) return removeFrom(ctx.watchLaterId, ctx);
     if (id.startsWith('removefrom:')) return removeFrom(id.slice('removefrom:'.length), ctx);
     if (EDITORS[id]) return changed(await openEditor(EDITORS[id], item));
     switch (id) {
@@ -93,8 +92,6 @@ export async function runCommand(id: string, item: Entry, ctx: MenuContext): Pro
             return ctx.onRecord?.(), 'none';
         case 'addtocollection':
             return changed(await addToCollection([item]));
-        case 'watchlater':
-            return await watchLater(item), 'none';
         case 'addtoplaylist':
             return changed(await addToPlaylist([item]));
         case 'editplaylist':
@@ -119,6 +116,15 @@ export async function runCommand(id: string, item: Entry, ctx: MenuContext): Pro
             if (!('PlaylistItemId' in item)) return 'none';
             await Playlists_remove({ path: { playlistId: ctx.playlistId ?? '' }, query: { entryIds: item.PlaylistItemId } });
             return 'removed';
+        case 'expand':
+            if (!('PlaylistItemId' in item)) return 'none';
+            try {
+                await Playlists_expand({ path: { playlistId: ctx.playlistId ?? '', entryId: item.PlaylistItemId } });
+                return 'changed';
+            } catch {
+                toast(t('item.menu.addFailed'), 'error');
+                return 'none';
+            }
         case 'movetop':
         case 'movebottom': {
             if (!('PlaylistItemId' in item)) return 'none';
