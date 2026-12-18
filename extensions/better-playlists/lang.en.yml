@@ -1,5 +1,11 @@
 tab: "Rows"
 empty: "No playlist yet"
+watchLater: "Watch later"
+listenLater: "Listen later"
+addWatch: "Watch later"
+addListen: "Listen later"
+added: "Added to “{name}”"
+failed: "The action failed."
 manifest:
   name: "Better playlists"
   description: "Shows playlists as home-style rows, one per playlist, with Remove from playlist in each card's menu; the original tab stays alongside."

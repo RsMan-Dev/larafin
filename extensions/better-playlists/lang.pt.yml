@@ -1,5 +1,11 @@
 tab: "Linhas"
 empty: "Ainda não há playlists"
+watchLater: "Ver mais tarde"
+listenLater: "Ouvir mais tarde"
+addWatch: "Ver mais tarde"
+addListen: "Ouvir mais tarde"
+added: "Adicionado a «{name}»"
+failed: "A ação falhou."
 manifest:
   name: "Playlists melhoradas"
   description: "Mostra as playlists como linhas no estilo da página inicial, uma por playlist, com «Remover da playlist» no menu de cada cartão; a aba original continua ao lado."

@@ -1,5 +1,11 @@
 tab: "Rzędy"
 empty: "Brak playlist"
+watchLater: "Obejrzyj później"
+listenLater: "Posłuchaj później"
+addWatch: "Obejrzyj później"
+addListen: "Posłuchaj później"
+added: "Dodano do „{name}”"
+failed: "Nie udało się wykonać operacji."
 manifest:
   name: "Lepsze playlisty"
   description: "Pokazuje playlisty jako rzędy w stylu strony głównej, po jednym na playlistę, z „Usuń z playlisty” w menu każdej karty; oryginalna zakładka zostaje obok."

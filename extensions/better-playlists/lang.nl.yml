@@ -1,5 +1,11 @@
 tab: "Rijen"
 empty: "Nog geen afspeellijst"
+watchLater: "Later bekijken"
+listenLater: "Later beluisteren"
+addWatch: "Later bekijken"
+addListen: "Later beluisteren"
+added: "Toegevoegd aan «{name}»"
+failed: "De actie is mislukt."
 manifest:
   name: "Betere afspeellijsten"
   description: "Toont afspeellijsten als rijen zoals de startpagina, één per afspeellijst, met „Verwijderen uit afspeellijst” in het menu van elke kaart; het oorspronkelijke tabblad blijft ernaast."

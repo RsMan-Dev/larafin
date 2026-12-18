@@ -1,5 +1,11 @@
 tab: "横排"
 empty: "暂无播放列表"
+watchLater: "稍后观看"
+listenLater: "稍后收听"
+addWatch: "稍后观看"
+addListen: "稍后收听"
+added: "已添加到“{name}”"
+failed: "操作失败。"
 manifest:
   name: "增强播放列表"
   description: "以首页风格的横排展示播放列表，每个列表一排，并在每张卡片的菜单中提供“从播放列表中移除”；原有标签页保留在旁边。"

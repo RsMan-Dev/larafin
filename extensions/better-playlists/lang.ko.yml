@@ -1,5 +1,11 @@
 tab: "행"
 empty: "아직 재생목록이 없습니다"
+watchLater: "나중에 볼 항목"
+listenLater: "나중에 들을 항목"
+addWatch: "나중에 보기"
+addListen: "나중에 듣기"
+added: "“{name}”에 추가됨"
+failed: "작업에 실패했습니다."
 manifest:
   name: "향상된 재생목록"
   description: "재생목록을 홈 화면 같은 행으로 하나씩 보여주며, 각 카드의 메뉴에 「재생목록에서 제거」를 추가합니다. 원래 탭도 옆에 남습니다."

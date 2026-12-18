@@ -1,5 +1,11 @@
 tab: "棚"
 empty: "プレイリストはまだありません"
+watchLater: "後で見る"
+listenLater: "後で聴く"
+addWatch: "後で見る"
+addListen: "後で聴く"
+added: "「{name}」に追加しました"
+failed: "操作に失敗しました。"
 manifest:
   name: "改良版プレイリスト"
   description: "プレイリストをホーム画面風の棚として一つずつ表示し、各カードのメニューに「プレイリストから削除」を追加します。元のタブも並んで残ります。"

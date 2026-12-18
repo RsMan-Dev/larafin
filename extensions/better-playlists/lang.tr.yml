@@ -1,5 +1,11 @@
 tab: "Satırlar"
 empty: "Henüz oynatma listesi yok"
+watchLater: "Daha sonra izle"
+listenLater: "Daha sonra dinle"
+addWatch: "Daha sonra izle"
+addListen: "Daha sonra dinle"
+added: "«{name}» listesine eklendi"
+failed: "İşlem başarısız oldu."
 manifest:
   name: "Gelişmiş oynatma listeleri"
   description: "Oynatma listelerini ana sayfa tarzı satırlar olarak, her liste için bir satır, her kartın menüsünde «Listeden kaldır» ile gösterir; özgün sekme yanda kalır."

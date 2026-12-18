@@ -1,5 +1,11 @@
 tab: "Rangées"
 empty: "Aucune playlist pour le moment"
+watchLater: "À regarder plus tard"
+listenLater: "À écouter plus tard"
+addWatch: "À regarder plus tard"
+addListen: "À écouter plus tard"
+added: "Ajouté à « {name} »"
+failed: "L’action a échoué."
 manifest:
   name: "Playlists améliorées"
   description: "Affiche les playlists en rangées façon accueil, une par playlist, avec « Retirer de la playlist » dans le menu de chaque carte ; l’onglet d’origine reste à côté."

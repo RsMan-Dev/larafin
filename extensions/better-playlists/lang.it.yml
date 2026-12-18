@@ -1,5 +1,11 @@
 tab: "Righe"
 empty: "Nessuna playlist per ora"
+watchLater: "Guarda più tardi"
+listenLater: "Ascolta più tardi"
+addWatch: "Guarda più tardi"
+addListen: "Ascolta più tardi"
+added: "Aggiunto a «{name}»"
+failed: "Operazione non riuscita."
 manifest:
   name: "Playlist migliorate"
   description: "Mostra le playlist come righe in stile home, una per playlist, con «Rimuovi dalla playlist» nel menu di ogni scheda; la scheda originale resta accanto."

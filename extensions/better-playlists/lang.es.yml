@@ -1,5 +1,11 @@
 tab: "Filas"
 empty: "Aún no hay listas de reproducción"
+watchLater: "Ver más tarde"
+listenLater: "Escuchar más tarde"
+addWatch: "Ver más tarde"
+addListen: "Escuchar más tarde"
+added: "Añadido a «{name}»"
+failed: "La acción ha fallado."
 manifest:
   name: "Mejores listas de reproducción"
   description: "Muestra las listas de reproducción en filas como la página de inicio, una por lista, con «Quitar de la lista» en el menú de cada tarjeta; la pestaña original sigue al lado."

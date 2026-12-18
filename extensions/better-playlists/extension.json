@@ -3,7 +3,9 @@
     "name": "Better playlists",
     "version": "1.0.0",
     "api": 1,
-    "slots": ["library.tabs", "library.pane"],
-    "permissions": ["api"],
-    "description": "Shows the Playlists page as home-style rows, one per playlist, with Remove from playlist in each card's menu; the original tab stays alongside."
+    "slots": ["library.tabs", "library.pane", "item.menu"],
+    "permissions": ["api", "admin"],
+    "hooks": ["routes", "events"],
+    "events": ["user-data-saved"],
+    "description": "Keeps two playlists per user, Watch later and Listen later, and takes out the items the user has played. Also shows the Playlists page as home-style rows, with Remove from playlist in each card's menu; the original tab stays alongside."
 }
