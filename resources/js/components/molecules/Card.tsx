@@ -73,7 +73,8 @@ export default function Card(props: {
         void loadItemMenu(),
         void Items_showForUser({ path: { userId: userId(), itemId: props.item.Id } })
             .catch(() => props.item)
-            .then((item) => openItemMenu(item, menu()))
+            // The fresh item has no playlist entry: keep the card's, so the menu can remove or expand it.
+            .then((item) => openItemMenu('PlaylistItemId' in props.item ? ({ ...item, PlaylistItemId: props.item.PlaylistItemId } as Entry) : item, menu()))
             .then((outcome) => {
                 if (outcome === 'removed') setGone(true);
                 else if (outcome === 'changed') props.menu?.refresh?.();

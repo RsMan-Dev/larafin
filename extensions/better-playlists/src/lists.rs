@@ -51,9 +51,10 @@ fn add(request: &Request, user: &str, kind: Kind) -> Response {
     }
 }
 
-/// The watch-later playlist the core kept, stored as the user's list when it still exists.
+/// The watch-later playlist the core kept, else a playlist of the user's named as the list: stored as the user's list.
 fn adopt(user: &str, kind: Kind) -> Option<String> {
-    let id = matches!(kind, Kind::Watch).then(|| jellyfin::legacy(user)).flatten()?;
+    let legacy = matches!(kind, Kind::Watch).then(|| jellyfin::legacy(user)).flatten();
+    let id = legacy.or_else(|| jellyfin::named(user, &t(kind.title(), &[])))?;
     jellyfin::playlist(user, &id).ok().flatten()?;
     store::set(user, kind, &id);
     Some(id)

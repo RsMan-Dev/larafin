@@ -94,6 +94,19 @@ pub fn legacy(user: &str) -> Option<String> {
     display.custom_prefs.get("watchLaterPlaylist").cloned().flatten().filter(|id| is_id(id))
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct Named {
+    id: String,
+    name: String,
+}
+
+/// The id of the user's playlist named exactly `name`, the oldest first.
+pub fn named(user: &str, name: &str) -> Option<String> {
+    let page: Page<Named> = get(&format!("/Items?IncludeItemTypes=Playlist&Recursive=true&SortBy=DateCreated&userId={user}")).ok()?;
+    page.items.into_iter().find(|p| p.name == name).map(|p| p.id).filter(|id| is_id(id))
+}
+
 pub fn add(user: &str, playlist: &str, items: &[String]) -> Result<(), String> {
     ok(send("POST", &format!("/Playlists/{playlist}/Items?ids={}&userId={user}", items.join(",")))?)
 }
