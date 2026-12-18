@@ -28,6 +28,7 @@ export default function (host) {
                 return host.fetch('/lists/' + kind + '/items?ids=' + item.Id, { method: 'POST' }).then(json).then(function (d) {
                     known[kind] = d.id;
                     host.toast(host.t('added', { name: d.name }));
+                    if (refresh) refresh();
                     return 'changed';
                 }).catch(function () {
                     host.toast(host.t('failed'), 'error');
