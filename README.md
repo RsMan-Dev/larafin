@@ -717,7 +717,7 @@ cp .env.example .env                     # then set APP_KEY
 ./target/release/larafin queue:work --queue=high,default      # second terminal
 ```
 
-Releases ship binaries for Linux, macOS (x86_64, arm64) and Windows x86_64.
+Releases ship binaries for Linux and macOS (x86_64, arm64). The server relies on Unix process signals and file modes: on Windows, run the Docker image.
 
 ## Contributing
 
