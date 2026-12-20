@@ -413,6 +413,16 @@ pub fn touch(session: &str) {
     }
 }
 
+/// Whether a run of `session` encodes below real time: its playback falls behind for the encoder, not for the link.
+pub fn encoding_behind(session: &str) -> bool {
+    JOBS.lock().unwrap().values().any(|job| {
+        job.owner.session.as_deref() == Some(session)
+            && !job.paused.load(Relaxed)
+            && job.ended().is_none()
+            && job.rate.lock().unwrap().speed(true).is_some_and(|speed| speed < 1.0)
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::Owner;

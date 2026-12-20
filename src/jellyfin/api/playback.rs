@@ -15,6 +15,7 @@ use serde::Serialize;
 use crate::config::transcoding::Transcoding;
 use crate::hls;
 use crate::hls::job;
+use crate::hls::network;
 use crate::jellyfin::api::dashboard::{PlayState, QueueItem};
 use crate::jellyfin::api::remote::{self, Playing};
 use crate::jellyfin::auth;
@@ -150,7 +151,7 @@ pub async fn info_for(item: Option<Item>, user: User, choice: StreamChoice, inpu
     if !item.has_media_sources() {
         return Err(laravel::abort(400));
     }
-    let (body, request) = input.into_parts();
+    let (mut body, request) = input.into_parts();
     let play_session_id = laravel::str::random(32);
     // As Jellyfin's MediaInfoHelper: no sources, and NotAllowed, for a user without playback.
     if !user.policy.as_ref().is_none_or(|p| p.enable_media_playback) {
@@ -171,6 +172,11 @@ pub async fn info_for(item: Option<Item>, user: User, choice: StreamChoice, inpu
     // Jellyfin: the body's DeviceProfile, else the one the device registered with its capabilities.
     let registered: Option<super::dashboard::Capabilities> = laravel::cache::get(&remote::key(auth::session(&request).await?.id, "capabilities")).await?;
     let profile = body.device_profile.clone().or_else(|| registered?.device_profile.and_then(|p| serde_json::from_value(p).ok()));
+    // A device whose playback stalled gets the bitrate its link carried (`network`): the file plays as stored only if it fits.
+    let asked_max = body.max_streaming_bitrate.or(choice.max_streaming_bitrate).or(profile.as_ref().and_then(|p| p.max_streaming_bitrate));
+    if network::cap(&device_id).is_some() {
+        body.max_streaming_bitrate = network::capped(&device_id, asked_max);
+    }
     let mut sources = Vec::new();
     // The user's data and the parent are the same for every version: asked once.
     let tracks = crate::jellyfin::tracks::Context::of(&item, &user).await?;
@@ -188,6 +194,11 @@ pub async fn info_for(item: Option<Item>, user: User, choice: StreamChoice, inpu
             };
             sources.push(permitted(source, &user, item.media_type() == "Audio"));
         }
+    }
+    // What the stream will run at, which a stall of the device is measured against.
+    let max = body.max_streaming_bitrate.or(asked_max);
+    if let Some(source) = sources.first() {
+        network::started(&device_id, source.bitrate.map(|b| max.map_or(b, |m| b.min(m))));
     }
     Ok(Json(PlaybackInfo { media_sources: sources, play_session_id, error_code: None }))
 }
@@ -541,6 +552,10 @@ pub async fn progress(Authenticated(user): Authenticated<User>, input: ValidRequ
         job::touch(session);
     }
     let item = save(&user, &report, Event::Progress).await?;
+    if let Ok(device) = auth::device(&request).await {
+        let behind = report.play_session_id.as_deref().is_some_and(job::encoding_behind);
+        network::report(&device.device_id, report.position_ticks, report.is_paused, behind);
+    }
     calls::dispatch(EventKind::PlaybackProgress, Some(user.id), Some(item.id), report.position_ticks);
     calls::dispatch(EventKind::UserDataSaved, Some(user.id), Some(item.id), "PlaybackProgress");
     store_playing(&request, &item, report.state(), report.now_playing_queue.unwrap_or_default(), report.playlist_item_id).await?;
@@ -555,6 +570,9 @@ pub async fn stopped(Authenticated(user): Authenticated<User>, input: ValidReque
     let item = save(&user, &input, Event::Stop).await?;
     calls::dispatch(EventKind::PlaybackStop, Some(user.id), Some(item.id), input.position_ticks);
     calls::dispatch(EventKind::UserDataSaved, Some(user.id), Some(item.id), "PlaybackFinished");
+    if let Ok(device) = auth::device(input.request()).await {
+        network::stopped(&device.device_id);
+    }
     forget_playing(input.request()).await?;
     log(&user, &item, input.request(), true).await?;
     Ok(NoContent)

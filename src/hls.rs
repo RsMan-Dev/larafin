@@ -20,6 +20,7 @@ mod cues;
 mod hardware;
 pub mod job;
 mod master;
+pub mod network;
 mod segment;
 mod speed;
 mod subtitles;
@@ -174,8 +175,32 @@ struct Cut {
     lead: f64,
 }
 
-/// Jellyfin's `CanStreamCopyVideo` and `CanStreamCopyAudio`, then the encoder settings of `EncodingHelper`.
+/// `planned`, a transcode lowered to the device's network cap (`network`): the lower bitrate sizes the picture down with
+/// it, the least visible loss first. A copy keeps its plan, its playlist is cut on the file's key frames, and so does an
+/// fMP4 transcode, its header fixes the resolution: both take the cap at their next PlaybackInfo.
 fn plan(item: &Item, o: &Output, options: &hardware::Options) -> Plan {
+    let plan = planned(item, o, options);
+    let Some((device, cap)) = o.device_id.as_deref().and_then(|d| Some((d, network::cap(d)?))) else {
+        return plan;
+    };
+    let has_video = item.media_data().is_some_and(|m| m.streams.iter().any(|s| s.kind == "Video"));
+    if plan.copy_video || plan.fmp4 || !has_video {
+        return plan;
+    }
+    let video_cap = (cap - plan.audio_param).max(cap / 2);
+    if plan.video_bitrate.is_some_and(|v| v <= video_cap) {
+        return plan;
+    }
+    let lowered = Output { video_bit_rate: Some(o.video_bit_rate.map_or(video_cap, |v| v.min(video_cap))), ..o.clone() };
+    let plan = planned(item, &lowered, options);
+    if let Some(rate) = plan.video_bitrate {
+        network::rate_changed(device, rate + plan.audio_param);
+    }
+    plan
+}
+
+/// Jellyfin's `CanStreamCopyVideo` and `CanStreamCopyAudio`, then the encoder settings of `EncodingHelper`.
+fn planned(item: &Item, o: &Output, options: &hardware::Options) -> Plan {
     let media = item.media_data();
     let streams = media.map_or(&[][..], |m| m.streams.as_slice());
     let find = |kind: &str, index: Option<i64>| {
