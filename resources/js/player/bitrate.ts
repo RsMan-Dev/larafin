@@ -13,7 +13,8 @@ const PROBES: [number, number][] = [
     [1000000, 20000000],
     [3000000, Infinity],
 ];
-let running = false;
+// The measure in flight, shared by every caller until it ends.
+let pending: Promise<number> | undefined;
 
 const probe = async (size: number): Promise<number> => {
     // Chrome 61 WebViews have no AbortController: the timeout still ends the test, the download runs on unseen.
@@ -47,18 +48,29 @@ const run = async (): Promise<number> => {
     return last === undefined ? FALLBACK : Math.round(last * 0.7);
 };
 
+/** The bandwidth measured within the hour, from localStorage. */
+const fresh = (): number | undefined => {
+    const cached = JSON.parse(localStorage.getItem(KEY) ?? 'null') as { value: number; at: number } | null;
+    return cached && Date.now() - cached.at < HOUR ? cached.value : undefined;
+};
+
+/** The bandwidth: the fresh one kept, else a measure (shared with one already running). Resolves, never rejects. */
+export function measured(): Promise<number> {
+    const value = fresh();
+    if (value !== undefined) {
+        setBandwidth(value);
+        return Promise.resolve(value);
+    }
+    pending ??= run().then((done) => {
+        pending = undefined;
+        localStorage.setItem(KEY, JSON.stringify({ value: done, at: Date.now() }));
+        setBandwidth(done);
+        return done;
+    });
+    return pending;
+}
+
 /** Measures the bandwidth once an hour; a fresh measure is kept in localStorage. */
 export function measure(): void {
-    const cached = JSON.parse(localStorage.getItem(KEY) ?? 'null') as { value: number; at: number } | null;
-    if (cached && Date.now() - cached.at < HOUR) {
-        setBandwidth(cached.value);
-        return;
-    }
-    if (running) return;
-    running = true;
-    void run().then((value) => {
-        running = false;
-        localStorage.setItem(KEY, JSON.stringify({ value, at: Date.now() }));
-        setBandwidth(value);
-    });
+    void measured();
 }

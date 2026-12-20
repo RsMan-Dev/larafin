@@ -4,6 +4,13 @@ import { Playback_stopped } from '../api/apis/Playback';
 import { Userdata_played } from '../api/apis/Userdata';
 import { userId } from '../lib/api';
 import { router } from '../lib/inertia';
+import { bandwidth, measured } from '../player/bitrate';
+import { maxBitrate } from '../player/prefs';
+
+// How long a launch waits for the bandwidth test; the app's player then starts on the default cap.
+const MEASURE_WAIT = 6000;
+// The cap the app's player used before it took the user's choice and the measured bandwidth.
+const NO_CAP = 120e6;
 
 // Imported by the components that show play links: the click hands the player its tracks and queue.
 
@@ -155,6 +162,19 @@ const seriesQueue = async (id: string): Promise<string[]> => {
     return list?.Items.map((i) => i.Id) ?? [];
 };
 
+// The bandwidth the launch goes by: the measured one, or the test's answer within the wait (undefined when it is slower).
+const launchBandwidth = (): Promise<number | undefined> => {
+    const known = bandwidth();
+    if (known !== undefined) return Promise.resolve(known);
+    return new Promise((resolve) => {
+        const timer = setTimeout(() => resolve(undefined), MEASURE_WAIT);
+        void measured().then((value) => {
+            clearTimeout(timer);
+            resolve(value);
+        });
+    });
+};
+
 /** Every video launch goes through here: the app's ExoPlayer takes it when the app enables it, true then. */
 export const nativePlay = (ids: string[], startPositionTicks = 0, tracks: Tracks = {}, startIndex = 0): boolean => {
     // the app's external player (VLC, MX Player…) wins, as in jellyfin-web where its plugin comes first
@@ -163,11 +183,20 @@ export const nativePlay = (ids: string[], startPositionTicks = 0, tracks: Tracks
         window.ExternalPlayer.initPlayer(JSON.stringify({ ids: [ids[startIndex]], startPositionTicks, ...tracks }));
         return true;
     }
-    if (!window.NativePlayer?.isEnabled()) return false;
-    window.NativePlayer.loadPlayer(
-        JSON.stringify({ ids, startIndex, startPositionTicks, ...tracks }),
-        JSON.stringify({ maxStreamingBitrateLocal: 120e6, maxStreamingBitrateRemote: 120e6 }),
-    );
+    const player = window.NativePlayer;
+    if (!player?.isEnabled()) return false;
+    // The app picks the cap by where the server is: the user's choice on a LAN, else the same limit as the web player.
+    void launchBandwidth().then((bps) => {
+        const choice = maxBitrate();
+        const remote = Math.round(Math.min(choice > 0 ? choice : Infinity, bps ?? Infinity));
+        player.loadPlayer(
+            JSON.stringify({ ids, startIndex, startPositionTicks, ...tracks }),
+            JSON.stringify({
+                maxStreamingBitrateLocal: choice > 0 ? choice : NO_CAP,
+                maxStreamingBitrateRemote: Number.isFinite(remote) ? remote : NO_CAP,
+            }),
+        );
+    });
     return true;
 };
 
