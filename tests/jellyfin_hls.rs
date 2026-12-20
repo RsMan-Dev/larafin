@@ -588,11 +588,11 @@ async fn a_cached_segment_larger_than_eight_mebibytes_is_served_again(_app: Appl
     let big = vec![7u8; 9 * 1024 * 1024];
     local
         .put(
-            &format!("hls-cache/{}/audio-{}s/0.aac", item.simple(), app::hls::SEGMENT_SECONDS),
+            &format!("hls-cache/{}/audio-{}s-0c-384000b-0hz/0.aac", item.simple(), app::hls::SEGMENT_SECONDS),
             big.clone(),
         )
         .await?;
-    let served = app::hls::audio_segment("ffmpeg", std::path::Path::new("/nonexistent"), item, 0, "aac").await?;
+    let served = app::hls::audio_segment("ffmpeg", std::path::Path::new("/nonexistent"), item, 0, "aac", &Default::default()).await?;
     assert_eq!(served.len(), big.len());
     Ok(())
 }

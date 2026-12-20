@@ -341,7 +341,7 @@ pub(crate) fn direct_playable(profile: Option<&DeviceProfile>, item: &Item) -> b
 
 /// The output of a request as the caller's session shapes it: its device, no transcoding for a user whose policy
 /// forbids it, and the remote bitrate limit.
-async fn shaped(request: &Request, user: &User, mut output: hls::Output) -> laravel::Result<hls::Output> {
+pub(crate) async fn shaped(request: &Request, user: &User, mut output: hls::Output) -> laravel::Result<hls::Output> {
     if let Ok(device) = auth::session(request).await {
         output.device_id = Some(device.device_id);
     }

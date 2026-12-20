@@ -26,7 +26,7 @@ mod subtitles;
 mod turn;
 mod vtt;
 
-pub use audio::{audio_segment, encode_audio};
+pub use audio::{Options as AudioOptions, audio_segment, encode_audio};
 pub use master::master_playlist;
 pub use segment::{progressive, segment};
 pub(crate) use subtitles::Gone;

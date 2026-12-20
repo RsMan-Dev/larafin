@@ -7,7 +7,8 @@ use laravel::storage;
 
 use crate::config::transcoding::Transcoding;
 use crate::hls;
-use crate::jellyfin::api::playback::direct_playable;
+use crate::jellyfin::api::playback::{direct_playable, shaped};
+use crate::jellyfin::auth;
 use crate::jellyfin::device_profile::{self as dp, DeviceProfile, DirectPlayProfile};
 use crate::jellyfin::stream_decision::{HLS_AUDIO_MP4, HLS_AUDIO_TS};
 use crate::jellyfin::{media, resources};
@@ -37,15 +38,26 @@ pub async fn universal(Authenticated(user): Authenticated<User>, Params(id): Par
     if !item.has_media_sources() {
         return Err(laravel::abort(400));
     }
-    if as_stored(&item, &q) {
-        return file_response(&item).map(Into::into);
+    if let Some(output) = as_stored(&item, &q) {
+        // Under HLS the file is served as it is; a direct stream into another container is a copy into it.
+        if q.transcoding_protocol == "hls" || output.eq_ignore_ascii_case(container(&item)) {
+            return file_response(&item, mime(&output)).map(Into::into);
+        }
+        let options = hls::AudioOptions { copy: true, ..input_options(&item) };
+        let bytes = hls::encode_audio(&transcoding.ffmpeg, &item.local_path()?, &output, None, &options).await?;
+        return Ok(bytes.with_header("content-type", mime(&output)).into());
     }
     if q.transcoding_protocol == "hls" {
-        let query = request.uri().query().unwrap_or_default();
-        return Ok(Redirect::to(format!("/audio/{id}/main.m3u8?{query}")).into_response().into());
+        // As Jellyfin: the audio master playlist, whose variant is `main.m3u8` with the same query.
+        let output = shaped(&request, &user, hls::Output { max_audio_channels: q.max_audio_channels, audio_sample_rate: q.max_audio_sample_rate, audio_bit_rate: q.max_streaming_bitrate, ..Default::default() }).await?;
+        let token = auth::token(&request, false).unwrap_or_default();
+        let remote = !crate::jellyfin::access::local(request.ip()).await?;
+        let body = hls::master_playlist(&item, &output, request.uri().query().unwrap_or_default(), &token, &resources::culture(&request).await?, remote).await?;
+        return Ok(body.with_header("content-type", "application/vnd.apple.mpegurl").into());
     }
     let format = q.transcoding_container.as_deref().unwrap_or("mp3");
-    let bytes = hls::encode_audio(&transcoding.ffmpeg, &item.local_path()?, format, None).await?;
+    let options = hls::AudioOptions { max_channels: q.max_audio_channels, bit_rate: q.max_streaming_bitrate, sample_rate: q.max_audio_sample_rate, ..input_options(&item) };
+    let bytes = hls::encode_audio(&transcoding.ffmpeg, &item.local_path()?, format, None, &options).await?;
     Ok(bytes.with_header("content-type", mime(format)).into())
 }
 
@@ -74,10 +86,10 @@ async fn as_container(user: &User, id: &str, asked: Option<&str>, is_static: boo
     match asked {
         // shortcut: only the container is honoured, not the codec, bit rate or channel options of AudioHelper; upgrade: port AudioHelper's decision.
         Some(wanted) if !is_static && !listed(wanted, container(&item), item.codec("Audio")) => {
-            let bytes = hls::encode_audio(ffmpeg, &item.local_path()?, wanted, None).await?;
+            let bytes = hls::encode_audio(ffmpeg, &item.local_path()?, wanted, None, &input_options(&item)).await?;
             Ok(bytes.with_header("content-type", mime(wanted)).into())
         }
-        _ => file_response(&item).map(Into::into),
+        _ => file_response(&item, mime(container(&item))).map(Into::into),
     }
 }
 
@@ -99,17 +111,23 @@ pub async fn legacy_segment(Authenticated(user): Authenticated<User>, Params((id
 async fn part(user: &User, id: &str, n: &str, format: &str, ffmpeg: &str) -> laravel::Result<Response> {
     let n: u32 = n.parse().ok().or_abort(404)?;
     let item = playable(user, resources::parse_id(id).or_abort(404)?).await?;
-    Ok(hls::audio_segment(ffmpeg, &item.local_path()?, item.id, n, format).await?.with_header("content-type", mime(format)))
+    Ok(hls::audio_segment(ffmpeg, &item.local_path()?, item.id, n, format, &input_options(&item)).await?.with_header("content-type", mime(format)))
+}
+
+/// The options every transcode of the item shares: its first audio stream's channels, which the channel and bit rate limits follow.
+fn input_options(item: &Item) -> hls::AudioOptions {
+    let input_channels = item.media_data().and_then(|m| m.streams.iter().find(|s| s.kind == "Audio")).and_then(|s| s.channels);
+    hls::AudioOptions { input_channels, ..Default::default() }
 }
 
 /// Jellyfin's universal decision for the file as stored: a direct play (container and codec listed, the limits met), or
 /// a direct stream (only the codec listed, and under HLS a codec its segments carry). Over the bit rate limit, nothing is stored as is.
-fn as_stored(item: &Item, q: &Universal) -> bool {
-    let Some(media) = item.media_data() else { return false };
+fn as_stored(item: &Item, q: &Universal) -> Option<String> {
+    let media = item.media_data()?;
     // Jellyfin's default MaxStreamingBitrate is 8 Mbit/s, and a bit rate unknown counts as 40 Mbit/s.
     let max = q.max_streaming_bitrate.unwrap_or(8_000_000);
     if max > 0 && resources::container_bitrate(item, media).unwrap_or(40_000_000) > max {
-        return false;
+        return None;
     }
     let profile = DeviceProfile { direct_play_profiles: Some(direct_play_profiles(&q.container)), ..Default::default() };
     let container = media.container.as_deref().unwrap_or_default();
@@ -120,22 +138,21 @@ fn as_stored(item: &Item, q: &Universal) -> bool {
         let limited = dp::contains_container(Some(&q.container), Some(container)) && audio.is_some_and(|a| {
             over(q.max_audio_channels, a.channels) || over(q.max_audio_sample_rate, a.sample_rate) || over(q.max_audio_bit_depth, a.bit_depth)
         });
-        return !limited;
+        return (!limited).then(|| container.to_owned());
     }
-    let Some(codec) = audio.and_then(|a| a.codec.as_deref()) else { return false };
+    let codec = audio.and_then(|a| a.codec.as_deref())?;
     let same = |value: &Option<String>| value.as_deref().is_some_and(|v| v.eq_ignore_ascii_case(codec));
-    let Some(streamed) = profile.direct_play_profiles.iter().flatten().find(|p| p.kind == "Audio" && !p.supports_container(Some(container)) && (same(&p.audio_codec) || same(&p.container))) else {
-        return false;
-    };
+    let streamed = profile.direct_play_profiles.iter().flatten().find(|p| p.kind == "Audio" && !p.supports_container(Some(container)) && (same(&p.audio_codec) || same(&p.container)))?;
     if q.transcoding_protocol != "hls" {
-        return true;
+        return Some(streamed.container.clone().unwrap_or_else(|| container.to_owned()));
     }
     // Under HLS the remux is `ts`, or `mp4` when the profile or the query asks for it, and each carries its own codecs.
     let remux = match streamed.container.as_deref() {
         Some(c @ ("ts" | "mp4")) => c,
         _ => q.transcoding_container.as_deref().unwrap_or("ts"),
     };
-    if remux == "mp4" { HLS_AUDIO_MP4.contains(&codec) } else { HLS_AUDIO_TS.contains(&codec) }
+    let codecs: &[&str] = if remux == "mp4" { &HLS_AUDIO_MP4 } else { &HLS_AUDIO_TS };
+    codecs.contains(&codec).then(|| remux.to_owned())
 }
 
 /// The query's `Container` entries as Jellyfin's direct play profiles: `container|codec,codec`.
@@ -163,9 +180,9 @@ fn listed(entry: &str, container: &str, codec: &str) -> bool {
     }
 }
 
-fn file_response(item: &Item) -> laravel::Result<Response> {
+fn file_response(item: &Item, content_type: &str) -> laravel::Result<Response> {
     let path = item.path.as_deref().or_abort(404)?;
-    Ok(storage::disk("media")?.response(path)?.content_type(mime(container(item))).into_response())
+    Ok(storage::disk("media")?.response(path)?.content_type(content_type).into_response())
 }
 
 /// The content type of a container, or of the segments (`ts`) and transcodes (`mp3`, `aac`, `opus`).
