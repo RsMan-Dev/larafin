@@ -2449,6 +2449,7 @@ dependencies = [
  "kamadak-exif",
  "larafin-macros",
  "laravel-rust",
+ "laravel-rust-core",
  "lettre",
  "levenshtein_automata",
  "md-5",

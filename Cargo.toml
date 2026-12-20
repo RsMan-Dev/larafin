@@ -16,6 +16,7 @@ name = "app"
 
 [dependencies]
 laravel-rust = { version = "0.3.0", features = ["database-sqlite", "database-postgres", "search"] }
+laravel_core = { package = "laravel-rust-core", version = "0.3.0" }
 schemars = { version = "1.2", default-features = false, features = ["std", "derive", "preserve_order", "raw_value", "uuid1"] }
 # remove with src/openapi when laravel-rust describes its routes itself.
 aide = { version = "=0.16.0-alpha.4", default-features = false, features = ["axum-json", "axum-query"] }

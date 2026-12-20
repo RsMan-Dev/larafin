@@ -11,7 +11,6 @@ use crate::openapi::UseApi;
 use crate::prelude::*;
 use laravel::validation::ValidRequest;
 use serde::Serialize;
-use sha2::{Digest, Sha256};
 
 use crate::config::transcoding::Transcoding;
 use crate::hls;
@@ -440,19 +439,12 @@ pub async fn live(Authenticated(user): Authenticated<User>, Params(id): Params<S
 
 /// The name of a film's legacy playlist: an HMAC of the item, the user it was issued to and the play session under the
 /// application key, so only a playlist this server gave out names one. Segments check it instead of authenticating.
+fn legacy_key() -> laravel::Result<String> {
+    laravel::config().app.key.clone().or_abort(500)
+}
+
 fn legacy_id(item: &str, user: &str, play_session: &str) -> laravel::Result<String> {
-    // shortcut: HMAC-SHA256 (RFC 2104) written here, as the framework's crypt::hmac isn't re-exported; the item and user ids are fixed-length, so the parts can't shift.
-    let key = laravel::config().app.key.clone().or_abort(500)?;
-    let mut block = [0u8; 64];
-    if key.len() > block.len() {
-        block[..32].copy_from_slice(&Sha256::digest(&key));
-    } else {
-        block[..key.len()].copy_from_slice(key.as_bytes());
-    }
-    let ipad: Vec<u8> = block.iter().map(|b| b ^ 0x36).collect();
-    let opad: Vec<u8> = block.iter().map(|b| b ^ 0x5c).collect();
-    let inner = Sha256::new().chain_update(&ipad).chain_update(format!("{item}{user}{play_session}")).finalize();
-    Ok(hex::encode(Sha256::new().chain_update(&opad).chain_update(inner).finalize()))
+    Ok(laravel_core::crypt::hmac::sign(legacy_key()?.as_bytes(), [item, user, play_session]))
 }
 
 /// The user a legacy segment URL was issued to, so its limits are that user's.
@@ -472,8 +464,8 @@ pub async fn legacy_segment(Params((id, playlist, segment)): Params<(String, Str
     }
     let item_id = resources::parse_id(&id).or_abort(404)?;
     let owner_id = resources::parse_id(owner.user_id.as_deref().unwrap_or_default()).or_abort(404)?;
-    let issued = legacy_id(&item_id.simple().to_string(), &owner_id.simple().to_string(), output.play_session_id.as_deref().unwrap_or_default())?;
-    if playlist != issued {
+    let parts = [item_id.simple().to_string(), owner_id.simple().to_string(), output.play_session_id.clone().unwrap_or_default()];
+    if !laravel_core::crypt::hmac::verify(legacy_key()?.as_bytes(), &parts, &playlist) {
         return Err(laravel::abort(404));
     }
     let user = User::find(owner_id).await?.or_abort(404)?;
