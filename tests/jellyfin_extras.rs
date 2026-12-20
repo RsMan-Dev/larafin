@@ -34,7 +34,7 @@ async fn years_ancestors_rating_and_legacy_playing(app: Application) -> laravel:
     get(format!("/Items/{id}")).await.assert_ok().assert_json_path("Type", "Year").assert_json_path("Name", "1995");
     let ancestors = get(format!("/Items/{}/Ancestors", episode.id.simple())).await.assert_ok().json();
     let kinds: Vec<&str> = ancestors.as_array().unwrap().iter().map(|a| a["Type"].as_str().unwrap()).collect();
-    assert_eq!(kinds, ["Season", "Series", "CollectionFolder", "AggregateFolder"]);
+    assert_eq!(kinds, ["Season", "Series", "CollectionFolder", "UserRootFolder"]);
     let clock = get("/GetUtcTime".into()).await.assert_ok().json();
     assert!(clock["RequestReceptionTime"].as_str().unwrap().ends_with('Z'), "{clock}");
     assert!(clock["ResponseTransmissionTime"].as_str().unwrap().ends_with('Z'), "{clock}");
@@ -138,37 +138,42 @@ async fn theme_media_season_extras_and_renumbering(app: Application) -> laravel:
     let token = token(&app, &user).await;
     let get = |path: String| app.get(path).header("authorization", format!("MediaBrowser Token=\"{}\"", token));
 
-    // Theme songs belong to the series, sorted by name; an episode inherits them only when asked.
-    let songs = get(format!("/Items/{}/ThemeSongs", series.id.simple())).await.assert_ok().json();
-    let names: Vec<&str> = songs["Items"].as_array().unwrap().iter().map(|s| s["Name"].as_str().unwrap()).collect();
-    assert_eq!(names, ["Opening", "Theme Song"]);
-    assert_eq!((songs["Items"][1]["ExtraType"].as_str(), songs["Items"][1]["MediaType"].as_str()), (Some("ThemeSong"), Some("Audio")));
-    // As Jellyfin's sortBy and sortOrder: the names reversed.
-    let reversed = get(format!("/Items/{}/ThemeSongs?sortBy=Name&sortOrder=Descending", series.id.simple())).await.assert_ok().json();
-    assert_eq!(reversed["Items"].as_array().unwrap().iter().map(|s| s["Name"].as_str().unwrap()).collect::<Vec<_>>(), ["Theme Song", "Opening"]);
-    get(format!("/Items/{}/ThemeSongs", episode.id.simple())).await.assert_ok()
-        .assert_json_path("TotalRecordCount", 0).assert_json_path("OwnerId", episode.id.simple().to_string());
-    get(format!("/Items/{}/ThemeSongs?inheritFromParent=true", episode.id.simple())).await.assert_ok()
-        .assert_json_path("TotalRecordCount", 2).assert_json_path("OwnerId", series.id.simple().to_string());
-    get(format!("/Items/{}/ThemeSongs?inheritFromParent=true", movie.id.simple())).await.assert_ok()
-        .assert_json_path("TotalRecordCount", 0).assert_json_path("OwnerId", "f27caa37e5142225cceded48f6553502");
-    get(format!("/Items/{}/ThemeMedia", series.id.simple())).await.assert_ok()
-        .assert_json_path("ThemeVideosResult.Items.0.ExtraType", "ThemeVideo").assert_json_path("ThemeSongsResult.TotalRecordCount", 2)
-        .assert_json_path("SoundtrackSongsResult.OwnerId", "00000000000000000000000000000000");
+    // Boxed: the requests' futures stay out of the test's frame while the scans run, under the 2 MiB test thread stack.
+    Box::pin(async {
+        // Theme songs belong to the series, sorted by name; an episode inherits them only when asked.
+        let songs = get(format!("/Items/{}/ThemeSongs", series.id.simple())).await.assert_ok().json();
+        let names: Vec<&str> = songs["Items"].as_array().unwrap().iter().map(|s| s["Name"].as_str().unwrap()).collect();
+        assert_eq!(names, ["Opening", "Theme Song"]);
+        assert_eq!((songs["Items"][1]["ExtraType"].as_str(), songs["Items"][1]["MediaType"].as_str()), (Some("ThemeSong"), Some("Audio")));
+        // As Jellyfin's sortBy and sortOrder: the names reversed.
+        let reversed = get(format!("/Items/{}/ThemeSongs?sortBy=Name&sortOrder=Descending", series.id.simple())).await.assert_ok().json();
+        assert_eq!(reversed["Items"].as_array().unwrap().iter().map(|s| s["Name"].as_str().unwrap()).collect::<Vec<_>>(), ["Theme Song", "Opening"]);
+        get(format!("/Items/{}/ThemeSongs", episode.id.simple())).await.assert_ok()
+            .assert_json_path("TotalRecordCount", 0).assert_json_path("OwnerId", episode.id.simple().to_string());
+        get(format!("/Items/{}/ThemeSongs?inheritFromParent=true", episode.id.simple())).await.assert_ok()
+            .assert_json_path("TotalRecordCount", 2).assert_json_path("OwnerId", series.id.simple().to_string());
+        get(format!("/Items/{}/ThemeSongs?inheritFromParent=true", movie.id.simple())).await.assert_ok()
+            .assert_json_path("TotalRecordCount", 0).assert_json_path("OwnerId", "f27caa37e5142225cceded48f6553502");
+        get(format!("/Items/{}/ThemeMedia", series.id.simple())).await.assert_ok()
+            .assert_json_path("ThemeVideosResult.Items.0.ExtraType", "ThemeVideo").assert_json_path("ThemeSongsResult.TotalRecordCount", 2)
+            .assert_json_path("SoundtrackSongsResult.OwnerId", "00000000000000000000000000000000");
 
-    // Season extras go to the season, never the episode; a sample loses its suffix.
-    let mut owned: Vec<String> = Item::query().filter(Item::owner_id.eq(season.id)).get().await?.into_iter().map(|i| i.name).collect();
-    owned.sort();
-    assert_eq!(owned, ["Show S01E01", "making"]);
-    assert_eq!(Item::query().filter(Item::owner_id.eq(episode.id)).count().await?, 0);
+        // Season extras go to the season, never the episode; a sample loses its suffix.
+        let mut owned: Vec<String> = Item::query().filter(Item::owner_id.eq(season.id)).get().await?.into_iter().map(|i| i.name).collect();
+        owned.sort();
+        assert_eq!(owned, ["Show S01E01", "making"]);
+        assert_eq!(Item::query().filter(Item::owner_id.eq(episode.id)).count().await?, 0);
 
-    // As Jellyfin's SeasonResolver: a season folder of extras is an empty season owning them; an extras folder is none.
-    let seasons = get(format!("/Shows/{}/Seasons?Fields=ChildCount", series.id.simple())).await.assert_ok().json();
-    let listed: Vec<(&str, i64)> = seasons["Items"].as_array().unwrap().iter().map(|s| (s["Name"].as_str().unwrap(), s["ChildCount"].as_i64().unwrap())).collect();
-    assert_eq!(listed, [("Season 1", 1), ("Season 2", 0)]);
-    let second = Item::query().filter(Item::kind.eq("Season") & Item::index_number.eq(2)).first_or_fail().await?;
-    assert_eq!(Item::query().filter(Item::owner_id.eq(second.id)).first_or_fail().await?.name, "bonus");
-    assert_eq!(Item::query().filter(Item::owner_id.eq(series.id) & Item::name.eq("blooper")).count().await?, 1);
+        // As Jellyfin's SeasonResolver: a season folder of extras is an empty season owning them; an extras folder is none.
+        let seasons = get(format!("/Shows/{}/Seasons?Fields=ChildCount", series.id.simple())).await.assert_ok().json();
+        let listed: Vec<(&str, i64)> = seasons["Items"].as_array().unwrap().iter().map(|s| (s["Name"].as_str().unwrap(), s["ChildCount"].as_i64().unwrap())).collect();
+        assert_eq!(listed, [("Season 1", 1), ("Season 2", 0)]);
+        let second = Item::query().filter(Item::kind.eq("Season") & Item::index_number.eq(2)).first_or_fail().await?;
+        assert_eq!(Item::query().filter(Item::owner_id.eq(second.id)).first_or_fail().await?.name, "bonus");
+        assert_eq!(Item::query().filter(Item::owner_id.eq(series.id) & Item::name.eq("blooper")).count().await?, 1);
+        laravel::Result::<()>::Ok(())
+    })
+    .await?;
     std::fs::remove_dir_all(themes_root().join("tv/Show/Season 2"))?;
     app::scan::scan(&shows, "/nonexistent/ffprobe").await?;
     assert_eq!(Item::query().filter(Item::kind.eq("Season")).count().await?, 1);

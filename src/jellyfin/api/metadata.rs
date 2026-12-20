@@ -315,7 +315,7 @@ pub(crate) async fn refresh_person(person: &mut Person, tmdb: &Tmdb) -> laravel:
     let now = laravel::now().timestamp();
     let complete = person.overview.as_deref().is_some_and(|o| !o.trim().is_empty()) && person.images.is_some();
     let stale = person.date_last_refreshed.is_none_or(|at| now.as_second() - at.as_second() > 3 * 86_400);
-    if tmdb.key.is_none() || complete || !stale {
+    if tmdb.key.is_empty() || complete || !stale {
         return Ok(());
     }
     let id = match person.provider_ids.as_ref().and_then(|p| p.get("Tmdb")).filter(|i| !i.is_empty()) {

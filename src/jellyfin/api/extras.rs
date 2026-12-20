@@ -162,18 +162,8 @@ pub async fn ancestors(Authenticated(me): Authenticated<User>, Query(choice): Qu
             let children = Item::query().filter(Item::library_id.eq(library.id) & Item::parent_id.is_null() & Item::owner_id.is_null()).count().await?;
             out.push(Ancestor::Folder(Box::new(items::view(&library, children as i64, server_id()))));
         }
-    out.push(Ancestor::Folder(Box::new(aggregate_folder(server_id()).await?)));
+    out.push(Ancestor::Folder(Box::new(root_folder(&user, server_id()).await?)));
     Ok(Scoped(view, out))
-}
-
-/// Jellyfin's root AggregateFolder, the last ancestor of a library. Its id is derived from the server's root path, which
-/// this server does not have, so it is the hash of the kind.
-async fn aggregate_folder(server_id: &str) -> laravel::Result<View> {
-    let created = Library::query().order_by(Library::created_at).first().await?.map(|l| l.created_at.to_string()).unwrap_or_default();
-    let libraries = Library::query().count().await?;
-    let mut root = items::folder(auth::hash("AggregateFolder")[..32].to_owned(), "Root", "AggregateFolder", None, created, libraries as i64, server_id);
-    root.parent_id = Some(None);
-    Ok(root)
 }
 
 /// `GET /items/{id}/download`: the stored file as an attachment, for users allowed to download.

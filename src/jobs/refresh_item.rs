@@ -36,18 +36,19 @@ pub struct RefreshItem {
 
 #[job(timeout = 30.minutes())]
 impl RefreshItem {
+    // The provider, scan and save futures are boxed: inline, they made this job's future about 230 KB.
     async fn handle(self, transcoding: Section<Transcoding>, tmdb: Section<Tmdb>, server: Section<Server>) -> laravel::Result<()> {
         if self.replace_all_metadata {
             clear_tags_and_studios(self.item_id).await?;
         }
         if self.replace_all_metadata
-            && let Err(e) = identify(self.item_id, &tmdb, &server, self.replace_all_images).await {
+            && let Err(e) = Box::pin(identify(self.item_id, &tmdb, &server, self.replace_all_images)).await {
                 tracing::warn!(item = %self.item_id, error = ?e, "TMDB refresh failed");
             }
         if (self.replace_all_metadata || self.full_refresh)
             && let Some(item) = Item::find(self.item_id).await?.filter(|i| matches!(i.kind.as_str(), "MusicArtist" | "MusicAlbum")) {
                 let language = metadata::language(&server).await?;
-                if let Err(e) = music_providers::refresh(item, &language, self.replace_all_metadata, self.replace_all_images).await {
+                if let Err(e) = Box::pin(music_providers::refresh(item, &language, self.replace_all_metadata, self.replace_all_images)).await {
                     tracing::warn!(item = %self.item_id, error = ?e, "music metadata refresh failed");
                 }
             }
@@ -80,13 +81,13 @@ impl RefreshItem {
                 size = size.zip(std::fs::metadata(&part).ok()).map(|(a, m)| a + m.len() as i64);
             }
             update!(item { runtime_seconds: runtime, size: size }).await?;
-            item.save_media(media).await?;
+            Box::pin(item.save_media(media)).await?;
             if self.regenerate_trickplay {
                 super::GenerateTrickplay { item_id: item.id }.dispatch().await?;
             }
         }
         Item::query().filter(Item::id.eq(self.item_id)).update().refreshed_at(Some(laravel::now().timestamp())).await?;
-        local_metadata::save(self.item_id).await;
+        Box::pin(local_metadata::save(self.item_id)).await;
         Ok(())
     }
 }
