@@ -857,7 +857,6 @@ pub async fn counts(Authenticated(me): Authenticated<User>, Query(choice): Query
         book_count: of("Book"),
         // Jellyfin sums every type, folders included: the user's library folders are items of their own.
         item_count: rows.iter().map(|r| r.total as u64).sum::<u64>() + libraries,
-        ..Default::default()
     }))
 }
 

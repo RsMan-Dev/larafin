@@ -261,32 +261,6 @@ fn stale_segments(requested: i64, segment_seconds: f64, keep_seconds: i64, exist
         .collect()
 }
 
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn stale_segments_keep_720_seconds_behind_the_asked_one() {
-        let existing: Vec<i64> = (-1..200).collect();
-        let stale = super::stale_segments(200, 6.0, 720, &existing);
-        assert_eq!(stale, (0..80).collect::<Vec<i64>>());
-        assert_eq!(super::stale_segments(200, 6.0, 0, &existing), stale);
-        assert!(super::stale_segments(10, 6.0, 720, &existing).is_empty());
-    }
-
-    #[test]
-    fn moof_splits_the_fmp4_header() {
-        let bytes = [
-            &[0, 0, 0, 8][..],
-            b"ftyp",
-            &[0, 0, 0, 8],
-            b"moov",
-            &[0, 0, 0, 8],
-            b"moof",
-        ]
-        .concat();
-        assert_eq!(super::moof(&bytes), Some(16));
-    }
-}
-
 /// The progressive transcode of `item` for `output`, written to the client as ffmpeg makes it: Jellyfin's answer to
 /// `/Videos/{id}/stream` without `Static`. `container` is `mp4`, `ts`, else Matroska.
 pub async fn progressive(transcoding: &Transcoding, item: &Item, output: &Output, container: &str) -> laravel::Result<Streamed> {
@@ -318,4 +292,30 @@ pub async fn progressive(transcoding: &Transcoding, item: &Item, output: &Output
         }
     };
     Ok(Streamed::new(chunks))
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn stale_segments_keep_720_seconds_behind_the_asked_one() {
+        let existing: Vec<i64> = (-1..200).collect();
+        let stale = super::stale_segments(200, 6.0, 720, &existing);
+        assert_eq!(stale, (0..80).collect::<Vec<i64>>());
+        assert_eq!(super::stale_segments(200, 6.0, 0, &existing), stale);
+        assert!(super::stale_segments(10, 6.0, 720, &existing).is_empty());
+    }
+
+    #[test]
+    fn moof_splits_the_fmp4_header() {
+        let bytes = [
+            &[0, 0, 0, 8][..],
+            b"ftyp",
+            &[0, 0, 0, 8],
+            b"moov",
+            &[0, 0, 0, 8],
+            b"moof",
+        ]
+        .concat();
+        assert_eq!(super::moof(&bytes), Some(16));
+    }
 }
