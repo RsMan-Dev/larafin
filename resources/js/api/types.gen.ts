@@ -344,21 +344,6 @@ export type UtcTime = {
     ResponseTransmissionTime: string;
 };
 
-export type StreamChoice = {
-    audioStreamIndex?: number | null;
-    subtitleStreamIndex?: number | null;
-    mediaSourceId?: string | null;
-    enableDirectPlay?: boolean | null;
-    enableDirectStream?: boolean | null;
-    enableTranscoding?: boolean | null;
-    maxStreamingBitrate?: number | null;
-};
-
-export type Stream = {
-    container?: string | null;
-    static?: boolean | null;
-};
-
 /**
  * What a Jellyfin HLS URL asks for, by Jellyfin's names; a missing `Allow*StreamCopy` allows the copy.
  */
@@ -409,6 +394,34 @@ export type Output = {
     'hevc-deinterlace'?: string | null;
     deInterlace?: boolean | null;
     /**
+     * The size asked for: the output keeps the source's aspect from the one side given, as Jellyfin's `DrawingUtils.Resize`.
+     */
+    width?: number | null;
+    height?: number | null;
+    /**
+     * A source deeper than this is encoded, not copied.
+     */
+    maxVideoBitDepth?: number | null;
+    enableMpegtsM2TsMode?: boolean | null;
+    /**
+     * The video stream asked for, by its index in the file; the first video stream when none is.
+     */
+    videoStreamIndex?: number | null;
+    /**
+     * Jellyfin refuses a dynamic segment that starts past zero; the playlist ignores it.
+     */
+    startTimeTicks?: number | null;
+    /**
+     * Jellyfin's RequireAvc, RequireNonAnamorphic and MaxRefFrames: a source failing one is encoded, not copied.
+     */
+    requireAvc?: boolean | null;
+    requireNonAnamorphic?: boolean | null;
+    maxRefFrames?: number | null;
+    /**
+     * Segments a live playlist waits for before it is answered.
+     */
+    minSegments?: number | null;
+    /**
      * The play session the URL names: its transcoded runs are kept and stopped by it.
      */
     playSessionId?: string | null;
@@ -416,6 +429,29 @@ export type Output = {
      * The device of the request's session, the other owner a run is stopped by.
      */
     deviceId?: string | null;
+};
+
+/**
+ * The user a legacy segment URL was issued to, so its limits are that user's.
+ */
+export type LegacyOwner = {
+    userId?: string | null;
+};
+
+export type StreamChoice = {
+    audioStreamIndex?: number | null;
+    subtitleStreamIndex?: number | null;
+    mediaSourceId?: string | null;
+    enableDirectPlay?: boolean | null;
+    enableDirectStream?: boolean | null;
+    enableTranscoding?: boolean | null;
+    maxStreamingBitrate?: number | null;
+    static?: boolean | null;
+};
+
+export type Stream = {
+    container?: string | null;
+    static?: boolean | null;
 };
 
 /**
@@ -1659,6 +1695,10 @@ export type CapabilitiesQuery = {
     supportsPersistentIdentifier?: boolean;
 };
 
+export type IdQuery = {
+    id?: string | null;
+};
+
 export type UserChoice = {
     userId?: string | null;
 };
@@ -1815,6 +1855,7 @@ export type ItemQuery = {
     sortOrder?: string | null;
     startIndex?: number;
     limit?: number | null;
+    excludeActiveSessions?: boolean | null;
     mediaTypes?: string | null;
     excludeItemTypes?: string | null;
     groupItems?: boolean;
@@ -1873,6 +1914,10 @@ export type Found = Item | Person | Named;
  * A model's columns, then its accessors marked `#[append]` that the view shows.
  */
 export type Person = BaseItem & {
+    /**
+     * The TMDB biography, shown on the person's detail (Jellyfin's Overview).
+     */
+    Overview?: string | null;
     ChildCount?: number | null;
     ProgramCount?: number | null;
     SeriesCount?: number | null;
@@ -1907,6 +1952,7 @@ export type Counts = {
     ArtistCount: number;
     ProgramCount: number;
     TrailerCount: number;
+    GameCount: number;
     SongCount: number;
     AlbumCount: number;
     MusicVideoCount: number;
@@ -2256,6 +2302,13 @@ export type SearchInfo = {
     AlbumArtists?: Array<RemoteSearchResult>;
 };
 
+/**
+ * `excludeArtistIds` of the similar items: the artists whose albums and tracks are left out.
+ */
+export type SimilarQuery = {
+    excludeArtistIds?: string | null;
+};
+
 export type Holding = {
     startIndex?: number;
     limit?: number | null;
@@ -2289,6 +2342,8 @@ export type EntryResource = Item & {
 
 export type ThemeQuery = {
     inheritFromParent?: boolean;
+    sortBy?: string | null;
+    sortOrder?: string | null;
 };
 
 export type ThemeMedia = {
@@ -2316,6 +2371,8 @@ export type SuggestionQuery = {
 export type GenreFilters = {
     Genres: Array<GenreRef>;
     Tags: Array<string>;
+    Years: Array<number>;
+    OfficialRatings: Array<string>;
     AudioLanguages: Array<LanguageRef>;
     SubtitleLanguages: Array<LanguageRef>;
 };
@@ -2345,6 +2402,9 @@ export type Playing = {
     subtitleStreamIndex?: number | null;
     mediaSourceId?: string | null;
     playMethod?: string | null;
+    playSessionId?: string | null;
+    liveStreamId?: string | null;
+    canSeek?: boolean;
     isPaused?: boolean;
     isMuted?: boolean;
     volumeLevel?: number | null;
@@ -2538,7 +2598,7 @@ export type LiveMediaStream = {
 };
 
 export type CloseStream = {
-    liveStreamId?: string;
+    liveStreamId: string;
 };
 
 /**
@@ -3053,16 +3113,17 @@ export type Universal = {
     container?: string;
     transcodingContainer?: string | null;
     transcodingProtocol?: string;
+    maxAudioChannels?: number | null;
+    maxAudioSampleRate?: number | null;
+    maxAudioBitDepth?: number | null;
+    maxStreamingBitrate?: number | null;
 };
 
 export type MasterSource = {
     mediaSourceId?: string | null;
 };
 
-/**
- * The session a client names in its queries: its device and its play session.
- */
-export type PlayQuery = {
+export type StopQuery = {
     deviceId?: string | null;
     playSessionId?: string | null;
 };
@@ -3098,15 +3159,14 @@ export type Source = {
     mediaSourceId?: string | null;
 };
 
-export type ViewingQuery = {
-    itemType?: string | null;
-    itemId?: string | null;
-    itemName?: string | null;
+export type ReportViewingQuery = {
+    sessionId?: string | null;
+    itemId: string;
 };
 
-export type PlayQuery2 = {
-    playCommand?: string;
-    itemIds?: string;
+export type PlayQuery = {
+    playCommand: string;
+    itemIds: string;
     startPositionTicks?: number | null;
     mediaSourceId?: string | null;
     audioStreamIndex?: number | null;
@@ -3129,6 +3189,12 @@ export type MessageInput = {
     Header?: string | null;
     Text: string;
     TimeoutMs?: number | null;
+};
+
+export type ViewingQuery = {
+    itemType: string;
+    itemId: string;
+    itemName: string;
 };
 
 export type GroupInfo = {
@@ -3189,11 +3255,17 @@ export type Report = {
     NowPlayingQueue?: Array<QueueItem> | null;
     PlaylistItemId?: string | null;
     PlaySessionId?: string | null;
+    Failed?: boolean;
+};
+
+export type PingQuery = {
+    playSessionId: string;
 };
 
 export type CollectionQuery = {
     name?: string | null;
     ids?: string;
+    isLocked?: boolean;
 };
 
 /**
@@ -3282,11 +3354,18 @@ export type RemoteLyrics = {
     Lyrics: Lyrics;
 };
 
+export type PlayedQuery = {
+    datePlayed?: string | null;
+};
+
 export type UserDataInput = {
     IsFavorite?: boolean | null;
     Played?: boolean | null;
     PlaybackPositionTicks?: number | null;
+    PlayCount?: number | null;
+    Likes?: boolean | null;
     Rating?: number | null;
+    LastPlayedDate?: string | null;
 };
 
 /**
@@ -3569,6 +3648,10 @@ export type PersonWritable = BaseItem & {
     ProviderIds?: {
         [key: string]: string;
     } | null;
+    /**
+     * The TMDB biography, shown on the person's detail (Jellyfin's Overview).
+     */
+    Overview?: string | null;
     ChildCount?: number | null;
     ProgramCount?: number | null;
     SeriesCount?: number | null;
@@ -5317,6 +5400,109 @@ export type ExtrasUtcTimeResponses = {
 
 export type ExtrasUtcTimeResponse = ExtrasUtcTimeResponses[keyof ExtrasUtcTimeResponses];
 
+export type PlaybackLegacySegmentData = {
+    body?: never;
+    path: {
+        itemId: string;
+        playlistId: string;
+        segment: string;
+    };
+    query?: {
+        audioStreamIndex?: number | null;
+        subtitleStreamIndex?: number | null;
+        subtitleMethod?: string | null;
+        videoCodec?: string | null;
+        audioCodec?: string | null;
+        allowVideoStreamCopy?: boolean | null;
+        allowAudioStreamCopy?: boolean | null;
+        audioChannels?: number | null;
+        maxAudioChannels?: number | null;
+        transcodingMaxAudioChannels?: number | null;
+        maxWidth?: number | null;
+        maxHeight?: number | null;
+        videoBitRate?: number | null;
+        audioBitRate?: number | null;
+        audioSampleRate?: number | null;
+        segmentContainer?: string | null;
+        segmentLength?: number | null;
+        maxFramerate?: number | null;
+        framerate?: number | null;
+        enableSubtitlesInManifest?: boolean | null;
+        enableAdaptiveBitrateStreaming?: boolean | null;
+        /**
+         * The ranges the client shows per codec ("SDR,HDR10,HLG"), as Jellyfin's clients name them; none sent allows every range.
+         */
+        'hevc-rangetype'?: string | null;
+        'av1-rangetype'?: string | null;
+        'vp9-rangetype'?: string | null;
+        /**
+         * The codec limits a device profile set (`h264-profile=high,main`, `hevc-level=153`): a source above them is encoded.
+         */
+        'h264-profile'?: string | null;
+        'hevc-profile'?: string | null;
+        'av1-profile'?: string | null;
+        'h264-level'?: string | null;
+        'hevc-level'?: string | null;
+        'av1-level'?: string | null;
+        'h264-videobitdepth'?: string | null;
+        'hevc-videobitdepth'?: string | null;
+        'av1-videobitdepth'?: string | null;
+        /**
+         * `{codec}-deinterlace=true`: the client shows no interlaced frames, such a source is encoded.
+         */
+        'h264-deinterlace'?: string | null;
+        'hevc-deinterlace'?: string | null;
+        deInterlace?: boolean | null;
+        /**
+         * The size asked for: the output keeps the source's aspect from the one side given, as Jellyfin's `DrawingUtils.Resize`.
+         */
+        width?: number | null;
+        height?: number | null;
+        /**
+         * A source deeper than this is encoded, not copied.
+         */
+        maxVideoBitDepth?: number | null;
+        enableMpegtsM2TsMode?: boolean | null;
+        /**
+         * The video stream asked for, by its index in the file; the first video stream when none is.
+         */
+        videoStreamIndex?: number | null;
+        /**
+         * Jellyfin refuses a dynamic segment that starts past zero; the playlist ignores it.
+         */
+        startTimeTicks?: number | null;
+        /**
+         * Jellyfin's RequireAvc, RequireNonAnamorphic and MaxRefFrames: a source failing one is encoded, not copied.
+         */
+        requireAvc?: boolean | null;
+        requireNonAnamorphic?: boolean | null;
+        maxRefFrames?: number | null;
+        /**
+         * Segments a live playlist waits for before it is answered.
+         */
+        minSegments?: number | null;
+        /**
+         * The play session the URL names: its transcoded runs are kept and stopped by it.
+         */
+        playSessionId?: string | null;
+        /**
+         * The device of the request's session, the other owner a run is stopped by.
+         */
+        deviceId?: string | null;
+        userId?: string | null;
+    };
+    url: '/Videos/{itemId}/hls/{playlistId}/{segment}';
+};
+
+export type PlaybackLegacySegmentResponses = {
+    /**
+     * Success
+     */
+    200: Blob | File;
+};
+
+export type PlaybackLegacySegmentResponse = PlaybackLegacySegmentResponses[keyof PlaybackLegacySegmentResponses];
+
 export type LiveTvStreamFileData = {
     body?: never;
     path: {
@@ -5358,6 +5544,86 @@ export type PlaybackStreamData = {
         enableDirectStream?: boolean | null;
         enableTranscoding?: boolean | null;
         maxStreamingBitrate?: number | null;
+        static?: boolean | null;
+        subtitleMethod?: string | null;
+        videoCodec?: string | null;
+        audioCodec?: string | null;
+        allowVideoStreamCopy?: boolean | null;
+        allowAudioStreamCopy?: boolean | null;
+        audioChannels?: number | null;
+        maxAudioChannels?: number | null;
+        transcodingMaxAudioChannels?: number | null;
+        maxWidth?: number | null;
+        maxHeight?: number | null;
+        videoBitRate?: number | null;
+        audioBitRate?: number | null;
+        audioSampleRate?: number | null;
+        segmentContainer?: string | null;
+        segmentLength?: number | null;
+        maxFramerate?: number | null;
+        framerate?: number | null;
+        enableSubtitlesInManifest?: boolean | null;
+        enableAdaptiveBitrateStreaming?: boolean | null;
+        /**
+         * The ranges the client shows per codec ("SDR,HDR10,HLG"), as Jellyfin's clients name them; none sent allows every range.
+         */
+        'hevc-rangetype'?: string | null;
+        'av1-rangetype'?: string | null;
+        'vp9-rangetype'?: string | null;
+        /**
+         * The codec limits a device profile set (`h264-profile=high,main`, `hevc-level=153`): a source above them is encoded.
+         */
+        'h264-profile'?: string | null;
+        'hevc-profile'?: string | null;
+        'av1-profile'?: string | null;
+        'h264-level'?: string | null;
+        'hevc-level'?: string | null;
+        'av1-level'?: string | null;
+        'h264-videobitdepth'?: string | null;
+        'hevc-videobitdepth'?: string | null;
+        'av1-videobitdepth'?: string | null;
+        /**
+         * `{codec}-deinterlace=true`: the client shows no interlaced frames, such a source is encoded.
+         */
+        'h264-deinterlace'?: string | null;
+        'hevc-deinterlace'?: string | null;
+        deInterlace?: boolean | null;
+        /**
+         * The size asked for: the output keeps the source's aspect from the one side given, as Jellyfin's `DrawingUtils.Resize`.
+         */
+        width?: number | null;
+        height?: number | null;
+        /**
+         * A source deeper than this is encoded, not copied.
+         */
+        maxVideoBitDepth?: number | null;
+        enableMpegtsM2TsMode?: boolean | null;
+        /**
+         * The video stream asked for, by its index in the file; the first video stream when none is.
+         */
+        videoStreamIndex?: number | null;
+        /**
+         * Jellyfin refuses a dynamic segment that starts past zero; the playlist ignores it.
+         */
+        startTimeTicks?: number | null;
+        /**
+         * Jellyfin's RequireAvc, RequireNonAnamorphic and MaxRefFrames: a source failing one is encoded, not copied.
+         */
+        requireAvc?: boolean | null;
+        requireNonAnamorphic?: boolean | null;
+        maxRefFrames?: number | null;
+        /**
+         * Segments a live playlist waits for before it is answered.
+         */
+        minSegments?: number | null;
+        /**
+         * The play session the URL names: its transcoded runs are kept and stopped by it.
+         */
+        playSessionId?: string | null;
+        /**
+         * The device of the request's session, the other owner a run is stopped by.
+         */
+        deviceId?: string | null;
     };
     url: '/Videos/{itemId}/stream';
 };
@@ -5385,6 +5651,86 @@ export type PlaybackStreamAsData = {
         enableDirectStream?: boolean | null;
         enableTranscoding?: boolean | null;
         maxStreamingBitrate?: number | null;
+        static?: boolean | null;
+        subtitleMethod?: string | null;
+        videoCodec?: string | null;
+        audioCodec?: string | null;
+        allowVideoStreamCopy?: boolean | null;
+        allowAudioStreamCopy?: boolean | null;
+        audioChannels?: number | null;
+        maxAudioChannels?: number | null;
+        transcodingMaxAudioChannels?: number | null;
+        maxWidth?: number | null;
+        maxHeight?: number | null;
+        videoBitRate?: number | null;
+        audioBitRate?: number | null;
+        audioSampleRate?: number | null;
+        segmentContainer?: string | null;
+        segmentLength?: number | null;
+        maxFramerate?: number | null;
+        framerate?: number | null;
+        enableSubtitlesInManifest?: boolean | null;
+        enableAdaptiveBitrateStreaming?: boolean | null;
+        /**
+         * The ranges the client shows per codec ("SDR,HDR10,HLG"), as Jellyfin's clients name them; none sent allows every range.
+         */
+        'hevc-rangetype'?: string | null;
+        'av1-rangetype'?: string | null;
+        'vp9-rangetype'?: string | null;
+        /**
+         * The codec limits a device profile set (`h264-profile=high,main`, `hevc-level=153`): a source above them is encoded.
+         */
+        'h264-profile'?: string | null;
+        'hevc-profile'?: string | null;
+        'av1-profile'?: string | null;
+        'h264-level'?: string | null;
+        'hevc-level'?: string | null;
+        'av1-level'?: string | null;
+        'h264-videobitdepth'?: string | null;
+        'hevc-videobitdepth'?: string | null;
+        'av1-videobitdepth'?: string | null;
+        /**
+         * `{codec}-deinterlace=true`: the client shows no interlaced frames, such a source is encoded.
+         */
+        'h264-deinterlace'?: string | null;
+        'hevc-deinterlace'?: string | null;
+        deInterlace?: boolean | null;
+        /**
+         * The size asked for: the output keeps the source's aspect from the one side given, as Jellyfin's `DrawingUtils.Resize`.
+         */
+        width?: number | null;
+        height?: number | null;
+        /**
+         * A source deeper than this is encoded, not copied.
+         */
+        maxVideoBitDepth?: number | null;
+        enableMpegtsM2TsMode?: boolean | null;
+        /**
+         * The video stream asked for, by its index in the file; the first video stream when none is.
+         */
+        videoStreamIndex?: number | null;
+        /**
+         * Jellyfin refuses a dynamic segment that starts past zero; the playlist ignores it.
+         */
+        startTimeTicks?: number | null;
+        /**
+         * Jellyfin's RequireAvc, RequireNonAnamorphic and MaxRefFrames: a source failing one is encoded, not copied.
+         */
+        requireAvc?: boolean | null;
+        requireNonAnamorphic?: boolean | null;
+        maxRefFrames?: number | null;
+        /**
+         * Segments a live playlist waits for before it is answered.
+         */
+        minSegments?: number | null;
+        /**
+         * The play session the URL names: its transcoded runs are kept and stopped by it.
+         */
+        playSessionId?: string | null;
+        /**
+         * The device of the request's session, the other owner a run is stopped by.
+         */
+        deviceId?: string | null;
     };
     url: '/Videos/{itemId}/stream.{container}';
 };
@@ -5460,80 +5806,6 @@ export type AudioLegacySegmentResponses = {
 };
 
 export type AudioLegacySegmentResponse = AudioLegacySegmentResponses[keyof AudioLegacySegmentResponses];
-
-export type LiveTvSegmentData = {
-    body?: never;
-    path: {
-        itemId: string;
-        playlistId: string;
-        segment: string;
-    };
-    query?: {
-        audioStreamIndex?: number | null;
-        subtitleStreamIndex?: number | null;
-        subtitleMethod?: string | null;
-        videoCodec?: string | null;
-        audioCodec?: string | null;
-        allowVideoStreamCopy?: boolean | null;
-        allowAudioStreamCopy?: boolean | null;
-        audioChannels?: number | null;
-        maxAudioChannels?: number | null;
-        transcodingMaxAudioChannels?: number | null;
-        maxWidth?: number | null;
-        maxHeight?: number | null;
-        videoBitRate?: number | null;
-        audioBitRate?: number | null;
-        audioSampleRate?: number | null;
-        segmentContainer?: string | null;
-        segmentLength?: number | null;
-        maxFramerate?: number | null;
-        framerate?: number | null;
-        enableSubtitlesInManifest?: boolean | null;
-        enableAdaptiveBitrateStreaming?: boolean | null;
-        /**
-         * The ranges the client shows per codec ("SDR,HDR10,HLG"), as Jellyfin's clients name them; none sent allows every range.
-         */
-        'hevc-rangetype'?: string | null;
-        'av1-rangetype'?: string | null;
-        'vp9-rangetype'?: string | null;
-        /**
-         * The codec limits a device profile set (`h264-profile=high,main`, `hevc-level=153`): a source above them is encoded.
-         */
-        'h264-profile'?: string | null;
-        'hevc-profile'?: string | null;
-        'av1-profile'?: string | null;
-        'h264-level'?: string | null;
-        'hevc-level'?: string | null;
-        'av1-level'?: string | null;
-        'h264-videobitdepth'?: string | null;
-        'hevc-videobitdepth'?: string | null;
-        'av1-videobitdepth'?: string | null;
-        /**
-         * `{codec}-deinterlace=true`: the client shows no interlaced frames, such a source is encoded.
-         */
-        'h264-deinterlace'?: string | null;
-        'hevc-deinterlace'?: string | null;
-        deInterlace?: boolean | null;
-        /**
-         * The play session the URL names: its transcoded runs are kept and stopped by it.
-         */
-        playSessionId?: string | null;
-        /**
-         * The device of the request's session, the other owner a run is stopped by.
-         */
-        deviceId?: string | null;
-    };
-    url: '/Videos/{itemId}/hls/{playlistId}/{segment}';
-};
-
-export type LiveTvSegmentResponses = {
-    /**
-     * Success
-     */
-    200: Blob | File;
-};
-
-export type LiveTvSegmentResponse = LiveTvSegmentResponses[keyof LiveTvSegmentResponses];
 
 export type AttachmentsShowData = {
     body?: never;
@@ -6762,6 +7034,7 @@ export type RemoteCapabilitiesData = {
         supportedCommands?: string | null;
         supportsMediaControl?: boolean;
         supportsPersistentIdentifier?: boolean;
+        id?: string | null;
     };
     url: '/Sessions/Capabilities';
 };
@@ -6781,7 +7054,9 @@ export type RemoteFullCapabilitiesData = {
      */
     body: Capabilities;
     path?: never;
-    query?: never;
+    query?: {
+        id?: string | null;
+    };
     url: '/Sessions/Capabilities/Full';
 };
 
@@ -7280,6 +7555,7 @@ export type ItemsIndexData = {
         sortOrder?: string | null;
         startIndex?: number;
         limit?: number | null;
+        excludeActiveSessions?: boolean | null;
         mediaTypes?: string | null;
         excludeItemTypes?: string | null;
         groupItems?: boolean;
@@ -7350,6 +7626,7 @@ export type BrowseCountsData = {
         sortOrder?: string | null;
         startIndex?: number;
         limit?: number | null;
+        excludeActiveSessions?: boolean | null;
         mediaTypes?: string | null;
         excludeItemTypes?: string | null;
         groupItems?: boolean;
@@ -7599,6 +7876,7 @@ export type ItemsIndexUsersByUserIdData = {
         sortOrder?: string | null;
         startIndex?: number;
         limit?: number | null;
+        excludeActiveSessions?: boolean | null;
         mediaTypes?: string | null;
         excludeItemTypes?: string | null;
         groupItems?: boolean;
@@ -7669,6 +7947,7 @@ export type LatestLatestData = {
         sortOrder?: string | null;
         startIndex?: number;
         limit?: number | null;
+        excludeActiveSessions?: boolean | null;
         mediaTypes?: string | null;
         excludeItemTypes?: string | null;
         groupItems?: boolean;
@@ -7738,6 +8017,7 @@ export type LatestLatestUsersByUserIdData = {
         sortOrder?: string | null;
         startIndex?: number;
         limit?: number | null;
+        excludeActiveSessions?: boolean | null;
         mediaTypes?: string | null;
         excludeItemTypes?: string | null;
         groupItems?: boolean;
@@ -7805,6 +8085,7 @@ export type BrowseGenresData = {
         sortOrder?: string | null;
         startIndex?: number;
         limit?: number | null;
+        excludeActiveSessions?: boolean | null;
         mediaTypes?: string | null;
         excludeItemTypes?: string | null;
         groupItems?: boolean;
@@ -7877,6 +8158,7 @@ export type BrowseGenreData = {
         sortOrder?: string | null;
         startIndex?: number;
         limit?: number | null;
+        excludeActiveSessions?: boolean | null;
         mediaTypes?: string | null;
         excludeItemTypes?: string | null;
         groupItems?: boolean;
@@ -7941,6 +8223,7 @@ export type BrowseMusicGenresData = {
         sortOrder?: string | null;
         startIndex?: number;
         limit?: number | null;
+        excludeActiveSessions?: boolean | null;
         mediaTypes?: string | null;
         excludeItemTypes?: string | null;
         groupItems?: boolean;
@@ -8013,6 +8296,7 @@ export type BrowseMusicGenreData = {
         sortOrder?: string | null;
         startIndex?: number;
         limit?: number | null;
+        excludeActiveSessions?: boolean | null;
         mediaTypes?: string | null;
         excludeItemTypes?: string | null;
         groupItems?: boolean;
@@ -8077,6 +8361,7 @@ export type BrowseArtistsData = {
         sortOrder?: string | null;
         startIndex?: number;
         limit?: number | null;
+        excludeActiveSessions?: boolean | null;
         mediaTypes?: string | null;
         excludeItemTypes?: string | null;
         groupItems?: boolean;
@@ -8147,6 +8432,7 @@ export type BrowseAlbumArtistsData = {
         sortOrder?: string | null;
         startIndex?: number;
         limit?: number | null;
+        excludeActiveSessions?: boolean | null;
         mediaTypes?: string | null;
         excludeItemTypes?: string | null;
         groupItems?: boolean;
@@ -8293,6 +8579,7 @@ export type BrowseStudiosData = {
         sortOrder?: string | null;
         startIndex?: number;
         limit?: number | null;
+        excludeActiveSessions?: boolean | null;
         mediaTypes?: string | null;
         excludeItemTypes?: string | null;
         groupItems?: boolean;
@@ -8365,6 +8652,7 @@ export type BrowseStudioData = {
         sortOrder?: string | null;
         startIndex?: number;
         limit?: number | null;
+        excludeActiveSessions?: boolean | null;
         mediaTypes?: string | null;
         excludeItemTypes?: string | null;
         groupItems?: boolean;
@@ -8429,6 +8717,7 @@ export type HintsHintsData = {
         sortOrder?: string | null;
         startIndex?: number;
         limit?: number | null;
+        excludeActiveSessions?: boolean | null;
         mediaTypes?: string | null;
         excludeItemTypes?: string | null;
         groupItems?: boolean;
@@ -8495,6 +8784,7 @@ export type BrowseFiltersData = {
         sortOrder?: string | null;
         startIndex?: number;
         limit?: number | null;
+        excludeActiveSessions?: boolean | null;
         mediaTypes?: string | null;
         excludeItemTypes?: string | null;
         groupItems?: boolean;
@@ -8791,6 +9081,7 @@ export type BrowseSimilarData = {
         enableImageTypes?: string;
         enableUserData?: boolean | null;
         enableTotalRecordCount?: boolean | null;
+        excludeArtistIds?: string | null;
     };
     url: '/Items/{itemId}/Similar';
 };
@@ -8985,6 +9276,8 @@ export type BrowseThemeMediaData = {
     };
     query?: {
         inheritFromParent?: boolean;
+        sortBy?: string | null;
+        sortOrder?: string | null;
     };
     url: '/Items/{itemId}/ThemeMedia';
 };
@@ -9003,6 +9296,8 @@ export type ExtrasThemeSongsData = {
     query?: {
         userId?: string | null;
         inheritFromParent?: boolean;
+        sortBy?: string | null;
+        sortOrder?: string | null;
     };
     url: '/Items/{itemId}/ThemeSongs';
 };
@@ -9024,6 +9319,8 @@ export type ExtrasThemeVideosData = {
     query?: {
         userId?: string | null;
         inheritFromParent?: boolean;
+        sortBy?: string | null;
+        sortOrder?: string | null;
     };
     url: '/Items/{itemId}/ThemeVideos';
 };
@@ -9173,6 +9470,7 @@ export type ExtrasFilters2Data = {
         sortOrder?: string | null;
         startIndex?: number;
         limit?: number | null;
+        excludeActiveSessions?: boolean | null;
         mediaTypes?: string | null;
         excludeItemTypes?: string | null;
         groupItems?: boolean;
@@ -9264,6 +9562,7 @@ export type BrowseSimilarMoviesData = {
         enableImageTypes?: string;
         enableUserData?: boolean | null;
         enableTotalRecordCount?: boolean | null;
+        excludeArtistIds?: string | null;
     };
     url: '/Movies/{itemId}/Similar';
 };
@@ -9297,6 +9596,7 @@ export type BrowseSimilarShowsData = {
         enableImageTypes?: string;
         enableUserData?: boolean | null;
         enableTotalRecordCount?: boolean | null;
+        excludeArtistIds?: string | null;
     };
     url: '/Shows/{itemId}/Similar';
 };
@@ -9330,6 +9630,7 @@ export type BrowseSimilarTrailersData = {
         enableImageTypes?: string;
         enableUserData?: boolean | null;
         enableTotalRecordCount?: boolean | null;
+        excludeArtistIds?: string | null;
     };
     url: '/Trailers/{itemId}/Similar';
 };
@@ -9363,6 +9664,7 @@ export type BrowseSimilarArtistsData = {
         enableImageTypes?: string;
         enableUserData?: boolean | null;
         enableTotalRecordCount?: boolean | null;
+        excludeArtistIds?: string | null;
     };
     url: '/Artists/{itemId}/Similar';
 };
@@ -9396,6 +9698,7 @@ export type BrowseSimilarAlbumsData = {
         enableImageTypes?: string;
         enableUserData?: boolean | null;
         enableTotalRecordCount?: boolean | null;
+        excludeArtistIds?: string | null;
     };
     url: '/Albums/{itemId}/Similar';
 };
@@ -9431,6 +9734,7 @@ export type ItemsTrailersData = {
         sortOrder?: string | null;
         startIndex?: number;
         limit?: number | null;
+        excludeActiveSessions?: boolean | null;
         mediaTypes?: string | null;
         excludeItemTypes?: string | null;
         groupItems?: boolean;
@@ -9501,6 +9805,7 @@ export type ExtrasYearsData = {
         sortOrder?: string | null;
         startIndex?: number;
         limit?: number | null;
+        excludeActiveSessions?: boolean | null;
         mediaTypes?: string | null;
         excludeItemTypes?: string | null;
         groupItems?: boolean;
@@ -9567,6 +9872,7 @@ export type ExtrasYearData = {
         sortOrder?: string | null;
         startIndex?: number;
         limit?: number | null;
+        excludeActiveSessions?: boolean | null;
         mediaTypes?: string | null;
         excludeItemTypes?: string | null;
         groupItems?: boolean;
@@ -9633,6 +9939,9 @@ export type ExtrasPlayingStoppedData = {
         subtitleStreamIndex?: number | null;
         mediaSourceId?: string | null;
         playMethod?: string | null;
+        playSessionId?: string | null;
+        liveStreamId?: string | null;
+        canSeek?: boolean;
         isPaused?: boolean;
         isMuted?: boolean;
         volumeLevel?: number | null;
@@ -9660,6 +9969,9 @@ export type ExtrasPlayingStartData = {
         subtitleStreamIndex?: number | null;
         mediaSourceId?: string | null;
         playMethod?: string | null;
+        playSessionId?: string | null;
+        liveStreamId?: string | null;
+        canSeek?: boolean;
         isPaused?: boolean;
         isMuted?: boolean;
         volumeLevel?: number | null;
@@ -9687,6 +9999,9 @@ export type ExtrasPlayingProgressData = {
         subtitleStreamIndex?: number | null;
         mediaSourceId?: string | null;
         playMethod?: string | null;
+        playSessionId?: string | null;
+        liveStreamId?: string | null;
+        canSeek?: boolean;
         isPaused?: boolean;
         isMuted?: boolean;
         volumeLevel?: number | null;
@@ -9737,6 +10052,40 @@ export type UserdataRateResponses = {
 };
 
 export type UserdataRateResponse = UserdataRateResponses[keyof UserdataRateResponses];
+
+export type UserdataUnrateForUserData = {
+    body?: never;
+    path: {
+        userId: string;
+        itemId: string;
+    };
+    query?: never;
+    url: '/Users/{userId}/Items/{itemId}/Rating';
+};
+
+export type UserdataUnrateForUserResponses = {
+    200: UserDataResource;
+};
+
+export type UserdataUnrateForUserResponse = UserdataUnrateForUserResponses[keyof UserdataUnrateForUserResponses];
+
+export type UserdataRateForUserData = {
+    body?: never;
+    path: {
+        userId: string;
+        itemId: string;
+    };
+    query: {
+        likes: boolean;
+    };
+    url: '/Users/{userId}/Items/{itemId}/Rating';
+};
+
+export type UserdataRateForUserResponses = {
+    200: UserDataResource;
+};
+
+export type UserdataRateForUserResponse = UserdataRateForUserResponses[keyof UserdataRateForUserResponses];
 
 export type MediaSegmentsIndexData = {
     body?: never;
@@ -9802,6 +10151,7 @@ export type LatestResumeData = {
         sortOrder?: string | null;
         startIndex?: number;
         limit?: number | null;
+        excludeActiveSessions?: boolean | null;
         mediaTypes?: string | null;
         excludeItemTypes?: string | null;
         groupItems?: boolean;
@@ -9864,6 +10214,7 @@ export type LiveTvPlaybackInfoData = {
         EnableDirectStream?: boolean | null;
         EnableTranscoding?: boolean | null;
         MaxStreamingBitrate?: number | null;
+        static?: boolean | null;
         DeviceProfile?: DeviceProfile | null;
         StartTimeTicks?: number | null;
         AllowVideoStreamCopy?: boolean | null;
@@ -9901,6 +10252,7 @@ export type LiveTvPlaybackInfoPostData = {
         enableDirectStream?: boolean | null;
         enableTranscoding?: boolean | null;
         maxStreamingBitrate?: number | null;
+        static?: boolean | null;
     };
     url: '/Items/{itemId}/PlaybackInfo';
 };
@@ -9933,8 +10285,8 @@ export type LiveTvOpenStreamResponse = LiveTvOpenStreamResponses[keyof LiveTvOpe
 export type LiveTvCloseStreamData = {
     body?: never;
     path?: never;
-    query?: {
-        liveStreamId?: string;
+    query: {
+        liveStreamId: string;
     };
     url: '/LiveStreams/Close';
 };
@@ -9951,8 +10303,8 @@ export type LiveTvCloseStreamResponse = LiveTvCloseStreamResponses[keyof LiveTvC
 export type LiveTvStreamInfoData = {
     body?: never;
     path?: never;
-    query?: {
-        liveStreamId?: string;
+    query: {
+        liveStreamId: string;
     };
     url: '/LiveStreams/MediaInfo';
 };
@@ -10718,6 +11070,10 @@ export type AudioUniversalData = {
         container?: string;
         transcodingContainer?: string | null;
         transcodingProtocol?: string;
+        maxAudioChannels?: number | null;
+        maxAudioSampleRate?: number | null;
+        maxAudioBitDepth?: number | null;
+        maxStreamingBitrate?: number | null;
     };
     url: '/Audio/{itemId}/universal';
 };
@@ -10782,6 +11138,34 @@ export type PlaybackPlaylistData = {
         'h264-deinterlace'?: string | null;
         'hevc-deinterlace'?: string | null;
         deInterlace?: boolean | null;
+        /**
+         * The size asked for: the output keeps the source's aspect from the one side given, as Jellyfin's `DrawingUtils.Resize`.
+         */
+        width?: number | null;
+        height?: number | null;
+        /**
+         * A source deeper than this is encoded, not copied.
+         */
+        maxVideoBitDepth?: number | null;
+        enableMpegtsM2TsMode?: boolean | null;
+        /**
+         * The video stream asked for, by its index in the file; the first video stream when none is.
+         */
+        videoStreamIndex?: number | null;
+        /**
+         * Jellyfin refuses a dynamic segment that starts past zero; the playlist ignores it.
+         */
+        startTimeTicks?: number | null;
+        /**
+         * Jellyfin's RequireAvc, RequireNonAnamorphic and MaxRefFrames: a source failing one is encoded, not copied.
+         */
+        requireAvc?: boolean | null;
+        requireNonAnamorphic?: boolean | null;
+        maxRefFrames?: number | null;
+        /**
+         * Segments a live playlist waits for before it is answered.
+         */
+        minSegments?: number | null;
         /**
          * The play session the URL names: its transcoded runs are kept and stopped by it.
          */
@@ -10855,6 +11239,34 @@ export type PlaybackPlaylistMainM3U8Data = {
         'h264-deinterlace'?: string | null;
         'hevc-deinterlace'?: string | null;
         deInterlace?: boolean | null;
+        /**
+         * The size asked for: the output keeps the source's aspect from the one side given, as Jellyfin's `DrawingUtils.Resize`.
+         */
+        width?: number | null;
+        height?: number | null;
+        /**
+         * A source deeper than this is encoded, not copied.
+         */
+        maxVideoBitDepth?: number | null;
+        enableMpegtsM2TsMode?: boolean | null;
+        /**
+         * The video stream asked for, by its index in the file; the first video stream when none is.
+         */
+        videoStreamIndex?: number | null;
+        /**
+         * Jellyfin refuses a dynamic segment that starts past zero; the playlist ignores it.
+         */
+        startTimeTicks?: number | null;
+        /**
+         * Jellyfin's RequireAvc, RequireNonAnamorphic and MaxRefFrames: a source failing one is encoded, not copied.
+         */
+        requireAvc?: boolean | null;
+        requireNonAnamorphic?: boolean | null;
+        maxRefFrames?: number | null;
+        /**
+         * Segments a live playlist waits for before it is answered.
+         */
+        minSegments?: number | null;
         /**
          * The play session the URL names: its transcoded runs are kept and stopped by it.
          */
@@ -10949,6 +11361,34 @@ export type LiveTvPlaylistData = {
         'hevc-deinterlace'?: string | null;
         deInterlace?: boolean | null;
         /**
+         * The size asked for: the output keeps the source's aspect from the one side given, as Jellyfin's `DrawingUtils.Resize`.
+         */
+        width?: number | null;
+        height?: number | null;
+        /**
+         * A source deeper than this is encoded, not copied.
+         */
+        maxVideoBitDepth?: number | null;
+        enableMpegtsM2TsMode?: boolean | null;
+        /**
+         * The video stream asked for, by its index in the file; the first video stream when none is.
+         */
+        videoStreamIndex?: number | null;
+        /**
+         * Jellyfin refuses a dynamic segment that starts past zero; the playlist ignores it.
+         */
+        startTimeTicks?: number | null;
+        /**
+         * Jellyfin's RequireAvc, RequireNonAnamorphic and MaxRefFrames: a source failing one is encoded, not copied.
+         */
+        requireAvc?: boolean | null;
+        requireNonAnamorphic?: boolean | null;
+        maxRefFrames?: number | null;
+        /**
+         * Segments a live playlist waits for before it is answered.
+         */
+        minSegments?: number | null;
+        /**
          * The play session the URL names: its transcoded runs are kept and stopped by it.
          */
         playSessionId?: string | null;
@@ -11022,6 +11462,34 @@ export type LiveTvPlaylistMainM3U8Data = {
         'hevc-deinterlace'?: string | null;
         deInterlace?: boolean | null;
         /**
+         * The size asked for: the output keeps the source's aspect from the one side given, as Jellyfin's `DrawingUtils.Resize`.
+         */
+        width?: number | null;
+        height?: number | null;
+        /**
+         * A source deeper than this is encoded, not copied.
+         */
+        maxVideoBitDepth?: number | null;
+        enableMpegtsM2TsMode?: boolean | null;
+        /**
+         * The video stream asked for, by its index in the file; the first video stream when none is.
+         */
+        videoStreamIndex?: number | null;
+        /**
+         * Jellyfin refuses a dynamic segment that starts past zero; the playlist ignores it.
+         */
+        startTimeTicks?: number | null;
+        /**
+         * Jellyfin's RequireAvc, RequireNonAnamorphic and MaxRefFrames: a source failing one is encoded, not copied.
+         */
+        requireAvc?: boolean | null;
+        requireNonAnamorphic?: boolean | null;
+        maxRefFrames?: number | null;
+        /**
+         * Segments a live playlist waits for before it is answered.
+         */
+        minSegments?: number | null;
+        /**
          * The play session the URL names: its transcoded runs are kept and stopped by it.
          */
         playSessionId?: string | null;
@@ -11043,7 +11511,7 @@ export type LiveTvPlaylistMainM3U8Responses = {
 
 export type LiveTvPlaylistMainM3U8Response = LiveTvPlaylistMainM3U8Responses[keyof LiveTvPlaylistMainM3U8Responses];
 
-export type LiveTvSegmentHls1Data = {
+export type LiveTvSegmentData = {
     body?: never;
     path: {
         itemId: string;
@@ -11097,6 +11565,34 @@ export type LiveTvSegmentHls1Data = {
         'hevc-deinterlace'?: string | null;
         deInterlace?: boolean | null;
         /**
+         * The size asked for: the output keeps the source's aspect from the one side given, as Jellyfin's `DrawingUtils.Resize`.
+         */
+        width?: number | null;
+        height?: number | null;
+        /**
+         * A source deeper than this is encoded, not copied.
+         */
+        maxVideoBitDepth?: number | null;
+        enableMpegtsM2TsMode?: boolean | null;
+        /**
+         * The video stream asked for, by its index in the file; the first video stream when none is.
+         */
+        videoStreamIndex?: number | null;
+        /**
+         * Jellyfin refuses a dynamic segment that starts past zero; the playlist ignores it.
+         */
+        startTimeTicks?: number | null;
+        /**
+         * Jellyfin's RequireAvc, RequireNonAnamorphic and MaxRefFrames: a source failing one is encoded, not copied.
+         */
+        requireAvc?: boolean | null;
+        requireNonAnamorphic?: boolean | null;
+        maxRefFrames?: number | null;
+        /**
+         * Segments a live playlist waits for before it is answered.
+         */
+        minSegments?: number | null;
+        /**
          * The play session the URL names: its transcoded runs are kept and stopped by it.
          */
         playSessionId?: string | null;
@@ -11108,16 +11604,16 @@ export type LiveTvSegmentHls1Data = {
     url: '/Videos/{itemId}/hls1/{playlistId}/{segment}';
 };
 
-export type LiveTvSegmentHls1Responses = {
+export type LiveTvSegmentResponses = {
     /**
      * Success
      */
     200: Blob | File;
 };
 
-export type LiveTvSegmentHls1Response = LiveTvSegmentHls1Responses[keyof LiveTvSegmentHls1Responses];
+export type LiveTvSegmentResponse = LiveTvSegmentResponses[keyof LiveTvSegmentResponses];
 
-export type LiveTvPlaylistLiveM3U8Data = {
+export type PlaybackLiveData = {
     body?: never;
     path: {
         itemId: string;
@@ -11169,6 +11665,34 @@ export type LiveTvPlaylistLiveM3U8Data = {
         'hevc-deinterlace'?: string | null;
         deInterlace?: boolean | null;
         /**
+         * The size asked for: the output keeps the source's aspect from the one side given, as Jellyfin's `DrawingUtils.Resize`.
+         */
+        width?: number | null;
+        height?: number | null;
+        /**
+         * A source deeper than this is encoded, not copied.
+         */
+        maxVideoBitDepth?: number | null;
+        enableMpegtsM2TsMode?: boolean | null;
+        /**
+         * The video stream asked for, by its index in the file; the first video stream when none is.
+         */
+        videoStreamIndex?: number | null;
+        /**
+         * Jellyfin refuses a dynamic segment that starts past zero; the playlist ignores it.
+         */
+        startTimeTicks?: number | null;
+        /**
+         * Jellyfin's RequireAvc, RequireNonAnamorphic and MaxRefFrames: a source failing one is encoded, not copied.
+         */
+        requireAvc?: boolean | null;
+        requireNonAnamorphic?: boolean | null;
+        maxRefFrames?: number | null;
+        /**
+         * Segments a live playlist waits for before it is answered.
+         */
+        minSegments?: number | null;
+        /**
          * The play session the URL names: its transcoded runs are kept and stopped by it.
          */
         playSessionId?: string | null;
@@ -11181,14 +11705,14 @@ export type LiveTvPlaylistLiveM3U8Data = {
     url: '/Videos/{itemId}/live.m3u8';
 };
 
-export type LiveTvPlaylistLiveM3U8Responses = {
+export type PlaybackLiveResponses = {
     /**
      * Success
      */
     200: Blob | File;
 };
 
-export type LiveTvPlaylistLiveM3U8Response = LiveTvPlaylistLiveM3U8Responses[keyof LiveTvPlaylistLiveM3U8Responses];
+export type PlaybackLiveResponse = PlaybackLiveResponses[keyof PlaybackLiveResponses];
 
 export type PlaybackLegacyPlaylistData = {
     body?: never;
@@ -11242,6 +11766,34 @@ export type PlaybackLegacyPlaylistData = {
         'h264-deinterlace'?: string | null;
         'hevc-deinterlace'?: string | null;
         deInterlace?: boolean | null;
+        /**
+         * The size asked for: the output keeps the source's aspect from the one side given, as Jellyfin's `DrawingUtils.Resize`.
+         */
+        width?: number | null;
+        height?: number | null;
+        /**
+         * A source deeper than this is encoded, not copied.
+         */
+        maxVideoBitDepth?: number | null;
+        enableMpegtsM2TsMode?: boolean | null;
+        /**
+         * The video stream asked for, by its index in the file; the first video stream when none is.
+         */
+        videoStreamIndex?: number | null;
+        /**
+         * Jellyfin refuses a dynamic segment that starts past zero; the playlist ignores it.
+         */
+        startTimeTicks?: number | null;
+        /**
+         * Jellyfin's RequireAvc, RequireNonAnamorphic and MaxRefFrames: a source failing one is encoded, not copied.
+         */
+        requireAvc?: boolean | null;
+        requireNonAnamorphic?: boolean | null;
+        maxRefFrames?: number | null;
+        /**
+         * Segments a live playlist waits for before it is answered.
+         */
+        minSegments?: number | null;
         /**
          * The play session the URL names: its transcoded runs are kept and stopped by it.
          */
@@ -11472,10 +12024,9 @@ export type AttachmentsFontResponse = AttachmentsFontResponses[keyof Attachments
 export type RemoteNowViewingData = {
     body?: never;
     path?: never;
-    query?: {
-        itemType?: string | null;
-        itemId?: string | null;
-        itemName?: string | null;
+    query: {
+        sessionId?: string | null;
+        itemId: string;
     };
     url: '/Sessions/Viewing';
 };
@@ -11494,9 +12045,9 @@ export type RemotePlayData = {
     path: {
         sessionId: string;
     };
-    query?: {
-        playCommand?: string;
-        itemIds?: string;
+    query: {
+        playCommand: string;
+        itemIds: string;
         startPositionTicks?: number | null;
         mediaSourceId?: string | null;
         audioStreamIndex?: number | null;
@@ -11615,10 +12166,10 @@ export type RemoteViewingData = {
     path: {
         sessionId: string;
     };
-    query?: {
-        itemType?: string | null;
-        itemId?: string | null;
-        itemName?: string | null;
+    query: {
+        itemType: string;
+        itemId: string;
+        itemName: string;
     };
     url: '/Sessions/{sessionId}/Viewing';
 };
@@ -12082,9 +12633,8 @@ export type PlaybackStoppedResponse = PlaybackStoppedResponses[keyof PlaybackSto
 export type PlaybackPingData = {
     body?: never;
     path?: never;
-    query?: {
-        deviceId?: string | null;
-        playSessionId?: string | null;
+    query: {
+        playSessionId: string;
     };
     url: '/Sessions/Playing/Ping';
 };
@@ -12122,6 +12672,7 @@ export type LatestResumeUsersByUserIdItemsData = {
         sortOrder?: string | null;
         startIndex?: number;
         limit?: number | null;
+        excludeActiveSessions?: boolean | null;
         mediaTypes?: string | null;
         excludeItemTypes?: string | null;
         groupItems?: boolean;
@@ -12176,6 +12727,7 @@ export type CollectionsStoreData = {
     query?: {
         name?: string | null;
         ids?: string;
+        isLocked?: boolean;
     };
     url: '/Collections';
 };
@@ -12197,6 +12749,7 @@ export type CollectionsRemoveData = {
     query?: {
         name?: string | null;
         ids?: string;
+        isLocked?: boolean;
     };
     url: '/Collections/{collectionId}/Items';
 };
@@ -12218,6 +12771,7 @@ export type CollectionsAddData = {
     query?: {
         name?: string | null;
         ids?: string;
+        isLocked?: boolean;
     };
     url: '/Collections/{collectionId}/Items';
 };
@@ -12885,6 +13439,7 @@ export type UserdataPlayedData = {
     };
     query?: {
         userId?: string | null;
+        datePlayed?: string | null;
     };
     url: '/UserPlayedItems/{itemId}';
 };
@@ -12917,7 +13472,9 @@ export type UserdataPlayedForUserData = {
         userId: string;
         itemId: string;
     };
-    query?: never;
+    query?: {
+        datePlayed?: string | null;
+    };
     url: '/Users/{userId}/PlayedItems/{itemId}';
 };
 

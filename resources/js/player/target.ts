@@ -91,7 +91,7 @@ export async function sendPlay(ids: string[], opts: PlayOpts = {}): Promise<void
         path: { sessionId: t.id },
         query: {
             itemIds: ids.join(','),
-            playCommand: opts.command,
+            playCommand: opts.command ?? 'PlayNow',
             startPositionTicks: opts.startTicks,
             startIndex: opts.startIndex,
             mediaSourceId: opts.mediaSourceId,
