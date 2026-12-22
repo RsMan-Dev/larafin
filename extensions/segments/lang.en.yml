@@ -1,6 +1,6 @@
 manifest:
   name: "Segments"
-  description: "Intros, recaps, credits and previews: from the file's chapter names, TheIntroDB (TMDB) and SkipDB (IMDb), then by comparing the opening minutes of a season's episodes and finding the credits by their dark frames."
+  description: "Intros, recaps, credits and previews: from the file's chapter names, TheIntroDB (TMDB), SkipDB (IMDb) and IntroDB (IMDb), then by comparing the sound of a season's episodes. Frames are compared only when asked for by the method setting."
   settings:
     chapters:
       label: "Read the chapter names"
@@ -10,8 +10,12 @@ manifest:
       label: "TheIntroDB API key (optional)"
     skipdb:
       label: "Ask SkipDB"
+    introdb:
+      label: "Ask IntroDB"
     fingerprints:
-      label: "Compare the frames of a season's episodes"
+      label: "Compare the episodes of a season"
+    method:
+      label: "Compare by sound (default) or by picture (slow)"
     intro_minutes:
       label: "Minutes searched for the intro"
     credits_minutes:
@@ -19,4 +23,4 @@ manifest:
     min_intro_seconds:
       label: "Shortest intro (seconds)"
   tasks:
-    detect: "Detect intros and credits from the frames"
+    detect: "Detect intros and credits from the sound"

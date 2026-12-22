@@ -1,5 +1,5 @@
-//! Segments from the chapter names first, then from TheIntroDB, then from SkipDB: the first source
-//! that knows a kind of segment wins it.
+//! Segments from the chapter names first, then from TheIntroDB, then from SkipDB, then from IntroDB: the first
+//! source that knows a kind of segment wins it.
 
 use std::collections::BTreeMap;
 
@@ -22,11 +22,12 @@ struct Settings {
     theintrodb: bool,
     theintrodb_key: String,
     skipdb: bool,
+    introdb: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { chapters: true, theintrodb: true, theintrodb_key: String::new(), skipdb: true }
+        Settings { chapters: true, theintrodb: true, theintrodb_key: String::new(), skipdb: true, introdb: true }
     }
 }
 
@@ -66,6 +67,16 @@ struct IntroDb {
     recap: Vec<Span>,
     credits: Vec<Span>,
     preview: Vec<Span>,
+}
+
+/// IntroDB's `GET /segments` (https://api.introdb.app/openapi.json): each segment is null when nobody timed it, else an
+/// object with `start_ms`/`end_ms` (and `start_sec`/`end_sec`, unused here). Its `post_credits` has no kind here, so it is left out.
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct IntroDbSegments {
+    intro: Option<Span>,
+    recap: Option<Span>,
+    outro: Option<Span>,
 }
 
 #[derive(Deserialize, Default)]
@@ -186,6 +197,43 @@ fn skipdb(item: &Item, length: f64) -> Result<Vec<Segment>, String> {
     Ok(found.segments.iter().filter_map(|(name, span)| segment(kind(name)?, span.as_ref()?, length)).collect())
 }
 
+/// `tt` and 7 or 8 digits, the pattern IntroDB documents for `imdb_id`.
+fn valid_imdb(id: &str) -> bool {
+    id.strip_prefix("tt").is_some_and(|digits| (7..=8).contains(&digits.len()) && digits.bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// The query for an episode (its season and number) or a movie; none when the ids do not allow one.
+fn introdb_query(item: &Item) -> Option<String> {
+    let imdb = id(ids(item), "Imdb").filter(|v| valid_imdb(v))?;
+    if item.kind == "Episode" {
+        let (season, number) = episode(item)?;
+        Some(format!("imdb_id={imdb}&season={season}&episode={number}"))
+    } else {
+        Some(format!("imdb_id={imdb}&is_movie=true"))
+    }
+}
+
+fn introdb_segments(found: IntroDbSegments, length: f64) -> Vec<Segment> {
+    [(SegmentKind::Intro, found.intro), (SegmentKind::Recap, found.recap), (SegmentKind::Outro, found.outro)]
+        .into_iter()
+        .filter_map(|(kind, span)| segment(kind, &span?, length))
+        .collect()
+}
+
+/// IntroDB documents no rate limit for reads, so no turn is waited for. A 404 is nothing known; any other failure is an error.
+fn introdb(item: &Item, length: f64) -> Result<Vec<Segment>, String> {
+    let Some(query) = introdb_query(item) else { return Ok(Vec::new()) };
+    let answer = host::fetch(&Request::get(&format!("https://api.introdb.app/segments?{query}")))?;
+    if answer.status == 404 {
+        return Ok(Vec::new());
+    }
+    if answer.status != 200 {
+        return Err(format!("IntroDB answered {}", answer.status));
+    }
+    let found: IntroDbSegments = answer.parse()?;
+    Ok(introdb_segments(found, length))
+}
+
 type Source<'a> = &'a dyn Fn() -> Result<Vec<Segment>, String>;
 
 fn lifetime(found: &[Segment]) -> u32 {
@@ -210,9 +258,10 @@ pub fn detect(item: &Item) -> Result<Vec<Segment>, String> {
     let settings: Settings = larafin_sdk::settings()?;
     let length = item.run_time_ticks.unwrap_or(0) as f64 / TICKS;
     let mut segments = if settings.chapters { from_chapters(&item, length) } else { Vec::new() };
-    let sources: [(bool, Source); 2] = [
+    let sources: [(bool, Source); 3] = [
         (settings.theintrodb, &|| remembered(&format!("theintrodb:{}", item.id), || theintrodb(&item, &settings.theintrodb_key, length))),
         (settings.skipdb, &|| remembered(&format!("skipdb:{}", item.id), || skipdb(&item, length))),
+        (settings.introdb, &|| remembered(&format!("introdb:{}", item.id), || introdb(item, length))),
     ];
     for (on, source) in sources {
         if on && segments.len() < 4 {
@@ -268,5 +317,39 @@ mod tests {
         let s = segment(SegmentKind::Outro, &Span { start_ms: Some(1_000_000.0), end_ms: None }, 1400.0).unwrap();
         assert_eq!((s.start_seconds, s.end_seconds), (1000.0, 1400.0));
         assert!(segment(SegmentKind::Intro, &Span { start_ms: Some(0.0), end_ms: Some(0.0) }, 1400.0).is_none());
+    }
+
+    #[test]
+    fn introdb_answers_become_segments_in_seconds_of_the_file() {
+        // A recorded answer: the shape the OpenAPI spec documents, with its null recap.
+        let sample = r#"{"imdb_id":"tt0944947","media_type":"tv","is_movie":false,"season":1,"episode":1,
+            "intro":{"start_ms":2500,"end_ms":58000,"start_sec":2.5,"end_sec":58,"confidence":0.92,"submission_count":14,"updated_at":"2026-09-12T21:03:17.409Z"},
+            "recap":null,
+            "outro":{"start_ms":1300000,"end_ms":1400000,"start_sec":1300,"end_sec":1400,"confidence":0.8,"submission_count":3,"updated_at":"2026-09-12T21:03:17.409Z"},
+            "post_credits":null,"no_intro":false,"no_recap":true,"no_outro":false}"#;
+        let found: IntroDbSegments = serde_json::from_str(sample).unwrap();
+        let kinds: Vec<_> = introdb_segments(found, 1400.0).iter().map(|s| (s.kind, s.start_seconds, s.end_seconds)).collect();
+        assert_eq!(kinds, vec![(SegmentKind::Intro, 2.5, 58.0), (SegmentKind::Outro, 1300.0, 1400.0)]);
+    }
+
+    #[test]
+    fn an_answer_with_nothing_timed_is_no_segment() {
+        let sample = r#"{"imdb_id":"tt0944947","media_type":"tv","intro":null,"recap":null,"outro":null,"post_credits":null,"no_intro":true}"#;
+        let found: IntroDbSegments = serde_json::from_str(sample).unwrap();
+        assert!(introdb_segments(found, 1400.0).is_empty());
+    }
+
+    #[test]
+    fn introdb_queries_follow_the_documented_parameters() {
+        let ids = |imdb: &str| BTreeMap::from([("Imdb".to_string(), imdb.to_string())]);
+        let episode = Item { kind: "Episode".into(), parent_index_number: Some(1), index_number: Some(2), series_provider_ids: ids("tt0944947"), ..Item::default() };
+        assert_eq!(introdb_query(&episode).as_deref(), Some("imdb_id=tt0944947&season=1&episode=2"));
+        let movie = Item { kind: "Movie".into(), provider_ids: ids("tt0903747"), ..Item::default() };
+        assert_eq!(introdb_query(&movie).as_deref(), Some("imdb_id=tt0903747&is_movie=true"));
+        let no_number = Item { kind: "Episode".into(), series_provider_ids: ids("tt0944947"), ..Item::default() };
+        assert_eq!(introdb_query(&no_number), None);
+        let bad = Item { kind: "Movie".into(), provider_ids: ids("0903747"), ..Item::default() };
+        assert_eq!(introdb_query(&bad), None);
+        assert!(valid_imdb("tt0371746") && !valid_imdb("tt12") && !valid_imdb("tt12345abc"));
     }
 }

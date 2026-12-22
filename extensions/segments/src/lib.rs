@@ -2,6 +2,7 @@
 //! is scanned, and from the frames a season's episodes share by the `detect` task. Each source keeps what it found in
 //! the store, and the item gets the first source's segment of each kind, chapters and databases before frames.
 
+mod audio;
 mod chapters;
 mod video;
 

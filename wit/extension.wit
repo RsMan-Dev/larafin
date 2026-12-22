@@ -179,7 +179,8 @@ interface host {
     /// Starts one of this extension's tasks now, unless it is running already.
     start-task: func(name: string) -> result<_, string>;
 
-    /// A Chromaprint fingerprint of an item's audio between two positions. Permission `media`.
+    /// A Chromaprint fingerprint of an item's first audio stream between two positions, one 32-bit point per 4 096 / 3 samples
+    /// at 11 025 Hz (0.124 s), counted from the start position. Audio only: no video is decoded. Permission `media`.
     audio-fingerprint: func(item: string, start-seconds: f64, end-seconds: f64) -> result<list<u32>, string>;
 
     /// Replaces the segments this extension gave an item. Permission `segments`.

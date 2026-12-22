@@ -6,6 +6,8 @@ use std::collections::BTreeMap;
 use larafin_sdk::{Frame, LogLevel, Request, Segment, SegmentKind, host};
 use serde::Deserialize;
 
+use crate::audio;
+
 /// Bits two frame hashes may differ by and still be the same picture.
 const SAME: u32 = 8;
 const DARK: u8 = 32;
@@ -16,16 +18,18 @@ const GAP: usize = 8;
 
 #[derive(Deserialize)]
 #[serde(default)]
-struct Settings {
-    fingerprints: bool,
-    intro_minutes: f64,
-    credits_minutes: f64,
-    min_intro_seconds: f64,
+pub(crate) struct Settings {
+    pub(crate) fingerprints: bool,
+    /// `audio` compares the sound and falls back to the frames; `video` compares the frames only.
+    pub(crate) method: String,
+    pub(crate) intro_minutes: f64,
+    pub(crate) credits_minutes: f64,
+    pub(crate) min_intro_seconds: f64,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { fingerprints: true, intro_minutes: 10.0, credits_minutes: 5.0, min_intro_seconds: 15.0 }
+        Settings { fingerprints: true, method: "audio".into(), intro_minutes: 10.0, credits_minutes: 5.0, min_intro_seconds: 15.0 }
     }
 }
 
@@ -37,8 +41,8 @@ struct Page {
 
 #[derive(Deserialize, Clone)]
 #[serde(rename_all = "PascalCase")]
-struct Episode {
-    id: String,
+pub(crate) struct Episode {
+    pub(crate) id: String,
     season_id: Option<String>,
     index_number: Option<i32>,
     run_time_ticks: Option<i64>,
@@ -108,7 +112,7 @@ fn episodes() -> Result<Vec<Episode>, String> {
     Ok(page.items)
 }
 
-fn length(episode: &Episode) -> f64 {
+pub(crate) fn length(episode: &Episode) -> f64 {
     episode.run_time_ticks.unwrap_or(0) as f64 / 10_000_000.0
 }
 
@@ -119,31 +123,57 @@ fn done(id: &str) -> bool {
     host::get(&format!("{DONE}:{id}")).is_some()
 }
 
-/// Opening frames of each episode, kept only for the season being worked on.
+/// Opening frames of an episode, the video's decoding being the expensive part: only read when asked for.
+fn opening(episode: &Episode, settings: &Settings) -> Vec<Frame> {
+    host::frames(&episode.id, 0.0, (settings.intro_minutes * 60.0).min(length(episode) * 0.4), RATE).unwrap_or_default()
+}
+
+/// The segments of each episode of a season, and whether the episode is done. The audio method records what the sound
+/// found, nothing included, and never reads a frame. The video method compares the frames only.
 fn season(episodes: &[Episode], settings: &Settings) -> Result<(), String> {
-    let opening = |e: &Episode| host::frames(&e.id, 0.0, (settings.intro_minutes * 60.0).min(length(e) * 0.4), RATE);
-    let frames: Vec<Vec<Frame>> = episodes.iter().map(|e| opening(e).unwrap_or_default()).collect();
-    let min = (settings.min_intro_seconds * RATE) as usize;
-    for (i, episode) in episodes.iter().enumerate() {
+    let n = episodes.len();
+    let by_sound: Vec<Option<Vec<Segment>>> = if settings.method == "video" { (0..n).map(|_| None).collect() } else { audio::season(episodes, settings) };
+    let mut frames: Vec<Option<Vec<Frame>>> = (0..n).map(|_| None).collect();
+    for (i, (episode, heard)) in episodes.iter().zip(by_sound).enumerate() {
         if done(&episode.id) {
             continue;
         }
-        let neighbours = [i + 1, i.wrapping_sub(1), i + 2, i.wrapping_sub(2)];
-        let intro = neighbours.iter().filter_map(|&j| shared(&frames[i], frames.get(j)?, min)).max_by(|x, y| (x.a.1 - x.a.0).total_cmp(&(y.a.1 - y.a.0)));
-        let mut segments: Vec<Segment> = intro.map(|s| Segment { kind: SegmentKind::Intro, start_seconds: s.a.0, end_seconds: s.a.1 }).into_iter().collect();
-        let end = length(episode);
-        if end > 0.0 {
-            let from = (end - settings.credits_minutes * 60.0).max(end * 0.6);
-            if let Some(start) = host::frames(&episode.id, from, end, RATE).ok().and_then(|f| credits(&f, end)) {
-                segments.push(Segment { kind: SegmentKind::Outro, start_seconds: start, end_seconds: end });
-            }
-        }
+        let (segments, finished) = decide(&settings.method, heard, || by_frames(i, episodes, settings, &mut frames));
         crate::fingerprinted(&episode.id, segments);
-        if finished(&frames[i], end) {
+        if finished {
             host::set(&format!("{DONE}:{}", episode.id), b"1");
         }
     }
     Ok(())
+}
+
+/// What one episode gets. With `audio`, what the sound found (none included) is final: the frames are not read. With
+/// `video`, the frames decide; the episode is done when they could be read.
+fn decide(method: &str, heard: Option<Vec<Segment>>, by_frames: impl FnOnce() -> (Vec<Segment>, bool)) -> (Vec<Segment>, bool) {
+    if method == "video" { by_frames() } else { (heard.unwrap_or_default(), true) }
+}
+
+/// The frame comparison of episode `i` with its neighbours and the credits' dark frames.
+fn by_frames(i: usize, episodes: &[Episode], settings: &Settings, frames: &mut [Option<Vec<Frame>>]) -> (Vec<Segment>, bool) {
+    let n = episodes.len();
+    let episode = &episodes[i];
+    let min = (settings.min_intro_seconds * RATE) as usize;
+    let neighbours = [i + 1, i.wrapping_sub(1), i + 2, i.wrapping_sub(2)];
+    for j in neighbours.iter().copied().chain(std::iter::once(i)).filter(|&j| j < n) {
+        frames[j].get_or_insert_with(|| opening(&episodes[j], settings));
+    }
+    let own = frames[i].as_deref().unwrap_or_default();
+    let intro = neighbours.iter().filter_map(|&j| shared(own, frames.get(j)?.as_deref()?, min)).max_by(|x, y| (x.a.1 - x.a.0).total_cmp(&(y.a.1 - y.a.0)));
+    let mut segments: Vec<Segment> = intro.map(|s| Segment { kind: SegmentKind::Intro, start_seconds: s.a.0, end_seconds: s.a.1 }).into_iter().collect();
+    let end = length(episode);
+    if end > 0.0 {
+        let from = (end - settings.credits_minutes * 60.0).max(end * 0.6);
+        if let Some(start) = host::frames(&episode.id, from, end, RATE).ok().and_then(|f| credits(&f, end)) {
+            segments.push(Segment { kind: SegmentKind::Outro, start_seconds: start, end_seconds: end });
+        }
+    }
+    let finished = finished(own, end);
+    (segments, finished)
 }
 
 /// A failed frame read is tried again next run; an episode of unknown length has no frames to read, so it is done.
@@ -246,5 +276,39 @@ mod tests {
         f[80].luma = 200;
         assert_eq!(credits(&f, 100.0), Some(60.0));
         assert_eq!(credits(&frames(&[0; 100], 120), 100.0), None);
+    }
+
+    #[test]
+    fn the_audio_method_never_reads_a_frame() {
+        let mut read = false;
+        let heard = Some(vec![Segment { kind: SegmentKind::Intro, start_seconds: 1.0, end_seconds: 2.0 }]);
+        let (found, done) = decide("audio", heard, || {
+            read = true;
+            (Vec::new(), true)
+        });
+        assert_eq!((found.len(), done, read), (1, true, false));
+        for heard in [None, Some(Vec::new())] {
+            let mut read = false;
+            let (found, done) = decide("audio", heard, || {
+                read = true;
+                (Vec::new(), true)
+            });
+            assert!(found.is_empty() && done && !read, "an empty sound result is final");
+        }
+    }
+
+    #[test]
+    fn the_video_method_reads_frames_and_marks_done_only_when_read() {
+        let mut read = false;
+        let (_, done) = decide("video", None, || {
+            read = true;
+            (Vec::new(), false)
+        });
+        assert!(read && !done);
+    }
+
+    #[test]
+    fn the_done_marker_is_unchanged() {
+        assert_eq!(DONE, "done2");
     }
 }
