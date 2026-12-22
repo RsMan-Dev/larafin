@@ -348,9 +348,6 @@ fn audio(args: &mut Vec<OsString>, plan: &Plan, start: f64, end: Option<f64>, se
         }
         Some(codec) => {
             add(&["-c:a", codec]);
-            if let Some(profile) = plan.audio_profile {
-                add(&["-profile:a", profile]);
-            }
             if let Some(channels) = plan.channels {
                 add(&["-ac", &channels.to_string()]);
             }
@@ -405,13 +402,11 @@ fn priming(codec: &str) -> f64 {
 /// The first point at or after `start` on the frame grid of an encoded track, which counts from the source's first sample.
 /// Consecutive runs start on this grid, so their frames abut with neither a hole nor an overlap; the encoder's `priming` is
 /// made up for, so that its packets fall on the grid of a copied track too. The frame: AC-3 and E-AC-3
-/// 1536 samples, AAC 1024 (2048 for HE-AAC), MP3 1152, Opus 960. Other codecs keep `start`.
+/// 1536 samples, AAC 1024, MP3 1152, Opus 960. Other codecs keep `start`.
 fn grid_start(plan: &Plan, start: f64) -> f64 {
     let frame = match plan.audio_codec {
         Some("ac3" | "eac3") => 1536.0,
         Some("aac") => 1024.0,
-        Some("libfdk_aac") if plan.audio_profile.is_some() => 2048.0,
-        Some("libfdk_aac") => 1024.0,
         Some("libmp3lame") => 1152.0,
         Some("opus") => 960.0,
         _ => return start,

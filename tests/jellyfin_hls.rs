@@ -539,9 +539,8 @@ async fn a_remote_client_gets_lower_bitrates_at_the_normalized_size(app: Applica
     .await?;
     let (id, token) = (film.id.simple().to_string(), token(&app, &user).await);
     // The device's own max is the total its URL asks: 3 Mbit/s of video and 128 kbit/s of audio.
-    app::hls::network::set_client_max(&user.id.simple().to_string(), Some(3_128_000));
     let query = format!(
-        "MediaSourceId={id}&VideoCodec=h264&AudioCodec=aac&VideoBitrate=3000000&AudioBitrate=128000&EnableAdaptiveBitrateStreaming=true&ApiKey={token}"
+        "MediaSourceId={id}&VideoCodec=h264&AudioCodec=aac&VideoBitrate=3000000&AudioBitrate=128000&EnableAdaptiveBitrateStreaming=true&ClientMaxBitrate=3128000&ApiKey={token}"
     );
     let master = |from: &'static str| {
         app.get(format!("/Videos/{id}/master.m3u8?{query}"))
@@ -1002,10 +1001,8 @@ async fn uhd_master(app: &Application, source_bit_rate: i64, client_max: i64) ->
     let video = json!({ "index": 0, "type": "Video", "codec": "hevc", "width": 3840, "height": 2160, "bit_rate": source_bit_rate });
     let film = film_with_video("uhd.mkv", video).await.unwrap();
     let (id, token) = (film.id.simple(), token(app, &user).await);
-    // PlaybackInfo keeps the max for the signed-in device, the one `token` signs in.
-    app::hls::network::set_client_max(&user.id.simple().to_string(), Some(client_max));
     app.get(format!(
-        "/Videos/{id}/master.m3u8?MediaSourceId={id}&VideoCodec=h264&h264-profile=high&AudioCodec=aac&VideoBitrate=2500000&AudioBitrate=128000&MaxWidth=4096&MaxHeight=4096&ApiKey={token}"
+        "/Videos/{id}/master.m3u8?MediaSourceId={id}&VideoCodec=h264&h264-profile=high&AudioCodec=aac&VideoBitrate=2500000&AudioBitrate=128000&MaxWidth=4096&MaxHeight=4096&ClientMaxBitrate={client_max}&ApiKey={token}"
     ))
     .await
     .assert_ok()

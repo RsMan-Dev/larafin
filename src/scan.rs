@@ -58,6 +58,9 @@ struct LibraryChanged {
     folders_added_to: Vec<String>,
     folders_removed_from: Vec<String>,
     collection_folders: Vec<String>,
+    /// Computed by Jellyfin, and always sent: the Android TV app crashes on a message without it. Always false here, since
+    /// `announce` sends nothing when the library has no change at all.
+    is_empty: bool,
 }
 
 /// What the extensions' `library-scanned` event carries: every changed id.

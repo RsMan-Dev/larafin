@@ -184,19 +184,19 @@ pub fn started(device: &str, rate: Option<i64>, source: Option<i64>, direct: boo
     // The picture size and the held rate belong to the previous stream: a new one takes its own from its first segment.
     SIZES.lock().unwrap().remove(device);
     HELD.lock().unwrap().remove(device);
-    abr::serving().start(device);
+    abr::start(device);
 }
 
 /// The rate the device's streams are capped to, bits per second: the rung the ABR holds, else the stall cap. The rung
 /// starts at the stall cap and supersedes it, so it may climb above the cap once the link carries it.
 pub fn limit(device: &str) -> Option<i64> {
     let device = &key(device);
-    abr::serving().limit(device).or_else(|| cap(device))
+    abr::limit(device).or_else(|| cap(device))
 }
 
 /// The rung the ABR holds for the device, bits per second; None before its first decision.
 pub fn rung(device: &str) -> Option<i64> {
-    abr::serving().limit(&key(device))
+    abr::limit(&key(device))
 }
 
 /// The time a new picture size must stay what the rate permits before the stream takes it: a short swing of the rate
@@ -210,12 +210,18 @@ static SIZES: LazyLock<Mutex<HashMap<String, ((i64, i64), Option<((i64, i64), In
 /// the candidate has stood for `SIZE_HOLD`, then the candidate. The first size, and one of half the pixels or less, is taken
 /// at once.
 pub fn held_size(device: &str, candidate: (i64, i64)) -> (i64, i64) {
-    held_size_at(&key(device), candidate, Instant::now())
+    held_size_at(&key(device), candidate, Instant::now(), true)
 }
 
-fn held_size_at(device: &str, candidate: (i64, i64), now: Instant) -> (i64, i64) {
+/// `held_size` as a playlist GET reads it: the size the segment would take, nothing held (a GET starts no stream).
+pub fn held_size_peek(device: &str, candidate: (i64, i64)) -> (i64, i64) {
+    held_size_at(&key(device), candidate, Instant::now(), false)
+}
+
+fn held_size_at(device: &str, candidate: (i64, i64), now: Instant, settle: bool) -> (i64, i64) {
     let mut sizes = SIZES.lock().unwrap();
-    let (held, pending) = sizes.entry(device.to_owned()).or_insert((candidate, None));
+    let mut state = sizes.get(device).cloned().unwrap_or((candidate, None));
+    let (held, pending) = (&mut state.0, &mut state.1);
     if candidate == *held {
         *pending = None;
     } else if 2 * candidate.0 * candidate.1 <= held.0 * held.1 {
@@ -233,7 +239,11 @@ fn held_size_at(device: &str, candidate: (i64, i64), now: Instant) -> (i64, i64)
             _ => *pending = Some((candidate, now)),
         }
     }
-    *held
+    let size = state.0;
+    if settle {
+        sizes.insert(device.to_owned(), state);
+    }
+    size
 }
 
 /// The band around a held video rate in which the ABR's new cap keeps it: a step up to 50 % more keeps the ffmpeg job, as
@@ -281,40 +291,22 @@ fn held_rate(held: Option<&Held>, cap: i64, size: (i64, i64), now: Instant) -> (
 /// The video rate the device's transcode is planned at, for the ABR's new video cap `cap` and picture `size`: the rate it
 /// runs at while `held_rate` keeps it, recorded as held for the next segment.
 pub fn video_rate(device: &str, cap: i64, size: (i64, i64)) -> i64 {
+    video_rate_at(device, cap, size, true)
+}
+
+/// `video_rate` as a playlist GET reads it: the rate the segment would run at, nothing held.
+pub fn video_rate_peek(device: &str, cap: i64, size: (i64, i64)) -> i64 {
+    video_rate_at(device, cap, size, false)
+}
+
+fn video_rate_at(device: &str, cap: i64, size: (i64, i64), settle: bool) -> i64 {
     let device = key(device);
     let mut held = HELD.lock().unwrap();
     let (rate, above) = held_rate(held.get(&device), cap, size, Instant::now());
-    held.insert(device, Held { rate, size, above });
+    if settle {
+        held.insert(device, Held { rate, size, above });
+    }
     rate
-}
-
-/// The max the client asked for itself (total bits per second), before any cap of ours; None when it asked none.
-static CLIENT_MAX: LazyLock<Mutex<HashMap<String, i64>>> = LazyLock::new(Default::default);
-
-/// Records the device's own asked max, so that the ABR's ceiling is not the capped one PlaybackInfo sends back. It is kept
-/// in the database store too, so that a restart does not lose it.
-pub fn set_client_max(device: &str, max: Option<i64>) {
-    let device = key(device);
-    let saved = device.clone();
-    {
-        let mut maxes = CLIENT_MAX.lock().unwrap();
-        match max {
-            Some(max) => maxes.insert(device, max),
-            None => maxes.remove(&device),
-        };
-    }
-    // In the caller's application context, which the cache needs.
-    if let Err(error) = laravel::task::background(async move {
-        abr::write_max(&saved, max).await;
-        Ok(())
-    }) {
-        tracing::warn!(%error, "adaptive bitrate: the client max was not saved");
-    }
-}
-
-/// The max the device asked for itself, total bits per second (`set_client_max`).
-pub fn client_max(device: &str) -> Option<i64> {
-    CLIENT_MAX.lock().unwrap().get(&key(device)).copied()
 }
 
 /// Segment `n` is asked from the device: its throughput is sampled and its rung decided under `ceiling` bits per second
@@ -322,22 +314,21 @@ pub fn client_max(device: &str) -> Option<i64> {
 pub fn asked(device: &str, n: i64, ceiling: i64, restart: bool, width: &dyn Fn(i64) -> Option<i64>) {
     let device = &key(device);
     let now = Instant::now();
-    if let Some(sample) = abr::serving().asked(device, now, n, segment_length(device, n)) {
+    if let Some(bps) = abr::asked(device, now, n, segment_length(device, n)) {
         // The delivery before this request, measured by it: kept in the device's live window, persisted when due. The
         // task runs in the request's application context, which the cache needs.
         let owned = device.clone();
         if let Err(error) = laravel::task::background(async move {
-            abr::record(&owned, sample).await;
+            abr::record(&owned, bps).await;
             Ok(())
         }) {
             tracing::warn!(%error, device, "adaptive bitrate: the sample was not recorded");
         }
     }
     let switch = if restart { abr::COPY_RESTART_S } else { abr::RESTART_S };
-    let controller = abr::serving();
-    let before = controller.limit(device);
-    controller.decide(device, now, ceiling, cap(device), switch);
-    let after = controller.limit(device);
+    let before = abr::limit(device);
+    abr::decide(device, now, ceiling, cap(device), switch);
+    let after = abr::limit(device);
     if after != before && let Some(to) = after {
         tracing::info!(device, from = ?before, to, width = ?width(to), "adaptive bitrate: rung changed");
     }
@@ -415,7 +406,7 @@ pub fn requested(device: &str, index: i64, start: f64, end: f64) {
             kept.pop_first();
         }
     }
-    abr::serving().requested(device, start, end);
+    abr::requested(device, start, end);
 }
 
 /// The cut of segment `index` the device asked, if kept.
@@ -442,15 +433,9 @@ pub async fn direct_max(device: &str) -> Option<i64> {
     abr::estimate(&key(device)).map(|link| (link as i64).max(FLOOR))
 }
 
-/// The device's throughput window is read from the cache before its first segment is decided (once per stream), and its
-/// client max is restored when this process has none (a restart).
+/// The device's link is read before its first segment is decided, once per stream.
 pub async fn prepare(device: &str) {
-    let device = key(device);
-    let known = CLIENT_MAX.lock().unwrap().contains_key(&device);
-    if !known && let Some(max) = abr::load_max(&device).await {
-        CLIENT_MAX.lock().unwrap().insert(device.clone(), max);
-    }
-    abr::prepare(&device).await;
+    abr::prepare(&key(device)).await;
 }
 
 /// A segment of `bytes` was delivered to the device, its first body byte polled at `body_at`. The ABR measures it at the
@@ -458,7 +443,7 @@ pub async fn prepare(device: &str) {
 pub fn delivered(device: &str, index: i64, body_at: Instant, bytes: usize) {
     let device = key(device);
     let end = cut_of(&device, index).map_or_else(|| abr::segment_end(&device, index), |(_, end)| end);
-    abr::serving().delivered_to(&device, index, end, body_at, bytes);
+    abr::delivered_to(&device, index, end, body_at, bytes);
 }
 
 /// The device's stream changed rate in place (a transcode taking its cap): the reports before measured the old one.
@@ -500,6 +485,7 @@ pub fn reserve(device: &str) -> Option<f64> {
 pub fn stopped(device: &str) {
     let device = &key(device);
     HELD.lock().unwrap().remove(device);
+    SIZES.lock().unwrap().remove(device);
     CUTS.lock().unwrap().remove(device);
     let mut watches = WATCHES.lock().unwrap();
     // A player restarting a stream a cap ended may stop the old one before it asks PlaybackInfo again: the restart is
@@ -537,7 +523,7 @@ pub fn report(device: &str, position_ticks: Option<i64>, paused: bool, encoding_
 fn report_at(device: &str, now: Instant, position_ticks: Option<i64>, paused: bool, encoding_behind: bool) -> Option<Verdict> {
     let device = &key(device);
     let position = position_ticks? as f64 / 1e7;
-    abr::serving().report(device, now, position, paused);
+    abr::report(device, now, position, paused);
     let mut watches = WATCHES.lock().unwrap();
     let watch = watches.entry(device.to_owned()).or_insert_with(|| Watch::new(None, now, STARTUP));
     watch.heard(now);
@@ -660,12 +646,12 @@ mod tests {
     fn a_picture_size_changes_only_after_it_stood_ten_seconds() {
         let d = "test-device-size-hold";
         let t0 = Instant::now();
-        assert_eq!(held_size_at(d, (1280, 720), t0), (1280, 720), "the first size at once");
-        assert_eq!(held_size_at(d, (1920, 1080), t0 + Duration::from_secs(3)), (1280, 720), "a new size waits");
-        assert_eq!(held_size_at(d, (1280, 720), t0 + Duration::from_secs(6)), (1280, 720), "a swing back resets it");
-        assert_eq!(held_size_at(d, (1920, 1080), t0 + Duration::from_secs(9)), (1280, 720));
-        assert_eq!(held_size_at(d, (1920, 1080), t0 + Duration::from_secs(18)), (1280, 720), "9 s is not 10");
-        assert_eq!(held_size_at(d, (1920, 1080), t0 + Duration::from_secs(19)), (1920, 1080), "10 s: taken");
+        assert_eq!(held_size_at(d, (1280, 720), t0, true), (1280, 720), "the first size at once");
+        assert_eq!(held_size_at(d, (1920, 1080), t0 + Duration::from_secs(3), true), (1280, 720), "a new size waits");
+        assert_eq!(held_size_at(d, (1280, 720), t0 + Duration::from_secs(6), true), (1280, 720), "a swing back resets it");
+        assert_eq!(held_size_at(d, (1920, 1080), t0 + Duration::from_secs(9), true), (1280, 720));
+        assert_eq!(held_size_at(d, (1920, 1080), t0 + Duration::from_secs(18), true), (1280, 720), "9 s is not 10");
+        assert_eq!(held_size_at(d, (1920, 1080), t0 + Duration::from_secs(19), true), (1920, 1080), "10 s: taken");
         SIZES.lock().unwrap().remove(d);
     }
 
@@ -1095,23 +1081,5 @@ mod tests {
         assert!((segment_length(d, 16) - (103.081 - 101.79)).abs() < 1e-6, "an earlier index takes the cut before it");
         assert_eq!(segment_length("test-device-no-cuts", 3), crate::hls::SEGMENT_SECONDS as f64, "without a cut, the default");
         CUTS.lock().unwrap().remove(d);
-    }
-
-    fn app() -> laravel::Application {
-        crate::testing::configure().create()
-    }
-
-    /// A restart empties the memory, not the database store: the device's max is restored from there.
-    #[laravel::test(app = app)]
-    async fn a_client_max_is_restored_after_a_restart() {
-        let device = "test-device-client-max-restart";
-        // Written as `set_client_max` writes it, awaited here: its write runs as a background task.
-        abr::write_max(device, Some(8_000_000)).await;
-        CLIENT_MAX.lock().unwrap().remove(&key(device));
-        assert_eq!(client_max(device), None, "the restart cleared the memory");
-        prepare(device).await;
-        assert_eq!(client_max(device), Some(8_000_000));
-        abr::write_max(device, None).await;
-        CLIENT_MAX.lock().unwrap().remove(&key(device));
     }
 }

@@ -5,7 +5,6 @@ edition = "2024"
 rust-version = "1.99"
 publish = false
 
-# The adaptive bitrate controller and its simulator: pure, no database and no framework, so that it builds and tests in seconds.
+# The adaptive bitrate controller: pure, no database and no framework, so that it builds and tests in seconds.
 [dependencies]
-serde = { version = "1", features = ["derive"] }
 tracing = "0.1"

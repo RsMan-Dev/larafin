@@ -201,8 +201,6 @@ pub async fn info_for(item: Option<Item>, user: User, choice: StreamChoice, inpu
     if let Ok(signed_in) = auth::device(&request).await {
         network::alias(&device_id, &signed_in.device_id);
     }
-    // The ABR's ceiling is the client's own ask, not the cap sent back below.
-    network::set_client_max(&device_id, asked_max);
     if network::cap(&device_id).is_some() {
         body.max_streaming_bitrate = network::capped(&device_id, asked_max);
     }
@@ -375,6 +373,10 @@ fn decided(mut source: resources::MediaSourceJson, profile: &DeviceProfile, choi
     if !direct && (source.supports_transcoding || source.supports_direct_stream) {
         plan.method = Method::Transcode;
         let mut url = plan.url(&source, &ids.item.to_string(), ids.device_id, ids.play_session_id, ids.token);
+        // The ABR's ceiling is the client's own ask, not the cap sent back; the URL carries it so that a restart keeps it.
+        if let Some(max) = asked_max.filter(|max| *max > 0) {
+            url.push_str(&format!("&ClientMaxBitrate={max}"));
+        }
         for (off, extra) in [(!video_copy, "&allowVideoStreamCopy=false"), (!audio_copy, "&allowAudioStreamCopy=false"), (plan.always_burn, "&alwaysBurnInSubtitleWhenTranscoding=true")] {
             if off {
                 url.push_str(extra);

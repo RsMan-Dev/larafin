@@ -1,6 +1,6 @@
 //! Jellyfin's `DynamicHlsHelper.GetMasterHlsPlaylist`: the variants a client picks from, each pointing to `main.m3u8`.
 
-use super::{Output, Plan, hardware, ladder, network, plan, text, video_bitrate};
+use super::{Output, Plan, hardware, ladder, network, plan_view, text, video_bitrate};
 use crate::jellyfin::resources::MediaStreamJson;
 use crate::models::video_color_range;
 use crate::models::{Item, MediaStream};
@@ -39,7 +39,7 @@ fn build(
     culture: &str,
     remote: bool,
 ) -> String {
-    let plan = plan(item, o, options);
+    let plan = plan_view(item, o, options);
     let streams = item.media_data().map_or(&[][..], |m| m.streams.as_slice());
     let video = streams.iter().find(|s| s.kind == "Video");
     let mut query = Query::parse(raw);
@@ -293,9 +293,6 @@ impl Variant<'_> {
     fn audio_codecs(&self, a: &MediaStream) -> String {
         let copy = self.plan.audio_codec.is_none();
         match self.plan.audio_out.as_str() {
-            // An HE-AAC track lowered under 720p (`lowered_encoder`) keeps its profile's codec string.
-            "aac" if self.plan.audio_profile == Some("aac_he") => "mp4a.40.5",
-            "aac" if self.plan.audio_profile == Some("aac_he_v2") => "mp4a.40.29",
             "aac" => {
                 let profile = if copy {
                     a.profile.clone()

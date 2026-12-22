@@ -14,7 +14,7 @@ use tokio::io::AsyncReadExt;
 
 use super::job::{self, Made};
 use super::timing::Timing;
-use super::turn::turn;
+use super::turn::{Turn, turn};
 use super::{
     CACHED_SEGMENT_LIMIT, Cut, HARDWARE_FAILED, MAKING, Output, Plan, args, ceiling, cuts, hardware, network, plan, planned,
     runtime_of, speed, stamp, uncapped, width_at,
@@ -155,22 +155,7 @@ pub async fn segment(
         };
         // The bytes are in memory: the cache write and its purge go on behind the answer, in the request's application
         // context. The segment's turn moves into that task, so a second request for it waits, then finds the cache.
-        let (path, write, making) = (key(&dir, n), bytes.clone(), _making);
-        if let Err(error) = laravel::task::background(async move {
-            let _making = making;
-            let stored: laravel::Result<()> = async {
-                let cache = storage::disk("local")?;
-                cache.put(&path, write).await?;
-                purge(&cache).await
-            }
-            .await;
-            if let Err(error) = stored {
-                tracing::warn!(%error, segment = n, "segment not cached");
-            }
-            Ok(())
-        }) {
-            tracing::warn!(%error, segment = n, "segment cache write not started");
-        }
+        store_behind(vec![(key(&dir, n), bytes.clone())], _making, n);
         timing.mark("write_background");
         return Ok((bytes, mime));
     }
@@ -189,17 +174,40 @@ pub async fn segment(
         (None, bytes)
     };
     // The head of a run's first segment is not that of segment 0 when the run started later: only the header is kept.
+    let mut files = Vec::new();
     if n >= 0 {
-        cache.put(&key(&dir, n), body.clone()).await?;
-        timing.mark("write");
+        files.push((key(&dir, n), body.clone()));
     }
     if let Some(header) = &header {
-        cache.put(&key(&dir, -1), header.clone()).await?;
-        timing.mark("write_header");
+        files.push((key(&dir, -1), header.clone()));
     }
-    purge(&cache).await?;
-    timing.mark("purge");
-    Ok((if n < 0 { header.unwrap_or_default() } else { body }, mime))
+    let answer = if n < 0 { header.unwrap_or_default() } else { body };
+    store_behind(files, _making, n);
+    timing.mark("write_background");
+    Ok((answer, mime))
+}
+
+/// Writes `files` to the cache and purges it, behind the answer: a background task in the request's application context
+/// keeps the segment's `making` turn until the write is done, so a second request for it waits, then finds the cache.
+fn store_behind(files: Vec<(String, Vec<u8>)>, making: Turn, n: i64) {
+    let task = laravel::task::background(async move {
+        let _making = making;
+        let stored: laravel::Result<()> = async {
+            let cache = storage::disk("local")?;
+            for (path, bytes) in files {
+                cache.put(&path, bytes).await?;
+            }
+            purge(&cache).await
+        }
+        .await;
+        if let Err(error) = stored {
+            tracing::warn!(%error, segment = n, "segment not cached");
+        }
+        Ok(())
+    });
+    if let Err(error) = task {
+        tracing::warn!(%error, segment = n, "segment cache write not started");
+    }
 }
 
 /// The response of segment `n` of `output` with its `bytes`, streamed in chunks. One info line is logged when the body
