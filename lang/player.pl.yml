@@ -19,6 +19,8 @@ controls:
   fullscreen: Pełny ekran
   exitFullscreen: Wyjdź z pełnego ekranu
   pip: Obraz w obrazie
+  airPlay: AirPlay
+  googleCast: "Google Cast"
   speed: Prędkość odtwarzania
   settings: Ustawienia odtwarzania
   chapters: Rozdziały
@@ -76,6 +78,9 @@ units:
   px: "{value} px"
   seconds: "{value} s"
 cast:
+  playbackError: "Telewizor nie mógł odtworzyć tego ({code})."
+  connectionError: "Telewizor nie mógł połączyć się z serwerem."
+  castGroup: "Transmisja"
   title: Przesyłaj na urządzenie
   none: Brak dostępnych urządzeń
   duplicate: Duplikuj ekran
@@ -83,6 +88,7 @@ cast:
   remote: Pilot
   endAsk: Zakończyć sesję na tym urządzeniu?
   disconnect: Rozłącz
+  remoteGroup: "Urządzenia Jellyfin"
 record:
   record: Nagraj
   cancel: Anuluj nagrywanie

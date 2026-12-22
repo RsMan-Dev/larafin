@@ -19,6 +19,8 @@ controls:
   fullscreen: 全屏
   exitFullscreen: 退出全屏
   pip: 画中画
+  airPlay: AirPlay
+  googleCast: "Google Cast"
   speed: 播放速度
   settings: 播放设置
   chapters: 章节
@@ -76,6 +78,9 @@ units:
   px: "{value} px"
   seconds: "{value} 秒"
 cast:
+  playbackError: "电视无法播放此内容（{code}）。"
+  connectionError: "电视无法连接到服务器。"
+  castGroup: "投屏"
   title: 投射到设备
   none: 没有可用设备
   duplicate: 复制显示
@@ -83,6 +88,7 @@ cast:
   remote: 遥控器
   endAsk: 要结束此设备上的会话吗？
   disconnect: 断开连接
+  remoteGroup: "Jellyfin 设备"
 record:
   record: 录制
   cancel: 取消录制

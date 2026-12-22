@@ -1,5 +1,5 @@
 import { Link } from '../../../lib/inertia';
-import { Show, createMemo, createSignal } from 'solid-js';
+import { Show, createEffect, createMemo, createSignal, on } from 'solid-js';
 import { imageUrl } from '../../../lib/items';
 import Icon from '../../atoms/Icon';
 import { openItemMenu } from '../ItemMenu/open';
@@ -7,9 +7,13 @@ import { clock } from '../../../lib/time';
 import { t } from '../../../lib/i18n';
 import LyricsView from './LyricsView';
 import QueueList from './QueueList';
-import { player } from '../../../player/controller';
+import { audioElement, player, videoAttached } from '../../../player/controller';
+import { createAirPlayRoute } from '../../../player/airplay';
+import { googleCast, preloadCast } from '../../../player/cast';
+import { createProtocolRoute } from '../../../player/protocols';
 import { nowPlaying } from '../../../player/nowplaying';
 import { connectRemote } from '../../../player/remote';
+import RouteButtons from './RouteButtons';
 
 type Panel = 'queue' | 'lyrics' | null;
 
@@ -19,6 +23,13 @@ export default function AudioBar() {
     const np = createMemo(() => nowPlaying());
     const [panel, setPanel] = createSignal<Panel>(null);
     connectRemote();
+    // AirPlay plays the local audio queue only: not a remote session's, nor a video page's (its OSD routes that element).
+    const airPlay = createAirPlayRoute(() => audioElement);
+    const google = createProtocolRoute(googleCast);
+    const airPlayHere = () => !np().remote && !videoAttached();
+    const routes = () => (airPlayHere() ? [google, airPlay] : [google]);
+    // The Cast receivers are listed only once the sender has loaded: load it while something plays.
+    createEffect(on(() => !!np().item, (playing) => playing && void preloadCast()));
     const toggle = (name: Panel) => setPanel(panel() === name ? null : name);
 
     return (
@@ -76,6 +87,7 @@ export default function AudioBar() {
                         <Link href="/web/queue" class="btn icon" aria-label={t('player.controls.nowPlaying')} data-nav>
                             <Icon name="playlist_play" />
                         </Link>
+                        <RouteButtons routes={routes()} class="icon" />
                         <button type="button" data-nav class="icon" aria-label={t('player.controls.more')} onClick={() => void openItemMenu(song(), { inList: true, siblings: np().queue })}>
                             <Icon name="more_vert" />
                         </button>

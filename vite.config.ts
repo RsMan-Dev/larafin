@@ -19,6 +19,8 @@ export default defineConfig({
         singleQuote: true,
         ignorePatterns: ['**/*.md', 'resources/views/**', 'resources/js/api/**'],
     },
+    // Set here so vite-plugin-solid does not default the tests to jsdom (not installed). Tests needing a DOM opt in per file.
+    test: { environment: 'node' },
     plugins: lazyPlugins(() => [
         laravel({
             input: 'resources/js/app.tsx',

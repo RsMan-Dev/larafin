@@ -19,6 +19,8 @@ controls:
   fullscreen: 전체 화면
   exitFullscreen: 전체 화면 종료
   pip: 픽처 인 픽처
+  airPlay: AirPlay
+  googleCast: "Google Cast"
   speed: 재생 속도
   settings: 재생 설정
   chapters: 챕터
@@ -76,6 +78,9 @@ units:
   px: "{value} px"
   seconds: "{value}초"
 cast:
+  playbackError: "TV에서 이 미디어를 재생할 수 없습니다 ({code})."
+  connectionError: "TV가 서버에 연결할 수 없습니다."
+  castGroup: "캐스트"
   title: 기기에 전송
   none: 사용할 수 있는 기기가 없습니다
   duplicate: 화면 미러링
@@ -83,6 +88,7 @@ cast:
   remote: 원격 제어
   endAsk: 이 기기에서 세션을 끝낼까요?
   disconnect: 연결 끊기
+  remoteGroup: "Jellyfin 기기"
 record:
   record: 녹화
   cancel: 녹화 취소

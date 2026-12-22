@@ -19,6 +19,8 @@ controls:
   fullscreen: Schermo intero
   exitFullscreen: Esci dallo schermo intero
   pip: Picture-in-picture
+  airPlay: AirPlay
+  googleCast: "Google Cast"
   speed: Velocità di riproduzione
   settings: Impostazioni di riproduzione
   chapters: Capitoli
@@ -76,6 +78,9 @@ units:
   px: "{value} px"
   seconds: "{value} s"
 cast:
+  playbackError: "Il televisore non ha potuto riprodurre questo contenuto ({code})."
+  connectionError: "Il televisore non è riuscito a raggiungere il server."
+  castGroup: "Trasmissione"
   title: Trasmetti al dispositivo
   none: Nessun dispositivo disponibile
   duplicate: Duplica lo schermo
@@ -83,6 +88,7 @@ cast:
   remote: Telecomando
   endAsk: Terminare la sessione su questo dispositivo?
   disconnect: Disconnetti
+  remoteGroup: "Dispositivi Jellyfin"
 record:
   record: Registra
   cancel: Annulla la registrazione

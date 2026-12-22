@@ -19,6 +19,8 @@ controls:
   fullscreen: Volledig scherm
   exitFullscreen: Volledig scherm verlaten
   pip: Beeld-in-beeld
+  airPlay: AirPlay
+  googleCast: "Google Cast"
   speed: Afspeelsnelheid
   settings: Afspeelinstellingen
   chapters: Hoofdstukken
@@ -76,6 +78,9 @@ units:
   px: "{value} px"
   seconds: "{value} s"
 cast:
+  playbackError: "De tv kon dit niet afspelen ({code})."
+  connectionError: "De tv kon de server niet bereiken."
+  castGroup: "Casten"
   title: Casten naar apparaat
   none: Geen apparaat beschikbaar
   duplicate: Scherm dupliceren
@@ -83,6 +88,7 @@ cast:
   remote: Afstandsbediening
   endAsk: Sessie op dit apparaat beëindigen?
   disconnect: Verbreken
+  remoteGroup: "Jellyfin-apparaten"
 record:
   record: Opnemen
   cancel: Opname annuleren

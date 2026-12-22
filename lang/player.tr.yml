@@ -19,6 +19,8 @@ controls:
   fullscreen: Tam ekran
   exitFullscreen: Tam ekrandan çık
   pip: Resim içinde resim
+  airPlay: AirPlay
+  googleCast: "Google Cast"
   speed: Oynatma hızı
   settings: Oynatma ayarları
   chapters: Bölümler
@@ -76,6 +78,9 @@ units:
   px: "{value} px"
   seconds: "{value} sn"
 cast:
+  playbackError: "TV bunu oynatamadı ({code})."
+  connectionError: "TV sunucuya ulaşamadı."
+  castGroup: "Yayın"
   title: Cihaza yayınla
   none: Kullanılabilir cihaz yok
   duplicate: Ekranı yansıt
@@ -83,6 +88,7 @@ cast:
   remote: Uzaktan kumanda
   endAsk: Bu cihazdaki oturum sonlandırılsın mı?
   disconnect: Bağlantıyı kes
+  remoteGroup: "Jellyfin cihazları"
 record:
   record: Kaydet
   cancel: Kaydı iptal et

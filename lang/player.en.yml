@@ -19,6 +19,8 @@ controls:
   fullscreen: Fullscreen
   exitFullscreen: Exit fullscreen
   pip: Picture in picture
+  airPlay: AirPlay
+  googleCast: "Google Cast"
   speed: Playback speed
   settings: Playback settings
   chapters: Chapters
@@ -76,6 +78,9 @@ units:
   px: "{value} px"
   seconds: "{value} s"
 cast:
+  playbackError: "The TV could not play this ({code})."
+  connectionError: "The TV could not reach the server."
+  castGroup: "Cast"
   title: Cast to device
   none: No device available
   duplicate: Mirror the display
@@ -83,6 +88,7 @@ cast:
   remote: Remote control
   endAsk: End the session on this device?
   disconnect: Disconnect
+  remoteGroup: Jellyfin devices
 record:
   record: Record
   cancel: Cancel recording

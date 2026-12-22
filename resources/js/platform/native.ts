@@ -16,7 +16,15 @@ type Shell = {
     hideMediaSession?(): void;
     selectServer?(): void;
     openClientSettings?(): void;
-    AppHost?: { deviceId?(): string; deviceName?(): string; appName?(): string; appVersion?(): string; exit?(): void };
+    AppHost?: {
+        deviceId?(): string;
+        deviceName?(): string;
+        appName?(): string;
+        appVersion?(): string;
+        exit?(): void;
+        /** Feature names such as 'chromecast'; the Android app answers chromecast from the Cast SDK's availability. */
+        supports?(feature: string): boolean;
+    };
 };
 type PlaybackManager = {
     unpause(): void;

@@ -8,6 +8,8 @@ import type { TrickInfo } from './Trickplay';
 import { clock } from '../../../lib/time';
 import { t } from '../../../lib/i18n';
 import { isTv } from '../../../hooks/appearance';
+import type { ProtocolRoute } from '../../../player/protocols';
+import RouteButtons from './RouteButtons';
 
 export type MenuName = 'subtitle' | 'audio' | 'speed' | 'chapters' | 'settings' | 'quality' | 'aspect' | 'repeat';
 
@@ -25,6 +27,8 @@ export default function Osd(props: {
     speed: number;
     fullscreen: boolean;
     pip: boolean;
+    /** The protocols offered here; each button shows while its target is available. */
+    routes?: ProtocolRoute[];
     next: boolean;
     previous: boolean;
     /** A live channel: nothing to seek, as Jellyfin's CanSeek false. */
@@ -326,6 +330,7 @@ export default function Osd(props: {
                             <Icon name="picture_in_picture_alt" />
                         </button>
                     )}
+                    <RouteButtons routes={props.routes ?? []} class="icon big" />
                     <Slot name="player.controls" class="contents" ctx={{ itemId: props.itemId, video: props.video, play: props.onPlay, closeMenus: props.onCloseMenus }} />
                     <button
                         type="button"

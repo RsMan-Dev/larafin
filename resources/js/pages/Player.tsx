@@ -26,6 +26,9 @@ import Osd, { clamp } from '../components/organisms/Player/Osd';
 import type { MenuName } from '../components/organisms/Player/Osd';
 import Menu, { focusOpener } from '../components/organisms/Player/Menu';
 import RecordButton from '../components/organisms/Player/RecordButton';
+import { createAirPlayRoute } from '../player/airplay';
+import { googleCast, preloadCast } from '../player/cast';
+import { createProtocolRoute } from '../player/protocols';
 const Stats = lazy(() => import('../components/organisms/Player/Stats'));
 const SubtitleSync = lazy(() => import('../components/organisms/Player/SubtitleSync'));
 import { OFFSET_STEP, offsetAt, shiftCues } from '../player/offset';
@@ -63,6 +66,12 @@ const INTRO_TYPES: Item['Type'][] = ['Movie', 'Episode', 'Video', 'MusicVideo', 
 
 export default function Player(props: PlayerProps) {
     let video!: HTMLVideoElement;
+    // The element as a signal, for the AirPlay route that follows it.
+    const [videoEl, setVideoEl] = createSignal<HTMLVideoElement>();
+    const airPlay = createAirPlayRoute(videoEl);
+    const google = createProtocolRoute(googleCast);
+    // The OSD offers the Cast receivers, which are listed once the sender has loaded: load it with the page.
+    onMount(() => void preloadCast());
     let subs!: ReturnType<typeof createSubs>;
     const [info, setInfo] = createSignal<Item | Channel | null>(null);
     // The library item, when the page shows one: a live channel has no runtime, chapters or source to read.
@@ -564,7 +573,14 @@ export default function Player(props: PlayerProps) {
             onPointerDown={wake}
         >
             <Slot name="player.overlay" ctx={{ item: props.item, video: () => video }} />
-            <video ref={(el) => (video = el)} autoplay class="absolute inset-0 h-full w-full">
+            <video
+                ref={(el) => {
+                    video = el;
+                    setVideoEl(el);
+                }}
+                autoplay
+                class="absolute inset-0 h-full w-full"
+            >
                 <Show when={shown()} keyed>
                     {([s, url]) => (
                         <track
@@ -595,6 +611,7 @@ export default function Player(props: PlayerProps) {
                 speed={speed()}
                 fullscreen={fullscreen()}
                 pip={document.pictureInPictureEnabled}
+                routes={[google, airPlay]}
                 next={Boolean(next())}
                 previous={Boolean(previous())}
                 live={props.live}

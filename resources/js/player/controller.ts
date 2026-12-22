@@ -36,6 +36,12 @@ let video: HTMLVideoElement | null = null;
 let videoSession: () => string | undefined = () => undefined;
 // The media element commands go to: the video page's while it is mounted, else the audio queue's.
 const target = (): HTMLMediaElement => video ?? audio;
+/** The audio queue's element, and whether the video page holds the commands instead (AirPlay on the now-playing bar follows these). */
+export const audioElement = audio;
+export const videoAttached = () => video !== null;
+// The element the commands go to, as a signal: the cast menu's AirPlay follows the video page's element while it is mounted.
+const [commandMedia, setCommandMedia] = createSignal<HTMLMediaElement>(audio);
+export const activeMedia = commandMedia;
 const plain = (id: string) => id.replace(/-/g, '');
 
 const fetchItems = (query: NonNullable<ItemsIndexUsersByUserIdData['query']>) =>
@@ -288,6 +294,7 @@ export const player = {
         arm();
         if (index() >= 0) clear();
         video = el;
+        setCommandMedia(el);
         videoSession = session;
         emit({ itemId });
         const events = ['timeupdate', 'play', 'pause', 'ratechange', 'volumechange'];
@@ -303,7 +310,10 @@ export const player = {
             el.removeEventListener('waiting', waiting);
             el.removeEventListener('playing', playing);
             el.removeEventListener('ended', ended);
-            if (video === el) video = null;
+            if (video === el) {
+                video = null;
+                setCommandMedia(audio);
+            }
             videoSession = () => undefined;
             emit({ itemId: undefined, paused: true, positionTicks: 0 });
         };

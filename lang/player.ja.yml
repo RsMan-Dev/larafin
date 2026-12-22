@@ -19,6 +19,8 @@ controls:
   fullscreen: 全画面表示
   exitFullscreen: 全画面表示を終了
   pip: ピクチャーインピクチャー
+  airPlay: AirPlay
+  googleCast: "Google Cast"
   speed: 再生速度
   settings: 再生設定
   chapters: チャプター
@@ -76,6 +78,9 @@ units:
   px: "{value} px"
   seconds: "{value} 秒"
 cast:
+  playbackError: "テレビでこのメディアを再生できませんでした（{code}）。"
+  connectionError: "テレビがサーバーに接続できませんでした。"
+  castGroup: "キャスト"
   title: デバイスにキャスト
   none: 利用できるデバイスはありません
   duplicate: 画面を複製
@@ -83,6 +88,7 @@ cast:
   remote: リモコン
   endAsk: このデバイスでセッションを終了しますか？
   disconnect: 切断
+  remoteGroup: "Jellyfin デバイス"
 record:
   record: 録画
   cancel: 録画をキャンセル
