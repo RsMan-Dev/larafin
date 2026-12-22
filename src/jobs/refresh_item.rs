@@ -41,8 +41,10 @@ impl RefreshItem {
         if self.replace_all_metadata {
             clear_tags_and_studios(self.item_id).await?;
         }
-        if self.replace_all_metadata
-            && let Err(e) = Box::pin(identify(self.item_id, &tmdb, &server, self.replace_all_images)).await {
+        // Without `replace_all_metadata`, a missing picture (or a frame in its place) still comes from TMDB; the item's fields stay.
+        let pictures = !self.replace_all_metadata && (self.replace_all_images || Item::find(self.item_id).await?.is_some_and(|i| !i.has_picture("Primary")));
+        if (self.replace_all_metadata || pictures)
+            && let Err(e) = Box::pin(identify(self.item_id, &tmdb, &server, self.replace_all_images, pictures)).await {
                 tracing::warn!(item = %self.item_id, error = ?e, "TMDB refresh failed");
             }
         if (self.replace_all_metadata || self.full_refresh)
@@ -116,8 +118,7 @@ async fn from_extensions(id: Uuid) -> laravel::Result<()> {
         }
     }
     for image in calls::item_images(&item).await {
-        let has = item.images.as_ref().is_some_and(|l| l.iter().any(|i| i.kind == image.kind));
-        if !has && let Err(e) = metadata::download_from_extension(&mut item, &image.kind, &image.url).await {
+        if !item.has_picture(&image.kind) && let Err(e) = metadata::download_from_extension(&mut item, &image.kind, &image.url).await {
             tracing::warn!(item = %id, error = ?e, "extension image not saved");
         }
     }
@@ -204,8 +205,8 @@ async fn forget_converted_subtitles(item: &Item, old: &Media, new: &Media) -> la
     laravel::storage::disk("local")?.delete_directory(&format!("hls-cache/{}/subtitles", item.id.simple())).await
 }
 
-/// Applies the TMDB match again when the item has a numeric TMDB id and a kind TMDB knows.
-async fn identify(id: Uuid, tmdb: &Tmdb, server: &Server, replace_all_images: bool) -> laravel::Result<()> {
+/// Applies the TMDB match again when the item has a numeric TMDB id and a kind TMDB knows; with `keep`, the item's own values win.
+async fn identify(id: Uuid, tmdb: &Tmdb, server: &Server, replace_all_images: bool, keep: bool) -> laravel::Result<()> {
     let Some(mut item) = Item::find(id).await? else { return Ok(()) };
     if item.lock_data {
         return Ok(());
@@ -219,5 +220,5 @@ async fn identify(id: Uuid, tmdb: &Tmdb, server: &Server, replace_all_images: bo
         None => None,
     };
     let language = metadata::library_language(options.as_ref(), server).await?;
-    metadata::apply_details(&mut item, tmdb, path, &tmdb_id, language, replace_all_images, false).await
+    metadata::apply_details(&mut item, tmdb, path, &tmdb_id, language, replace_all_images, keep).await
 }

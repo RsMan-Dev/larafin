@@ -301,7 +301,7 @@ pub(crate) async fn store_bytes(bytes: Vec<u8>, kind: &str, name: &str) -> larav
     let now = laravel::now().timestamp().as_second();
     let path = format!("images/uploads/{name}-{kind}-{now}.{}", format.extensions_str()[0]);
     storage::disk("local")?.put(&path, bytes).await?;
-    let mut image = Image { kind: kind.into(), disk: "local".into(), path, blurhash: None, width: Some(width.into()), height: Some(height.into()), modified: Some(now), tag: None };
+    let mut image = Image { kind: kind.into(), disk: "local".into(), path, blurhash: None, width: Some(width.into()), height: Some(height.into()), modified: Some(now), tag: None, extracted: false };
     image.stamp();
     Ok(image)
 }

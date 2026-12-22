@@ -553,6 +553,21 @@ async fn propagate(known: &mut HashMap<Uuid, Inherited>, mut level: Vec<Uuid>) -
 }
 
 impl Item {
+    /// Whether the item has a picture of `kind` that a provider's picture must not replace: a frame of the video does not count.
+    pub fn has_picture(&self, kind: &str) -> bool {
+        self.images.as_deref().is_some_and(|l| l.iter().any(|i| i.kind == kind && !self.is_frame(i)))
+    }
+
+    /// A frame of the video made for want of a picture: marked by `extracted`, or a film's Primary upload saved before the mark
+    /// that is the size of the video frame and wider than high (no TMDB poster is).
+    pub(crate) fn is_frame(&self, image: &Image) -> bool {
+        if image.extracted {
+            return true;
+        }
+        let frame = self.width.zip(self.height).map(|(w, h)| (i64::from(w), i64::from(h)));
+        self.kind == "Movie" && image.kind == "Primary" && image.disk == "local" && image.path.starts_with("images/uploads/") && image.width.zip(image.height).is_some_and(|(w, h)| w > h && Some((w, h)) == frame)
+    }
+
     /// Recomputes every item's inherited values and writes the changed ones: the bulk writes skip the hooks, so the import and a change of country call it.
     pub async fn rebuild_inherited() -> laravel::Result<()> {
         let items = Item::query().get().await?;
@@ -604,6 +619,12 @@ impl Item {
     /// The probe's media, from the loaded `media` document: reading it unloaded panics, naming the missing `.with`.
     pub fn media_data(&self) -> Option<&Media> {
         (*self.media).as_ref().map(|document| &*document.data)
+    }
+
+    /// The stored peak total bitrate in bit/s over a 10, 30 or 60 s window, from the loaded `media`; None when not read yet
+    /// (`scan::peaks::peaks_cached` reads and stores it).
+    pub fn peak_bitrate(&self, window: u32) -> Option<i64> {
+        self.media_data().and_then(|m| m.peak_bitrate(window))
     }
 
     /// Stores the item's media in its document, and in the item the columns lists read of it.
@@ -767,8 +788,13 @@ impl Item {
     /// The file as stored, with byte ranges for seeking.
     pub fn stream(&self) -> laravel::Result<Response> {
         let path = self.path.as_deref().or_abort(404)?;
-        let extension = Path::new(path).extension().and_then(|e| e.to_str()).unwrap_or_default().to_ascii_lowercase();
-        let content_type = match self.media_data().and_then(|m| m.container.as_deref()) {
+        Ok(storage::disk("media")?.response(path)?.content_type(self.file_content_type()).into_response())
+    }
+
+    /// The `Content-Type` of the file as stored: by its container, else by its extension.
+    pub fn file_content_type(&self) -> &'static str {
+        let extension = self.path.as_deref().and_then(|p| Path::new(p).extension()).and_then(|e| e.to_str()).unwrap_or_default().to_ascii_lowercase();
+        match self.media_data().and_then(|m| m.container.as_deref()) {
             Some("mkv") => "video/x-matroska",
             Some("mp4" | "m4v") => "video/mp4",
             Some("webm") => "video/webm",
@@ -784,8 +810,7 @@ impl Item {
                 "pdf" => "application/pdf",
                 _ => "application/octet-stream",
             },
-        };
-        Ok(storage::disk("media")?.response(path)?.content_type(content_type).into_response())
+        }
     }
 }
 

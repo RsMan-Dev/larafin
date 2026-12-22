@@ -191,8 +191,7 @@ pub(crate) async fn apply_details(item: &mut Item, tmdb: &Tmdb, path: &str, tmdb
         people(item, &found, replace_images).await?;
     }
     for (kind, file) in [("Primary", &found["poster_path"]), ("Backdrop", &found["backdrop_path"])] {
-        let has = item.images.as_ref().is_some_and(|l| l.iter().any(|i| i.kind == kind));
-        if let (Some(url), true) = (image(file, "original").as_deref(), replace_images || !has) {
+        if let (Some(url), true) = (image(file, "original").as_deref(), replace_images || !item.has_picture(kind)) {
             download_into(item, kind, url).await?;
         }
     }
@@ -209,7 +208,7 @@ pub(crate) async fn season_details(item: &mut Item, tmdb: &Tmdb, series_tmdb_id:
     let overview = if item.locked("Overview") { item.overview.clone() } else { kept(keep, item.overview.clone(), found["overview"].as_str().filter(|o| !o.is_empty()).map(str::to_owned)) };
     let (premiere, release_year) = (kept(keep, item.premiere_date, premiere), kept(keep, item.year, year(date)));
     item.update().overview(overview).premiere_date(premiere).year(release_year).await?;
-    if let (Some(url), false) = (image(&found["poster_path"], "original"), has_kind(item, "Primary")) {
+    if let (Some(url), false) = (image(&found["poster_path"], "original"), item.has_picture("Primary")) {
         download_into(item, "Primary", &url).await?;
     }
     Ok(())
@@ -243,14 +242,10 @@ pub(crate) async fn episode_details(item: &mut Item, tmdb: &Tmdb, series_tmdb_id
         .community_rating(rating)
         .provider_ids(Some(LazyJson::from(ids.clone())))
         .await?;
-    if let (Some(url), false) = (image(&found["still_path"], "original"), has_kind(item, "Primary")) {
+    if let (Some(url), false) = (image(&found["still_path"], "original"), item.has_picture("Primary")) {
         download_into(item, "Primary", &url).await?;
     }
     Ok(())
-}
-
-fn has_kind(item: &Item, kind: &str) -> bool {
-    item.images.as_ref().is_some_and(|l| l.iter().any(|i| i.kind == kind))
 }
 
 /// Cast (30 first, by billing order) and the crew jobs we keep; they replace the item's people.
@@ -346,7 +341,17 @@ fn crew_kind(job: &str) -> Option<&'static str> {
 
 async fn download_into(item: &mut Item, kind: &str, url: &str) -> laravel::Result<()> {
     let entry = fetch_image(url, kind, &item.id.simple().to_string()).await?;
-    edit::add_image(item, entry).await
+    store_picture(item, entry).await
+}
+
+/// Saves a provider's picture in place of the one of its kind; a frame of the video it replaces is deleted with its file.
+async fn store_picture(item: &mut Item, entry: Image) -> laravel::Result<()> {
+    let frames: Vec<Image> = item.images.as_deref().into_iter().flatten().filter(|i| i.kind == entry.kind && item.is_frame(i)).cloned().collect();
+    edit::add_image(item, entry).await?;
+    for frame in &frames {
+        super::images::forget(frame).await?;
+    }
+    Ok(())
 }
 
 /// An extension's picture: any https URL to a public host, with the same limits as the providers' pictures.
@@ -355,7 +360,7 @@ pub(crate) async fn download_from_extension(item: &mut Item, kind: &str, url: &s
         return Err(laravel::abort(400));
     }
     let entry = fetch_bytes(url, kind, &item.id.simple().to_string()).await?;
-    edit::add_image(item, entry).await
+    store_picture(item, entry).await
 }
 
 /// https to a public name or address: no `localhost`, `.local`, single-label or private, loopback, link-local IPv4 address.

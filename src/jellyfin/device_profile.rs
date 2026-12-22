@@ -3,11 +3,11 @@
 
 use std::str::FromStr;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::jellyfin::resources::{self, MediaSourceJson, MediaStreamJson};
 
-#[derive(Clone, Default, Deserialize, laravel::validation::Validate, schemars::JsonSchema)]
+#[derive(Clone, Default, Deserialize, Serialize, laravel::validation::Validate, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase", default)]
 pub struct DeviceProfile {
     /// Jellyfin's default when the client leaves it out: 8 Mbit/s.
@@ -20,7 +20,7 @@ pub struct DeviceProfile {
     pub subtitle_profiles: Vec<SubtitleProfile>,
 }
 
-#[derive(Clone, Default, Deserialize, laravel::validation::Validate, schemars::JsonSchema)]
+#[derive(Clone, Default, Deserialize, Serialize, laravel::validation::Validate, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase", default)]
 pub struct DirectPlayProfile {
     pub container: Option<String>,
@@ -46,7 +46,7 @@ impl DirectPlayProfile {
     }
 }
 
-#[derive(Clone, Default, Deserialize, laravel::validation::Validate, schemars::JsonSchema)]
+#[derive(Clone, Default, Deserialize, Serialize, laravel::validation::Validate, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase", default)]
 pub struct TranscodingProfile {
     pub container: Option<String>,
@@ -85,6 +85,12 @@ impl Count {
     }
 }
 
+impl Serialize for Count {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(&self.0)
+    }
+}
+
 impl<'de> Deserialize<'de> for Count {
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         #[derive(Deserialize)]
@@ -108,7 +114,7 @@ fn default_true() -> bool {
     true
 }
 
-#[derive(Clone, Default, Deserialize, laravel::validation::Validate, schemars::JsonSchema)]
+#[derive(Clone, Default, Deserialize, Serialize, laravel::validation::Validate, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase", default)]
 pub struct ContainerProfile {
     #[serde(rename = "Type")]
@@ -117,7 +123,7 @@ pub struct ContainerProfile {
     pub container: Option<String>,
 }
 
-#[derive(Clone, Default, Deserialize, laravel::validation::Validate, schemars::JsonSchema)]
+#[derive(Clone, Default, Deserialize, Serialize, laravel::validation::Validate, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase", default)]
 pub struct CodecProfile {
     #[serde(rename = "Type")]
@@ -150,7 +156,7 @@ impl CodecProfile {
     }
 }
 
-#[derive(Clone, Default, Deserialize, laravel::validation::Validate, schemars::JsonSchema)]
+#[derive(Clone, Default, Deserialize, Serialize, laravel::validation::Validate, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase", default)]
 pub struct ProfileCondition {
     pub condition: String,
@@ -159,7 +165,7 @@ pub struct ProfileCondition {
     pub is_required: bool,
 }
 
-#[derive(Clone, Default, Deserialize, laravel::validation::Validate, schemars::JsonSchema)]
+#[derive(Clone, Default, Deserialize, Serialize, laravel::validation::Validate, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase", default)]
 pub struct SubtitleProfile {
     pub format: Option<String>,
@@ -280,6 +286,63 @@ const REASON_NAMES: [(u32, &str); 27] = [
     (VIDEO_CODEC_TAG_NOT_SUPPORTED, "VideoCodecTagNotSupported"),
     (STREAM_COUNT_EXCEEDS_LIMIT, "StreamCountExceedsLimit"),
 ];
+
+/// The video codecs `capabilities` describes.
+const LOGGED_CODECS: [&str; 4] = ["h264", "hevc", "av1", "vp9"];
+
+/// Whether the codec profile is a video one naming `codec` (its codec list is comma separated).
+fn video_codec_profile(profile: &CodecProfile, codec: &str) -> bool {
+    profile.kind.eq_ignore_ascii_case("video") && profile.codec.as_deref().is_some_and(|list| list.split(',').any(|c| c.trim().eq_ignore_ascii_case(codec)))
+}
+
+/// Whether the profile direct plays `codec` in the video profile `video_profile` (`high`, `main 10`…) and the range
+/// `range` (`SDR`, `HDR10`…): a direct play profile names the codec, and each required `EqualsAny` condition of its
+/// codec profiles admits the values. A condition the profile does not state admits anything.
+pub fn supports(profile: &DeviceProfile, codec: &str, video_profile: &str, range: &str) -> bool {
+    let direct = profile.direct_play_profiles.as_ref().is_some_and(|dp| dp.iter().any(|d| d.supports_video_codec(Some(codec))));
+    let allowed = profile.codec_profiles.iter().filter(|p| video_codec_profile(p, codec)).all(|p| {
+        p.conditions.iter().filter(|c| c.is_required && c.condition.eq_ignore_ascii_case("EqualsAny")).all(|c| {
+            let wanted = match c.property.as_str() {
+                "VideoProfile" => video_profile,
+                "VideoRangeType" => range,
+                _ => return true,
+            };
+            c.value.as_deref().is_some_and(|values| values.split('|').any(|v| v.trim().eq_ignore_ascii_case(wanted)))
+        })
+    });
+    direct && allowed
+}
+
+/// One line of what the profile says of each video codec: the profiles and ranges its codec profiles allow, the largest
+/// width, height and level, and whether a direct play profile names it. `-` where the profile says nothing.
+pub fn capabilities(profile: &DeviceProfile) -> String {
+    LOGGED_CODECS.iter().map(|codec| codec_capabilities(profile, codec)).collect::<Vec<_>>().join(" ")
+}
+
+fn codec_capabilities(profile: &DeviceProfile, codec: &str) -> String {
+    let conditions: Vec<&ProfileCondition> = profile.codec_profiles.iter().filter(|p| video_codec_profile(p, codec)).flat_map(|p| p.conditions.iter()).collect();
+    let values = |property: &str| {
+        let found: Vec<&str> = conditions.iter().filter(|c| c.property.eq_ignore_ascii_case(property)).filter_map(|c| c.value.as_deref()).collect();
+        if found.is_empty() { "-".to_owned() } else { found.join("|") }
+    };
+    // The largest the profile allows: its `LessThanEqual` limit.
+    let limit = |property: &str| {
+        conditions
+            .iter()
+            .find(|c| c.property.eq_ignore_ascii_case(property) && c.condition.eq_ignore_ascii_case("LessThanEqual"))
+            .and_then(|c| c.value.as_deref()?.parse::<i64>().ok())
+            .map_or_else(|| "-".to_owned(), |v| v.to_string())
+    };
+    let direct = profile.direct_play_profiles.as_ref().is_some_and(|dp| dp.iter().any(|d| d.supports_video_codec(Some(codec))));
+    format!(
+        "{codec}: profile={} range={} max={}x{} level<={} direct={direct}",
+        values("VideoProfile"),
+        values("VideoRangeType"),
+        limit("Width"),
+        limit("Height"),
+        limit("VideoLevel"),
+    )
+}
 
 /// Flag names in ascending bit order.
 pub fn reason_names(reasons: u32) -> Vec<&'static str> {
@@ -506,6 +569,63 @@ pub fn video_audio_failures(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn capabilities_is_one_compact_line_per_video_codec() {
+        let condition = |property: &str, condition: &str, value: &str| ProfileCondition {
+            condition: condition.into(),
+            property: property.into(),
+            value: Some(value.into()),
+            is_required: false,
+        };
+        let profile = DeviceProfile {
+            direct_play_profiles: Some(vec![DirectPlayProfile { kind: "Video".into(), video_codec: Some("h264,hevc".into()), ..Default::default() }]),
+            codec_profiles: vec![CodecProfile {
+                kind: "Video".into(),
+                codec: Some("h264".into()),
+                conditions: vec![
+                    condition("VideoProfile", "EqualsAny", "high|main"),
+                    condition("VideoRangeType", "EqualsAny", "SDR"),
+                    condition("Width", "LessThanEqual", "1920"),
+                    condition("Height", "LessThanEqual", "1080"),
+                    condition("VideoLevel", "LessThanEqual", "41"),
+                ],
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        assert_eq!(
+            capabilities(&profile),
+            "h264: profile=high|main range=SDR max=1920x1080 level<=41 direct=true hevc: profile=- range=- max=-x- level<=- direct=true av1: profile=- range=- max=-x- level<=- direct=false vp9: profile=- range=- max=-x- level<=- direct=false"
+        );
+    }
+
+    #[test]
+    fn supports_admits_the_profiles_its_codec_profiles_state() {
+        let required = |property: &str, value: &str| ProfileCondition {
+            condition: "EqualsAny".into(),
+            property: property.into(),
+            value: Some(value.into()),
+            is_required: true,
+        };
+        let profile = DeviceProfile {
+            direct_play_profiles: Some(vec![DirectPlayProfile { kind: "Video".into(), video_codec: Some("h264".into()), ..Default::default() }]),
+            codec_profiles: vec![CodecProfile {
+                kind: "Video".into(),
+                codec: Some("h264".into()),
+                conditions: vec![required("VideoProfile", "high|main"), required("VideoRangeType", "SDR")],
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        assert!(supports(&profile, "h264", "high", "SDR"));
+        assert!(supports(&profile, "h264", "main", "SDR"));
+        // High 10 and HDR are not in the profile's lists.
+        assert!(!supports(&profile, "h264", "high 10", "SDR"));
+        assert!(!supports(&profile, "h264", "high", "HDR10"));
+        // Not direct played at all: no codec profile can help.
+        assert!(!supports(&profile, "hevc", "main", "SDR"));
+    }
 
     fn stream(kind: &str, level: Option<f64>, interlaced: bool, range: &'static str) -> MediaStreamJson {
         MediaStreamJson {

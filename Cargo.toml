@@ -14,7 +14,11 @@ path = "tests/main.rs"
 [lib]
 name = "app"
 
+[workspace]
+members = ["crates/abr"]
+
 [dependencies]
+larafin-abr = { path = "crates/abr" }
 laravel-rust = { version = "0.3.0", features = ["database-sqlite", "database-postgres", "search"] }
 laravel_core = { package = "laravel-rust-core", version = "0.3.0" }
 schemars = { version = "1.2", default-features = false, features = ["std", "derive", "preserve_order", "raw_value", "uuid1"] }
@@ -71,6 +75,14 @@ debug = false
 [profile.release]
 # ThinLTO: cross-crate inlining on every core, minutes faster to build than a full LTO.
 lto = "thin"
+
+# Deployments of a change under test: no LTO and incremental codegen, so a change recompiles only what it touched.
+# Tests use it too, sharing one target directory with the image build.
+[profile.fast]
+inherits = "release"
+lto = false
+incremental = true
+codegen-units = 256
 
 # Published builds (the Docker image): full LTO on one codegen unit, the smallest binary.
 [profile.dist]

@@ -1,6 +1,6 @@
 //! Jellyfin's `DynamicHlsHelper.GetMasterHlsPlaylist`: the variants a client picks from, each pointing to `main.m3u8`.
 
-use super::{Output, Plan, hardware, plan, text, video_bitrate};
+use super::{Output, Plan, hardware, ladder, network, plan, text, video_bitrate};
 use crate::jellyfin::resources::MediaStreamJson;
 use crate::models::video_color_range;
 use crate::models::{Item, MediaStream};
@@ -15,6 +15,10 @@ pub async fn master_playlist(
     culture: &str,
     remote: bool,
 ) -> laravel::Result<String> {
+    // The ladder is bounded by the device's own max, which a restart keeps in the cache (`network::prepare`).
+    if let Some(device) = output.device_id.as_deref() {
+        network::prepare(device).await;
+    }
     Ok(build(
         item,
         output,
@@ -83,6 +87,10 @@ fn build(
             )
         }));
     }
+    // The server picks the rate of each segment, whatever the variant: they all announce the lowest one, so that the player's
+    // own adaptation has nothing to choose and stays on its variant.
+    let steps = if plan.copy_video { Vec::new() } else { ladder(item, o, options) };
+    let bitrate = steps.iter().map(|(rate, _)| *rate).min().unwrap_or(bitrate);
     let variant = Variant {
         plan: &plan,
         o,
@@ -90,6 +98,7 @@ fn build(
         video,
         bitrate,
         group,
+        size: None,
     };
     let out = match video.and_then(|v| v.codec.as_deref()) {
         Some(source) if plan.copy_video => source,
@@ -112,6 +121,28 @@ fn build(
         }
     }
     lines.push(variant.line(plan.copy_video, out, None, &query.url()));
+    // A device opens its decoder at the sizes the master announces, and fails on a larger one that comes mid-stream: every
+    // size the ABR can reach is a variant of its own. Each URL carries its rung's index, so that the variants stay distinct.
+    if !plan.copy_video {
+        let current = video
+            .and_then(|v| v.width.zip(v.height))
+            .map(|(w, h)| resize(w, h, plan.width.unwrap_or(0), plan.height.unwrap_or(0)));
+        for (rung, (_, size)) in steps
+            .iter()
+            .enumerate()
+            .filter(|(_, (_, size))| Some(*size) != current)
+        {
+            let mut step = query.clone();
+            step.set("Rung", &rung.to_string());
+            lines.push(
+                Variant {
+                    size: Some(*size),
+                    ..variant
+                }
+                .line(false, out, None, &step.url()),
+            );
+        }
+    }
     if let Some(v) = video.filter(|_| plan.copy_video) {
         let source = v.codec.as_deref().unwrap_or_default();
         if hdr(v) {
@@ -138,6 +169,7 @@ fn build(
     // `EnableAdaptiveBitrateStreaming`: two lower rates, for an encoded video and audio outside the local network.
     if let Some(asked) = o.video_bit_rate.filter(|_| {
         remote
+            && steps.is_empty()
             && o.enable_adaptive_bitrate_streaming == Some(true)
             && !plan.copy_video
             && plan.audio_codec.is_some()
@@ -176,6 +208,8 @@ struct Variant<'a> {
     video: Option<&'a MediaStream>,
     bitrate: i64,
     group: bool,
+    /// The picture announced for a `ladder` rung; None announces the current one.
+    size: Option<(i64, i64)>,
 }
 
 impl Variant<'_> {
@@ -197,9 +231,14 @@ impl Variant<'_> {
                 _ => ",VIDEO-RANGE=SDR",
             };
         }
+        // The picture announced: the current one, or the rung's size a `ladder` variant carries.
+        let size = self.video.and_then(|v| v.width.zip(v.height)).map(|(w, h)| {
+            self.size
+                .unwrap_or_else(|| resize(w, h, self.plan.width.unwrap_or(0), self.plan.height.unwrap_or(0)))
+        });
         let video = self
             .video
-            .map(|v| video_codecs(self.query, v, copy, codec, level))
+            .map(|v| video_codecs(self.query, v, copy, codec, level, size))
             .unwrap_or_default();
         let audio = self
             .plan
@@ -230,11 +269,10 @@ impl Variant<'_> {
                 line += &format!(",SUPPLEMENTAL-CODECS=\"{video}/cdm4\"");
             }
         }
+        if let Some((w, h)) = size {
+            line += &format!(",RESOLUTION={w}x{h}");
+        }
         if let Some(v) = self.video {
-            if let (Some(w), Some(h)) = (v.width, v.height) {
-                let (w, h) = resize(w, h, self.plan.width.unwrap_or(0), self.plan.height.unwrap_or(0));
-                line += &format!(",RESOLUTION={w}x{h}");
-            }
             let reference = v.average_frame_rate.filter(|r| *r < 1000.0).or(v.real_frame_rate);
             let target = if copy {
                 reference
@@ -255,6 +293,9 @@ impl Variant<'_> {
     fn audio_codecs(&self, a: &MediaStream) -> String {
         let copy = self.plan.audio_codec.is_none();
         match self.plan.audio_out.as_str() {
+            // An HE-AAC track lowered under 720p (`lowered_encoder`) keeps its profile's codec string.
+            "aac" if self.plan.audio_profile == Some("aac_he") => "mp4a.40.5",
+            "aac" if self.plan.audio_profile == Some("aac_he_v2") => "mp4a.40.29",
             "aac" => {
                 let profile = if copy {
                     a.profile.clone()
@@ -289,8 +330,9 @@ fn requested_profile(query: &Query, codec: &str) -> Option<String> {
     list.split(['|', ',']).find(|p| !p.is_empty()).map(str::to_owned)
 }
 
-/// `GetPlaylistVideoCodecs`, with the level `GetOutputVideoCodecLevel` gives.
-fn video_codecs(query: &Query, v: &MediaStream, copy: bool, codec: &str, level: Option<i64>) -> String {
+/// `GetPlaylistVideoCodecs`, with the level `GetOutputVideoCodecLevel` gives. An encoded picture announced `size` past 1080p
+/// takes at least the level its frame size needs (H.264 5.1, HEVC 5), a higher level asked stays.
+fn video_codecs(query: &Query, v: &MediaStream, copy: bool, codec: &str, level: Option<i64>, size: Option<(i64, i64)>) -> String {
     let asked = |c: &str| query.get("Level").or_else(|| query.get(&format!("{c}-level")));
     let level = level.or_else(|| match copy {
         true => v.level.filter(|l| l.fract() == 0.0).map(|l| l as i64),
@@ -302,11 +344,17 @@ fn video_codecs(query: &Query, v: &MediaStream, copy: bool, codec: &str, level: 
             };
             let asked = asked.unwrap_or_else(|| default.to_owned());
             let parsed: f64 = asked.parse().ok()?;
-            if parsed < 0.0 || parsed >= cap {
-                Some(cap as i64)
-            } else {
-                asked.parse().ok()
-            }
+            // H.264 4.1 and HEVC 4 hold 2 228 224 pixels a frame: a larger picture needs the level that holds it.
+            let floor = size.filter(|(w, h)| w * h > 2_228_224).and(match codec {
+                "hevc" | "h265" => Some(150),
+                "h264" => Some(51),
+                _ => None,
+            });
+            let level = if parsed < 0.0 || parsed >= cap { Some(cap as i64) } else { asked.parse().ok() };
+            level.map(|l| match floor {
+                Some(floor) if l != 0 => l.max(floor),
+                _ => l,
+            })
         }
     });
     let Some(level) = level.filter(|l| *l != 0) else {
@@ -459,11 +507,11 @@ mod tests {
     fn video_codec_strings_follow_hls_codec_string_helpers() {
         let query = Query::parse("h264-profile=high%7Cmain&hevc-level=153&StartTimeTicks=5");
         let mut v = stream("Video", "h264");
-        assert_eq!(video_codecs(&query, &v, false, "h264", None), "avc1.640029");
-        assert_eq!(video_codecs(&query, &v, false, "hevc", None), "hvc1.1.4.L150.B0");
+        assert_eq!(video_codecs(&query, &v, false, "h264", None, None), "avc1.640029");
+        assert_eq!(video_codecs(&query, &v, false, "hevc", None, None), "hvc1.1.4.L150.B0");
         (v.profile, v.level) = (Some("Main 10".into()), Some(153.0));
-        assert_eq!(video_codecs(&query, &v, true, "hevc", None), "hvc1.2.4.L153.B0");
-        assert_eq!(video_codecs(&query, &v, true, "hevc", Some(150)), "hvc1.2.4.L150.B0");
+        assert_eq!(video_codecs(&query, &v, true, "hevc", None, None), "hvc1.2.4.L153.B0");
+        assert_eq!(video_codecs(&query, &v, true, "hevc", Some(150), None), "hvc1.2.4.L150.B0");
         assert_eq!(query.url(), "main.m3u8?h264-profile=high%7Cmain&hevc-level=153");
     }
 

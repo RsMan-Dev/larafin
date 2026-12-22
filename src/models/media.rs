@@ -20,6 +20,15 @@ pub struct Media {
     /// The probed duration in 100 ns ticks, as Jellyfin's `RunTimeTicks`; None for stacks and files probed before it was kept.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub duration_ticks: Option<i64>,
+    /// The peak total bitrate in bit/s over 10 s, read from a Matroska file's Cues (`scan::peaks`); None until read, or when it has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub peak_bitrate_10: Option<i64>,
+    /// The peak total bitrate in bit/s over 30 s; see `peak_bitrate_10`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub peak_bitrate_30: Option<i64>,
+    /// The peak total bitrate in bit/s over 60 s; see `peak_bitrate_10`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub peak_bitrate_60: Option<i64>,
     pub streams: Vec<MediaStream>,
     pub chapters: Vec<Chapter>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -32,6 +41,16 @@ pub struct Media {
 }
 
 impl Media {
+    /// The peak total bitrate in bit/s over a window of 10, 30 or 60 seconds; None for another window or until read.
+    pub fn peak_bitrate(&self, window: u32) -> Option<i64> {
+        match window {
+            10 => self.peak_bitrate_10,
+            30 => self.peak_bitrate_30,
+            60 => self.peak_bitrate_60,
+            _ => None,
+        }
+    }
+
     /// Every width made, the first one first.
     pub fn trickplays(&self) -> impl Iterator<Item = &Trickplay> {
         self.trickplay.iter().chain(&self.other_trickplays)

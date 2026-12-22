@@ -1,7 +1,9 @@
 //! Every integration test in one binary: one link instead of one per file.
+mod abr_throughput;
 mod admin;
 mod alternative_titles;
 mod built_assets;
+mod client_profile;
 mod documents;
 mod extensions;
 mod extensions_watch;

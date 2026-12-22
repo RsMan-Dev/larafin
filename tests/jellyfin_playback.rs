@@ -292,3 +292,24 @@ async fn playback_info_plays_by_the_profile_the_device_registered(app: Applicati
     app.post(&info).header("authorization", auth(&token)).json(mkv).await.assert_ok().assert_json_path("MediaSources.0.SupportsDirectPlay", true);
     Ok(())
 }
+
+#[laravel::test]
+async fn playback_info_for_the_android_tv_app_skips_direct_play_it_would_fail(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
+    let mut movie = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat", runtime_seconds: 100 }).await?;
+    movie.save_media(serde_json::from_value::<Stored>(json!({ "container": "mkv", "streams": [{ "index": 0, "type": "Video", "codec": "h264", "bit_rate": 4000000 }, { "index": 1, "type": "Audio", "codec": "aac", "is_default": true }] })).unwrap()).await?;
+    let token = token(&app, &user).await;
+    let info = format!("/items/{}/playback_info", movie.id.simple());
+    let profile = json!({ "DeviceProfile": { "DirectPlayProfiles": [{ "Type": "Video", "Container": "mkv,mp4" }],
+        "TranscodingProfiles": [{ "Type": "Video", "Container": "ts", "Protocol": "hls", "Context": "Streaming", "VideoCodec": "h264", "AudioCodec": "aac" }] } });
+    let as_client = |client: &str| format!(r#"MediaBrowser Client="{client}", Device="Box", DeviceId="d1", Version="1", Token="{token}""#);
+    // The Android TV app asks the static stream without credentials, fails, and asks again with direct play off: answer that first.
+    app.post(&info).header("authorization", as_client("Jellyfin for Android TV")).json(profile.clone()).await.assert_ok()
+        .assert_json_path("MediaSources.0.SupportsDirectPlay", false)
+        .assert_json_path_where::<String>("MediaSources.0.TranscodingUrl", |url| url.contains("ApiKey="));
+    // Any other client keeps its direct play.
+    app.post(&info).header("authorization", as_client("Jellyfin for Android")).json(profile).await.assert_ok()
+        .assert_json_path("MediaSources.0.SupportsDirectPlay", true);
+    Ok(())
+}

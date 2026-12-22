@@ -13,7 +13,7 @@ RUN npm run build
 FROM rust:1-trixie AS back
 # .cargo/config.toml points the target dir outside the repository; the image keeps it in its cache mount.
 ENV CARGO_TARGET_DIR=/src/target
-# dist (full LTO) for published images; test deployments pass --build-arg PROFILE=release (ThinLTO).
+# dist (full LTO) for published images; test deployments pass --build-arg PROFILE=fast (no LTO, incremental).
 ARG PROFILE=dist
 WORKDIR /src
 # Only what the binary is built from: a front-end change keeps this layer cached.
@@ -21,6 +21,7 @@ COPY Cargo.toml Cargo.lock build.rs ./
 COPY .cargo .cargo
 COPY patches patches
 COPY macros macros
+COPY crates crates
 COPY database database
 COPY resources/jellyfin resources/jellyfin
 COPY tests tests

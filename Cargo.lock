@@ -2447,6 +2447,7 @@ dependencies = [
  "image",
  "jpeg-encoder",
  "kamadak-exif",
+ "larafin-abr",
  "larafin-macros",
  "laravel-rust",
  "laravel-rust-core",
@@ -2478,6 +2479,14 @@ dependencies = [
  "wasmtime",
  "wasmtime-wasi",
  "zip",
+]
+
+[[package]]
+name = "larafin-abr"
+version = "0.2.0"
+dependencies = [
+ "serde",
+ "tracing",
 ]
 
 [[package]]

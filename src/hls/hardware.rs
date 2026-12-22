@@ -172,12 +172,28 @@ impl Video {
         }
     }
 
+    /// An encoder that ignores `-force_key_frames`: its key frames come only every GOP.
+    pub fn gop_only(&self) -> bool {
+        ["qsv", "nvenc", "amf", "rkmpp", "libsvtav1"].iter().any(|k| self.encoder.contains(k))
+    }
+
+    /// The encoder's own settings for key frames placed by `-force_key_frames` alone: no GOP, no scene cut, no open GOP.
+    pub fn placed_keyframes(&self) -> Vec<String> {
+        let mut args = vec!["-g:v:0".to_owned(), "100000".to_owned()];
+        if self.encoder == "libx264" {
+            args.extend(["-sc_threshold:v:0", "0"].map(str::to_owned));
+            args.extend(["-x264opts:0", "subme=0:me_range=16:rc_lookahead=10:me=hex:open_gop=0"].map(str::to_owned));
+        }
+        if self.encoder == "libx265" {
+            args.extend(["-x265-params:0", "no-scenecut=1:no-open-gop=1:no-info=1"].map(str::to_owned));
+        }
+        args
+    }
+
     /// Jellyfin's `GetHlsVideoKeyFrameArguments`: a key frame every `seconds`, and a GOP of as many frames at `fps`.
     pub fn keyframes(&self, seconds: f64, fps: Option<f64>) -> Vec<String> {
         let e = self.encoder.as_str();
-        let gop_only = ["qsv", "nvenc", "amf", "rkmpp", "libsvtav1"]
-            .iter()
-            .any(|k| e.contains(k));
+        let gop_only = self.gop_only();
         let key_only = e == "libx264" || e == "libx265" || e.ends_with("vaapi");
         let mut args = Vec::new();
         if !gop_only {

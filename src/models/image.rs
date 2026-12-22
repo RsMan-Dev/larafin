@@ -47,6 +47,9 @@ pub struct Image {
     /// `tag_of` the disk, path and modified time, set by `stamp`; rows saved before tags were stored have none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tag: Option<String>,
+    /// A frame of the video itself, made for want of a picture: a provider's picture replaces it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub extracted: bool,
 }
 
 impl Image {

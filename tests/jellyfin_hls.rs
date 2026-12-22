@@ -538,6 +538,8 @@ async fn a_remote_client_gets_lower_bitrates_at_the_normalized_size(app: Applica
     )
     .await?;
     let (id, token) = (film.id.simple().to_string(), token(&app, &user).await);
+    // The device's own max is the total its URL asks: 3 Mbit/s of video and 128 kbit/s of audio.
+    app::hls::network::set_client_max(&user.id.simple().to_string(), Some(3_128_000));
     let query = format!(
         "MediaSourceId={id}&VideoCodec=h264&AudioCodec=aac&VideoBitrate=3000000&AudioBitrate=128000&EnableAdaptiveBitrateStreaming=true&ApiKey={token}"
     );
@@ -545,6 +547,8 @@ async fn a_remote_client_gets_lower_bitrates_at_the_normalized_size(app: Applica
         app.get(format!("/Videos/{id}/master.m3u8?{query}"))
             .header("x-forwarded-for", from)
     };
+    // The main line and the rungs the ABR reaches below it (426 and 854 pixels wide), each a variant of its own. The audio is
+    // not capped, so the 531 kbit/s rung's 128 kbit/s of audio leaves 403 kbit/s of video: 426 wide, as the 300 kbit/s rung.
     assert_eq!(
         master("192.168.1.20")
             .await
@@ -552,7 +556,7 @@ async fn a_remote_client_gets_lower_bitrates_at_the_normalized_size(app: Applica
             .text()
             .matches("EXT-X-STREAM-INF")
             .count(),
-        1
+        3
     );
     // 3 Mbit/s of h264 at 30 fps serves 1280 pixels wide, and a client outside the local network gets two lower rates.
     let line = |bandwidth: i64, video: i64| {
@@ -561,11 +565,18 @@ async fn a_remote_client_gets_lower_bitrates_at_the_normalized_size(app: Applica
             query.replace("VideoBitrate=3000000", &format!("VideoBitrate={video}"))
         )
     };
+    let rung = |bandwidth: i64, size: &str, index: i64| {
+        format!(
+            "#EXT-X-STREAM-INF:BANDWIDTH={bandwidth},AVERAGE-BANDWIDTH={bandwidth},VIDEO-RANGE=SDR,CODECS=\"avc1.424029,mp4a.40.2\",RESOLUTION={size}\nmain.m3u8?{query}&Rung={index}"
+        )
+    };
     assert_eq!(
         master("203.0.113.5").await.assert_ok().text(),
         format!(
-            "#EXTM3U\n{}\n{}\n{}\n",
+            "#EXTM3U\n{}\n{}\n{}\n{}\n{}\n",
             line(3_128_000, 3_000_000),
+            rung(300_000, "426x240", 0),
+            rung(941_529, "854x480", 1),
             line(2_128_000, 2_000_000),
             line(1_128_000, 1_000_000)
         )
@@ -981,5 +992,78 @@ async fn copy_timestamps_keeps_the_burnt_in_subtitles_on_the_file_timeline(app: 
     app.get(format!("/Videos/{id}/hls1/main/0.ts?VideoCodec=h264&SubtitleStreamIndex=3&SubtitleMethod=Encode&CopyTimestamps=true&ApiKey={token}")).await.assert_ok();
     let call = calls(&["burnts.mkv", "mpegts"]).concat();
     assert!(call.contains("-copyts") && call.contains("-avoid_negative_ts disabled") && call.contains("-start_at_zero"), "{call}");
+    Ok(())
+}
+
+/// The master playlist of a 4K HEVC film of `source_bit_rate` for a device whose own max is `client_max`, its stream starting at
+/// 2.5 Mbit/s.
+async fn uhd_master(app: &Application, source_bit_rate: i64, client_max: i64) -> String {
+    let user = User::factory().create().await.unwrap();
+    let video = json!({ "index": 0, "type": "Video", "codec": "hevc", "width": 3840, "height": 2160, "bit_rate": source_bit_rate });
+    let film = film_with_video("uhd.mkv", video).await.unwrap();
+    let (id, token) = (film.id.simple(), token(app, &user).await);
+    // PlaybackInfo keeps the max for the signed-in device, the one `token` signs in.
+    app::hls::network::set_client_max(&user.id.simple().to_string(), Some(client_max));
+    app.get(format!(
+        "/Videos/{id}/master.m3u8?MediaSourceId={id}&VideoCodec=h264&h264-profile=high&AudioCodec=aac&VideoBitrate=2500000&AudioBitrate=128000&MaxWidth=4096&MaxHeight=4096&ApiKey={token}"
+    ))
+    .await
+    .assert_ok()
+    .text()
+}
+
+// A Chromecast with Google TV opens its H.264 decoder at the sizes the master announces, and fails when the ABR later climbs
+// to a larger picture mid-stream: every size the stream can reach is announced from the start, each as a variant of its own.
+#[laravel::test(app = fake_app)]
+async fn every_size_the_stream_can_reach_is_announced(app: Application) -> laravel::Result<()> {
+    let master = uhd_master(&app, 30_000_000, 40_000_000).await;
+    // The start size comes first: the main line, at 2.5 Mbit/s of H.264 from a 4K HEVC source.
+    let first = master.lines().find(|l| l.starts_with("#EXT-X-STREAM-INF")).unwrap();
+    assert!(first.contains("RESOLUTION=1280x720") && !first.contains("3840x2160"), "{master}");
+    assert!(master.contains("CODECS=\"avc1.640033,mp4a.40.2\",RESOLUTION=3840x2160"), "{master}");
+    for size in ["2560x1440", "1920x1080", "1280x720"] {
+        assert!(master.contains(&format!("RESOLUTION={size}")), "{size}: {master}");
+    }
+    let urls: Vec<&str> = master.lines().filter(|l| l.starts_with("main.m3u8?")).collect();
+    assert!(urls.len() >= 4 && urls.len() == master.matches("#EXT-X-STREAM-INF").count(), "{master}");
+    assert_eq!(urls.iter().collect::<std::collections::HashSet<_>>().len(), urls.len(), "{master}");
+    Ok(())
+}
+
+// A 4K HEVC source at 6.8 Mbit/s is worth about 12.5 Mbit/s of H.264, and the H.264 table sizes that to 1080p: a compressed
+// source does not announce 4K, nor 1440p, which needs more than 13.5 Mbit/s.
+#[laravel::test(app = fake_app)]
+async fn a_compressed_4k_source_climbs_to_1440p_not_to_4k(app: Application) -> laravel::Result<()> {
+    // Its H.264 equal-quality ceiling, some 12.5 Mbit/s, is past 1440p's 10 Mbit/s and short of 4K's 17.5.
+    let master = uhd_master(&app, 6_800_000, 100_000_000).await;
+    assert!(master.contains("CODECS=\"avc1.640033,mp4a.40.2\",RESOLUTION=2560x1440"), "{master}");
+    assert!(!master.contains("3840x2160"), "{master}");
+    Ok(())
+}
+
+#[laravel::test(app = fake_app)]
+async fn a_capped_client_gets_no_size_above_its_cap(app: Application) -> laravel::Result<()> {
+    let master = uhd_master(&app, 6_800_000, 4_000_000).await;
+    assert!(!master.contains("2560x1440") && !master.contains("3840x2160") && !master.contains("640033"), "{master}");
+    assert!(master.contains("RESOLUTION=1280x720"), "{master}");
+    Ok(())
+}
+
+// A URL's rate may be a stall cap PlaybackInfo lowered: a device that asked for no max of its own still climbs past it.
+#[laravel::test(app = fake_app)]
+async fn a_device_without_a_max_climbs_past_the_url_rate(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let video = json!({ "index": 0, "type": "Video", "codec": "hevc", "width": 3840, "height": 2160, "bit_rate": 30_000_000 });
+    let film = film_with_video("uhd-capped.mkv", video).await?;
+    let (id, token) = (film.id.simple(), token(&app, &user).await);
+    let master = app
+        .get(format!(
+            "/Videos/{id}/master.m3u8?MediaSourceId={id}&VideoCodec=h264&h264-profile=high&AudioCodec=aac&VideoBitrate=1000000&AudioBitrate=128000&MaxWidth=4096&MaxHeight=4096&ApiKey={token}"
+        ))
+        .await
+        .assert_ok()
+        .text();
+    // The URL asks 1 Mbit/s, a picture 854 pixels wide: the ladder announces the sizes the player's default maximum reaches.
+    assert!(master.contains("RESOLUTION=1920x1080"), "{master}");
     Ok(())
 }

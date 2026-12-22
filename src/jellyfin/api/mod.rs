@@ -33,6 +33,7 @@ pub mod subtitles;
 pub mod trickplay;
 pub mod shows;
 pub mod startup;
+pub mod static_stream;
 pub mod syncplay;
 pub mod system;
 pub mod tasks;

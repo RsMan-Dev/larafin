@@ -18,9 +18,8 @@ pub struct ExtractPrimary {
 #[job(timeout = 30.minutes())]
 impl ExtractPrimary {
     async fn handle(self, transcoding: Section<Transcoding>) -> laravel::Result<()> {
-        let Some(mut item) = Item::find(self.item_id).await? else { return Ok(()) };
-        let mut images = item.images.as_deref().cloned().unwrap_or_default();
-        if !matches!(item.kind.as_str(), "Movie" | "Episode" | "Video") || images.iter().any(|i| i.kind == "Primary") {
+        let Some(item) = Item::find(self.item_id).await? else { return Ok(()) };
+        if !matches!(item.kind.as_str(), "Movie" | "Episode" | "Video") || item.images.as_deref().is_some_and(|l| l.iter().any(|i| i.kind == "Primary")) {
             return Ok(());
         }
         let Ok(file) = item.local_path() else { return Ok(()) };
@@ -40,7 +39,14 @@ impl ExtractPrimary {
         let bytes = std::fs::read(&out);
         std::fs::remove_dir_all(&dir)?;
         let Ok(bytes) = bytes else { return Ok(()) };
-        let entry = store_bytes(bytes, "Primary", &item.id.simple().to_string()).await?;
+        // The item may have gained a picture meanwhile (a provider, a scan): its list is read again, not the stale one.
+        let Some(mut item) = Item::find(self.item_id).await? else { return Ok(()) };
+        if item.images.as_deref().is_some_and(|l| l.iter().any(|i| i.kind == "Primary")) {
+            return Ok(());
+        }
+        let mut entry = store_bytes(bytes, "Primary", &item.id.simple().to_string()).await?;
+        entry.extracted = true;
+        let mut images = item.images.as_deref().cloned().unwrap_or_default();
         images.insert(0, entry);
         update!(item { images: Some(LazyJson::from(images)) }).await?;
         Ok(())

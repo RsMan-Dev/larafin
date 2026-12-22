@@ -199,6 +199,7 @@ fn image(r: &ImageRow) -> Option<Image> {
         height: Some(r.Height),
         modified: r.DateModified.as_deref().and_then(instant).map(|t| t.as_second()),
         tag: None,
+        extracted: false,
     };
     image.stamp();
     Some(image)

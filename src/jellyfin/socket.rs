@@ -58,7 +58,16 @@ pub fn connected(session: i64) -> bool {
 
 /// `GET /socket?ApiKey=`: the token may also come in the `Authorization` header (see `auth::token`).
 pub async fn open(upgrade: WebSocketUpgrade, request: Request) -> laravel::Result<Response> {
-    let device = crate::jellyfin::auth::device(&request).await?;
+    let device = match crate::jellyfin::auth::device(&request).await {
+        Ok(device) => device,
+        Err(error) => {
+            // The query's keys and whether a header came, never their values: why a client's socket is refused.
+            let keys: Vec<&str> = request.uri().query().unwrap_or_default().split('&').filter_map(|kv| kv.split('=').next()).collect();
+            tracing::warn!(?keys, authorization = request.header("authorization").is_some(), "socket refused");
+            return Err(error);
+        }
+    };
+    tracing::info!(device = %device.device_id, session = device.id, "socket opened");
     // The upgrade runs outside the application; the socket comes back to a task that keeps the request's context, for the database.
     let (hand, socket) = tokio::sync::oneshot::channel();
     laravel::task::spawn(async move {

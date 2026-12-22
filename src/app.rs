@@ -80,7 +80,12 @@ pub fn create() -> Application {
     configure().create()
 }
 
-/// JSON and HTML: what the API and the pages answer.
+/// JSON, HTML and HLS playlists: what the API, the pages and the playlists answer. Never video or audio.
 fn compressible(_: http::StatusCode, _: http::Version, headers: &http::HeaderMap, _: &http::Extensions) -> bool {
-    headers.get(http::header::CONTENT_TYPE).and_then(|t| t.to_str().ok()).is_some_and(|t| t.starts_with("application/json") || t.starts_with("text/html"))
+    headers.get(http::header::CONTENT_TYPE).and_then(|t| t.to_str().ok()).is_some_and(|t| {
+        t.starts_with("application/json")
+            || t.starts_with("text/html")
+            || t.starts_with("application/vnd.apple.mpegurl")
+            || t.starts_with("application/x-mpegurl")
+    })
 }

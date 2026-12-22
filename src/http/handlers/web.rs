@@ -372,9 +372,11 @@ pub async fn playlist(Authenticated(user): Authenticated<User>, Params(id): Para
 }
 
 pub async fn segment(Authenticated(user): Authenticated<User>, Params((id, n)): Params<(Uuid, i64)>, Query(choice): Query<hls::Output>, transcoding: Section<Transcoding>) -> laravel::Result<Response> {
+    let requested = std::time::Instant::now();
     let item = playable(&user, id).await?;
     // -1 is the fMP4 header the playlist's EXT-X-MAP names.
-    let (bytes, mime) = hls::segment(&transcoding, &item, n, &web_output(choice)).await?;
-    Ok(bytes.with_header("content-type", mime))
+    let output = web_output(choice);
+    let (bytes, mime) = hls::segment(&transcoding, &item, n, &output, &mut hls::timing::Timing::start(n)).await?;
+    Ok(hls::segment_response(bytes, mime, n, &output, requested))
 }
 

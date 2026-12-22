@@ -90,6 +90,13 @@ fn ids(list: &str) -> Vec<String> {
     csv_ids(list).into_iter().map(|id| id.simple().to_string()).collect()
 }
 
+/// Has the session play `item` again from `position_ticks`, on the server's own initiative (`network::Verdict::restart`):
+/// the player asks PlaybackInfo again and gets the stream at its cap. Native clients keep no track choice through it.
+pub fn restart(session: i64, user: Uuid, item: String, position_ticks: Option<i64>, media_source_id: Option<String>, audio_stream_index: Option<i32>, subtitle_stream_index: Option<i32>) -> bool {
+    let args = Play { play_command: "PlayNow".to_owned(), item_ids: vec![item], start_position_ticks: position_ticks, media_source_id, audio_stream_index, subtitle_stream_index, start_index: None };
+    socket::send(session, "Play", Sent { args, controlling_user_id: user.simple().to_string() })
+}
+
 #[laravel::query]
 #[derive(schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -289,6 +296,12 @@ pub async fn capabilities(Authenticated(me): Authenticated<User>, Query(q): Quer
 /// `POST /sessions/capabilities/full`: the same, as a capabilities body.
 pub async fn full_capabilities(Authenticated(me): Authenticated<User>, Query(id): Query<IdQuery>, input: ValidRequest<Capabilities>) -> laravel::Result<NoContent> {
     let (reported, request) = input.into_parts();
+    // The profile a device registers is kept for it too, as a PlaybackInfo's is (`client`).
+    if let Some(profile) = reported.device_profile.clone().and_then(|p| serde_json::from_value::<crate::jellyfin::device_profile::DeviceProfile>(p).ok())
+        && let Ok(signed_in) = crate::jellyfin::auth::device(&request).await
+    {
+        crate::jellyfin::client::store(&signed_in.device_id, &profile).await?;
+    }
     remember(reported_session(&me, id.id, &request).await?, reported).await
 }
 

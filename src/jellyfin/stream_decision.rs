@@ -31,8 +31,10 @@ pub struct Choice<'a> {
     pub profile: &'a DeviceProfile,
     pub audio_stream_index: Option<i64>,
     pub subtitle_stream_index: Option<i64>,
-    /// The request's limit, else the profile's `MaxStreamingBitrate`.
+    /// The request's limit, else the profile's `MaxStreamingBitrate`: a stall cap may lower it.
     pub max_bitrate: Option<i64>,
+    /// The max the device asked for itself. The audio is sized to it, so a cap takes only the video.
+    pub asked_bitrate: Option<i64>,
     pub max_audio_channels: Option<i64>,
     pub enable_direct_play: bool,
     pub enable_direct_stream: bool,
@@ -585,6 +587,7 @@ fn build_stream(
         let allowed: &[&str] = if eq(plan.container.as_deref(), Some("mp4")) { &HLS_AUDIO_MP4 } else { &HLS_AUDIO_TS };
         audio_codecs.retain(|a| allowed.contains(&a.as_str()));
     }
+    plan.audio_codecs = audio_codecs.clone();
     let supported = candidates.iter().find(|s| s.codec.as_deref().is_some_and(|x| audio_codecs.iter().any(|a| a.eq_ignore_ascii_case(x))));
     let exceeds = supported.is_some_and(|s| s.channels.is_some_and(|ch| ch > plan.transcoding_max_audio_channels.unwrap_or(i64::from(i32::MAX))));
     let direct_failures = supported.map_or(0, |s| dp::video_audio_failures(p, container, s.codec.as_deref(), s, Some(false)));
@@ -631,8 +634,10 @@ fn build_stream(
             }
         }
     }
-    plan.global_max_audio_channels = if exceeds { plan.transcoding_max_audio_channels } else { c.max_audio_channels };
-    let bitrate = audio_bitrate(c.max_bitrate.unwrap_or(0), &plan.target_audio_codecs(source), audio.as_ref(), plan);
+    let channels = if exceeds { plan.transcoding_max_audio_channels } else { c.max_audio_channels };
+    plan.global_max_audio_channels = channels;
+    // Sized to the max the device asked, not to our cap: `hls` compresses the track in its own format when the rate is low.
+    let bitrate = audio_bitrate(c.asked_bitrate.unwrap_or(0), &plan.target_audio_codecs(source), audio.as_ref(), plan);
     plan.audio_bitrate = Some(plan.audio_bitrate.map_or(bitrate, |b| b.min(bitrate)));
     // shortcut: without an audio track Jellyfin still checks VideoAudio conditions against empty values; skipped here.
     if let Some(a) = &audio {

@@ -17,8 +17,10 @@ use crate::hls;
 use crate::hls::job;
 use crate::hls::network;
 use crate::jellyfin::api::dashboard::{PlayState, QueueItem};
+use crate::jellyfin::api::static_stream;
 use crate::jellyfin::api::remote::{self, Playing};
 use crate::jellyfin::auth;
+use crate::jellyfin::client;
 use crate::jellyfin::device_profile::DeviceProfile;
 use crate::jellyfin::media;
 use crate::jellyfin::stream_decision::{self, Choice, Method};
@@ -126,6 +128,11 @@ pub struct PlaybackInfoBody {
     max_audio_channels: Option<i64>,
 }
 
+/// Clients that request the static stream without credentials: the app asks `/Videos/{id}/stream` with no auth, which
+/// Jellyfin answers anonymously (a known hole, kept closed here). Their PlaybackInfo is answered as if they had disabled
+/// direct play, the retry they make after that 401; their HLS URL carries the ApiKey.
+const ANONYMOUS_STATIC_CLIENTS: &[&str] = &["Jellyfin for Android TV"];
+
 /// `GET|POST /items/{id}/playback_info`: the item's one file as a media source, offered as HLS when the
 /// client's `DeviceProfile` cannot play it as stored.
 #[derive(Serialize, schemars::JsonSchema)]
@@ -159,6 +166,10 @@ pub async fn info_for(item: Option<Item>, user: User, choice: StreamChoice, inpu
     }
     let legacy = crate::jellyfin::api::dashboard::legacy_authorization().await?;
     let device = auth::auth_header(&request, legacy).and_then(|h| auth::field(h, "deviceid"));
+    let client = auth::auth_header(&request, legacy).and_then(|h| auth::field(h, "client"));
+    if client.as_deref().is_some_and(|c| ANONYMOUS_STATIC_CLIENTS.contains(&c)) {
+        body.enable_direct_play = Some(false);
+    }
     // shortcut: a `redirect` decision plays as `allow`, until an extension needs to serve the stream from elsewhere.
     if let PlaybackDecision::Deny(reason) = calls::playback_start(item.id, user.id, device.clone()).await {
         tracing::info!(user = %user.id, item = %item.id, "playback refused: {reason}");
@@ -170,14 +181,43 @@ pub async fn info_for(item: Option<Item>, user: User, choice: StreamChoice, inpu
     let culture = resources::culture(&request).await?;
     let asked = choice.media_source_id.clone().or_else(|| body.media_source_id.clone());
     // Jellyfin: the body's DeviceProfile, else the one the device registered with its capabilities.
+    // The cap and the stored profile are the signed-in device's; the id this request goes by may be another (`network::alias`).
+    if let Ok(signed_in) = auth::device(&request).await {
+        network::alias(&device_id, &signed_in.device_id);
+    }
     let registered: Option<super::dashboard::Capabilities> = laravel::cache::get(&remote::key(auth::session(&request).await?.id, "capabilities")).await?;
-    let profile = body.device_profile.clone().or_else(|| registered?.device_profile.and_then(|p| serde_json::from_value(p).ok()));
+    let registered = registered.and_then(|c| c.device_profile).and_then(|p| serde_json::from_value::<DeviceProfile>(p).ok());
+    // A profile this PlaybackInfo carries is kept for the device (`client`), refreshing it; the decision reads it as before.
+    if let (Some(carried), false) = (&body.device_profile, device_id.is_empty()) {
+        client::store(&device_id, carried).await?;
+    }
+    let profile = body.device_profile.clone().or(registered);
+    if let Some(profile) = &profile {
+        tracing::info!(device = %device_id, capabilities = %crate::jellyfin::device_profile::capabilities(profile), "client capabilities");
+    }
     // A device whose playback stalled gets the bitrate its link carried (`network`): the file plays as stored only if it fits.
     let asked_max = body.max_streaming_bitrate.or(choice.max_streaming_bitrate).or(profile.as_ref().and_then(|p| p.max_streaming_bitrate));
+    // The cap is the signed-in device's; the id this request goes by may be another (`network::alias`).
+    if let Ok(signed_in) = auth::device(&request).await {
+        network::alias(&device_id, &signed_in.device_id);
+    }
+    // The ABR's ceiling is the client's own ask, not the cap sent back below.
+    network::set_client_max(&device_id, asked_max);
     if network::cap(&device_id).is_some() {
         body.max_streaming_bitrate = network::capped(&device_id, asked_max);
     }
+    // A cached link estimate at or above the file's rate plays it as stored even with a small margin (`network::direct_max`);
+    // with no estimate it starts as stored; a stall restarts it transcoded at its cap (`network::started`).
+    let link = if !device_id.is_empty() && item.media_type() == "Video" { network::direct_max(&device_id).await } else { None };
+    if let Some(direct) = link {
+        body.max_streaming_bitrate = Some(body.max_streaming_bitrate.or(asked_max).map_or(direct, |m| m.min(direct)));
+    }
+    // The link cap as the versions start from it: each version may lower it by its own peak (`direct_cap`).
+    let base_max = body.max_streaming_bitrate;
+    tracing::info!(device = %device_id, item = %item.id, asked = ?asked_max, max = ?body.max_streaming_bitrate, "playback info");
     let mut sources = Vec::new();
+    // The max and the peak (30 s) the first source was decided with: what the stream runs at, and what a stall is measured against.
+    let mut first: Option<(Option<i64>, Option<i64>)> = None;
     // The user's data and the parent are the same for every version: asked once.
     let tracks = crate::jellyfin::tracks::Context::of(&item, &user).await?;
     for version in super::versions::of(&item).await? {
@@ -185,9 +225,21 @@ pub async fn info_for(item: Option<Item>, user: User, choice: StreamChoice, inpu
             let mut source = resources::media_source(&version, &culture);
             source.path = user.is_admin.then(|| resources::server_path(&version)).flatten();
             tracks.apply(&item, &config, std::slice::from_mut(&mut source));
+            // The file's peak over 30 s, read from its index (cached on the media); a video of a device only.
+            let p30 = if !device_id.is_empty() && item.media_type() == "Video" { crate::scan::peaks::peaks_cached(&version).await.map(|p| p.p30) } else { None };
+            body.max_streaming_bitrate = base_max;
+            if let (Some(link), Some(avg)) = (link, source.bitrate) {
+                tracing::info!(device = %device_id, link, avg, p30 = ?p30, direct = ?p30.map(|p| link >= p), "direct play check");
+                if let Some(cap) = direct_cap(link, avg, p30) {
+                    body.max_streaming_bitrate = Some(body.max_streaming_bitrate.map_or(cap, |m| m.min(cap)));
+                }
+            }
+            if first.is_none() {
+                first = Some((body.max_streaming_bitrate.or(asked_max), p30));
+            }
             let ids = Ids { item: item.id, play_session_id: &play_session_id, device_id: &device_id, token: &token };
             let source = match &profile {
-                Some(profile) if item.media_type() != "Audio" => decided(source, profile, &choice, &body, &config, &ids, asked.as_deref()),
+                Some(profile) if item.media_type() != "Audio" => decided(source, profile, &choice, &body, &config, &ids, asked.as_deref(), asked_max),
                 Some(_) => source_for(source, &version, &choice, &body, &play_session_id, &token),
                 // As Jellyfin: without a DeviceProfile the stored source is returned untouched.
                 None => resources::MediaSourceJson { required_http_headers: Some(HashMap::new()), formats: Some(Vec::new()), ..source },
@@ -195,10 +247,8 @@ pub async fn info_for(item: Option<Item>, user: User, choice: StreamChoice, inpu
             sources.push(permitted(source, &user, item.media_type() == "Audio"));
         }
     }
-    // What the stream will run at, which a stall of the device is measured against.
-    let max = body.max_streaming_bitrate.or(asked_max);
-    if let Some(source) = sources.first() {
-        network::started(&device_id, source.bitrate.map(|b| max.map_or(b, |m| b.min(m))));
+    if let (Some(source), Some((max, p30))) = (sources.first(), first) {
+        network::started(&device_id, source.bitrate.map(|b| max.map_or(b, |m| b.min(m))), p30.or(source.bitrate), source.transcoding_url.is_none());
     }
     Ok(Json(PlaybackInfo { media_sources: sources, play_session_id, error_code: None }))
 }
@@ -276,8 +326,18 @@ struct Ids<'a> {
     token: &'a str,
 }
 
+/// The max a file plays as stored under, when the device's link (`link`, bit/s) carries the file's peak over 30 s (`p30`)
+/// but not the file's average (`avg`): the average scaled down by the link's share of the peak, which the average-based
+/// decision transcodes. None when the peak is unknown or the link carries it, so the link cap stays as it is.
+fn direct_cap(link: i64, avg: i64, p30: Option<i64>) -> Option<i64> {
+    let p30 = p30.filter(|&p| p > 0)?;
+    (link < p30).then(|| (i128::from(link) * i128::from(avg) / i128::from(p30)) as i64)
+}
+
 /// A video source decided against the client's `DeviceProfile`, as Jellyfin's `SetDeviceSpecificData`.
-fn decided(mut source: resources::MediaSourceJson, profile: &DeviceProfile, choice: &StreamChoice, body: &PlaybackInfoBody, config: &UserConfiguration, ids: &Ids, asked: Option<&str>) -> resources::MediaSourceJson {
+// `asked_max` is the device's own max, before a stall cap lowered the body's: the audio is sized to it.
+#[allow(clippy::too_many_arguments)]
+fn decided(mut source: resources::MediaSourceJson, profile: &DeviceProfile, choice: &StreamChoice, body: &PlaybackInfoBody, config: &UserConfiguration, ids: &Ids, asked: Option<&str>, asked_max: Option<i64>) -> resources::MediaSourceJson {
     source.required_http_headers = Some(HashMap::new());
     source.formats = Some(Vec::new());
     let flag = |value: Option<bool>, query: Option<bool>, default: bool| value.or(query).unwrap_or(default);
@@ -294,6 +354,7 @@ fn decided(mut source: resources::MediaSourceJson, profile: &DeviceProfile, choi
         audio_stream_index: index(body.audio_stream_index, choice.audio_stream_index),
         subtitle_stream_index: index(body.subtitle_stream_index, choice.subtitle_stream_index),
         max_bitrate: body.max_streaming_bitrate.or(choice.max_streaming_bitrate).or(profile.max_streaming_bitrate),
+        asked_bitrate: asked_max,
         max_audio_channels: body.max_audio_channels,
         // MediaOptions keeps direct play on: a refused one only clears `SupportsDirectPlay`, so its reasons are still read.
         enable_direct_play: true,
@@ -321,6 +382,13 @@ fn decided(mut source: resources::MediaSourceJson, profile: &DeviceProfile, choi
         }
         source.transcoding_url = Some(url);
     }
+    tracing::info!(
+        item = %ids.item,
+        source = %source.id,
+        transcode = plan.method == Method::Transcode,
+        reasons = %crate::jellyfin::device_profile::reason_names(plan.reasons).join(","),
+        "media source decision"
+    );
     let ticks = body.start_time_ticks.unwrap_or(0);
     let snapshot = source.clone();
     for stream in source.media_streams.iter_mut().filter(|s| s.kind == "Subtitle") {
@@ -375,7 +443,9 @@ pub async fn playlist(Authenticated(user): Authenticated<User>, Params(id): Para
     let item = crate::jellyfin::access::playable(&user, resources::parse_id(&id).or_abort(404)?).await?;
     let output = shaped(&request, &user, output).await?;
     let query = client_query(&request);
-    if request.uri().path().to_ascii_lowercase().ends_with("/master.m3u8") {
+    let master = request.uri().path().to_ascii_lowercase().ends_with("/master.m3u8");
+    tracing::info!(item = %id, device = ?output.device_id, play_session = ?output.play_session_id, master, "hls playlist requested");
+    if master {
         // Jellyfin's DynamicHlsController takes the media version as required on the master playlist only.
         source.media_source_id.or_abort(400)?;
         let token = crate::jellyfin::auth::token(&request, false).unwrap_or_default();
@@ -396,6 +466,7 @@ pub struct MasterSource {
 pub async fn legacy_playlist(Authenticated(user): Authenticated<User>, Params((id, _)): Params<(String, String)>, Query(output): Query<hls::Output>, transcoding: Section<Transcoding>, request: Request) -> laravel::Result<UseApi<Response, media::Playlist>> {
     let item = crate::jellyfin::access::playable(&user, resources::parse_id(&id).or_abort(404)?).await?;
     let output = shaped(&request, &user, output).await?;
+    tracing::info!(item = %id, device = ?output.device_id, play_session = ?output.play_session_id, master = false, "hls playlist requested");
     let query = client_query(&request);
     Ok(hls::playlist(&transcoding.ffprobe, &item, &output, |n, ext, _| format!("{n}.{ext}?{query}")).await?.with_header("content-type", "application/vnd.apple.mpegurl").into())
 }
@@ -438,12 +509,13 @@ pub async fn live(Authenticated(user): Authenticated<User>, Params(id): Params<S
     }
     let item = crate::jellyfin::access::playable(&user, item_id).await?;
     let output = shaped(&request, &user, output).await?;
+    tracing::info!(item = %id, device = ?output.device_id, play_session = ?output.play_session_id, master = false, "hls playlist requested");
     let legacy = legacy_id(&item_id.simple().to_string(), &user.id.simple().to_string(), output.play_session_id.as_deref().unwrap_or_default())?;
     let query = format!("{}&UserId={}", client_query(&request), user.id.simple());
     let body = hls::playlist(&transcoding.ffprobe, &item, &output, |n, ext, _| format!("hls/{legacy}/{n}.{ext}?{query}")).await?;
     // As Jellyfin's WaitForMinimumSegmentCount, the answer waits until the first segments are made; like it, no limit but the request's.
     for n in 0..output.min_segments.unwrap_or_default().min(body.matches("#EXTINF:").count() as i64) {
-        hls::segment(&transcoding, &item, n, &output).await?;
+        hls::segment(&transcoding, &item, n, &output, &mut hls::timing::Timing::start(n)).await?;
     }
     Ok(body.with_header("content-type", "application/vnd.apple.mpegurl").into())
 }
@@ -469,6 +541,7 @@ pub struct LegacyOwner {
 /// `GET /videos/{id}/hls/{playlist}/{n}.ts|.mp4`: a film's legacy segment, unauthenticated as Jellyfin's, but only
 /// under the playlist id `live.m3u8` issued to the user named in it. A channel's `live` segment keeps its authentication.
 pub async fn legacy_segment(Params((id, playlist, segment)): Params<(String, String, String)>, Query(output): Query<hls::Output>, Query(owner): Query<LegacyOwner>, transcoding: Section<Transcoding>, request: Request) -> laravel::Result<UseApi<Response, media::Video>> {
+    let requested = std::time::Instant::now();
     if playlist == "live" {
         let user = crate::jellyfin::auth::DeviceTokens.user(&request).await?.ok_or_else(|| laravel::abort(401))?;
         return crate::jellyfin::api::live_tv::segment(Authenticated(user), Params((id, playlist, segment)), Query(output), transcoding, request).await;
@@ -480,22 +553,30 @@ pub async fn legacy_segment(Params((id, playlist, segment)): Params<(String, Str
         return Err(laravel::abort(404));
     }
     let user = User::find(owner_id).await?.or_abort(404)?;
+    let n = segment_number(&segment)?;
+    let mut timing = hls::timing::Timing::start(n);
     let item = crate::jellyfin::access::playable(&user, item_id).await?;
+    timing.mark("playable");
     let output = shaped(&request, &user, output).await?;
-    let (bytes, mime) = hls::segment(&transcoding, &item, segment_number(&segment)?, &output).await?;
-    Ok(bytes.with_header("content-type", mime).into())
+    timing.mark("shaped");
+    let (bytes, mime) = hls::segment(&transcoding, &item, n, &output, &mut timing).await?;
+    Ok(hls::segment_response(bytes, mime, n, &output, requested).into())
 }
 
 /// `GET /videos/{id}/hls1/{playlist}/{n}.ts|.mp4`; -1.mp4 is the fMP4 header.
 pub async fn segment(Authenticated(user): Authenticated<User>, Params((id, _, segment)): Params<(String, String, String)>, Query(output): Query<hls::Output>, transcoding: Section<Transcoding>, request: Request) -> laravel::Result<UseApi<Response, media::Video>> {
+    let requested = std::time::Instant::now();
     let n = segment_number(&segment)?;
+    let mut timing = hls::timing::Timing::start(n);
     if output.start_time_ticks.is_some_and(|t| t > 0) {
         return Err(laravel::abort(400));
     }
     let item = crate::jellyfin::access::playable(&user, resources::parse_id(&id).or_abort(404)?).await?;
+    timing.mark("playable");
     let output = shaped(&request, &user, output).await?;
-    let (bytes, mime) = hls::segment(&transcoding, &item, n, &output).await?;
-    Ok(bytes.with_header("content-type", mime).into())
+    timing.mark("shaped");
+    let (bytes, mime) = hls::segment(&transcoding, &item, n, &output, &mut timing).await?;
+    Ok(hls::segment_response(bytes, mime, n, &output, requested).into())
 }
 
 fn segment_number(segment: &str) -> laravel::Result<i64> {
@@ -503,21 +584,29 @@ fn segment_number(segment: &str) -> laravel::Result<i64> {
 }
 
 /// `GET /videos/{id}/stream[.{container}]`: the file as stored when `Static` asks for it, else a progressive transcode.
-pub async fn stream(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(choice): Query<StreamChoice>, Query(output): Query<hls::Output>, transcoding: Section<Transcoding>) -> laravel::Result<UseApi<Response, media::Video>> {
-    video_stream(&user, &id, &choice, output, &transcoding, None).await.map(Into::into)
+pub async fn stream(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(choice): Query<StreamChoice>, Query(output): Query<hls::Output>, transcoding: Section<Transcoding>, request: Request) -> laravel::Result<UseApi<Response, media::Video>> {
+    video_stream(&user, &id, &choice, output, &transcoding, None, &request).await.map(Into::into)
 }
 
 /// `GET /videos/{id}/stream.{container}`: the container in the path is the transcode's container.
-pub async fn stream_as(Authenticated(user): Authenticated<User>, Params((id, container)): Params<(String, String)>, Query(choice): Query<StreamChoice>, Query(output): Query<hls::Output>, transcoding: Section<Transcoding>) -> laravel::Result<UseApi<Response, media::Video>> {
-    video_stream(&user, &id, &choice, output, &transcoding, Some(&container)).await.map(Into::into)
+pub async fn stream_as(Authenticated(user): Authenticated<User>, Params((id, container)): Params<(String, String)>, Query(choice): Query<StreamChoice>, Query(output): Query<hls::Output>, transcoding: Section<Transcoding>, request: Request) -> laravel::Result<UseApi<Response, media::Video>> {
+    video_stream(&user, &id, &choice, output, &transcoding, Some(&container), &request).await.map(Into::into)
 }
 
 /// The version's file for `Static`, else its progressive transcode, as Jellyfin's `GetVideoStream` answers.
-async fn video_stream(user: &User, id: &str, choice: &StreamChoice, output: hls::Output, transcoding: &Transcoding, container: Option<&str>) -> laravel::Result<Response> {
+async fn video_stream(user: &User, id: &str, choice: &StreamChoice, output: hls::Output, transcoding: &Transcoding, container: Option<&str>, request: &Request) -> laravel::Result<Response> {
     let item = crate::jellyfin::access::playable(user, resources::parse_id(id).or_abort(404)?).await?;
     let version = super::versions::pick(item, choice.media_source_id.as_deref()).await?;
     if choice.is_static.unwrap_or_default() {
-        return version.stream();
+        if static_gone(output.play_session_id.as_deref()) {
+            return Err(laravel::abort(410));
+        }
+        let Some(session) = output.play_session_id.clone() else {
+            return version.stream();
+        };
+        // A play session's direct stream ends early once the session ends (see `static_stream`).
+        let range = static_stream::requested_range(request.method(), request.headers());
+        return static_stream::serve(&version.local_path()?, version.file_content_type(), range, session).await;
     }
     let mime = match container {
         Some("mp4" | "m4v") => "video/mp4",
@@ -529,6 +618,12 @@ async fn video_stream(user: &User, id: &str, choice: &StreamChoice, output: hls:
     }
     let streamed = hls::progressive(transcoding, &version, &output, container.unwrap_or("mkv")).await?;
     Ok(streamed.content_type(mime).into_response())
+}
+
+/// Whether a static (direct) stream of this play session must not start: its stream was ended at a stall (`network::end`),
+/// and the player is to ask PlaybackInfo again. A request without a play session is never gone.
+pub(crate) fn static_gone(play_session: Option<&str>) -> bool {
+    play_session.is_some_and(network::ended)
 }
 
 /// `POST /sessions/playing`: the item started.
@@ -554,7 +649,20 @@ pub async fn progress(Authenticated(user): Authenticated<User>, input: ValidRequ
     let item = save(&user, &report, Event::Progress).await?;
     if let Ok(device) = auth::device(&request).await {
         let behind = report.play_session_id.as_deref().is_some_and(job::encoding_behind);
-        network::report(&device.device_id, report.position_ticks, report.is_paused, behind);
+        let verdict = network::report(&device.device_id, report.position_ticks, report.is_paused, behind);
+        if verdict.is_some_and(|v| v.restart) {
+            if let Some(session) = &report.play_session_id {
+                network::end(session);
+            }
+            let sent = remote::restart(device.id, user.id, item.id.simple().to_string(), report.position_ticks, report.media_source_id.clone(), report.audio_stream_index, report.subtitle_stream_index);
+            tracing::warn!(device = %device.device_id, sent, "stream restarted at its cap");
+        } else if network::back_to_direct(&device.device_id) {
+            if let Some(session) = &report.play_session_id {
+                network::end(session);
+            }
+            let sent = remote::restart(device.id, user.id, item.id.simple().to_string(), report.position_ticks, report.media_source_id.clone(), report.audio_stream_index, report.subtitle_stream_index);
+            tracing::warn!(device = %device.device_id, sent, "stream restarted as stored");
+        }
     }
     calls::dispatch(EventKind::PlaybackProgress, Some(user.id), Some(item.id), report.position_ticks);
     calls::dispatch(EventKind::UserDataSaved, Some(user.id), Some(item.id), "PlaybackProgress");
@@ -855,7 +963,35 @@ async fn track(user: User, id: String, index: u32, file: String, start: i64, cut
 
 #[cfg(test)]
 mod tests {
-    use super::track_events;
+    use super::{direct_cap, network, static_gone, track_events};
+
+    #[test]
+    fn a_link_short_of_the_peak_lowers_the_max_below_the_average() {
+        // 8 Mbit/s link, 5 Mbit/s average, 9.6 Mbit/s peak over 30 s: 8 * 5 / 9.6 = 4.17 Mbit/s, under the average.
+        let cap = direct_cap(8_000_000, 5_000_000, Some(9_600_000));
+        assert_eq!(cap, Some(4_166_666));
+        assert!(cap.is_some_and(|c| c < 5_000_000));
+    }
+
+    #[test]
+    fn a_link_that_carries_the_peak_leaves_the_max() {
+        assert_eq!(direct_cap(10_000_000, 5_000_000, Some(9_600_000)), None);
+        assert_eq!(direct_cap(9_600_000, 5_000_000, Some(9_600_000)), None);
+    }
+
+    #[test]
+    fn an_unknown_peak_leaves_the_max() {
+        assert_eq!(direct_cap(8_000_000, 5_000_000, None), None);
+    }
+
+    #[test]
+    fn an_ended_play_session_is_gone_for_a_static_stream() {
+        assert!(!static_gone(None));
+        assert!(!static_gone(Some("static-gone-live")));
+        network::end("static-gone-ended");
+        assert!(static_gone(Some("static-gone-ended")));
+        assert!(!static_gone(Some("static-gone-live")));
+    }
 
     #[test]
     fn srt_cues_become_numbered_track_events_in_ticks() {

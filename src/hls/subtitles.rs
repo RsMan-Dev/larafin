@@ -80,22 +80,31 @@ pub async fn track(
     if cache.exists(&key).await? {
         return Ok(key);
     }
-    let lock = laravel::cache::lock(&format!("subtitles-{}-{stamp}-{format}", item.simple()), 10.minutes())?;
-    lock.block(10.minutes())
-        .get(|| async {
-            if cache.exists(&key).await? {
-                return Ok(());
-            }
-            let mut tracks = texts.to_vec();
-            if !tracks.contains(&index) {
-                tracks.push(index);
-            }
-            extract(ffmpeg, file, muxer, format, &tracks, &cache, |t| {
-                subtitle_key(item, &stamp, t, format)
+    // Detached: a client that gives up (a Chromecast after 30 s) drops this request, but the run must go on, or each
+    // retry would start the minutes-long pass again. A retry waits on the lock and finds the cache filled.
+    let (ffmpeg, file) = (ffmpeg.to_string(), file.to_path_buf());
+    let (texts, muxer, format) = (texts.to_vec(), muxer.to_string(), format.to_string());
+    let filled = key.clone();
+    laravel::task::spawn(async move {
+        let cache = storage::disk("local")?;
+        let lock = laravel::cache::lock(&format!("subtitles-{}-{stamp}-{format}", item.simple()), 10.minutes())?;
+        lock.block(10.minutes())
+            .get(|| async {
+                if cache.exists(&filled).await? {
+                    return Ok(());
+                }
+                let mut tracks = texts.clone();
+                if !tracks.contains(&index) {
+                    tracks.push(index);
+                }
+                extract(&ffmpeg, &file, &muxer, &format, &tracks, &cache, |t| {
+                    subtitle_key(item, &stamp, t, &format)
+                })
+                .await
             })
             .await
-        })
-        .await?;
+    })
+    .await??;
     Ok(key)
 }
 

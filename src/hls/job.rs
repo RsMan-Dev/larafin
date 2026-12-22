@@ -14,11 +14,13 @@ use crate::prelude::*;
 use laravel::process::{Process, RunningProcess};
 
 use super::speed::{self, Climb, Rate};
+use super::timing::Timing;
 
 /// `TranscodeManager`'s ping timeout for HLS.
 const IDLE: Duration = Duration::from_secs(60);
 /// How long a request waits for its segment while ffmpeg runs.
 const WAIT: Duration = Duration::from_secs(120);
+const SIGKILL: i32 = 9;
 const SIGCONT: i32 = 18;
 const SIGSTOP: i32 = 19;
 
@@ -180,8 +182,8 @@ impl Job {
 
     async fn kill(&self) {
         if let Some(process) = self.process.lock().await.take() {
-            // A paused ffmpeg must run again to handle the stop.
-            drop(process.signal(Signal::Unix(SIGCONT)));
+            // Its segments go with it: nothing to finish, and a paused ffmpeg dies at once too.
+            drop(process.signal(Signal::Unix(SIGKILL)));
             drop(process.stop(2.seconds()).await);
         }
         // The folder goes first: a half-written last segment must not be read as whole.
@@ -207,6 +209,7 @@ pub async fn segment(
     length: f64,
     throttle: Option<f64>,
     climb: Option<Climb>,
+    timing: &mut Timing,
     command: impl FnOnce(&Files, i64) -> laravel::Result<Vec<OsString>>,
 ) -> laravel::Result<Made> {
     // Jellyfin empties its transcode folder on start: runs of a former process are gone.
@@ -214,10 +217,12 @@ pub async fn segment(
     CLEARED
         .get_or_init(|| async { drop(tokio::fs::remove_dir_all(root).await) })
         .await;
+    timing.mark("cleared");
     // One run per player: two players of one film (two tabs, two devices) restarted each other's run at every segment.
     let player = owner.session.as_deref().or(owner.device.as_deref()).unwrap_or_default();
     let key = &format!("{key}#{player}");
     let decided = super::turn::turn(&DECIDING, key.to_owned()).await;
+    timing.mark("deciding");
     // The fMP4 header comes from a run started at the first segment.
     let from = n.max(0);
     // DynamicHlsController: a segment behind the encoder, or more than 24 seconds past it, restarts it.
@@ -238,15 +243,18 @@ pub async fn segment(
                 .map(|(k, job)| (k.clone(), job.clone()))
                 .collect();
             let stale_count = stale.len();
+            // The new run does not wait for the old one's end, which took up to 16 s on a loaded server: the player would.
             for (k, job) in stale {
-                job.kill().await;
                 forget(&k, &job);
+                laravel::task::spawn(async move { job.kill().await });
             }
+            timing.mark("kill_stale");
             let files = Files {
                 dir: root.join(laravel::str::uuid().simple().to_string()),
                 ext,
             };
             tokio::fs::create_dir_all(&files.dir).await?;
+            timing.mark("mkdir");
             // The progress output is read as it comes (`quietly` keeps none of it, the chunks queue is dropped) and fed to the rate.
             let rate = Arc::new(Mutex::new(Rate::new(Instant::now())));
             let feed = rate.clone();
@@ -285,6 +293,7 @@ pub async fn segment(
             tracing::info!(segment = n, running = stale_count, "ffmpeg started for a stream");
             JOBS.lock().unwrap().insert(key.to_owned(), job.clone());
             laravel::task::spawn(watch(key.to_owned(), job.clone(), length, throttle));
+            timing.mark("spawn");
             job
         }
     };
@@ -293,6 +302,7 @@ pub async fn segment(
     if job.paused.load(Relaxed) {
         job.set_paused(false).await;
     }
+    timing.mark("run_ready");
     let since = Instant::now();
     loop {
         job.touch();
@@ -324,11 +334,18 @@ pub async fn segment(
                     "slow segment"
                 );
             }
+            timing.mark("segment_wait");
             return Ok(Made::Segment(bytes));
         }
         match ended {
-            Some(Some(error)) => return Ok(Made::Failed(error)),
-            Some(None) if job.releveled.load(Relaxed) => return Ok(Made::Relevel),
+            Some(Some(error)) => {
+                timing.mark("segment_wait");
+                return Ok(Made::Failed(error));
+            }
+            Some(None) if job.releveled.load(Relaxed) => {
+                timing.mark("segment_wait");
+                return Ok(Made::Relevel);
+            }
             // Restarted for a later segment: the header comes from the run that took its place.
             Some(None) => match JOBS
                 .lock()
@@ -337,9 +354,13 @@ pub async fn segment(
                 .filter(|next| n < 0 && !Arc::ptr_eq(next, &job))
             {
                 Some(next) => job = next.clone(),
-                None => return Ok(Made::Stopped),
+                None => {
+                    timing.mark("segment_wait");
+                    return Ok(Made::Stopped);
+                }
             },
             None if since.elapsed() > WAIT => {
+                timing.mark("segment_wait");
                 return Ok(Made::Failed(format!("no segment {n} after {} s", WAIT.as_secs())));
             }
             None => {}

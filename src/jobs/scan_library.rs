@@ -58,8 +58,9 @@ impl ScanLibrary {
         let option = |name: &str| library.options.as_ref().is_some_and(|o| o[name].as_bool() == Some(true));
         let (chapters, trickplay) = (option("ExtractChapterImagesDuringLibraryScan"), option("ExtractTrickplayImagesDuringLibraryScan") && option("EnableTrickplayImageExtraction"));
         for item_id in counts.added_ids {
-            ExtractPrimary { item_id }.dispatch().await?;
+            // The provider's poster first: a frame of the video is only the fallback when no picture comes.
             IdentifyItem { item_id }.dispatch().await?;
+            ExtractPrimary { item_id }.dispatch().await?;
             if chapters {
                 ExtractChapterImages { item_id }.dispatch().await?;
             }
