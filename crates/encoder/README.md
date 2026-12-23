@@ -10,12 +10,11 @@ It uses the FFmpeg libraries through `ffmpeg-next`. The first prototype was buil
 
 - Same picture as the command (PSNR within 0.1 dB, 1 to 6 % more bytes), CPU time equal or up to 10 % lower.
 - Two hours of film with 100 changes: no error, memory flat after a few minutes.
+- Next to segments made by larafin's own server: joins at 0.0 ms, both ways, from 0:00 and mid-film (one film, copied AC-3).
 - AC-3 and E-AC-3 switches between a copied and an encoded track without a gap; AAC within the source's rounding.
 
 ## Open
 
-- Segments of this encoder next to segments of the command, after a start at 0:00: gaps of up to 64 ms were measured,
-  against a reference that was itself in doubt. To be measured again with the server's own command.
 - The first whole segment takes longer than with the command.
 - MP3, DTS, TrueHD, FLAC and Opus tracks, and AVI files, are refused at start: the server keeps the command for them.
 

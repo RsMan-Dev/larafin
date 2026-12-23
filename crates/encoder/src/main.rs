@@ -448,6 +448,10 @@ impl Run {
         if self.last_frame.is_some_and(|l| j <= l) {
             return Ok(());
         }
+        // The cuts count from the first picture, as ffmpeg's do: a film's may come after its start.
+        if self.last_frame.is_none() {
+            self.cuts.anchor = j;
+        }
         self.last_frame = Some(j);
         let s = self.cuts.frame_seg(j);
         while let Some((&apply, &(w, h))) = self.pend_size.first_key_value() {
