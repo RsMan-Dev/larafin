@@ -429,6 +429,12 @@ export type Output = {
      * The device of the request's session, the other owner a run is stopped by.
      */
     deviceId?: string | null;
+    /**
+     * The max the device asked for itself, total bit/s (PlaybackInfo's `ClientMaxBitrate`, carried in every URL of the
+     * stream, so that a restart keeps it). Absent or not positive: no max is known. Read under the exact name the URL has:
+     * `case::rewrite` only knows Jellyfin's own names, and left this one unread in camelCase.
+     */
+    ClientMaxBitrate?: number | null;
 };
 
 /**
@@ -1280,6 +1286,10 @@ export type Device = {
 };
 
 export type DeviceOptions = {
+    /**
+     * Jellyfin's row number, required by its apps; larafin keeps these options in one section, without a row.
+     */
+    Id: number;
     DeviceId: string;
     CustomName?: string | null;
 };
@@ -3316,7 +3326,10 @@ export type EntryQuery = {
 };
 
 export type EditInput = {
-    CanEdit: boolean;
+    /**
+     * Optional in Jellyfin: an empty body gives read access.
+     */
+    CanEdit?: boolean;
 };
 
 export type MixQuery = {
@@ -5489,6 +5502,12 @@ export type PlaybackLegacySegmentData = {
          * The device of the request's session, the other owner a run is stopped by.
          */
         deviceId?: string | null;
+        /**
+         * The max the device asked for itself, total bit/s (PlaybackInfo's `ClientMaxBitrate`, carried in every URL of the
+         * stream, so that a restart keeps it). Absent or not positive: no max is known. Read under the exact name the URL has:
+         * `case::rewrite` only knows Jellyfin's own names, and left this one unread in camelCase.
+         */
+        ClientMaxBitrate?: number | null;
         userId?: string | null;
     };
     url: '/Videos/{itemId}/hls/{playlistId}/{segment}';
@@ -5624,6 +5643,12 @@ export type PlaybackStreamData = {
          * The device of the request's session, the other owner a run is stopped by.
          */
         deviceId?: string | null;
+        /**
+         * The max the device asked for itself, total bit/s (PlaybackInfo's `ClientMaxBitrate`, carried in every URL of the
+         * stream, so that a restart keeps it). Absent or not positive: no max is known. Read under the exact name the URL has:
+         * `case::rewrite` only knows Jellyfin's own names, and left this one unread in camelCase.
+         */
+        ClientMaxBitrate?: number | null;
     };
     url: '/Videos/{itemId}/stream';
 };
@@ -5731,6 +5756,12 @@ export type PlaybackStreamAsData = {
          * The device of the request's session, the other owner a run is stopped by.
          */
         deviceId?: string | null;
+        /**
+         * The max the device asked for itself, total bit/s (PlaybackInfo's `ClientMaxBitrate`, carried in every URL of the
+         * stream, so that a restart keeps it). Absent or not positive: no max is known. Read under the exact name the URL has:
+         * `case::rewrite` only knows Jellyfin's own names, and left this one unread in camelCase.
+         */
+        ClientMaxBitrate?: number | null;
     };
     url: '/Videos/{itemId}/stream.{container}';
 };
@@ -11174,6 +11205,12 @@ export type PlaybackPlaylistData = {
          * The device of the request's session, the other owner a run is stopped by.
          */
         deviceId?: string | null;
+        /**
+         * The max the device asked for itself, total bit/s (PlaybackInfo's `ClientMaxBitrate`, carried in every URL of the
+         * stream, so that a restart keeps it). Absent or not positive: no max is known. Read under the exact name the URL has:
+         * `case::rewrite` only knows Jellyfin's own names, and left this one unread in camelCase.
+         */
+        ClientMaxBitrate?: number | null;
         mediaSourceId?: string | null;
     };
     url: '/Audio/{itemId}/master.m3u8';
@@ -11275,6 +11312,12 @@ export type PlaybackPlaylistMainM3U8Data = {
          * The device of the request's session, the other owner a run is stopped by.
          */
         deviceId?: string | null;
+        /**
+         * The max the device asked for itself, total bit/s (PlaybackInfo's `ClientMaxBitrate`, carried in every URL of the
+         * stream, so that a restart keeps it). Absent or not positive: no max is known. Read under the exact name the URL has:
+         * `case::rewrite` only knows Jellyfin's own names, and left this one unread in camelCase.
+         */
+        ClientMaxBitrate?: number | null;
         mediaSourceId?: string | null;
     };
     url: '/Audio/{itemId}/main.m3u8';
@@ -11396,6 +11439,12 @@ export type LiveTvPlaylistData = {
          * The device of the request's session, the other owner a run is stopped by.
          */
         deviceId?: string | null;
+        /**
+         * The max the device asked for itself, total bit/s (PlaybackInfo's `ClientMaxBitrate`, carried in every URL of the
+         * stream, so that a restart keeps it). Absent or not positive: no max is known. Read under the exact name the URL has:
+         * `case::rewrite` only knows Jellyfin's own names, and left this one unread in camelCase.
+         */
+        ClientMaxBitrate?: number | null;
         mediaSourceId?: string | null;
     };
     url: '/Videos/{itemId}/master.m3u8';
@@ -11497,6 +11546,12 @@ export type LiveTvPlaylistMainM3U8Data = {
          * The device of the request's session, the other owner a run is stopped by.
          */
         deviceId?: string | null;
+        /**
+         * The max the device asked for itself, total bit/s (PlaybackInfo's `ClientMaxBitrate`, carried in every URL of the
+         * stream, so that a restart keeps it). Absent or not positive: no max is known. Read under the exact name the URL has:
+         * `case::rewrite` only knows Jellyfin's own names, and left this one unread in camelCase.
+         */
+        ClientMaxBitrate?: number | null;
         mediaSourceId?: string | null;
     };
     url: '/Videos/{itemId}/main.m3u8';
@@ -11600,6 +11655,12 @@ export type LiveTvSegmentData = {
          * The device of the request's session, the other owner a run is stopped by.
          */
         deviceId?: string | null;
+        /**
+         * The max the device asked for itself, total bit/s (PlaybackInfo's `ClientMaxBitrate`, carried in every URL of the
+         * stream, so that a restart keeps it). Absent or not positive: no max is known. Read under the exact name the URL has:
+         * `case::rewrite` only knows Jellyfin's own names, and left this one unread in camelCase.
+         */
+        ClientMaxBitrate?: number | null;
     };
     url: '/Videos/{itemId}/hls1/{playlistId}/{segment}';
 };
@@ -11700,6 +11761,12 @@ export type PlaybackLiveData = {
          * The device of the request's session, the other owner a run is stopped by.
          */
         deviceId?: string | null;
+        /**
+         * The max the device asked for itself, total bit/s (PlaybackInfo's `ClientMaxBitrate`, carried in every URL of the
+         * stream, so that a restart keeps it). Absent or not positive: no max is known. Read under the exact name the URL has:
+         * `case::rewrite` only knows Jellyfin's own names, and left this one unread in camelCase.
+         */
+        ClientMaxBitrate?: number | null;
         mediaSourceId?: string | null;
     };
     url: '/Videos/{itemId}/live.m3u8';
@@ -11802,6 +11869,12 @@ export type PlaybackLegacyPlaylistData = {
          * The device of the request's session, the other owner a run is stopped by.
          */
         deviceId?: string | null;
+        /**
+         * The max the device asked for itself, total bit/s (PlaybackInfo's `ClientMaxBitrate`, carried in every URL of the
+         * stream, so that a restart keeps it). Absent or not positive: no max is known. Read under the exact name the URL has:
+         * `case::rewrite` only knows Jellyfin's own names, and left this one unread in camelCase.
+         */
+        ClientMaxBitrate?: number | null;
     };
     url: '/Videos/{itemId}/hls/{playlistId}/stream.m3u8';
 };

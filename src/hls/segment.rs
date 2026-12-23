@@ -303,6 +303,24 @@ fn paced(mut args: Vec<std::ffi::OsString>, burst: f64) -> Vec<std::ffi::OsStrin
     args
 }
 
+/// `plan` drawing its embedded SubRip track from the cached extraction: from the film, ffmpeg's filter reads the whole file
+/// before the first picture (40 s for a 4K one). None when nothing changes; an ASS track needs the fonts the film carries.
+async fn burnt_track(transcoding: &Transcoding, file: &Path, item: &Item, plan: &Plan) -> Option<Plan> {
+    let (track, _) = plan.burn.as_ref()?;
+    if track.is_external || !matches!(track.codec.as_deref(), Some("subrip" | "srt")) {
+        return None;
+    }
+    let index = u32::try_from(track.index?).ok()?;
+    let key = super::subtitles::track(&transcoding.ffmpeg, file, item.id, index, &[], "srt")
+        .await
+        .inspect_err(|error| tracing::warn!(%error, "burnt subtitles read from the film"))
+        .ok()?;
+    let mut plan = plan.clone();
+    let (track, _) = plan.burn.as_mut()?;
+    (track.is_external, track.uploaded, track.path) = (true, true, Some(key));
+    Some(plan)
+}
+
 /// Segment `n` of a transcoded `plan`: from the run of its stream that gets there, else from a new run (`job::segment`).
 /// `speed_key` is the plan as chosen, before its speed level: the run is lightened under that key when below real time.
 #[allow(clippy::too_many_arguments)]
@@ -320,6 +338,9 @@ async fn transcode(
     let file = item.local_path()?;
     let options = hardware::options().await?;
     timing.mark("options_transcode");
+    let extracted = burnt_track(transcoding, &file, item, plan).await;
+    let plan = extracted.as_ref().unwrap_or(plan);
+    timing.mark("burnt_track");
     let climb = (!plan.copy_video && !plan.video.hardware()).then(|| speed::Climb {
         item: item.id,
         plan_key: speed_key.to_owned(),

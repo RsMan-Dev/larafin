@@ -68,12 +68,12 @@ async fn nvenc_tone_maps_hdr_and_falls_back_to_software_when_it_fails(app: Appli
     let id = film("hdr.mkv", hdr).await?.id.simple().to_string();
     app.get(format!("/Videos/{id}/hls1/main/0.ts?{query}")).await.assert_ok();
     let call = calls("hdr.mkv").concat();
-    // ResolutionNormalizer: 10 Mbit/s of h264 at 30 fps fits 1920 pixels.
+    // The rung just under the device's max, less the audio's share: ResolutionNormalizer fits it in 1920 pixels.
     assert!(
         call.contains("-init_hw_device vulkan=vk -filter_hw_device vk")
             && call.contains("setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,scale=w='min(iw,1920)'")
             && call.contains("libplacebo=") && call.contains("tonemapping=bt.2390")
-            && call.contains("-c:v h264_nvenc -preset p1 -b:v 10000000 -maxrate 10000000 -bufsize 20000000"),
+            && call.contains("-c:v h264_nvenc -preset p1 -b:v 9017804 -maxrate 9017804 -bufsize 18035608"),
         "{call}"
     );
     let sdr = json!({ "index": 0, "type": "Video", "codec": "h264", "width": 1920, "height": 1080, "bit_depth": 8 });

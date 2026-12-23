@@ -224,9 +224,10 @@ async fn caps_and_channels_follow_the_request(app: Application) -> laravel::Resu
         .assert_ok();
     let call = calls(&["caps.mkv", "mpegts", "-ss 0.000000"]).concat();
     assert!(
-        call.contains("scale=w='min(iw,1280)':h='min(ih,ih)'")
+        // The rung just under the device's max, less the audio's 384 kbit/s.
+        call.contains("scale=w='min(iw,1280)':h='min(ih,720)'")
             && call.contains("-c:v libx264")
-            && call.contains("-maxrate 3000000 -bufsize 6000000"),
+            && call.contains("-maxrate 2866412 -bufsize 5732824"),
         "{call}"
     );
     assert!(call.contains("-c:a aac -ac 6 -b:a 384000"), "{call}");
@@ -238,7 +239,8 @@ async fn caps_and_channels_follow_the_request(app: Application) -> laravel::Resu
     let calls = calls(&["caps.mkv", "mpegts", "-ss 0.000000"]);
     assert_eq!(calls.len(), 2);
     assert!(
-        calls[1].contains("-c:a ac3 -ac 2 -b:a 256000") && !calls[1].contains("-maxrate"),
+        // The rate the device's link was given holds for its next stream, even one whose URL has no rate.
+        calls[1].contains("-c:a ac3 -ac 2 -b:a 256000") && calls[1].contains("-maxrate 2866412"),
         "{}",
         calls[1]
     );
@@ -535,7 +537,7 @@ async fn dolby_vision_is_announced_in_the_master_playlist(app: Application) -> l
 }
 
 #[laravel::test(app = fake_app)]
-async fn a_remote_client_gets_lower_bitrates_at_the_normalized_size(app: Application) -> laravel::Result<()> {
+async fn a_remote_client_gets_the_adapted_sizes_and_no_lower_rate(app: Application) -> laravel::Result<()> {
     let _local = laravel::storage::fake("local")?;
     let user = User::factory().create().await?;
     let film = film(
@@ -553,8 +555,8 @@ async fn a_remote_client_gets_lower_bitrates_at_the_normalized_size(app: Applica
         app.get(format!("/Videos/{id}/master.m3u8?{query}"))
             .header("x-forwarded-for", from)
     };
-    // The main line and the rungs the ABR reaches below it (426 and 854 pixels wide), each a variant of its own. The audio is
-    // not capped, so the 531 kbit/s rung's 128 kbit/s of audio leaves 403 kbit/s of video: 426 wide, as the 300 kbit/s rung.
+    // The main line and the sizes the ABR reaches below it (426, 640 and 854 pixels wide), each a variant of its own. All
+    // announce the lowest rate: the server picks each segment's, the player's own adaptation has nothing to choose.
     assert_eq!(
         master("192.168.1.20")
             .await
@@ -562,9 +564,10 @@ async fn a_remote_client_gets_lower_bitrates_at_the_normalized_size(app: Applica
             .text()
             .matches("EXT-X-STREAM-INF")
             .count(),
-        3
+        4
     );
-    // 3 Mbit/s of h264 at 30 fps serves 1280 pixels wide, and a client outside the local network gets two lower rates.
+    // 3 Mbit/s of h264 at 30 fps serves 1280 pixels wide. A client outside the local network gets the same list: the server adapts the rate, so the two
+    // lower rates Jellyfin adds are left out.
     let line = |bandwidth: i64, video: i64| {
         format!(
             "#EXT-X-STREAM-INF:BANDWIDTH={bandwidth},AVERAGE-BANDWIDTH={bandwidth},VIDEO-RANGE=SDR,CODECS=\"avc1.424029,mp4a.40.2\",RESOLUTION=1280x720\nmain.m3u8?{}",
@@ -579,12 +582,11 @@ async fn a_remote_client_gets_lower_bitrates_at_the_normalized_size(app: Applica
     assert_eq!(
         master("203.0.113.5").await.assert_ok().text(),
         format!(
-            "#EXTM3U\n{}\n{}\n{}\n{}\n{}\n",
-            line(3_128_000, 3_000_000),
+            "#EXTM3U\n{}\n{}\n{}\n{}\n",
+            line(300_000, 3_000_000),
             rung(300_000, "426x240", 0),
-            rung(941_529, "854x480", 1),
-            line(2_128_000, 2_000_000),
-            line(1_128_000, 1_000_000)
+            rung(300_000, "640x360", 1),
+            rung(300_000, "854x480", 2)
         )
     );
     app.get(format!("/Videos/{id}/hls1/main/0.ts?{query}"))
@@ -592,7 +594,7 @@ async fn a_remote_client_gets_lower_bitrates_at_the_normalized_size(app: Applica
         .assert_ok();
     let encoded = calls(&["abr.mkv", "mpegts"]);
     assert!(
-        encoded[0].contains("w='min(iw,1280)':h='min(ih,ih)'") && encoded[0].contains("-maxrate 3000000"),
+        encoded[0].contains("w='min(iw,1280)':h='min(ih,720)'") && encoded[0].contains("-maxrate 2996796"),
         "{encoded:?}"
     );
     Ok(())
