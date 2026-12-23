@@ -231,10 +231,12 @@ impl Variant<'_> {
                 _ => ",VIDEO-RANGE=SDR",
             };
         }
-        // The picture announced: the current one, or the rung's size a `ladder` variant carries.
+        // The picture announced: the current one, or the rung's size a `ladder` variant carries; an encoded one as ffmpeg makes it.
         let size = self.video.and_then(|v| v.width.zip(v.height)).map(|(w, h)| {
-            self.size
-                .unwrap_or_else(|| resize(w, h, self.plan.width.unwrap_or(0), self.plan.height.unwrap_or(0)))
+            let size = self
+                .size
+                .unwrap_or_else(|| resize(w, h, self.plan.width.unwrap_or(0), self.plan.height.unwrap_or(0)));
+            if copy || self.plan.exact { size } else { scaled((w, h), size) }
         });
         let video = self
             .video
@@ -431,6 +433,14 @@ fn resize(width: i64, height: i64, max_width: i64, max_height: i64) -> (i64, i64
     (w as i64, h as i64)
 }
 
+/// The picture ffmpeg's scale makes of `source` in the box `(w, h)`, with `force_original_aspect_ratio=decrease` and
+/// `force_divisible_by=2`: the side the aspect gives is rounded to the nearest even number, the box's own down to one.
+fn scaled(source: (i64, i64), (w, h): (i64, i64)) -> (i64, i64) {
+    let rescale = |a: i64, b: i64, c: i64| (a * b + c) / (2 * c).max(1) * 2;
+    let (fit_w, fit_h) = (rescale(h, source.0, source.1), rescale(w, source.1, source.0));
+    (w.min(fit_w) & !1, h.min(fit_h) & !1)
+}
+
 /// The query's pairs as sent, without `StartTimeTicks`, which only the first segment needs.
 #[derive(Clone)]
 struct Query(Vec<(String, String)>);
@@ -510,6 +520,15 @@ mod tests {
         assert_eq!(video_codecs(&query, &v, true, "hevc", None, None), "hvc1.2.4.L153.B0");
         assert_eq!(video_codecs(&query, &v, true, "hevc", Some(150), None), "hvc1.2.4.L150.B0");
         assert_eq!(query.url(), "main.m3u8?h264-profile=high%7Cmain&hevc-level=153");
+    }
+
+    #[test]
+    fn scaled_sizes_are_ffmpegs() {
+        // Measured with ffmpeg 7.1.
+        assert_eq!(scaled((3840, 1636), (2560, 1091)), (2560, 1090));
+        assert_eq!(scaled((3840, 1636), (426, 181)), (424, 180));
+        assert_eq!(scaled((3840, 2160), (854, 480)), (854, 480));
+        assert_eq!(scaled((1920, 804), (426, 178)), (426, 178));
     }
 
     #[test]

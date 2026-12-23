@@ -746,17 +746,25 @@ fn audio_bitrate(asked: Option<i64>, input: i64, output: i64) -> i64 {
     }
 }
 
-/// Segments of `runtime` seconds cut every `length` seconds, for an encoded video.
-fn equal_cuts(runtime: f64, length: f64) -> Vec<Cut> {
+/// Segments of `runtime` seconds cut every `length` seconds, for an encoded video. `lead`, where the film's first picture is:
+/// ffmpeg counts a run's cuts from its first picture, placed on the grid of `fps`, so they are counted from there here too.
+/// Counted from 0, a film whose picture starts late was cut elsewhere by each run, and the audio overlapped or had a hole at
+/// every change of rate.
+fn equal_cuts(runtime: f64, length: f64, lead: f64, fps: Option<f64>) -> Vec<Cut> {
+    let (shift, half) = match fps.filter(|fps| *fps > 0.0 && lead > 0.001) {
+        Some(fps) => ((lead * fps).round() / fps, 0.5 / fps),
+        None => (0.0, 0.0),
+    };
     // A tail under half a second joins the segment before: encoded apart, it would hold no video frame and stall the end.
-    let count = ((runtime - 0.5) / length).ceil().max(1.0) as usize;
+    let count = ((runtime - shift - 0.5) / length).ceil().max(1.0) as usize;
+    let at = |n: usize| if n == 0 { 0.0 } else { shift + n as f64 * length };
     (0..count)
-        .map(|n| (n, n as f64 * length))
-        .map(|(n, start)| Cut {
+        .map(|n| Cut {
             lead: 0.0,
-            start,
-            end: if n + 1 == count { runtime } else { start + length }.max(start + 0.1),
-            seek: start,
+            start: at(n),
+            end: if n + 1 == count { runtime } else { at(n + 1) }.max(at(n) + 0.1),
+            // The frame shown at `start` sits at `lead` in the file, not at its rounded place: the seek stops half a frame before it.
+            seek: if n == 0 || half == 0.0 { at(n) } else { lead + n as f64 * length - half },
             packets: 0,
         })
         .collect()
@@ -828,17 +836,21 @@ fn runtime_of(ticks: Option<i64>, seconds: Option<i32>) -> Option<f64> {
 async fn cuts(ffprobe: &str, item: &Item, plan: &Plan) -> laravel::Result<Vec<Cut>> {
     if !plan.keyed {
         // The exact runtime in ticks: 30.021 s ends on a 3.021 s segment, 30.6 s on a 0.6 s one.
-        return Ok(equal_cuts(
-            runtime_of(item.media_data().and_then(|m| m.duration_ticks), item.runtime_seconds).or_abort(404)?,
-            plan.segment_ms as f64 / 1000.0,
-        ));
+        let runtime = runtime_of(item.media_data().and_then(|m| m.duration_ticks), item.runtime_seconds).or_abort(404)?;
+        // The playlist is given without the file too: the segments then say what is missing.
+        let read = async { span(ffprobe, &item.local_path()?).await };
+        let lead = match read.await {
+            Ok((start, _, first)) => first - start,
+            Err(error) => {
+                tracing::warn!(?error, "first picture not read: the cuts count from 0");
+                0.0
+            }
+        };
+        return Ok(equal_cuts(runtime, plan.segment_ms as f64 / 1000.0, lead, plan.fps));
     }
     let file = item.local_path()?;
     if let Some(keys) = index(&file).await? {
-        let key = format!("hls:span:{}:{}", file.display(), stamp(&file).await);
-        let (start, duration, first) = cache::store("memory")?
-            .remember(&key, 1.days(), || cues::span(ffprobe, &file))
-            .await?;
+        let (start, duration, first) = span(ffprobe, &file).await?;
         let keys: Vec<(f64, usize)> = keys.into_iter().map(|t| (t - start, 0)).collect();
         let mut cuts = split(&keys, 0, duration, plan.segment_ms as f64 / 1000.0);
         // The index rounds the first key frame to 0; the packet itself decides where ffmpeg starts counting.
@@ -854,6 +866,12 @@ async fn cuts(ffprobe: &str, item: &Item, plan: &Plan) -> laravel::Result<Vec<Cu
         ),
         plan.segment_ms as f64 / 1000.0,
     ))
+}
+
+/// `cues::span` of `file`, kept in memory with the file's size and date.
+async fn span(ffprobe: &str, file: &Path) -> laravel::Result<(f64, f64, f64)> {
+    let key = format!("hls:span:{}:{}", file.display(), stamp(file).await);
+    cache::store("memory")?.remember(&key, 1.days(), || cues::span(ffprobe, file)).await
 }
 
 /// The key frames of `file`'s Matroska index, kept in memory with the file's size and date.
@@ -1023,19 +1041,19 @@ mod tests {
 
     #[test]
     fn equal_cuts_cover_the_runtime() {
-        let cuts = super::equal_cuts(7.5, 3.0);
+        let cuts = super::equal_cuts(7.5, 3.0, 0.0, None);
         assert_eq!((cuts.len(), cuts[2].start, cuts[2].end), (3, 6.0, 7.5));
     }
 
     #[test]
     fn a_tail_under_half_a_second_joins_the_last_segment() {
         let runtime = super::runtime_of(Some(300_210_000), Some(30)).unwrap();
-        let cuts = super::equal_cuts(runtime, 3.0);
+        let cuts = super::equal_cuts(runtime, 3.0, 0.0, None);
         assert_eq!(
             (runtime, cuts.len(), cuts[9].end, super::runtime_of(None, Some(30))),
             (30.021, 10, 30.021, Some(30.0))
         );
-        let cuts = super::equal_cuts(30.6, 3.0);
+        let cuts = super::equal_cuts(30.6, 3.0, 0.0, None);
         assert_eq!(
             (cuts.len(), cuts[9].end, cuts[10].start, cuts[10].end),
             (11, 30.0, 30.0, 30.6)
