@@ -48,8 +48,11 @@ impl Link {
     }
 }
 
+/// A device's link in this process, and when it was last saved.
+type SavedLink = (Link, Option<Instant>);
+
 /// Each device's link in this process, and when it was last saved.
-static LINKS: LazyLock<Mutex<HashMap<String, (Link, Option<Instant>)>>> = LazyLock::new(Default::default);
+static LINKS: LazyLock<Mutex<HashMap<String, SavedLink>>> = LazyLock::new(Default::default);
 
 fn now_unix() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)

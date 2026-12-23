@@ -62,7 +62,7 @@ async fn nvenc_tone_maps_hdr_and_falls_back_to_software_when_it_fails(app: Appli
     let options = json!({ "HardwareAccelerationType": "nvenc", "EnableTonemapping": true });
     laravel::storage::disk("local")?.put("jellyfin/configuration/encoding.json", options.to_string().into_bytes()).await?;
     let token = token(&app, &User::factory().create().await?).await;
-    let query = format!("VideoCodec=h264&AudioCodec=aac&AllowVideoStreamCopy=false&VideoBitrate=10000000&ApiKey={token}");
+    let query = format!("VideoCodec=h264&AudioCodec=aac&AllowVideoStreamCopy=false&VideoBitrate=10000000&ClientMaxBitrate=10128000&ApiKey={token}");
     let hdr = json!({ "index": 0, "type": "Video", "codec": "hevc", "width": 3840, "height": 2160, "bit_rate": 20_000_000,
         "bit_depth": 10, "pixel_format": "yuv420p10le", "color_transfer": "smpte2084", "color_primaries": "bt2020" });
     let id = film("hdr.mkv", hdr).await?.id.simple().to_string();

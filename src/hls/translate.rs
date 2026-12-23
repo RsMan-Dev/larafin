@@ -220,9 +220,9 @@ pub(super) fn width_at(o: &Output, rate: i64) -> Option<i64> {
 pub(super) fn capped_size(video: i64, source: Option<(i64, i64)>, max: (Option<i64>, Option<i64>), fps: Option<f64>) -> Option<(i64, i64)> {
     let width = match video {
         ..450_000 => 426,
-        ..800_000 => 640,
-        ..HD_VIDEO_RATE => 854,
-        ..=3_000_000 => 1280,
+        450_000..800_000 => 640,
+        800_000..HD_VIDEO_RATE => 854,
+        HD_VIDEO_RATE..=3_000_000 => 1280,
         _ => match normalize(video, None, None, fps).0 {
             Some(width) if width <= 1280 => 1280,
             _ => return None,

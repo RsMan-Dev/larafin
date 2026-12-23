@@ -129,7 +129,9 @@ pub struct Output {
     /// The device of the request's session, the other owner a run is stopped by.
     pub device_id: Option<String>,
     /// The max the device asked for itself, total bit/s (PlaybackInfo's `ClientMaxBitrate`, carried in every URL of the
-    /// stream, so that a restart keeps it). Absent or not positive: no max is known.
+    /// stream, so that a restart keeps it). Absent or not positive: no max is known. Read under the exact name the URL has:
+    /// `case::rewrite` only knows Jellyfin's own names, and left this one unread in camelCase.
+    #[serde(rename = "ClientMaxBitrate")]
     pub client_max_bitrate: Option<i64>,
     /// The user may not transcode video: copied when the source has one, whatever the client asked.
     #[serde(skip)]
@@ -312,9 +314,7 @@ pub(super) fn ceiling(item: &Item, o: &Output, base: &Plan) -> Option<i64> {
     let asked = match o.client_max_bitrate.filter(|max| *max > 0) {
         Some(total) => total,
         None => {
-            if o.video_bit_rate.is_none() {
-                return None;
-            }
+            o.video_bit_rate?;
             DEFAULT_CLIENT_MAX
         }
     };
@@ -1138,14 +1138,15 @@ mod tests {
         }
     }
 
-    /// Under a cap under 600 kbit/s surround keeps its format at 192 kbit/s, from 600 kbit/s at 256; AAC 7.1 stays at 320.
+    /// Under a cap under 600 kbit/s surround drops to 192 kbit/s, from 600 kbit/s AC-3 is at 256 and AAC 7.1 at 320.
     #[test]
     fn surround_drops_to_192_under_600_kbit_s() {
         let ac3 = super::Plan { audio_out: "ac3".to_owned(), audio: Some(source("ac3", 6, 48_000)), ..planned_with_audio(640_000) };
         assert_eq!(super::translate::low_audio(&ac3, 599_999).map(|l| l.bitrate), Some(192_000));
         assert_eq!(super::translate::low_audio(&ac3, 600_000).map(|l| l.bitrate), Some(256_000));
         let aac71 = super::Plan { audio_out: "aac".to_owned(), audio: Some(source("aac", 8, 48_000)), ..planned_with_audio(640_000) };
-        assert_eq!(super::translate::low_audio(&aac71, 300_000).map(|l| l.bitrate), Some(320_000));
+        assert_eq!(super::translate::low_audio(&aac71, 300_000).map(|l| l.bitrate), Some(192_000));
+        assert_eq!(super::translate::low_audio(&aac71, 600_000).map(|l| l.bitrate), Some(320_000));
     }
 
     /// Audio and picture fit every rung from the floor up, for a 5.1 AC-3 copy at 640 kbit/s and an AAC stereo at 384 kbit/s:

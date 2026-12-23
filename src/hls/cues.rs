@@ -536,10 +536,10 @@ pub(super) fn excerpt(file: &Path, wanted: &[u32], out: &Path, required: Option<
         let Some(rel) = rel else { continue };
         let at = bodies.get(&cluster)?.checked_add(rel)?;
         let time = i64::try_from(time).ok()?;
-        if let Some(old) = targets.insert(at, (track, time)) {
-            if old != (track, time) {
-                return None;
-            }
+        if let Some(old) = targets.insert(at, (track, time))
+            && old != (track, time)
+        {
+            return None;
         }
     }
     // A cue without one: its cluster's children are walked, and every block of a kept track is taken.
@@ -553,12 +553,12 @@ pub(super) fn excerpt(file: &Path, wanted: &[u32], out: &Path, required: Option<
         let mut at = body;
         while at < end {
             let (id, next, found, tc) = probe(f, at)?;
-            if (id == SIMPLE_BLOCK || id == BLOCK_GROUP) && numbers.contains(&found) {
-                if let Some(old) = targets.insert(at, (found, stamp + tc)) {
-                    if old != (found, stamp + tc) {
-                        return None;
-                    }
-                }
+            if (id == SIMPLE_BLOCK || id == BLOCK_GROUP)
+                && numbers.contains(&found)
+                && let Some(old) = targets.insert(at, (found, stamp + tc))
+                && old != (found, stamp + tc)
+            {
+                return None;
             }
             at = next;
         }

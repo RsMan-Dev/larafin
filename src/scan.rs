@@ -494,12 +494,12 @@ async fn media_of(ffprobe: &str, library: &Library, files: &[&str]) -> laravel::
         runtime = runtime.zip(r).map(|(a, b)| a + b).or(runtime.or(r));
     }
     // A single video file's peak bitrates, from its Matroska index; a stack's parts are not one stream, so they have none.
-    if files.len() == 1 && media.streams.iter().any(|s| s.kind == "Video") {
-        if let Ok(path) = media_file(files[0]) {
-            if let Some(peaks) = peaks::read_blocking(path).await {
-                peaks.apply(&mut media);
-            }
-        }
+    if files.len() == 1
+        && media.streams.iter().any(|s| s.kind == "Video")
+        && let Ok(path) = media_file(files[0])
+        && let Some(peaks) = peaks::read_blocking(path).await
+    {
+        peaks.apply(&mut media);
     }
     embedded::filter_subtitles(options, &mut media);
     if files.len() > 1 {

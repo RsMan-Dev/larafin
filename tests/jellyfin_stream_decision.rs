@@ -92,7 +92,7 @@ async fn web_client_gets_mp4_hls_with_a_stereo_down_mix(app: Application) -> lar
         assert!(url.contains(part), "{part} missing in {url}");
     }
     let reasons = url.split("&TranscodeReasons=").nth(1).unwrap();
-    assert_eq!(reasons, "VideoCodecNotSupported,AudioChannelsNotSupported");
+    assert_eq!(reasons, "VideoCodecNotSupported,AudioChannelsNotSupported&ClientMaxBitrate=120000000");
     // Jellyfin writes the down-mix into the track the client reads.
     assert_eq!(source["MediaStreams"][1]["Channels"], 2);
     let streams = &source["MediaStreams"];
@@ -139,7 +139,7 @@ async fn a_container_bitrate_over_the_limit_transcodes(app: Application) -> lara
     item.save_media(serde_json::from_value::<Stored>(media).unwrap()).await?;
     let over = play(&app, &item, WEB, json!({ "MaxStreamingBitrate": 10_000_000 })).await;
     assert_eq!((over["Bitrate"].as_i64(), over["SupportsDirectPlay"].as_bool()), (Some(12_000_000), Some(false)));
-    assert!(transcoding_url(&over).ends_with("&TranscodeReasons=ContainerBitrateExceedsLimit"), "{over}");
+    assert!(transcoding_url(&over).ends_with("&TranscodeReasons=ContainerBitrateExceedsLimit&ClientMaxBitrate=10000000"), "{over}");
     let under = play(&app, &item, WEB, json!({ "MaxStreamingBitrate": 15_000_000 })).await;
     assert_eq!(under["SupportsDirectPlay"], true);
     Ok(())
@@ -158,8 +158,8 @@ async fn a_forced_second_aac_track_asks_what_jellyfin_asks(app: Application) -> 
     item.save_media(serde_json::from_value::<Stored>(media).unwrap()).await?;
     let strip = |url: String| url.split('&').filter(|p| !["PlaySessionId=", "ApiKey=", "Tag="].iter().any(|k| p.starts_with(k))).collect::<Vec<_>>().join("&");
     for (profile, expected) in [
-        (ANDROID_TV, "VideoCodec=hevc,h264&AudioCodec=aac&AudioStreamIndex=2&VideoBitrate=19808000&AudioBitrate=192000&AudioSampleRate=48000&MaxFramerate=24&MaxWidth=1920&MaxHeight=1080&SegmentContainer=ts&EnableSubtitlesInManifest=True&RequireAvc=false&EnableAudioVbrEncoding=true&h264-level=31&h264-videobitdepth=8&h264-profile=constrainedbaseline&h264-audiochannels=2&aac-profile=lc&hevc-profile=main,main10&hevc-rangetype=SDR,HDR10,HLG&h264-maxrefframes=12&aac-audiochannels=6&TranscodeReasons=DirectPlayError"),
-        (WEB, "VideoCodec=h264,vp9,av1&AudioCodec=aac&AudioStreamIndex=2&VideoBitrate=119808000&AudioBitrate=192000&AudioSampleRate=48000&MaxFramerate=24&SegmentContainer=mp4&MinSegments=1&TranscodingMaxAudioChannels=2&RequireAvc=false&EnableAudioVbrEncoding=true&h264-level=31&h264-videobitdepth=8&h264-profile=constrainedbaseline&h264-audiochannels=2&aac-profile=lc&av1-profile=main&av1-rangetype=SDR,HDR10,HLG&av1-level=19&h264-rangetype=SDR&h264-deinterlace=true&TranscodeReasons=SecondaryAudioNotSupported"),
+        (ANDROID_TV, "VideoCodec=hevc,h264&AudioCodec=aac&AudioStreamIndex=2&VideoBitrate=19808000&AudioBitrate=192000&AudioSampleRate=48000&MaxFramerate=24&MaxWidth=1920&MaxHeight=1080&SegmentContainer=ts&EnableSubtitlesInManifest=True&RequireAvc=false&EnableAudioVbrEncoding=true&h264-level=31&h264-videobitdepth=8&h264-profile=constrainedbaseline&h264-audiochannels=2&aac-profile=lc&hevc-profile=main,main10&hevc-rangetype=SDR,HDR10,HLG&h264-maxrefframes=12&aac-audiochannels=6&TranscodeReasons=DirectPlayError&ClientMaxBitrate=20000000"),
+        (WEB, "VideoCodec=h264,vp9,av1&AudioCodec=aac&AudioStreamIndex=2&VideoBitrate=119808000&AudioBitrate=192000&AudioSampleRate=48000&MaxFramerate=24&SegmentContainer=mp4&MinSegments=1&TranscodingMaxAudioChannels=2&RequireAvc=false&EnableAudioVbrEncoding=true&h264-level=31&h264-videobitdepth=8&h264-profile=constrainedbaseline&h264-audiochannels=2&aac-profile=lc&av1-profile=main&av1-rangetype=SDR,HDR10,HLG&av1-level=19&h264-rangetype=SDR&h264-deinterlace=true&TranscodeReasons=SecondaryAudioNotSupported&ClientMaxBitrate=120000000"),
     ] {
         let max = serde_json::from_str::<Value>(profile).unwrap()["MaxStreamingBitrate"].clone();
         let source = play(&app, &item, profile, json!({ "EnableDirectPlay": false, "EnableDirectStream": false, "AudioStreamIndex": 2, "MaxStreamingBitrate": max, "MediaSourceId": item.id.simple().to_string() })).await;

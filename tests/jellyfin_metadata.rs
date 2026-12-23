@@ -81,7 +81,9 @@ async fn refresh_with_replace_all_metadata_asks_tmdb_again(app: Application) -> 
         .prevent_stray_requests();
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
     let t = token(&app, &admin).await;
-    let movie = create!(Item { kind: "Movie", name: "Alien", sort_name: "alien", provider_ids: Some(LazyJson::from(BTreeMap::from([("Tmdb".to_owned(), "348".to_owned())]))) }).await?;
+    // With a Primary picture, a plain refresh has nothing to ask TMDB for.
+    let primary = Image { kind: "Primary".into(), disk: "local".into(), path: "images/alien.png".into(), ..Default::default() };
+    let movie = create!(Item { kind: "Movie", name: "Alien", sort_name: "alien", provider_ids: Some(LazyJson::from(BTreeMap::from([("Tmdb".to_owned(), "348".to_owned())]))), images: Some(LazyJson::from(vec![primary])) }).await?;
     let id = movie.id.simple().to_string();
 
     app.post(format!("/Items/{id}/Refresh")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_no_content();

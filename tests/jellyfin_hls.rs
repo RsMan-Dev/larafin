@@ -141,11 +141,18 @@ async fn segments_and_text_tracks_are_encoded_once(app: Application) -> laravel:
         .await
         .assert_ok();
     assert_eq!(calls(&["once.mkv", "srt"]).len(), 1);
+    // Track 3 is extracted in a run of its own, as track 2 was: one more run, and no more segment runs.
     app.get(format!("/Videos/{id}/{id}/Subtitles/3/0/Stream.vtt?ApiKey={token}"))
         .await
         .assert_ok();
-    assert_eq!(calls(&["once.mkv", "srt"]).len(), 1);
+    assert_eq!(calls(&["once.mkv", "srt"]).len(), 2);
     assert_eq!(calls(&["once.mkv", "mpegts", "-ss 0.000000"]).len(), 1);
+    // Asking the same track again runs no ffmpeg.
+    let runs = calls(&["once.mkv"]).len();
+    app.get(format!("/Videos/{id}/{id}/Subtitles/3/0/Stream.vtt?ApiKey={token}"))
+        .await
+        .assert_ok();
+    assert_eq!(calls(&["once.mkv"]).len(), runs);
     Ok(())
 }
 
@@ -211,7 +218,7 @@ async fn caps_and_channels_follow_the_request(app: Application) -> laravel::Resu
     )
     .await?;
     let (id, token) = (film.id.simple().to_string(), token(&app, &user).await);
-    let query = "VideoCodec=h264&AudioCodec=aac&MaxWidth=1280&VideoBitrate=3000000&AudioBitrate=384000&TranscodingMaxAudioChannels=6";
+    let query = "VideoCodec=h264&AudioCodec=aac&MaxWidth=1280&VideoBitrate=3000000&AudioBitrate=384000&TranscodingMaxAudioChannels=6&ClientMaxBitrate=3384000";
     app.get(format!("/Videos/{id}/hls1/main/0.ts?{query}&ApiKey={token}"))
         .await
         .assert_ok();

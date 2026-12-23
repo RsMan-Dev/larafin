@@ -24,7 +24,10 @@ fn metadata_app() -> Application {
 }
 
 fn app_on(name: &str) -> Application {
-    let path = std::env::temp_dir().join(format!("{name}-{}.sqlite", std::process::id()));
+    // One file per app: tests run in parallel, and one removed the file another was reading.
+    static APPS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let app = APPS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let path = std::env::temp_dir().join(format!("{name}-{}-{app}.sqlite", std::process::id()));
     let _ = std::fs::remove_file(&path);
     let url = format!("sqlite://{}?mode=rwc", path.display());
     app::testing::configure().with_envs([("JELLYFIN_DATABASE_URL", url.as_str())]).create()

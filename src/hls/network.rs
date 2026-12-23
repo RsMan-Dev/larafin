@@ -203,8 +203,11 @@ pub fn rung(device: &str) -> Option<i64> {
 /// keeps the picture, only its bitrate moves.
 const SIZE_HOLD: Duration = Duration::from_secs(10);
 
+/// A device's picture size, and the size its rate permits since when.
+type HeldSize = ((i64, i64), Option<((i64, i64), Instant)>);
+
 /// Per device: the picture size its stream runs at, and the one its rate permits since when.
-static SIZES: LazyLock<Mutex<HashMap<String, ((i64, i64), Option<((i64, i64), Instant)>)>>> = LazyLock::new(Default::default);
+static SIZES: LazyLock<Mutex<HashMap<String, HeldSize>>> = LazyLock::new(Default::default);
 
 /// The picture size for the device's next segment, from the size its rate permits now (`candidate`): the size held until
 /// the candidate has stood for `SIZE_HOLD`, then the candidate. The first size, and one of half the pixels or less, is taken
@@ -388,8 +391,8 @@ pub fn back_to_direct(device: &str) -> bool {
 /// The segments last asked per device, by index: their cut on the file's timeline (start, end), seconds. A client picks its
 /// segment length (Android TV asks 10 s, stretched to whole frames) and a resume cuts irregular ones, so the ABR is given
 /// these rather than `index × SEGMENT_SECONDS`.
-static CUTS: LazyLock<Mutex<HashMap<String, std::collections::BTreeMap<i64, (f64, f64)>>>> =
-    LazyLock::new(Default::default);
+type Cuts = std::collections::BTreeMap<i64, (f64, f64)>;
+static CUTS: LazyLock<Mutex<HashMap<String, Cuts>>> = LazyLock::new(Default::default);
 
 /// Cuts kept per device: well past a player's buffer.
 const CUTS_KEPT: usize = 64;
@@ -612,7 +615,7 @@ fn share_played(reports: &[(f64, f64, bool)]) -> Option<(f64, usize)> {
             s -= 1;
         }
         let short = s > 0 && reports[s].0 - reports[end].0 < BUFFERING_MAX;
-        if !short || (s..=k).any(|i| seek(i)) {
+        if !short || (s..=k).any(&seek) {
             break;
         }
         shorts += 1;
@@ -660,7 +663,7 @@ mod tests {
         let size = (1280, 720);
         let t0 = Instant::now();
         let held = Held { rate: 3_000_000, size, above: None };
-        assert_eq!(held_rate(Some(&held), 3_200_000, size, t0), (3_000_000, None), "within the band: held");
+        assert_eq!(held_rate(Some(&held), 3_200_000, size, t0), (3_000_000, Some(t0)), "within the band: held, its wait starts now");
         assert_eq!(held_rate(Some(&held), 2_500_000, size, t0), (3_000_000, None), "a lower cap in the band: held");
         assert_eq!(held_rate(Some(&held), 2_300_000, size, t0), (2_300_000, None), "below 0.8 times: taken at once");
         assert_eq!(held_rate(Some(&held), 4_600_000, size, t0), (4_600_000, None), "above 1.5 times: taken at once");
