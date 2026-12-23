@@ -199,7 +199,9 @@ async fn a_copied_video_is_cut_on_its_key_frames(app: Application) -> laravel::R
             && call.contains("-segment_times 5.9995")
             && call.contains("-c:v copy")
             && call.contains("-segment_format_options avoid_negative_ts=disabled")
-            && call.contains("noise=drop=lt((pts+duration)*tb\\,7.000000)")
+            // The sound, from an input of its own, starts where the segment before ends its own.
+            && call.contains("-ss 6.000000 -i")
+            && call.contains("-map 1:1 -c:a copy -bsf:a noise=drop=lt(pts*tb\\,")
             && call.contains("-map_metadata -1 -map_chapters -1"),
         "{call}"
     );

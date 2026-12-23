@@ -34,11 +34,17 @@ pub(super) fn copy_run(
         "-i".into(),
         file.into(),
     ]);
+    // A run that takes over from an encoded one at a higher rate: its sound starts where that one's ends (`audio_start`), before
+    // the key frame, so it is read from an input of its own, as in `cut_run`.
+    let joined = first > 0 && !plan.fmp4;
+    if joined {
+        audio_input(&mut args, file, cut.start);
+    }
     args.extend(["-map".into(), plan.video_map.clone().into(), "-c:v".into(), "copy".into()]);
     if plan.hevc && plan.fmp4 {
         args.extend(["-tag:v".into(), "hvc1".into()]);
     }
-    audio(&mut args, plan, cut.start, None, false);
+    audio(&mut args, plan, if joined { audio_start(plan, cut.start) } else { cut.start }, None, joined);
     // The segment muxer counts from the pts of the run's first packet (`lead` past a file's start for the first run); half a
     // millisecond, the timestamps' resolution, keeps a rounded time from leaving a key frame to the next segment.
     let hair = 0.0005;
@@ -137,16 +143,21 @@ pub(super) fn cut_run(
         "-max_muxing_queue_size".into(),
         "2048".into(),
     ]);
-    // The key frames forced on the frame at each later cut, on the run's timeline (`-copyts`); two milliseconds under it,
-    // well within a frame, so a time rounded by the index still lands on that frame. ffmpeg moves one entry per frame:
-    // the list starts past the run's first frame. No other key frame (`placed_keyframes`).
-    let hair = 0.002;
+    // The key frames forced on the frame at each later cut, on the run's timeline (`-copyts`), asked half a frame early: the
+    // encoder may place a frame that much before its time in the index, and the one before is a whole frame away. ffmpeg
+    // moves one entry per frame: the list starts past the run's first frame. No other key frame (`placed_keyframes`).
+    let hair = plan.fps.filter(|&fps| fps > 0.0).map_or(0.002, |fps| 0.5 / fps);
     let later: Vec<&Cut> = cuts.iter().skip(first + 1).collect();
     if !later.is_empty() {
         let at: Vec<String> = later.iter().map(|c| format!("{:.4}", c.start - hair)).collect();
         args.extend(["-force_key_frames:0".into(), at.join(",").into()]);
     }
     args.extend(plan.video.placed_keyframes().into_iter().map(OsString::from));
+    // The frames keep their own times. On ffmpeg's grid of whole frames a key frame moves by up to half of one, and the sound,
+    // split on it, repeated or lost a packet where another run takes over.
+    if plan.video.encoder == "libx264" {
+        args.extend(["-enc_time_base:v", "1:90000", "-fps_mode:v", "vfr"].map(OsString::from));
+    }
     audio(&mut args, plan, audio_start(plan, cut.start), None, true);
     args.extend(
         [
