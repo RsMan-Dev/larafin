@@ -283,6 +283,10 @@ pub(super) fn continuous(
             "-hls_segment_options",
             "movflags=+frag_discont+skip_sidx",
         ]);
+    } else {
+        // The child muxer has its own setting: left to it, a run from 0:00, whose first dts is negative (B-frames), was
+        // shifted whole by 83 ms, and its audio overlapped the next run's.
+        add(&["-hls_segment_options", "avoid_negative_ts=disabled"]);
     }
     add(&[playlist.as_str()]);
     Ok(args)
