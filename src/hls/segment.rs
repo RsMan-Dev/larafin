@@ -397,6 +397,7 @@ async fn transcode(
             length,
             burst: burst(length, reserve),
             read_rate: READ_RATE,
+            payable: output.device_id.as_deref().and_then(network::payable),
             plan: plan.clone(),
         };
         if let Some((bytes, dir)) = live::segment(&root, owner.clone(), spec, n).await? {

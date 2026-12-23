@@ -58,6 +58,10 @@ const PEAK_WINDOW_S: f64 = 60.0;
 /// and under `REACT_LOW_S` to the link over the margin.
 const REACT_DROP_S: f64 = 5.0;
 const REACT_LOW_S: f64 = 25.0;
+/// The reserve, seconds, a drop in two steps always leaves if the link is as slow as measured (`ease_down`).
+const EASE_KEEP_S: f64 = 40.0;
+/// Only a fall under this share of the rate held goes in two steps: a smaller one is no fall the viewer sees.
+const EASE_UNDER: f64 = 0.5;
 /// A real sample older than this, seconds, is no reading of the link while the buffer is full (the player is paced).
 pub(crate) const REAL_BLIND_S: f64 = 10.0;
 
@@ -155,6 +159,8 @@ pub(crate) struct State {
     pub up_at: Option<u64>,
     /// The reserve at the last decision, to tell a falling buffer from a filling one.
     pub last_reserve: Option<f64>,
+    /// The last decision was the first half of a drop: the segment asked at it tells whether the rest is needed.
+    pub eased: bool,
 }
 
 impl State {
@@ -174,6 +180,7 @@ impl State {
             last_dir: 0,
             up_at: None,
             last_reserve: None,
+            eased: false,
         }
     }
 
@@ -226,6 +233,11 @@ pub(crate) fn decide_bps(s: &mut State, i: &Inputs) -> f64 {
         return to;
     }
     s.probe = None;
+    // The link was measured: what the blind search learnt of it before, its small steps, is out of date.
+    if i.real.is_some() {
+        s.step = PROBE_STEP_MAX;
+        s.last_dir = 0;
+    }
     let wanted = proposed;
     let climbing = std::mem::take(&mut s.capped);
     let mut to = cap_up_move(s, current, proposed);
@@ -235,6 +247,7 @@ pub(crate) fn decide_bps(s: &mut State, i: &Inputs) -> f64 {
     to = hold_small_change(i, current, to, stall);
     to = hold_switch_up(i, r, seg, current, to, wanted, climbing);
     to = hold_unmeasured_up(s, i, current, to);
+    to = ease_down(s, r, seg, current, to, i.retried || ran_out);
     if i.real.is_none() && to > current {
         s.ups.push_back(Up { from: current, reserve: r, segments: 0 });
     }
@@ -410,6 +423,24 @@ fn hold_switch_up(i: &Inputs, r: f64, seg: f64, current: f64, to: f64, wanted: f
     let far = climbing || wanted / current >= RUNG_STEP.powi((HOLD_UP * DECISION_STRIDE) as i32);
     let absorbed = r >= ABSORBED * cost;
     if covered && (far || absorbed) { to } else { current }
+}
+
+/// Rule 11, a drop in two steps: the request that measures a slow segment also says that the link carried it to its end, so a
+/// short cut may be over. The first step goes halfway down; the next segment confirms the link, and the second step goes the
+/// rest of the way. The first step is no higher than what the reserve pays for if the link stays as measured, and a stall
+/// drops at once.
+fn ease_down(s: &mut State, r: f64, seg: f64, current: f64, to: f64, stalled: bool) -> f64 {
+    if to >= current * EASE_UNDER || stalled || std::mem::take(&mut s.eased) {
+        s.eased = false;
+        return to;
+    }
+    let affordable = to * (r - EASE_KEEP_S) / seg;
+    let half = ((current + to) / 2.0).min(affordable);
+    if half <= to {
+        return to;
+    }
+    s.eased = true;
+    half
 }
 
 /// Rule 10, a measured up-move waits for a sample taken after the last one: the segment encoded at the rate it stepped to.

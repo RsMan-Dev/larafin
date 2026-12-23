@@ -317,11 +317,13 @@ const SETTLING_RESERVE: f64 = 20.0;
 
 /// Segment `n` is asked from the device: its throughput is sampled and its rung decided under `ceiling` bits per second
 /// (`abr::decide`), starting from the stall cap when none is held; the stream's measured rate follows the rung.
-/// `settling`: the rate decided last is not served yet, so nothing is decided while the player's reserve is safe.
+/// `settling`: the rate decided last is not served yet, so nothing is decided while the player's
+/// reserve is safe and its segments come through.
 pub fn asked(device: &str, n: i64, ceiling: i64, restart: bool, settling: bool, width: &dyn Fn(i64) -> Option<i64>) {
     let device = &key(device);
     let now = Instant::now();
-    if let Some(bps) = abr::asked(device, now, n, segment_length(device, n)) {
+    let sample = abr::asked(device, now, n, segment_length(device, n));
+    if let Some(bps) = sample {
         // The delivery before this request, measured by it: kept in the device's live window, persisted when due. The
         // task runs in the request's application context, which the cache needs.
         let owned = device.clone();
@@ -332,7 +334,9 @@ pub fn asked(device: &str, n: i64, ceiling: i64, restart: bool, settling: bool, 
             tracing::warn!(%error, device, "adaptive bitrate: the sample was not recorded");
         }
     }
-    if settling && abr::held(device).is_some_and(|reserve| reserve >= SETTLING_RESERVE) {
+    // A segment that came slower than the rate held is news of the link: decided on at once.
+    let slow = sample.zip(abr::limit(device)).is_some_and(|(bps, rate)| (bps as i64) < rate);
+    if settling && !slow && abr::held(device).is_some_and(|reserve| reserve >= SETTLING_RESERVE) {
         return;
     }
     let switch = if restart { abr::COPY_RESTART_S } else { abr::RESTART_S };
@@ -489,6 +493,17 @@ pub fn serving(device: &str, rate: i64, in_place: bool) {
 /// The seconds the device's player holds past its position; None before its first report.
 pub fn reserve(device: &str) -> Option<f64> {
     abr::held(&key(device))
+}
+
+/// The reserve, seconds, kept when a segment heavier than the rate decided is served.
+const PAYABLE_KEEP: f64 = 10.0;
+
+/// The bits the device's reserve pays for on its link as measured now, `PAYABLE_KEEP` seconds kept; None when the link has no
+/// fresh measure.
+pub fn payable(device: &str) -> Option<f64> {
+    let device = &key(device);
+    let link = abr::link_carries(device)?;
+    Some((abr::held(device)? - PAYABLE_KEEP).max(0.0) * link)
 }
 
 /// The device stopped playing.

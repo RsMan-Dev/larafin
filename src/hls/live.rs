@@ -3,7 +3,8 @@
 //! (`Setting::of`); anything else, and any failure, goes to `job`. Off when the program is not configured.
 //!
 //! A higher rate is a command: the segments already made are served as they are, and the ABR waits for the new rate to be
-//! served before it decides again (`settling`). A lower rate never waits: a segment made too heavy restarts the run.
+//! served before it decides again (`settling`). A lower rate is a command too: the few segments already made at the higher one
+//! are served while the player's reserve pays for them; only when it does not does the run start again.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
@@ -37,6 +38,8 @@ pub struct Setting {
     size: (i64, i64),
     rate: i64,
     audio: Option<Option<i64>>,
+    /// The whole stream's rate, a copied track's included.
+    total: i64,
 }
 
 impl Setting {
@@ -61,13 +64,11 @@ impl Setting {
                 }
             }
         };
-        let setting = Setting { size: (plan.width?, plan.height?), rate: plan.video_bitrate?, audio };
+        let rate = plan.video_bitrate?;
+        let heard = audio.map_or(0, |encoded| encoded.unwrap_or_else(|| super::translate::full_audio_rate(plan)));
+        let setting = Setting { size: (plan.width?, plan.height?), rate, audio, total: rate + heard };
         let stable = format!("{:?}|{}|{:?}|{:?}", plan.video, plan.segment_ms, plan.audio.as_ref().and_then(|a| a.index), plan.fps);
         Some((setting, stable))
-    }
-
-    fn total(&self) -> i64 {
-        self.rate + self.audio.flatten().unwrap_or(0)
     }
 
     fn video(&self) -> Value {
@@ -107,6 +108,8 @@ pub struct Spec {
     pub length: f64,
     pub burst: f64,
     pub read_rate: f64,
+    /// The bits the player's reserve pays for on the link as measured; None when either is not known.
+    pub payable: Option<f64>,
     pub plan: Plan,
 }
 
@@ -202,6 +205,12 @@ impl Run {
         state.timeline.iter().rev().find(|(from, ..)| *from <= n).map(|(_, dir, setting)| (dir.clone(), setting.clone()))
     }
 
+    /// Whether segment `n` is made already, and small enough for `payable` bits.
+    async fn payable(&self, n: i64, payable: Option<f64>) -> bool {
+        let made = tokio::fs::metadata(self.dir.join(format!("{n}.ts"))).await;
+        made.ok().zip(payable).is_some_and(|(file, bits)| (file.len() * 8) as f64 <= bits)
+    }
+
     fn ended(&self) -> Option<String> {
         self.state.lock().unwrap().ended.clone()
     }
@@ -289,8 +298,9 @@ pub async fn segment(root: &Path, owner: Owner, spec: Spec, n: i64) -> laravel::
         if !run.change(n, &spec.setting, &spec.dir).await {
             return Ok(refuse(&run, &player));
         }
-        // Made heavier than the link takes now: this segment is made again, by a run that starts at it.
-        if run.at(n).is_some_and(|(_, setting)| setting.total() <= spec.setting.total()) {
+        // Made at a higher rate than asked now: served if the reserve pays for it, else made again by a run that starts at it.
+        let lighter = run.at(n).is_some_and(|(_, setting)| setting.total <= spec.setting.total);
+        if lighter || run.payable(n, spec.payable).await {
             kept = Some(run);
         }
     }
