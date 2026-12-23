@@ -214,7 +214,7 @@ impl Run {
         // Accurate seek: decoding starts at the key frame before `start`; frames before the cut are dropped.
         // A TS seek lands at or after its target, so it starts SEEK_PREROLL earlier; the frames before the start are dropped.
         let ts = ((job.start + file_start - SEEK_PREROLL).max(0.0) * 1e6) as i64;
-        let first_audio = (job.start - 1.0 / 12.0).max(0.0);
+        let first_audio = cuts.audio_cut(from).max(0.0);
         let vpipe = Pipe::new(vparams, tb_v, fps, job.filter.clone(), job.video.clone(), job.width, job.height)?;
         let mut seg = Segments::new(job.output_dir.clone().into());
         let (mut audio, mut aidx, mut tb_a) = (None, None, tb_v);
@@ -499,10 +499,13 @@ impl Run {
         let Some(t) = secs(pkt.pts().or(pkt.dts()), self.tb_a) else { return Ok(()) };
         self.audio_at = t;
         let Some(au) = self.audio.as_mut() else { return Ok(()) };
-        // The first interval opens at the first audio packet: no sample before it exists to be lost.
+        // The first interval opens at the first packet at or after the job's audio start, copied and encoded alike. The seek
+        // lands on the key frame before, seconds earlier: the packets up to there only warm the decoder up.
         let at = (t * au.rate as f64).round() as i64;
-        if let Some(mode) = self.initial.take() {
-            au.switch(at, mode)?;
+        if t >= self.first_audio - EPS {
+            if let Some(mode) = self.initial.take() {
+                au.switch(at, mode)?;
+            }
         }
         // A pending audio change takes effect at its cut, on the first packet at or after it. An encoded interval starts on
         // that packet; a copied one on the frame grid of the encoder before it, so the two meet without overlap.
@@ -535,7 +538,7 @@ impl Run {
         }
         // The encoder's output of the interval before comes first: a copied packet waits behind it.
         self.route_audio(outs)?;
-        if copy && t >= self.first_audio && !self.past_until(t) {
+        if copy && !self.past_until(t) {
             let s = self.audio_segment(t).max(self.from);
             self.held.push_back((s, pkt));
         }

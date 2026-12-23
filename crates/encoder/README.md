@@ -14,7 +14,6 @@ It uses the FFmpeg libraries through `ffmpeg-next`. The first prototype was buil
 
 ## Open
 
-- **Blocking:** a job that starts mid-film with encoded audio writes about 10 s of sound before the first picture.
 - Segments of this encoder next to segments of the command, after a start at 0:00: gaps of up to 64 ms were measured,
   against a reference that was itself in doubt. To be measured again with the server's own command.
 - The first whole segment takes longer than with the command.
