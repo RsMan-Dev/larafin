@@ -506,6 +506,11 @@ pub fn payable(device: &str) -> Option<f64> {
     Some((abr::held(device)? - PAYABLE_KEEP).max(0.0) * link)
 }
 
+/// The seconds the device's player fills to, once this stream has shown it.
+pub fn fills_to(device: &str) -> Option<f64> {
+    larafin_abr::fills_to(&key(device))
+}
+
 /// The device stopped playing.
 pub fn stopped(device: &str) {
     let device = &key(device);

@@ -86,6 +86,11 @@ pub fn estimate(device: &str) -> Option<f64> {
     DEVICES.lock().unwrap().get(device).and_then(|d| d.link.estimate())
 }
 
+/// The seconds `device`'s player fills to, learnt in this stream; None until it was seen full.
+pub fn fills_to(device: &str) -> Option<f64> {
+    DEVICES.lock().unwrap().get(device)?.link.player.fills_to()
+}
+
 /// The seconds `device` holds past its position now; None before its first report.
 pub fn held(device: &str) -> Option<f64> {
     DEVICES.lock().unwrap().get(device)?.link.reserve(Instant::now())
@@ -152,6 +157,12 @@ pub fn decide(device: &str, now: Instant, ceiling_bps: i64, cap: Option<i64>, sw
         // The start: the persisted average over the margin, else the stall cap, else the client's own ask, as Jellyfin starts
         // it: the segments that follow measure the link.
         let start = link.seed.map(|bps| bps / MARGIN).or(cap.map(|c| c as f64)).unwrap_or(client).clamp(floor, client);
+        // Past the reserve the player asks again at, what it holds says nothing of the link: a full player lets it run down to there.
+        let enough = link.player.again;
+        if let Some(enough) = enough {
+            rules.level(enough);
+        }
+        let reserve = reserve.map(|r| enough.map_or(r, |enough| r.min(enough)));
         let inputs = Inputs {
             reserve,
             real,
@@ -356,15 +367,38 @@ mod tests {
         delivered(d, 0, t0, 1_000_000);
         // A real 8 Mbit/s sample first, while the reserve is not yet known.
         assert!(asked(d, t0 + Duration::from_secs(1), 1, 3.0).is_some());
-        // Now the player's reserve is at its target: its next request is paced, and gives only a lower bound (2 Mbit/s).
-        requested(d, 0.0, 60.0);
-        served_to(d, 60.0);
-        report(d, t0 + Duration::from_secs(1), 0.0, false);
-        delivered(d, 1, t0 + Duration::from_secs(1), 250_000);
-        assert!(asked(d, t0 + Duration::from_secs(2), 2, 3.0).is_none(), "paced: not kept");
-        let devices = DEVICES.lock().unwrap();
-        let link = &devices.get(d).unwrap().link;
-        assert_eq!(link.measured_recent(t0 + Duration::from_secs(2)), Some(8e6), "the real estimate is untouched by a lower bound");
-        assert_eq!(link.lower.map(|(bps, _)| bps), Some(2e6), "the paced sample is kept as a lower bound only");
+        // The player then asks a segment each 3 s and holds the same 60 s: it is full, and waits before each request.
+        let ask = |k: i64, held: f64| {
+            let now = t0 + Duration::from_secs(1 + 3 * k as u64);
+            report(d, now, 3.0 * k as f64, false);
+            served_to(d, 3.0 * k as f64 + held);
+            delivered(d, k, now - Duration::from_secs(3), 250_000);
+            asked(d, now, k + 1, 3.0)
+        };
+        ask(1, 60.0);
+        for k in 2..=5 {
+            assert!(ask(k, 60.0).is_none(), "paced: not kept");
+        }
+        assert_eq!(fills_to(d), Some(60.0), "its own full reserve is learnt");
+        // The link falls: the reserve does, and the late request measures it.
+        assert!(ask(6, 40.0).is_some(), "a fall is no pacing");
+    }
+
+    #[test]
+    fn a_player_that_lets_its_reserve_run_down_is_not_a_falling_link() {
+        let mut player = link::Player::default();
+        for held in [50.0, 53.0, 80.0, 110.0, 119.0] {
+            assert!(!player.asked(held, 3.0), "filling at {held}");
+        }
+        assert!(player.asked(50.0, 3.0), "full at 119, it asks again at 50");
+        assert_eq!(player.again, Some(50.0));
+        for held in [60.0, 90.0, 118.0] {
+            player.asked(held, 3.0);
+        }
+        assert!(player.asked(50.5, 3.0), "the same again");
+        for held in [80.0, 118.0] {
+            player.asked(held, 3.0);
+        }
+        assert!(!player.asked(70.0, 3.0), "elsewhere than where it asks again: the link fell");
     }
 }

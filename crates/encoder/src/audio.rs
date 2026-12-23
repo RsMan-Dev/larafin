@@ -67,7 +67,11 @@ pub struct Audio {
     pub src_codec: String,
     pub frame: i64,
     pub priming: i64,
+    /// The source's channels, and the encoder's: fewer when the track is mixed down.
+    from: ChannelLayout,
     layout: ChannelLayout,
+    /// The decoder's sample format: planar floats for most, 32-bit integers for a lossless DTS.
+    format: &'static str,
     /// The last decoded frame: its shape gives the silence that replaces a corrupt packet.
     proto: Option<frame::Audio>,
     pub intervals: Vec<Interval>,
@@ -90,7 +94,7 @@ const MAX_FILL_SECS: i64 = 60;
 const JITTER_DIVISOR: i64 = 200;
 
 impl Audio {
-    pub fn new(params: ff::codec::Parameters, tb: Rational, codec: &str) -> Result<Self, String> {
+    pub fn new(params: ff::codec::Parameters, tb: Rational, codec: &str, channels: Option<i64>) -> Result<Self, String> {
         let src_codec = params.id().name().to_string();
         let ctx = Context::from_parameters(params.clone()).map_err(|e| format!("audio decoder: {e}"))?;
         let dec = ctx.decoder().audio().map_err(|e| format!("audio decoder: {e}"))?;
@@ -98,9 +102,27 @@ impl Audio {
         let rate = unsafe { (*params.as_ptr()).sample_rate } as i64;
         // The decoder knows its layout only after its first frame, and an encoder opened now needs it: take the channel
         // count from the stream parameters and use that count's default layout.
-        let channels = unsafe { (*params.as_ptr()).ch_layout.nb_channels };
-        let layout = ChannelLayout::default(channels);
-        Ok(Audio { dec, tb, rate, codec: codec.to_string(), src_codec, frame, priming, layout, intervals: Vec::new(), encs: Vec::new(), next_id: 0, expect: None, proto: None })
+        let source = unsafe { (*params.as_ptr()).ch_layout.nb_channels };
+        let made = channels.map_or(source, |c| c as i32);
+        if made < 1 || made > source || (matches!(codec, "ac3" | "eac3") && made > 6) {
+            return Err(format!("audio: {made} channels of {codec} from {source} are not handled"));
+        }
+        // SAFETY: a plain field of the parameters; the enum's value was set by the demuxer's probe.
+        let format = Sample::from(unsafe { std::mem::transmute::<i32, ff::ffi::AVSampleFormat>((*params.as_ptr()).format) }).name();
+        let (from, layout) = (ChannelLayout::default(source), ChannelLayout::default(made));
+        Ok(Audio { dec, tb, rate, codec: codec.to_string(), src_codec, frame, priming, from, layout, format, intervals: Vec::new(), encs: Vec::new(), next_id: 0, expect: None, proto: None })
+    }
+
+    /// Where the first interval starts, the job's audio starting at `secs` and its first packet at sample `at`. An encoded track
+    /// whose source has other frames starts on the film's own frame grid, as the ffmpeg command's (`grid_start`): every run then
+    /// falls on it, and their packets abut.
+    pub fn first(&self, secs: f64, at: i64) -> i64 {
+        if self.copy_ok() {
+            return at;
+        }
+        // A track that starts later than the job starts at its own first sample.
+        let from = (secs * self.rate as f64).max(at as f64);
+        ((from / self.frame as f64 - 1e-6).ceil() as i64).max(0) * self.frame
     }
 
     /// Where a copied interval starts, for a change that takes effect at or after `secs` and after the packet at sample
@@ -174,6 +196,7 @@ impl Audio {
         unsafe {
             let c = p.as_mut_ptr();
             (*c).codec_id = enc.id().into();
+            ff::ffi::av_channel_layout_default(&mut (*c).ch_layout, self.layout.channels());
             // The copy owns its extradata: free it before it is dropped from the parameters.
             ff::ffi::av_free((*c).extradata as *mut std::ffi::c_void);
             (*c).extradata = std::ptr::null_mut();
@@ -283,7 +306,7 @@ impl Audio {
             let mut fr = f.clone();
             fr.set_pts(Some(at));
             // The same channels in the same order, under the layout's name the encoder was opened with (5.1 and 5.1(side)).
-            fr.set_channel_layout(self.layout);
+            fr.set_channel_layout(self.from);
             g.source().add(&fr).map_err(|e| format!("audio filter in: {e}"))?;
             out.extend(drain(e)?);
         }
@@ -327,8 +350,8 @@ impl Audio {
             "time_base=1/{}:sample_rate={}:sample_fmt={}:channel_layout=0x{:x}",
             self.rate,
             self.rate,
-            "fltp",
-            self.layout.bits()
+            self.format,
+            self.from.bits()
         );
         let spec = format!(
             "aformat=sample_fmts=fltp:sample_rates={}:channel_layouts=0x{:x},atrim=start_pts={}, asetnsamples=n={}:p=0",

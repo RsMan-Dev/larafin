@@ -10,10 +10,8 @@ use std::time::Instant;
 pub const SAMPLE_MIN: usize = 32_000;
 /// A request this far from the furthest one asked is a seek: the reserve starts again from it.
 pub const SEEK: f64 = 6.0;
-/// The player's target reserve, seconds. A paced request is one made with the reserve near it (see `Link::asked`).
-const TARGET: f64 = 50.0;
-/// A fill under this many seconds is never read as paced: two of BBA's reservoirs, so the fill is not paced at once.
-const FILL_MIN: f64 = 24.0;
+/// A reserve over this many seconds is safe: a first long wait of the player is taken for its habit, not for a fall.
+const SAFE_S: f64 = 25.0;
 /// The media seconds of real samples the fast estimate reads (about three segments).
 const FAST_SECONDS: f64 = 9.0;
 /// The media seconds of real samples kept (the safety window).
@@ -41,6 +39,65 @@ const SEGMENT: f64 = crate::SEGMENT_SECONDS as f64;
 pub fn reserve(requested: f64, position: f64, since_report: f64, paused: bool) -> f64 {
     let now = if paused { position } else { (position + since_report).min(requested) };
     (requested - now).max(0.0)
+}
+
+/// How a player holds its reserve: up to where it fills, and where it asks again. Each device has its own (Android TV holds
+/// 50 s, or fills to 120 or 240 s and asks again at 50 or 80, as its settings say), so both are learnt from its requests.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Player {
+    /// The most seconds held at a request.
+    full: f64,
+    /// The reserve at which the full player asks again; None until seen.
+    pub again: Option<f64>,
+    last: Option<f64>,
+    /// The requests in a row at the same full reserve.
+    steady: u32,
+}
+
+impl Player {
+    /// The change of the reserve, as a share of a segment, under which two requests found it the same.
+    const SAME: f64 = 0.1;
+    /// The requests in a row at a same reserve that show where the player holds it: a link just as fast as the stream does not
+    /// keep it that still.
+    const STEADY: u32 = 3;
+
+    /// A request came with `r` seconds held. True when the player had waited, full, before it: its delay says nothing of the
+    /// link. A reserve that fell from full to anywhere but `again` is a fall of the link.
+    pub(crate) fn asked(&mut self, r: f64, seg: f64) -> bool {
+        let Some(before) = self.last.replace(r) else {
+            self.full = r;
+            return false;
+        };
+        if r > self.full + seg / 2.0 {
+            // Still filling: the player holds more than it was thought to.
+            (self.again, self.steady) = (None, 0);
+        }
+        let was_full = before >= self.full - seg;
+        self.full = self.full.max(r);
+        if (r - before).abs() <= Self::SAME * seg && r >= self.full - seg / 2.0 {
+            self.steady += 1;
+            if self.steady >= Self::STEADY {
+                self.again = Some(r);
+            }
+            return true;
+        }
+        self.steady = 0;
+        // Full, then far lower: a player that lets its reserve run down. The first time, only while the reserve is safe.
+        let fell = was_full && r < before - seg;
+        let idle = fell && match self.again {
+            Some(again) => (r - again).abs() <= seg && again < self.full - seg,
+            None => r >= SAFE_S,
+        };
+        if idle {
+            self.again.get_or_insert(r);
+        }
+        idle || (self.again.is_some() && r >= self.full - 2.0 * seg)
+    }
+
+    /// The seconds the player fills to, once seen.
+    pub fn fills_to(&self) -> Option<f64> {
+        self.again.map(|_| self.full)
+    }
 }
 
 /// The last delivered segment, for the request that follows it: its index, its size, the instant its request arrived, and
@@ -75,6 +132,8 @@ pub struct Link {
     pub delivered: bool,
     /// The last request's index and arrival, awaiting its delivery.
     pub pending: Option<(i64, Instant)>,
+    /// How the player holds its reserve, learnt from its requests.
+    pub player: Player,
     /// The index of the last request, to recognize a retry of it.
     pub last_index: Option<i64>,
     /// Retries since the last decision: each is a stall signal.
@@ -111,6 +170,7 @@ impl Link {
             last_bps: None,
             delivered: false,
             pending: None,
+            player: Player::default(),
             last_index: None,
             retries: 0,
             body_started: None,
@@ -303,6 +363,7 @@ impl Link {
         }
         self.last_index = Some(index);
         let reserve = self.reserve(now);
+        let full = reserve.is_some_and(|r| self.player.asked(r, seg));
         let prev_seg = self.segment;
         self.segment = seg;
         let prev = self.prev.take();
@@ -319,11 +380,10 @@ impl Link {
         let bps = p.bytes as f64 * 8.0 / receive;
         self.last_bps = Some(bps);
         tracing::trace!(device, bps, interval, server_wait, "adaptive bitrate: a delivery measured");
-        // Paced: the reserve is near the player's target (never under `FILL_MIN`, so a fill is not paced at once), or the
+        // Paced: the player waited because its reserve is full (`Player`), or the
         // player paused since the last request and this one came a segment late, which measures the pause, not the link.
-        let near_target = reserve.is_some_and(|r| r >= (TARGET - 2.0 * prev_seg).max(FILL_MIN));
         let late = interval > prev_seg && paused_since;
-        if near_target || late {
+        if full || late {
             // A paced request's sample is a lower bound only (its receive time is overstated by the wait): it is no capacity.
             self.lower = Some((bps, now));
             return None;

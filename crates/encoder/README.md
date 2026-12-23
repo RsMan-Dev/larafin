@@ -17,7 +17,7 @@ It uses the FFmpeg libraries through `ffmpeg-next`. The first prototype was buil
 ## Open
 
 - The first whole segment takes longer than with the command.
-- MP3, DTS, TrueHD, FLAC and Opus tracks, and AVI files, are refused at start: the server keeps the command for them.
+- MP3, TrueHD, FLAC and MP2 tracks, and AVI files, are left to the command. Opus and DTS are encoded, mixed down when asked.
 
 ## Build
 

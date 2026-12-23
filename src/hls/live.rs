@@ -53,21 +53,25 @@ impl Setting {
             None => None,
             Some(track) => {
                 let codec = track.codec.as_deref()?;
-                let same = plan.channels.is_none_or(|c| Some(c) == track.channels) && plan.sample_rate.is_none_or(|r| Some(r) == track.sample_rate);
-                if !matches!(codec, "ac3" | "eac3" | "aac") || super::translate::is_he_aac(Some(track)) || !same {
+                if plan.sample_rate.is_some_and(|r| Some(r) != track.sample_rate) {
                     return None;
                 }
-                match plan.audio_codec {
-                    None => Some(None),
-                    Some(to) if to == codec => Some(Some(plan.audio_bitrate?)),
-                    Some(_) => return None,
+                let same = plan.channels.is_none_or(|c| Some(c) == track.channels);
+                match (codec, plan.audio_codec) {
+                    ("ac3" | "eac3" | "aac", None) if !super::translate::is_he_aac(Some(track)) => Some(None),
+                    ("ac3" | "eac3" | "aac", Some(to)) if to == codec && same && !super::translate::is_he_aac(Some(track)) => Some(Some(plan.audio_bitrate?)),
+                    // Decoded, then encoded all along: with fewer channels when the player takes fewer.
+                    ("opus" | "dts", Some("ac3" | "eac3" | "aac")) => Some(Some(plan.audio_bitrate?)),
+                    _ => return None,
                 }
             }
         };
         let rate = plan.video_bitrate?;
         let heard = audio.map_or(0, |encoded| encoded.unwrap_or_else(|| super::translate::full_audio_rate(plan)));
         let setting = Setting { size: (plan.width?, plan.height?), rate, audio, total: rate + heard };
-        let stable = format!("{:?}|{}|{:?}|{:?}", plan.video, plan.segment_ms, plan.audio.as_ref().and_then(|a| a.index), plan.fps);
+        // What an encoder of another codec makes is fixed for the run; a copied track's own codec is its own.
+        let made = plan.audio.as_ref().filter(|a| matches!(a.codec.as_deref(), Some("opus" | "dts"))).map(|_| (plan.audio_codec, plan.channels));
+        let stable = format!("{:?}|{}|{:?}|{made:?}|{:?}", plan.video, plan.segment_ms, plan.audio.as_ref().and_then(|a| a.index), plan.fps);
         Some((setting, stable))
     }
 
@@ -118,7 +122,7 @@ impl Spec {
         let (preset, crf) = self.plan.video.quality();
         let audio = self.plan.audio.as_ref().map(|track| match self.setting.audio.flatten() {
             None => json!({ "stream": track.index, "copy": true }),
-            Some(rate) => json!({ "stream": track.index, "codec": track.codec, "bitrate": rate }),
+            Some(rate) => json!({ "stream": track.index, "codec": self.plan.audio_codec, "bitrate": rate, "channels": self.plan.channels.or(track.channels) }),
         });
         let mut job = json!({
             "input": self.file, "start": self.start, "segment_length": self.length, "first_segment": n, "output_dir": out,

@@ -291,13 +291,14 @@ fn ahead_delay(length: f64) -> f64 {
 /// The speed a run is read at once it has its lead (`burst`), as a share of real time: enough to keep ahead of the player
 /// without taking every core.
 const READ_RATE: f64 = 1.5;
-/// The reserve a player fills, seconds: a run started under it goes at full speed until it can be filled.
-const PLAYER_RESERVE: f64 = 50.0;
+/// The seconds of film a run makes at full speed for a player not seen full yet (`network::fills_to`): one that holds more is
+/// filled a little slower, at `READ_RATE`.
+const FIRST_FILL: f64 = 50.0;
 
 /// The seconds of film a new run reads at full speed: its lead over the player, plus what the player's reserve lacks (all of
 /// it at a start or after a seek).
-fn burst(length: f64, reserve: Option<f64>) -> f64 {
-    ahead_delay(length) + (PLAYER_RESERVE - reserve.unwrap_or(0.0)).max(0.0)
+fn burst(length: f64, reserve: Option<f64>, fills_to: Option<f64>) -> f64 {
+    ahead_delay(length) + (fills_to.unwrap_or(FIRST_FILL) - reserve.unwrap_or(0.0)).max(0.0)
 }
 
 /// `args` reading the file at `READ_RATE` after `burst` seconds: input options, so before the first input's own.
@@ -365,7 +366,7 @@ async fn transcode(
         .device_id
         .as_deref()
         .filter(|_| !plan.copy_video)
-        .map(|device| burst(plan.segment_ms as f64 / 1000.0, network::reserve(device)));
+        .map(|device| burst(plan.segment_ms as f64 / 1000.0, network::reserve(device), network::fills_to(device)));
     let pace = |args: Vec<std::ffi::OsString>| match pace {
         Some(burst) => paced(args, burst),
         None => args,
@@ -395,7 +396,7 @@ async fn transcode(
             dir: dir.to_owned(),
             start: cut.start,
             length,
-            burst: burst(length, reserve),
+            burst: burst(length, reserve, output.device_id.as_deref().and_then(network::fills_to)),
             read_rate: READ_RATE,
             payable: output.device_id.as_deref().and_then(network::payable),
             plan: plan.clone(),

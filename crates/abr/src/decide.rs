@@ -184,6 +184,16 @@ impl State {
         }
     }
 
+    /// The reserves seen before count up to `enough`, as the ones to come (`Player::again`).
+    pub fn level(&mut self, enough: f64) {
+        self.reserves.iter_mut().for_each(|r| *r = r.min(enough));
+        self.ups.iter_mut().for_each(|up| up.reserve = up.reserve.min(enough));
+        self.last_reserve = self.last_reserve.map(|r| r.min(enough));
+        if let Some(probe) = &mut self.probe {
+            probe.base = probe.base.map(|r| r.min(enough));
+        }
+    }
+
     /// A seek: BOLA starts again, and the insufficient rule's ignore count. Pending up-steps are no longer about the buffer they
     /// were taken on.
     pub fn restart(&mut self) {

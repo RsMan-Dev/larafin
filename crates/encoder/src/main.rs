@@ -28,6 +28,9 @@ const EPS: f64 = 1e-6;
 /// Audio closes a segment this long after its end, while an encoder may still hold packets of it.
 const AUDIO_MARGIN: f64 = 0.1;
 
+/// The seconds before its start from which an audio track of another codec is fed to the encoder, which drops what comes before.
+const AUDIO_EARLY: f64 = 0.25;
+
 /// An audio packet waiting for the first encoder: a segment's video parameters are set once the encoder opens.
 struct Queued {
     seg: i64,
@@ -230,9 +233,13 @@ impl Run {
             if src == "mp3" {
                 return Err("audio: MP3 audio is not handled here (its timestamps are not contiguous); the server keeps the ffmpeg command".into());
             }
-            let a = Audio::new(params.clone(), tb, &target)?;
-            if aj.channels.is_some_and(|c| c != a.channels()) || aj.sample_rate.is_some_and(|r| r != a.rate) {
-                return Err("audio: channels and sample rate are the source's".into());
+            let a = Audio::new(params.clone(), tb, &target, aj.channels.filter(|_| !aj.copy))?;
+            if aj.sample_rate.is_some_and(|r| r != a.rate) {
+                return Err("audio: the sample rate is the source's".into());
+            }
+            // The encoder's packets of another codec's frames would not fall on the copied track's: no way back to a copy.
+            if !aj.copy && a.channels() != unsafe { (*params.as_ptr()).ch_layout.nb_channels } as i64 && a.copy_ok() {
+                return Err("audio: a track mixed down in its own codec is not handled".into());
             }
             if aj.copy && !a.copy_ok() {
                 return Err(format!("audio: copy needs the encoder's codec {target}, the source is {src}"));
@@ -505,9 +512,12 @@ impl Run {
         // The first interval opens at the first packet at or after the job's audio start, copied and encoded alike. The seek
         // lands on the key frame before, seconds earlier: the packets up to there only warm the decoder up.
         let at = (t * au.rate as f64).round() as i64;
-        if t >= self.first_audio - EPS {
+        // One of another codec opens a little before: its frames do not start where the encoder's do.
+        let early = if au.copy_ok() { 0.0 } else { AUDIO_EARLY };
+        if t >= self.first_audio - early - EPS {
             if let Some(mode) = self.initial.take() {
-                au.switch(at, mode)?;
+                let g = au.first(self.first_audio, at);
+                au.switch(g, mode)?;
             }
         }
         // A pending audio change takes effect at its cut, on the first packet at or after it. An encoded interval starts on
@@ -518,8 +528,8 @@ impl Run {
             }
             let (_, mode) = self.pend_audio.pop_first().unwrap();
             let g = match mode {
-                Mode::Encode { .. } => at,
-                Mode::Copy => au.copy_start(self.cuts.audio_cut(apply), at),
+                Mode::Encode { .. } if au.copy_ok() => at,
+                Mode::Encode { .. } | Mode::Copy => au.copy_start(self.cuts.audio_cut(apply), at),
             };
             match au.switch(g, mode.clone()) {
                 Ok(()) => self.applied_audio = Some((apply, g, mode)),
