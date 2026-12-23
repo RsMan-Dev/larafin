@@ -422,18 +422,12 @@ impl Run {
     }
 
     /// One video packet: decode, and hand each frame on.
-    fn video_packet(&mut self, pkt: &Packet) -> Result<(), String> {
+    fn video_packet(&mut self, pkt: Packet) -> Result<(), String> {
         // A container that gives only decode times (AVI) has no presentation order to keep: refused, not guessed.
         if pkt.pts().is_none() {
             return Err("video: packets without presentation times (AVI) are not handled; the server keeps the ffmpeg command".into());
         }
-        let frames = match self.vpipe.decode(Some(pkt)) {
-            Ok(f) => f,
-            Err(e) => {
-                eprintln!("skipped packet: {e}");
-                return Ok(());
-            }
-        };
+        let frames = self.vpipe.decode(Some(pkt));
         for f in frames {
             self.on_frame(&f)?;
         }
@@ -657,7 +651,7 @@ impl Run {
 
     /// End of the input: flush decoders, encoders and muxers.
     fn finish(&mut self) -> Result<(), String> {
-        for f in self.vpipe.decode(None)? {
+        for f in self.vpipe.decode(None) {
             self.on_frame(&f)?;
         }
         let pkts = self.vpipe.finish()?;
@@ -773,7 +767,7 @@ fn pump(run: &mut Run, ictx: &mut format::context::Input, commands: &Receiver<Re
             }
         }
         if idx == run.vidx {
-            run.video_packet(&pkt)?;
+            run.video_packet(pkt)?;
         } else if Some(idx) == run.aidx {
             run.audio_packet(pkt)?;
         }

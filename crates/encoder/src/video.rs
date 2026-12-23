@@ -6,13 +6,24 @@ use ff::filter;
 use ff::format::Pixel;
 use ff::{frame, Dictionary, Packet, Rational};
 
+use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, TrySendError, sync_channel};
+use std::time::Duration;
+
 use crate::job::Encoder;
+
+/// The packets and the frames kept between the decoder's thread and the encoder's: a 4K frame of 10 bits is 25 MB.
+const PACKETS_AHEAD: usize = 16;
+const FRAMES_AHEAD: usize = 6;
+/// The wait for a frame before the packet is offered again.
+const RETRY: Duration = Duration::from_millis(2);
 
 /// The encoder's time base: 90 kHz, as the MPEG-TS muxer's.
 pub const ENC_TB: (i32, i32) = (1, 90_000);
 
 pub struct Pipe {
-    dec: decoder::Video,
+    /// The decoder works on its own thread, while this one filters and encodes, as the ffmpeg command does.
+    packets: Option<SyncSender<Packet>>,
+    frames: Receiver<frame::Video>,
     /// Input video stream time base; frames and filter timestamps are in it.
     pub tb: Rational,
     fps: Rational,
@@ -31,30 +42,70 @@ pub struct Pipe {
     key_next: bool,
 }
 
+/// Decodes the packets as they come, then what the decoder still holds; ends when the encoder's side is gone.
+fn decode_all(mut dec: decoder::Video, packets: &Receiver<Packet>, frames: &SyncSender<frame::Video>) {
+    let pass = |dec: &mut decoder::Video| loop {
+        let mut frame = frame::Video::empty();
+        if dec.receive_frame(&mut frame).is_err() {
+            return true;
+        }
+        if frames.send(frame).is_err() {
+            return false;
+        }
+    };
+    for packet in packets.iter() {
+        if let Err(e) = dec.send_packet(&packet) {
+            eprintln!("skipped packet: decode: {e}");
+            continue;
+        }
+        if !pass(&mut dec) {
+            return;
+        }
+    }
+    if dec.send_eof().is_ok() {
+        pass(&mut dec);
+    }
+}
+
 impl Pipe {
     pub fn new(params: ff::codec::Parameters, tb: Rational, fps: Rational, chain: String, cfg: Encoder, width: i64, height: i64) -> Result<Self, String> {
         // Decoder threads chosen by the library, as the CLI's default; a single thread decodes 4K HEVC too slowly.
         let mut ctx = Context::from_parameters(params).map_err(|e| format!("decoder: {e}"))?;
         ctx.set_threading(ff::codec::threading::Config { kind: ff::codec::threading::Type::Frame, count: 0 });
         let dec = ctx.decoder().video().map_err(|e| format!("decoder: {e}"))?;
-        Ok(Pipe { dec, tb, fps, chain, cfg, width, height, graph: None, enc: None, in_fmt: None, in_matrix: None, key_next: false })
+        let (packets, taken) = sync_channel(PACKETS_AHEAD);
+        let (made, frames) = sync_channel(FRAMES_AHEAD);
+        std::thread::spawn(move || decode_all(dec, &taken, &made));
+        Ok(Pipe { packets: Some(packets), frames, tb, fps, chain, cfg, width, height, graph: None, enc: None, in_fmt: None, in_matrix: None, key_next: false })
     }
 
-    /// Decoded frames of one packet (or of the flush when `pkt` is None).
-    pub fn decode(&mut self, pkt: Option<&Packet>) -> Result<Vec<frame::Video>, String> {
-        match pkt {
-            Some(p) => self.dec.send_packet(p).map_err(|e| format!("decode: {e}"))?,
-            None => self.dec.send_eof().map_err(|e| format!("decode eof: {e}"))?,
-        }
+    /// Hands one packet to the decoder and returns the frames ready by now; at the end (`None`), all that are left.
+    pub fn decode(&mut self, pkt: Option<Packet>) -> Vec<frame::Video> {
         let mut out = Vec::new();
-        loop {
-            let mut f = frame::Video::empty();
-            if self.dec.receive_frame(&mut f).is_err() {
-                break;
+        let Some(pkt) = pkt else {
+            self.packets = None;
+            out.extend(self.frames.iter());
+            return out;
+        };
+        let mut waiting = Some(pkt);
+        while let (Some(pkt), Some(packets)) = (waiting.take(), &self.packets) {
+            match packets.try_send(pkt) {
+                Ok(()) => {}
+                // The decoder is full: a frame is taken from it if it has one. It may have none, and need more packets to make
+                // its first: neither side waits for the other without trying its own again.
+                Err(TrySendError::Full(pkt)) => {
+                    waiting = Some(pkt);
+                    match self.frames.recv_timeout(RETRY) {
+                        Ok(frame) => out.push(frame),
+                        Err(RecvTimeoutError::Timeout) => {}
+                        Err(RecvTimeoutError::Disconnected) => break,
+                    }
+                }
+                Err(TrySendError::Disconnected(_)) => break,
             }
-            out.push(f);
         }
-        Ok(out)
+        out.extend(self.frames.try_iter());
+        out
     }
 
     /// Filter and encode one decoded frame. `key`: the frame starts a segment, so it is coded as an IDR.
