@@ -68,12 +68,25 @@ impl ScanLibrary {
                 GenerateTrickplay { item_id }.dispatch().await?;
             }
         }
+        retry_unmatched(&library).await?;
         let days = library.options.as_ref().and_then(|o| o["AutomaticRefreshIntervalDays"].as_i64()).unwrap_or(0);
         if days > 0 {
             refresh_stale(&library, days).await?;
         }
         Ok(())
     }
+}
+
+/// Looks up again the films and series no provider knows yet, at most once a day: TMDB, or how larafin searches it, may have
+/// changed since.
+async fn retry_unmatched(library: &Library) -> laravel::Result<()> {
+    let cutoff = Timestamp::from_second(laravel::now().timestamp().as_second() - DAY)?;
+    let unknown = Item::provider_ids.is_null() & Item::primary_version_id.is_null() & Item::lock_data.eq(false);
+    let asked = Item::refreshed_at.is_null() | Item::refreshed_at.lt(cutoff);
+    for item_id in Item::query().filter(Item::library_id.eq(library.id) & Item::kind.is_in(["Movie", "Series"]) & unknown & asked).pluck(Item::id).await? {
+        IdentifyItem { item_id }.dispatch().await?;
+    }
+    Ok(())
 }
 
 /// Refreshes the unlocked items of a library not refreshed for `days` days, or never: Jellyfin's `AutomaticRefreshIntervalDays`.

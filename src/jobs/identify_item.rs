@@ -90,16 +90,35 @@ fn numeric_tmdb(item: &Item) -> Option<String> {
     item.provider_ids.as_ref().and_then(|p| p.get("Tmdb")).filter(|i| !i.is_empty() && i.bytes().all(|b| b.is_ascii_digit())).cloned()
 }
 
-/// The item's TMDB id, else the first TMDB match of its name and year.
+/// The item's TMDB id, else the first TMDB match of its names and year.
 async fn match_id(item: &Item, tmdb: &Tmdb, language: &str) -> laravel::Result<Option<String>> {
     if let Some(id) = numeric_tmdb(item) {
         return Ok(Some(id));
     }
-    let (name, year) = scan::title_and_year(&item.name);
     let ids: BTreeMap<String, String> = item.provider_ids.clone().map(|ids| ids.value().clone()).unwrap_or_default();
-    let info = remote_search::search_info(Some(name), item.year.or(year), ids);
-    let found = remote_search::tmdb_search(&item.kind, tmdb, &info, language).await?;
-    Ok(found.first().and_then(|r| r.provider_ids().get("Tmdb").cloned()))
+    for name in names(item) {
+        let (name, year) = scan::title_and_year(&name);
+        let info = remote_search::search_info(Some(name), item.year.or(year), ids.clone());
+        let found = remote_search::tmdb_search(&item.kind, tmdb, &info, language).await?;
+        if let Some(id) = found.first().and_then(|r| r.provider_ids().get("Tmdb").cloned()) {
+            return Ok(Some(id));
+        }
+    }
+    Ok(None)
+}
+
+/// The names to look the item up by, best first: its own, then its folder's and its file's. A title embedded in the file may
+/// be a release name, or wrong. A film straight in the library's folder has no folder of its own.
+fn names(item: &Item) -> Vec<String> {
+    let mut names = vec![item.name.clone()];
+    if let Some(path) = item.path.as_deref().filter(|_| item.kind == "Movie") {
+        let parts: Vec<&str> = path.split('/').collect();
+        if let [.., _, folder, file] = parts[..] {
+            names.extend([folder.to_owned(), file.rsplit_once('.').map_or(file, |(stem, _)| stem).to_owned()]);
+        }
+    }
+    names.dedup();
+    names
 }
 
 /// Whether the item's NFO file is on the media disk: its values then win over TMDB's.
