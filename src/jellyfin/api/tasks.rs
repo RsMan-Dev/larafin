@@ -216,6 +216,9 @@ impl TryFrom<TriggerInput> for Trigger {
 struct TaskState {
     #[serde(default)]
     last_run: BTreeMap<String, i64>,
+    /// When a task on an interval that never ran starts first.
+    #[serde(default)]
+    first_run: BTreeMap<String, i64>,
     #[serde(default)]
     triggers: BTreeMap<String, Vec<Trigger>>,
 }
@@ -466,10 +469,16 @@ pub fn due(trigger: &Trigger, now: &laravel::time::ZonedDateTime, last_run: Opti
     }
 }
 
-/// Run every minute by the scheduler.
-pub async fn run_due(server: Section<Server>) -> laravel::Result<()> {
-    run_tasks(&server, false).await
+/// Run every minute by the HTTP server (`src/app.rs`). Nothing starts while someone watches: an interval's task starts after.
+pub async fn run_due() -> laravel::Result<()> {
+    if task_work::watched().await? {
+        return Ok(());
+    }
+    run_tasks(laravel::config().section::<Server>(), false).await
 }
+
+/// Jellyfin's `IntervalTrigger`: a task that never ran waits an hour, else they would all start with the first server.
+const FIRST_RUN: i64 = 3600;
 
 /// The first tick of the HTTP server in `src/app.rs` runs the StartupTrigger tasks; later ticks do nothing.
 pub async fn boot() -> laravel::Result<()> {
@@ -486,10 +495,18 @@ async fn run_tasks(server: &Server, boot: bool) -> laravel::Result<()> {
     let mut ran = false;
     for &Spec { id, triggers, .. } in &TASKS {
         let last = stored.last_run.get(id).copied();
-        let fires = match stored.triggers.get(id) {
-            Some(list) => list.iter().any(|t| due(t, &now, last, boot)),
-            None => triggers.iter().any(|t| due(t, &now, last, boot)),
-        };
+        let list = stored.triggers.get(id).map_or(triggers, Vec::as_slice);
+        if last.is_none() && !boot && list.iter().any(|t| matches!(t, Trigger::IntervalTrigger { .. })) {
+            let second = now.timestamp().as_second();
+            let first = *stored.first_run.entry(id.to_owned()).or_insert_with(|| {
+                ran = true;
+                second + FIRST_RUN
+            });
+            if second < first {
+                continue;
+            }
+        }
+        let fires = list.iter().any(|t| due(t, &now, last, boot));
         if fires {
             start(id).await?;
             stored.last_run.insert(id.to_owned(), now.timestamp().as_second());

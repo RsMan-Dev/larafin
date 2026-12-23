@@ -48,6 +48,21 @@ pub fn outcome_key(id: &str) -> String {
     format!("task:{id}:outcome")
 }
 
+/// Held while a playback reports, and shortly after its last report.
+const WATCHED: &str = "tasks:watched";
+/// The longest a task waits for the playbacks to end before each of its items: a report left behind must not block it for good.
+const LONGEST_WAIT: Duration = Duration::from_secs(6 * 3600);
+
+/// A playback reports: the scheduled tasks wait.
+pub async fn note_playback() -> laravel::Result<()> {
+    cache::put(WATCHED, true, 2.minutes()).await
+}
+
+/// Whether someone watches something now, on any device.
+pub async fn watched() -> laravel::Result<bool> {
+    cache::has(WATCHED).await
+}
+
 /// Shares the percentage with the API whenever its whole part moves; a cancelled task stops at its next report.
 pub struct Progress {
     id: String,
@@ -55,7 +70,15 @@ pub struct Progress {
 }
 
 impl Progress {
+    /// Called between two items: the task waits here while someone watches, unless it is cancelled.
     pub async fn report(&mut self, percent: f64) -> laravel::Result<()> {
+        let since = std::time::Instant::now();
+        while watched().await? && since.elapsed() < LONGEST_WAIT {
+            if cache::get::<bool>(&cancel_key(&self.id)).await?.is_some() {
+                return Err(laravel::Error::msg("cancelled"));
+            }
+            tokio::time::sleep(Duration::from_secs(20)).await;
+        }
         if percent as i64 == self.shown {
             return Ok(());
         }
@@ -223,6 +246,7 @@ fn remove_empty(root: &Path, rel: &Path, pick: &impl Fn(&Path, bool) -> bool) {
 
 /// SQLite as Jellyfin's provider: checkpoint, VACUUM, fresh statistics once items exist; Postgres: VACUUM ANALYZE.
 async fn optimize_database() -> laravel::Result<()> {
+    crate::models::Document::sweep().await?;
     let connection = db::default_connection()?;
     if connection.driver() != db::Driver::Sqlite {
         db::query!(connection, "VACUUM ANALYZE").statement().await?;

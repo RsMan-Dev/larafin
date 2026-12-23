@@ -25,6 +25,7 @@ use crate::jellyfin::device_profile::DeviceProfile;
 use crate::jellyfin::media;
 use crate::jellyfin::stream_decision::{self, Choice, Method};
 use crate::jellyfin::{resources, strings};
+use crate::jobs::task_work;
 use crate::models::UserConfiguration;
 use crate::models::{Activity, Channel, Event, Item, Playback, Resume, User, UserItem};
 use crate::config::server::Server;
@@ -701,7 +702,7 @@ pub(crate) async fn store_playing(request: &Request, item: &Item, state: PlaySta
     let paused_at = state.is_paused.then(|| before.and_then(|b| b.paused_at).unwrap_or(at.as_second()));
     let now = Playing { item: item.id, state, checked_in: at.to_string(), queue, playlist_item_id, paused_at };
     cache::put(&remote::key(session, "playing"), now, 5.minutes()).await?;
-    Ok(())
+    task_work::note_playback().await
 }
 
 /// The caller's session plays nothing anymore.

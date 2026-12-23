@@ -1,7 +1,6 @@
 mod app;
 pub mod config;
 pub mod extensions;
-mod console;
 pub mod hls;
 pub mod http;
 pub mod jellyfin;
