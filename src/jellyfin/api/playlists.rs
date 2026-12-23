@@ -77,6 +77,8 @@ pub struct ShareInput {
 #[serde(rename_all = "PascalCase")]
 #[validate(anyone)]
 pub struct EditInput {
+    /// Optional in Jellyfin: an empty body gives read access.
+    #[serde(default)]
     can_edit: bool,
 }
 

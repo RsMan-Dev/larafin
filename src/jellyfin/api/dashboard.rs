@@ -487,6 +487,8 @@ pub async fn device_info(Authenticated(me): Authenticated<User>, Query(q): Query
 #[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct DeviceOptions {
+    /// Jellyfin's row number, required by its apps; larafin keeps these options in one section, without a row.
+    id: i32,
     device_id: String,
     custom_name: Option<String>,
 }
@@ -496,7 +498,7 @@ pub async fn device_options(Authenticated(me): Authenticated<User>, Query(q): Qu
     me.authorize(AdminPolicy::manage, ()).await?;
     let id = q.id.or_abort(400)?;
     let custom_name = section("devices", &server).await?[&id].as_str().map(str::to_owned);
-    Ok(Json(DeviceOptions { device_id: id, custom_name }))
+    Ok(Json(DeviceOptions { id: 0, device_id: id, custom_name }))
 }
 
 #[laravel::input]

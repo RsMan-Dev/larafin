@@ -794,10 +794,7 @@ impl larafin::extension::host::Host for State {
 
     async fn notify(&mut self, user: Option<String>, data: String) {
         let message = Message { extension: &self.id, data };
-        match user.and_then(|u| Uuid::parse_str(&u).ok()) {
-            Some(user) => crate::jellyfin::socket::send_to_user(user, "ExtensionMessage", message),
-            None => crate::jellyfin::socket::send_all("ExtensionMessage", message),
-        }
+        crate::jellyfin::socket::send_web(user.and_then(|u| Uuid::parse_str(&u).ok()), "ExtensionMessage", message);
     }
 
     async fn send_mail(&mut self, mail: Mail) -> Result<(), String> {

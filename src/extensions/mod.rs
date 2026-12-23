@@ -264,7 +264,7 @@ pub async fn start() -> laravel::Result<()> {
                 }
             }
             match clients(None).await {
-                Ok(clients) => crate::jellyfin::socket::send_all("ExtensionsChanged", clients),
+                Ok(clients) => crate::jellyfin::socket::send_web(None, "ExtensionsChanged", clients),
                 Err(error) => tracing::error!(%error, "extensions not sent"),
             }
         }
@@ -529,7 +529,7 @@ pub async fn schedule() -> laravel::Result<()> {
 pub async fn set_enabled(id: &str, enabled: bool) -> laravel::Result<()> {
     put(id, ENABLED, if enabled { b"1".to_vec() } else { b"0".to_vec() }).await?;
     reload(id).await?;
-    crate::jellyfin::socket::send_all("ExtensionsChanged", clients(None).await?);
+    crate::jellyfin::socket::send_web(None, "ExtensionsChanged", clients(None).await?);
     Ok(())
 }
 

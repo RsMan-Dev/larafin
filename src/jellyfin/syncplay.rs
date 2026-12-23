@@ -110,7 +110,8 @@ struct QueueData {
 #[serde(rename_all = "PascalCase")]
 struct Command {
     group_id: String,
-    playlist_item_id: Option<String>,
+    /// The nil id with nothing playing, as Jellyfin: the apps refuse a null.
+    playlist_item_id: String,
     when: String,
     position_ticks: i64,
     command: String,
@@ -165,7 +166,7 @@ impl Group {
     }
 
     fn command_to(&self, session: i64, command: &str, when: i64) {
-        let data = Command { group_id: self.id.simple().to_string(), playlist_item_id: self.current().map(|e| e.playlist_item_id.clone()),
+        let data = Command { group_id: self.id.simple().to_string(), playlist_item_id: self.current().map_or_else(|| laravel::str::Uuid::nil().simple().to_string(), |e| e.playlist_item_id.clone()),
             when: iso(when), position_ticks: self.position, command: command.to_owned(), emitted_at: iso(now_ms()) };
         socket::send(session, "SyncPlayCommand", &data);
     }

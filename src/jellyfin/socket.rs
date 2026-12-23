@@ -13,8 +13,15 @@ use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 
 use crate::models::Device;
 
-/// Open sockets by session (device row) id, with their user.
-type Sockets = Mutex<HashMap<i64, (Uuid, UnboundedSender<String>)>>;
+/// One open socket: its user, whether it is larafin's own web client, and the way out.
+struct Open {
+    user: Uuid,
+    web: bool,
+    out: UnboundedSender<String>,
+}
+
+/// Open sockets by session (device row) id.
+type Sockets = Mutex<HashMap<i64, Open>>;
 static OPEN: LazyLock<Sockets> = LazyLock::new(Default::default);
 
 /// The envelope of every message; `data` is a struct with PascalCase keys.
@@ -32,24 +39,32 @@ fn message(kind: &str, data: impl Serialize) -> String {
 
 /// Sends to one session; false when it has no socket open.
 pub fn send(session: i64, kind: &str, data: impl Serialize) -> bool {
-    OPEN.lock().unwrap_or_else(PoisonError::into_inner).get(&session).is_some_and(|(_, out)| out.send(message(kind, data)).is_ok())
+    OPEN.lock().unwrap_or_else(PoisonError::into_inner).get(&session).is_some_and(|open| open.out.send(message(kind, data)).is_ok())
 }
 
 /// Sends to every open session of a user.
 pub fn send_to_user(user: Uuid, kind: &str, data: impl Serialize) {
     let text = message(kind, data);
-    OPEN.lock().unwrap_or_else(PoisonError::into_inner).values().filter(|(u, _)| *u == user).for_each(|(_, out)| drop(out.send(text.clone())));
+    OPEN.lock().unwrap_or_else(PoisonError::into_inner).values().filter(|open| open.user == user).for_each(|open| drop(open.out.send(text.clone())));
 }
 
 /// Sends to every open session, whoever its user (server-wide notices such as a restart or a library change).
 pub fn send_all(kind: &str, data: impl Serialize) {
     let text = message(kind, data);
-    OPEN.lock().unwrap_or_else(PoisonError::into_inner).values().for_each(|(_, out)| drop(out.send(text.clone())));
+    OPEN.lock().unwrap_or_else(PoisonError::into_inner).values().for_each(|open| drop(open.out.send(text.clone())));
+}
+
+/// Sends a message Jellyfin does not have to larafin's own web clients, those of `user` or all: the Jellyfin apps' SDK fails
+/// on a type it does not know, which ends the app.
+pub fn send_web(user: Option<Uuid>, kind: &str, data: impl Serialize) {
+    let text = message(kind, data);
+    let open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
+    open.values().filter(|open| open.web && user.is_none_or(|user| open.user == user)).for_each(|open| drop(open.out.send(text.clone())));
 }
 
 /// The open sessions, with their user.
 pub fn sessions() -> Vec<(i64, Uuid)> {
-    OPEN.lock().unwrap_or_else(PoisonError::into_inner).iter().map(|(id, (user, _))| (*id, *user)).collect()
+    OPEN.lock().unwrap_or_else(PoisonError::into_inner).iter().map(|(id, open)| (*id, open.user)).collect()
 }
 
 pub fn connected(session: i64) -> bool {
@@ -67,20 +82,22 @@ pub async fn open(upgrade: WebSocketUpgrade, request: Request) -> laravel::Resul
             return Err(error);
         }
     };
+    // The web client names itself so in the URL (`resources/js/player/remote.ts`).
+    let web = request.uri().query().is_some_and(|query| query.split('&').any(|kv| kv == "deviceId=larafin-web"));
     tracing::info!(device = %device.device_id, session = device.id, "socket opened");
     // The upgrade runs outside the application; the socket comes back to a task that keeps the request's context, for the database.
     let (hand, socket) = tokio::sync::oneshot::channel();
     laravel::task::spawn(async move {
         if let Ok(socket) = socket.await {
-            serve(socket, device).await;
+            serve(socket, device, web).await;
         }
     });
     Ok(Response::from_http(upgrade.on_upgrade(move |socket| async move { drop(hand.send(socket)) })))
 }
 
-async fn serve(mut socket: WebSocket, device: Device) {
+async fn serve(mut socket: WebSocket, device: Device, web: bool) {
     let (out, mut outbox) = unbounded_channel::<String>();
-    OPEN.lock().unwrap_or_else(PoisonError::into_inner).insert(device.id, (device.user_id, out.clone()));
+    OPEN.lock().unwrap_or_else(PoisonError::into_inner).insert(device.id, Open { user: device.user_id, web, out: out.clone() });
     let mut sessions: Option<tokio::task::JoinHandle<()>> = None;
     let _ = socket.send(Frame::Text(message("ForceKeepAlive", 60).into())).await;
     loop {
@@ -106,7 +123,7 @@ async fn serve(mut socket: WebSocket, device: Device) {
     if let Some(t) = sessions { t.abort() }
     // A reconnection of the same device has replaced this socket: its entry and its group stay.
     let mut open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
-    if open.get(&device.id).is_some_and(|(_, sender)| sender.same_channel(&out)) {
+    if open.get(&device.id).is_some_and(|known| known.out.same_channel(&out)) {
         open.remove(&device.id);
         drop(open);
         crate::jellyfin::syncplay::leave(device.id);
