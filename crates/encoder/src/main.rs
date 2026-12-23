@@ -1,0 +1,768 @@
+//! larafin-encoder: one transcode per playback, from a seek point to the end of the file (or `until`), writing HLS
+//! MPEG-TS segments. Video bitrate and picture size change at segment boundaries while it runs; audio is copied or
+//! re-encoded at grid points, in the same process, so that no audio frame is lost or doubled at a switch.
+#[macro_use]
+mod say;
+mod audio;
+mod control;
+mod job;
+mod segments;
+mod video;
+
+use ffmpeg_next as ff;
+use ff::media;
+use ff::{codec, format, Packet, Rational};
+use std::collections::{BTreeMap, VecDeque};
+use std::io::BufReader;
+use std::sync::mpsc::Receiver;
+use std::time::{Duration, Instant};
+
+use audio::{Audio, Mode, Out};
+use control::{AudioChange, Command, VideoChange};
+use job::Job;
+use segments::Segments;
+use video::Pipe;
+
+/// Tolerance for a timestamp that sits on a segment boundary.
+const EPS: f64 = 1e-6;
+/// Audio closes a segment this long after its end, while an encoder may still hold packets of it.
+const AUDIO_MARGIN: f64 = 0.1;
+
+/// An audio packet waiting for the first encoder: a segment's video parameters are set once the encoder opens.
+struct Queued {
+    seg: i64,
+    pkt: Packet,
+    tb: Rational,
+}
+
+struct Run {
+    job: Job,
+    t0: Instant,
+    length: f64,
+    /// The grid slot of the last frame taken.
+    last_frame: Option<i64>,
+    /// Frame rate of the source: the segment cuts of audio are on its frame grid.
+    cuts: Cuts,
+    /// The last segment `until` reaches: audio after the last cut is still part of it, as the ffmpeg command's last segment.
+    last_seg: Option<i64>,
+    /// Where a copied audio track starts: the first packet at or after it is the segment's first.
+    first_audio: f64,
+    /// The file's start time in seconds: taken off every packet of every stream, so the film starts at 0 for all of them.
+    file_start: f64,
+    from: i64,
+    vidx: usize,
+    tb_v: Rational,
+    vpipe: Pipe,
+    audio: Option<Audio>,
+    /// The first audio interval, opened at the first audio packet.
+    initial: Option<Mode>,
+    aidx: Option<usize>,
+    tb_a: Rational,
+    seg: Segments,
+    /// Last video segment fed to the encoder.
+    cur_seg: i64,
+    /// Segment of the last packet read from the input (either stream).
+    read_seg: i64,
+    /// Segments below this are complete on the video side.
+    video_done: i64,
+    /// Read position of the audio, seconds.
+    audio_at: f64,
+    /// Copied audio packets waiting for the output of the encoder before them.
+    held: VecDeque<(i64, Packet)>,
+    /// The end, in seconds, of the last audio packet written: a switch never starts before it.
+    audio_end: f64,
+    /// The dts, in seconds, of the last audio packet written: the muxer needs each dts above the one before.
+    audio_last_dts: f64,
+    /// Audio packets not written because their dts is not above the last one; the largest gap and overlap between packets.
+    dropped_audio: u64,
+    max_gap: f64,
+    max_overlap: f64,
+    queue: VecDeque<Queued>,
+    /// Pending changes, by the segment they apply from: one per segment and kind, the last command wins.
+    pend_size: BTreeMap<i64, (i64, i64)>,
+    pend_rate: BTreeMap<i64, (i64, i64)>,
+    pend_audio: BTreeMap<i64, Mode>,
+    /// The last audio switch applied: its segment, its grid point and its mode.
+    applied_audio: Option<(i64, i64, Mode)>,
+    segments_done: usize,
+}
+
+fn seg_of(t: f64, length: f64) -> i64 {
+    (t / length + EPS).floor() as i64
+}
+
+/// Frames of reorder delay that the encoder holds (libx264 at veryfast: two B-frames); checked when the encoder opens.
+pub const REORDER_FRAMES: f64 = 2.0;
+
+/// Seconds a seek starts before the job's start (see `Run::new`).
+const SEEK_PREROLL: f64 = 2.0;
+
+/// Where the segments are cut, as the ffmpeg command cuts them: a key frame at the first frame at or after the job's start,
+/// then one at each whole segment length from there. A segment's audio starts at its key frame's dts, which is the key
+/// frame's pts less the reorder delay.
+#[derive(Clone, Copy)]
+struct Cuts {
+    from: i64,
+    anchor: i64,
+    per_seg: f64,
+    fps: f64,
+}
+
+impl Cuts {
+    fn new(from: i64, start: f64, length: f64, fps: f64) -> Self {
+        Cuts { from, anchor: (start * fps - 1e-6).ceil() as i64, per_seg: length * fps, fps }
+    }
+
+    /// Frame index of the key frame that starts segment `from + k`.
+    fn key(&self, k: i64) -> i64 {
+        (self.anchor as f64 + k as f64 * self.per_seg - 1e-6).ceil() as i64
+    }
+
+    /// The segment of the frame with index `j`.
+    fn frame_seg(&self, j: i64) -> i64 {
+        let mut k = ((j - self.anchor) as f64 / self.per_seg).floor() as i64;
+        while k > 0 && self.key(k) > j {
+            k -= 1;
+        }
+        while self.key(k + 1) <= j {
+            k += 1;
+        }
+        self.from + k.max(0)
+    }
+
+    /// Where segment `n`'s audio starts, in seconds of the film.
+    fn audio_cut(&self, n: i64) -> f64 {
+        (self.key(n - self.from) as f64 - REORDER_FRAMES) / self.fps
+    }
+
+    /// The segment of the audio at `t` seconds: the last cut at or before it, and the first segment before any cut.
+    fn audio_seg(&self, t: f64) -> i64 {
+        let x = t * self.fps + REORDER_FRAMES;
+        let mut k = ((x - self.anchor as f64) / self.per_seg).floor() as i64;
+        while k > 0 && self.key(k) as f64 > x {
+            k -= 1;
+        }
+        while self.key(k + 1) as f64 <= x {
+            k += 1;
+        }
+        self.from + k.max(0)
+    }
+}
+
+/// The frame index of a time in seconds.
+fn frame_index(t: f64, fps: f64) -> i64 {
+    (t * fps).round() as i64
+}
+
+/// The file's start time in seconds (the container's, not a stream's); 0 when it has none.
+fn file_start_of(ictx: &format::context::Input) -> f64 {
+    // SAFETY: plain field of the open input's context, read-only.
+    let t = unsafe { (*ictx.as_ptr()).start_time };
+    if t == i64::MIN { 0.0 } else { t as f64 / 1e6 }
+}
+
+/// Takes the file's start time off a packet's timestamps, in the packet's own time base, so every stream of a file is
+/// on the same film timeline (the CLI's `-start_at_zero`, one offset for the file).
+fn unshift(pkt: &mut Packet, file_start: f64, tb: Rational) {
+    let ticks = (file_start * f64::from(tb.denominator()) / f64::from(tb.numerator())).round() as i64;
+    if ticks == 0 {
+        return;
+    }
+    if let Some(p) = pkt.pts() {
+        pkt.set_pts(Some(p - ticks));
+    }
+    if let Some(d) = pkt.dts() {
+        pkt.set_dts(Some(d - ticks));
+    }
+}
+
+fn secs(ts: Option<i64>, tb: Rational) -> Option<f64> {
+    ts.map(|t| t as f64 * f64::from(tb))
+}
+
+/// Where a change of audio mode applies: a copy starts at the segment's first sample, an encode on the grid.
+/// Sides of the picture: even, from 2 to 4096.
+fn check_size(w: i64, h: i64) -> Result<(), String> {
+    if !(2..=4096).contains(&w) || !(2..=4096).contains(&h) || w % 2 != 0 || h % 2 != 0 {
+        return Err(format!("size {w}x{h}: each side is even, from 2 to 4096"));
+    }
+    Ok(())
+}
+
+/// VBV rate and buffer: above 0 when given.
+fn check_rate(maxrate: Option<i64>, bufsize: Option<i64>) -> Result<(), String> {
+    for (name, v) in [("maxrate", maxrate), ("bufsize", bufsize)] {
+        if v.is_some_and(|x| x <= 0) {
+            return Err(format!("{name} must be above 0"));
+        }
+    }
+    Ok(())
+}
+
+impl Run {
+    fn new(job: &Job) -> Result<(Self, format::context::Input), String> {
+        job::check(job)?;
+        let mut ictx = format::input(&job.input).map_err(|e| format!("open input: {e}"))?;
+        let vstream = ictx.streams().best(media::Type::Video).ok_or("no video stream")?;
+        let (vidx, tb_v, fps) = (vstream.index(), vstream.time_base(), vstream.avg_frame_rate());
+        let vparams = vstream.parameters();
+        video::check_reorder(&job.video, job.width, job.height, fps)?;
+        let length = job.segment_length;
+        let from = job.first_segment;
+        let file_start = file_start_of(&ictx);
+        let cuts = Cuts::new(from, job.start, length, f64::from(fps));
+        // Accurate seek: decoding starts at the key frame before `start`; frames before the cut are dropped.
+        // A TS seek lands at or after its target, so it starts SEEK_PREROLL earlier; the frames before the start are dropped.
+        let ts = ((job.start + file_start - SEEK_PREROLL).max(0.0) * 1e6) as i64;
+        let first_audio = (job.start - 1.0 / 12.0).max(0.0);
+        let vpipe = Pipe::new(vparams, tb_v, fps, job.filter.clone(), job.video.clone(), job.width, job.height)?;
+        let mut seg = Segments::new(job.output_dir.clone().into());
+        let (mut audio, mut aidx, mut tb_a) = (None, None, tb_v);
+        let mut initial = None;
+        if let Some(aj) = job.audio.as_ref() {
+            let s = ictx.stream(aj.stream).ok_or("no such audio stream")?;
+            let (tb, params) = (s.time_base(), s.parameters());
+            let src = params.id().name().to_string();
+            let target = if aj.copy { src.clone() } else { aj.codec.clone().ok_or("audio: codec needed to encode")? };
+            if !aj.copy && aj.bitrate.is_none() {
+                return Err("audio: bitrate needed to encode".into());
+            }
+            // MP3 timestamps are not contiguous within 0.1 ms (steps up to 0.86 ms), so no MP3 audio is taken here.
+            if src == "mp3" {
+                return Err("audio: MP3 audio is not handled here (its timestamps are not contiguous); the server keeps the ffmpeg command".into());
+            }
+            let a = Audio::new(params.clone(), tb, &target)?;
+            if aj.channels.is_some_and(|c| c != a.channels()) || aj.sample_rate.is_some_and(|r| r != a.rate) {
+                return Err("audio: channels and sample rate are the source's".into());
+            }
+            if aj.copy && !a.copy_ok() {
+                return Err(format!("audio: copy needs the encoder's codec {target}, the source is {src}"));
+            }
+            let mode = if aj.copy { Mode::Copy } else { Mode::Encode { bitrate: aj.bitrate.unwrap() } };
+            // The mux's audio stream: the source's parameters for a copy, the target codec's otherwise.
+            let aparams = if aj.copy { params } else { a.stream_params(&params)? };
+            seg.set_audio(aparams);
+            // Copy and encode both start at the first packet at or after `first_audio`, the ffmpeg command's audio start.
+            initial = Some(mode);
+            audio = Some(a);
+            aidx = Some(aj.stream);
+            tb_a = tb;
+        }
+        // A seek to the file's start would skip the packets before the first key frame, so the file is read from its start.
+        if ts > 0 {
+            ictx.seek(ts, ..ts).map_err(|e| format!("seek: {e}"))?;
+        }
+        let run = Run {
+            job: job.clone(),
+            t0: Instant::now(),
+            length,
+            cuts,
+            last_frame: None,
+            last_seg: job.until.map(|u| ((u - 1e-6) / length).floor() as i64),
+            first_audio,
+            file_start,
+            from,
+            vidx,
+            tb_v,
+            vpipe,
+            audio,
+            initial,
+            aidx,
+            tb_a,
+            seg,
+            cur_seg: from - 1,
+            read_seg: from - 1,
+            video_done: from,
+            audio_at: 0.0,
+            held: VecDeque::new(),
+            audio_end: 0.0,
+            audio_last_dts: f64::NEG_INFINITY,
+            dropped_audio: 0,
+            max_gap: 0.0,
+            max_overlap: 0.0,
+            queue: VecDeque::new(),
+            pend_size: BTreeMap::new(),
+            pend_rate: BTreeMap::new(),
+            pend_audio: BTreeMap::new(),
+            applied_audio: None,
+            segments_done: 0,
+        };
+        Ok((run, ictx))
+    }
+
+    fn ms(&self) -> u128 {
+        self.t0.elapsed().as_millis()
+    }
+
+    /// A command from stdin. Each change applies from its segment, or from the next one not started yet. A video and an
+    /// audio change in one command both apply. A change for a segment that already has one of its kind replaces it.
+    fn accept(&mut self, c: Command) {
+        if c.video.is_none() && c.audio.is_none() {
+            say!("{{\"ok\":false,\"error\":\"no video or audio change\"}}");
+            return;
+        }
+        if let Some(v) = c.video {
+            self.accept_video(v, c.from);
+        }
+        if let Some(a) = c.audio {
+            self.accept_audio(a, c.from);
+        }
+    }
+
+    fn apply_from(&self, from: i64) -> i64 {
+        from.max(self.cur_seg + 1).max(self.read_seg + 1)
+    }
+
+    fn accept_video(&mut self, v: VideoChange, from: i64) {
+        let apply = self.apply_from(from);
+        if let Err(e) = check_rate(v.maxrate, v.bufsize) {
+            say!("{{\"ok\":false,\"error\":{:?}}}", e);
+            return;
+        }
+        let size = match (v.width, v.height) {
+            (None, None) => None,
+            (Some(w), Some(h)) => {
+                if let Err(e) = check_size(w, h) {
+                    say!("{{\"ok\":false,\"error\":{:?}}}", e);
+                    return;
+                }
+                if !self.job.filter.contains("{w}") || !self.job.filter.contains("{h}") {
+                    say!("{{\"ok\":false,\"error\":\"size change: the job's filter has no {{w}} and {{h}}\"}}");
+                    return;
+                }
+                Some((w, h))
+            }
+            _ => {
+                say!("{{\"ok\":false,\"error\":\"size needs both width and height\"}}");
+                return;
+            }
+        };
+        if let Some(crf) = v.crf {
+            // The encoder reads crf when it opens: this applies from the next size change.
+            self.vpipe.set_crf(crf);
+        }
+        if let Some((w, h)) = size {
+            if let Some((ow, oh)) = self.pend_size.insert(apply, (w, h)) {
+                say!("{{\"superseded\":\"video_size\",\"applies_from\":{apply},\"width\":{ow},\"height\":{oh}}}");
+            }
+        }
+        if v.maxrate.is_some() || v.bufsize.is_some() {
+            // Based on the last pending rate before this segment, or on the open encoder's.
+            let (cur_max, cur_buf) = match self.pend_rate.range(..=apply).next_back() {
+                Some((_, &r)) => r,
+                None => self.vpipe.rate(),
+            };
+            let rate = (v.maxrate.unwrap_or(cur_max), v.bufsize.unwrap_or(cur_buf));
+            if let Some((om, ob)) = self.pend_rate.insert(apply, rate) {
+                say!("{{\"superseded\":\"video_rate\",\"applies_from\":{apply},\"maxrate\":{om},\"bufsize\":{ob}}}");
+            }
+        }
+        say!("{{\"ok\":true,\"applies_from\":{apply}}}");
+    }
+
+    fn accept_audio(&mut self, a: AudioChange, from: i64) {
+        let apply = self.apply_from(from);
+        let Some(au) = self.audio.as_ref() else {
+            say!("{{\"ok\":false,\"error\":\"no audio track\"}}");
+            return;
+        };
+        if au.src_codec == "mp3" {
+            say!("{{\"ok\":false,\"error\":\"audio: MP3 audio is not handled here; the current audio is unchanged\"}}");
+            return;
+        }
+        let mode = match (a.copy, a.bitrate) {
+            (Some(true), _) if au.copy_ok() => Mode::Copy,
+            (Some(true), _) => {
+                say!("{{\"ok\":false,\"error\":\"copy needs the source codec\"}}");
+                return;
+            }
+            (_, Some(b)) if b > 0 => Mode::Encode { bitrate: b },
+            _ => {
+                say!("{{\"ok\":false,\"error\":\"audio: copy, or a bitrate above 0\"}}");
+                return;
+            }
+        };
+        // The pending list is ordered by segment: this change replaces every pending one from its segment on.
+        let later: Vec<i64> = self.pend_audio.range(apply..).map(|(k, _)| *k).collect();
+        for k in later {
+            let old = self.pend_audio.remove(&k).unwrap();
+            say!("{{\"superseded\":\"audio\",\"applies_from\":{k},\"was\":{:?}}}", format!("{old:?}"));
+        }
+        // A segment already switched: its grid point stands, and the new mode replaces the open interval, if the audio
+        // has not reached that point yet. Past it, the change is refused, not made.
+        if let Some((a_apply, a_g, _)) = self.applied_audio.clone() {
+            if apply <= a_apply {
+                let at = (self.audio_at * au.rate as f64).round() as i64;
+                if at >= a_g {
+                    say!("{{\"ok\":false,\"error\":\"audio: the switch at {a_g} has already been passed\",\"applies_from\":{apply}}}");
+                    return;
+                }
+                let au = self.audio.as_mut().unwrap();
+                match au.switch(a_g, mode.clone()) {
+                    Ok(()) => {
+                        self.applied_audio = Some((a_apply, a_g, mode));
+                        say!("{{\"superseded\":\"audio\",\"applies_from\":{apply},\"audio_grid\":{a_g}}}");
+                        say!("{{\"ok\":true,\"applies_from\":{apply},\"audio_grid\":{a_g}}}");
+                    }
+                    Err(e) => say!("{{\"ok\":false,\"error\":{:?}}}", format!("audio: {e}")),
+                }
+                return;
+            }
+        }
+        // The grid point the change is planned for; the switch itself lands on the packet or grid point at or after it.
+        let g = (self.cuts.audio_cut(apply) * au.rate as f64).ceil() as i64;
+        self.pend_audio.insert(apply, mode);
+        say!("{{\"ok\":true,\"applies_from\":{apply},\"audio_grid\":{g}}}");
+    }
+
+    /// One video packet: decode, and hand each frame on.
+    fn video_packet(&mut self, pkt: &Packet) -> Result<(), String> {
+        // A container that gives only decode times (AVI) has no presentation order to keep: refused, not guessed.
+        if pkt.pts().is_none() {
+            return Err("video: packets without presentation times (AVI) are not handled; the server keeps the ffmpeg command".into());
+        }
+        let frames = match self.vpipe.decode(Some(pkt)) {
+            Ok(f) => f,
+            Err(e) => {
+                eprintln!("skipped packet: {e}");
+                return Ok(());
+            }
+        };
+        for f in frames {
+            self.on_frame(&f)?;
+        }
+        Ok(())
+    }
+
+    fn on_frame(&mut self, f: &ff::frame::Video) -> Result<(), String> {
+        let Some(t) = secs(f.pts(), self.tb_v) else { return Ok(()) };
+        if t < self.from as f64 * self.length - EPS {
+            return Ok(());
+        }
+        // A frame on the grid slot of the frame before it adds nothing (the CLI's constant-rate output drops it too).
+        let j = frame_index(t, self.cuts.fps);
+        // The seek lands at or before the job's start: the frames before its first frame are decoded, not written.
+        if j < self.cuts.anchor {
+            return Ok(());
+        }
+        if self.last_frame.is_some_and(|l| j <= l) {
+            return Ok(());
+        }
+        self.last_frame = Some(j);
+        let s = self.cuts.frame_seg(j);
+        while let Some((&apply, &(w, h))) = self.pend_size.first_key_value() {
+            if s < apply {
+                break;
+            }
+            self.pend_size.pop_first();
+            // The old size ends here: its encoder is flushed, and the next frame opens one at the new size.
+            let pkts = self.vpipe.finish()?;
+            self.route_video(pkts)?;
+            self.vpipe.resize(w, h);
+        }
+        while let Some((&apply, &(max, buf))) = self.pend_rate.first_key_value() {
+            if s < apply {
+                break;
+            }
+            self.pend_rate.pop_first();
+            self.vpipe.set_rate(max, buf);
+        }
+        let key = s != self.cur_seg;
+        if key {
+            self.cur_seg = s;
+        }
+        let pkts = self.vpipe.encode(f, key)?;
+        self.seg.video_params = self.vpipe.encoder().map(|e| codec::Parameters::from(&**e));
+        self.flush_queue()?;
+        self.route_video(pkts)
+    }
+
+    fn route_video(&mut self, pkts: Vec<Packet>) -> Result<(), String> {
+        for p in pkts {
+            let pts = p.pts().unwrap_or(0);
+            let dts = p.dts().unwrap_or(pts);
+            if self.past_until(pts as f64 / 90_000.0) {
+                continue;
+            }
+            let s = self.cuts.frame_seg(frame_index(pts as f64 / 90_000.0, self.cuts.fps));
+            // A packet with dts in segment d means every packet below d has been emitted: segments below d are complete.
+            let d = self.cuts.frame_seg(frame_index(dts as f64 / 90_000.0, self.cuts.fps));
+            self.video_done = self.video_done.max(d);
+            self.seg.write_video(s, p)?;
+        }
+        self.close_ready()
+    }
+
+    /// One audio packet from the input. A copied packet goes out once, with its own timestamp; an encoded track is fed
+    /// from the decoded frames. The packet's own position decides which of the two its interval is.
+    fn audio_packet(&mut self, pkt: Packet) -> Result<(), String> {
+        let Some(t) = secs(pkt.pts().or(pkt.dts()), self.tb_a) else { return Ok(()) };
+        self.audio_at = t;
+        let Some(au) = self.audio.as_mut() else { return Ok(()) };
+        // The first interval opens at the first audio packet: no sample before it exists to be lost.
+        let at = (t * au.rate as f64).round() as i64;
+        if let Some(mode) = self.initial.take() {
+            au.switch(at, mode)?;
+        }
+        // A pending audio change takes effect at its cut, on the first packet at or after it. An encoded interval starts on
+        // that packet; a copied one on the frame grid of the encoder before it, so the two meet without overlap.
+        while let Some((&apply, _)) = self.pend_audio.first_key_value() {
+            if t < self.cuts.audio_cut(apply) {
+                break;
+            }
+            let (_, mode) = self.pend_audio.pop_first().unwrap();
+            let g = match mode {
+                Mode::Encode { .. } => at,
+                Mode::Copy => au.copy_start(self.cuts.audio_cut(apply), at),
+            };
+            match au.switch(g, mode.clone()) {
+                Ok(()) => self.applied_audio = Some((apply, g, mode)),
+                Err(e) => say!("{{\"ok\":false,\"error\":{:?},\"applies_from\":{apply}}}", format!("audio: {e}")),
+            }
+        }
+        let copy = matches!(au.mode_at(at), Some(Mode::Copy));
+        // A corrupt packet is logged and replaced by one frame of silence where it sits, so the grid holds. Copied, it passes.
+        let frames = match au.decode(Some(&pkt)) {
+            Ok(f) => f,
+            Err(e) => {
+                eprintln!("larafin-encoder: {e}: packet at {at} replaced by silence");
+                au.silence(at).into_iter().collect()
+            }
+        };
+        let mut outs = Vec::new();
+        for f in &frames {
+            outs.extend(au.feed(f)?);
+        }
+        // The encoder's output of the interval before comes first: a copied packet waits behind it.
+        self.route_audio(outs)?;
+        if copy && t >= self.first_audio && !self.past_until(t) {
+            let s = self.audio_segment(t).max(self.from);
+            self.held.push_back((s, pkt));
+        }
+        self.release_held()?;
+        self.close_ready()
+    }
+
+    /// Copied packets go out once no encoder still has output to come before them: an encoder flushes its tail
+    /// (up to its end) only as the input passes the end plus its priming.
+    fn release_held(&mut self) -> Result<(), String> {
+        if self.audio.as_ref().is_some_and(|a| a.draining()) {
+            return Ok(());
+        }
+        while let Some((s, pkt)) = self.held.pop_front() {
+            self.emit_audio(s, pkt, self.tb_a)?;
+        }
+        Ok(())
+    }
+
+    /// Encoded audio: kept only inside its interval, written with its 1/rate time base.
+    fn route_audio(&mut self, outs: Vec<Out>) -> Result<(), String> {
+        for o in outs {
+            let Some(pts) = o.pkt.pts() else { continue };
+            if self.past_until(pts as f64 / self.audio.as_ref().unwrap().rate as f64) {
+                continue;
+            }
+            let Some(iv) = self.audio.as_ref().and_then(|a| a.interval_by_id(o.id).cloned()) else { continue };
+            if pts < iv.start || iv.end.is_some_and(|e| pts >= e) {
+                continue;
+            }
+            let rate = self.audio.as_ref().unwrap().rate;
+            let s = self.audio_segment(pts as f64 / rate as f64);
+            self.emit_audio(s, o.pkt, Rational::new(1, rate as i32))?;
+        }
+        Ok(())
+    }
+
+    /// Whether `t` (seconds of the film) is at or past the job's `until`: the output ends before it, as the CLI's `-to`.
+    fn past_until(&self, t: f64) -> bool {
+        self.job.until.is_some_and(|u| t >= u)
+    }
+
+    /// The segment an audio packet at `t` seconds belongs to: its cut's segment, but not past the last one.
+    fn audio_segment(&self, t: f64) -> i64 {
+        let s = self.cuts.audio_seg(t);
+        self.last_seg.map_or(s, |l| s.min(l))
+    }
+
+    fn emit_audio(&mut self, seg: i64, pkt: Packet, tb: Rational) -> Result<(), String> {
+        if self.seg.video_params.is_none() {
+            self.queue.push_back(Queued { seg, pkt, tb });
+            return Ok(());
+        }
+        self.write_audio(seg, pkt, tb)
+    }
+
+    /// Writes one audio packet to the muxer. A packet whose dts is not above the last one written is dropped and counted:
+    /// the muxer refuses it, and the output would end.
+    fn write_audio(&mut self, seg: i64, pkt: Packet, tb: Rational) -> Result<(), String> {
+        let dts = secs(pkt.dts().or(pkt.pts()), tb).unwrap_or(0.0);
+        if dts <= self.audio_last_dts {
+            self.dropped_audio += 1;
+            eprintln!("larafin-encoder: audio packet at {dts:.6} s dropped: not above the last dts {:.6} s", self.audio_last_dts);
+            return Ok(());
+        }
+        let frame = self.audio.as_ref().map_or(0.0, |a| a.frame as f64 / a.rate as f64);
+        let pts = secs(pkt.pts().or(pkt.dts()), tb).unwrap_or(dts);
+        if self.audio_end > 0.0 {
+            // Measured between consecutive packets written: a positive gap is silence, a negative one an overlap.
+            let d = pts - self.audio_end;
+            self.max_gap = self.max_gap.max(d);
+            self.max_overlap = self.max_overlap.max(-d);
+        }
+        self.audio_last_dts = dts;
+        self.audio_end = pts + frame;
+        self.seg.write_audio(seg, pkt, tb)
+    }
+
+    fn flush_queue(&mut self) -> Result<(), String> {
+        while let Some(q) = self.queue.pop_front() {
+            self.write_audio(q.seg, q.pkt, q.tb)?;
+        }
+        Ok(())
+    }
+
+    fn close_ready(&mut self) -> Result<(), String> {
+        let audio_at = match self.audio.as_ref() {
+            Some(a) => Some(self.audio_at - if a.busy() { AUDIO_MARGIN } else { 0.0 }),
+            None => None,
+        };
+        let cuts = self.cuts;
+        let cut = move |n: i64| cuts.audio_cut(n);
+        for s in self.seg.close_ready(self.video_done, audio_at, &cut)? {
+            self.report(s);
+        }
+        Ok(())
+    }
+
+    fn report(&mut self, s: i64) {
+        self.segments_done += 1;
+        say!("segment {s} done t={}ms", self.ms());
+    }
+
+    /// End of the input: flush decoders, encoders and muxers.
+    fn finish(&mut self) -> Result<(), String> {
+        for f in self.vpipe.decode(None)? {
+            self.on_frame(&f)?;
+        }
+        let pkts = self.vpipe.finish()?;
+        self.route_video(pkts)?;
+        if self.audio.is_some() {
+            let frames = self.audio.as_mut().unwrap().decode(None)?;
+            let mut outs = Vec::new();
+            for f in &frames {
+                outs.extend(self.audio.as_mut().unwrap().feed(f)?);
+            }
+            outs.extend(self.audio.as_mut().unwrap().finish()?);
+            self.route_audio(outs)?;
+        }
+        self.release_held()?;
+        self.video_done = i64::MAX;
+        self.flush_queue()?;
+        for s in self.seg.close_all()? {
+            self.report(s);
+        }
+        eprintln!("larafin-encoder: stats: dropped audio packets {}, largest gap {:.6} s, largest overlap {:.6} s", self.dropped_audio, self.max_gap, self.max_overlap);
+        Ok(())
+    }
+
+    /// `-readrate` with an initial burst: waits while the media read is ahead of the rate.
+    fn pace(&self, media_t: f64) -> bool {
+        let wall = self.t0.elapsed().as_secs_f64();
+        media_t - self.job.start - self.job.read_burst > self.job.read_rate * wall
+    }
+}
+
+/// Set by SIGTERM and SIGINT: the packet loop stops, and the segment being written is dropped.
+static TERMINATED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+extern "C" fn on_terminate(_: i32) {
+    TERMINATED.store(true, std::sync::atomic::Ordering::SeqCst);
+}
+
+extern "C" {
+    fn signal(sig: i32, handler: extern "C" fn(i32)) -> usize;
+}
+
+fn main() {
+    // SIGKILL cannot be caught: the temporary file of a killed run is removed when its folder is next opened.
+    unsafe {
+        signal(2, on_terminate);
+        signal(15, on_terminate);
+    }
+    if let Err(e) = real_main() {
+        eprintln!("larafin-encoder: {e}");
+        std::process::exit(1);
+    }
+}
+
+fn real_main() -> Result<(), String> {
+    ff::init().map_err(|e| format!("init: {e}"))?;
+    // As the ffmpeg command's default: the encoder's banner (its settings) is logged at info.
+    ff::util::log::set_level(ff::util::log::Level::Info);
+    let mut stdin = BufReader::new(std::io::stdin());
+    let argv_job = std::env::args().nth(1);
+    let job = job::read(argv_job, || {
+        let mut line = String::new();
+        std::io::BufRead::read_line(&mut stdin, &mut line).ok();
+        line
+    })?;
+    say::start();
+    let commands: Receiver<Result<Command, String>> = control::spawn(stdin);
+    let (mut run, mut ictx) = Run::new(&job)?;
+    say!("{{\"ready\":true,\"first_segment\":{},\"width\":{},\"height\":{}}}", job.first_segment, job.width, job.height);
+    let result = pump(&mut run, &mut ictx, &commands);
+    if let Err(e) = result {
+        // A segment still being written is not whole: drop its temporary file.
+        run.seg.abort();
+        return Err(e);
+    }
+    Ok(())
+}
+
+fn pump(run: &mut Run, ictx: &mut format::context::Input, commands: &Receiver<Result<Command, String>>) -> Result<(), String> {
+    let until = run.job.until;
+    for (stream, mut pkt) in ictx.packets() {
+        if TERMINATED.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err("terminated: stopping".into());
+        }
+        let idx = stream.index();
+        let tb = stream.time_base();
+        unshift(&mut pkt, run.file_start, tb);
+        // Audio before the film's time zero is dropped, as the ffmpeg command's audio input seek drops it.
+        if Some(idx) == run.aidx && pkt.pts().is_some_and(|p| p < 0) {
+            continue;
+        }
+        let media_t = secs(pkt.dts().or(pkt.pts()), tb).unwrap_or(0.0);
+        // A packet's dts is ahead of its pts by the reorder delay: the frames before `until` are kept until their pts says so.
+        if until.is_some_and(|u| media_t >= u + 1.0) {
+            break;
+        }
+        run.read_seg = run.read_seg.max(seg_of(media_t, run.length));
+        loop {
+            match commands.try_recv() {
+                Ok(Ok(c)) => run.accept(c),
+                Ok(Err(e)) => say!("{{\"ok\":false,\"error\":{:?}}}", e),
+                Err(std::sync::mpsc::TryRecvError::Empty) => break,
+                // The server closed our stdin: it is gone, so stop.
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => return Err("stdin closed: stopping".into()),
+            }
+        }
+        while run.pace(media_t) {
+            std::thread::sleep(Duration::from_millis(10));
+            match commands.try_recv() {
+                Ok(Ok(c)) => run.accept(c),
+                Ok(Err(e)) => say!("{{\"ok\":false,\"error\":{:?}}}", e),
+                Err(std::sync::mpsc::TryRecvError::Empty) => {}
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => return Err("stdin closed: stopping".into()),
+            }
+        }
+        if idx == run.vidx {
+            run.video_packet(&pkt)?;
+        } else if Some(idx) == run.aidx {
+            run.audio_packet(pkt)?;
+        }
+    }
+    run.finish()?;
+    say!("finished segments={}", run.segments_done);
+    Ok(())
+}

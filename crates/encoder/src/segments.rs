@@ -1,0 +1,178 @@
+//! Segment stage: one MPEG-TS muxer per segment, written as `<n>.ts.tmp` and renamed to `<n>.ts` when whole.
+//! A segment closes once its video is complete (the encoder has emitted a packet of a later segment) and the
+//! audio has been read past its end, so audio packets of the old segment are never lost to a closed file.
+use ffmpeg_next as ff;
+use ff::{codec, format, Packet, Rational};
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+
+use crate::video::ENC_TB;
+
+/// The output timeline's base: every packet of every stream is written this many seconds after its film time, as the CLI's.
+const BASE_SECS: f64 = 10.0;
+
+/// Adds the output base to a packet's timestamps, in the packet's time base.
+fn with_base(pkt: &mut Packet, tb: Rational) {
+    let ticks = (BASE_SECS * f64::from(tb.denominator()) / f64::from(tb.numerator())).round() as i64;
+    if let Some(p) = pkt.pts() {
+        pkt.set_pts(Some(p + ticks));
+    }
+    if let Some(d) = pkt.dts() {
+        pkt.set_dts(Some(d + ticks));
+    }
+}
+
+struct Mux {
+    out: format::context::Output,
+    audio_tb: Option<Rational>,
+    video_tb: Rational,
+}
+
+pub struct Segments {
+    dir: PathBuf,
+    open: BTreeMap<i64, Mux>,
+    /// Encoder parameters for the video stream of a new segment.
+    pub video_params: Option<codec::Parameters>,
+    /// Audio stream parameters and time base, when audio is copied.
+    audio: Option<(codec::Parameters, Rational)>,
+    /// The last continuity counter written for each PID, over the segments closed so far.
+    cc: std::collections::HashMap<u16, u8>,
+}
+
+impl Segments {
+    pub fn new(dir: PathBuf) -> Self {
+        // Temporary files left by a run that was killed: they are not whole, and no run writes them any more.
+        if let Ok(entries) = std::fs::read_dir(&dir) {
+            for e in entries.flatten() {
+                if e.file_name().to_string_lossy().ends_with(".ts.tmp") {
+                    let _ = std::fs::remove_file(e.path());
+                }
+            }
+        }
+        Segments { dir, open: BTreeMap::new(), video_params: None, audio: None, cc: Default::default() }
+    }
+
+    pub fn set_audio(&mut self, params: codec::Parameters) {
+        self.audio = Some((params, Rational::new(1, 1)));
+    }
+
+    pub fn write_video(&mut self, seg: i64, mut pkt: Packet) -> Result<(), String> {
+        let m = self.mux(seg)?;
+        pkt.set_stream(0);
+        with_base(&mut pkt, Rational::new(ENC_TB.0, ENC_TB.1));
+        pkt.rescale_ts(ENC_TB, m.video_tb);
+        pkt.write_interleaved(&mut m.out).map_err(|e| format!("mux video: {e}"))
+    }
+
+    /// `src_tb`: the time base of the packet's pts (the source's for a copy, 1/rate for an encoded packet).
+    pub fn write_audio(&mut self, seg: i64, mut pkt: Packet, src_tb: Rational) -> Result<(), String> {
+        let m = self.mux(seg)?;
+        let dst = m.audio_tb.ok_or("no audio stream in segment")?;
+        pkt.set_stream(1);
+        with_base(&mut pkt, src_tb);
+        pkt.rescale_ts(src_tb, dst);
+        pkt.write_interleaved(&mut m.out).map_err(|e| format!("mux audio: {e}"))
+    }
+
+    /// Closes every open segment below `video_done` whose audio has been read to its end (`audio_at` seconds; None when
+    /// there is no audio). Returns the numbers of the segments closed.
+    /// `cut(n)`: where segment `n`'s audio starts, in seconds.
+    pub fn close_ready(&mut self, video_done: i64, audio_at: Option<f64>, cut: &dyn Fn(i64) -> f64) -> Result<Vec<i64>, String> {
+        let ready: Vec<i64> = self
+            .open
+            .keys()
+            .copied()
+            .filter(|&s| s < video_done && audio_at.map_or(true, |a| a >= cut(s + 1) - 1e-6))
+            .collect();
+        for &s in &ready {
+            self.close(s)?;
+        }
+        Ok(ready)
+    }
+
+    pub fn close_all(&mut self) -> Result<Vec<i64>, String> {
+        let all: Vec<i64> = self.open.keys().copied().collect();
+        for &s in &all {
+            self.close(s)?;
+        }
+        Ok(all)
+    }
+
+    /// Closes a segment, after its continuity counters are made to follow the previous segment's, as the CLI's HLS muxer
+    /// writes them: a player reading the segments in order sees no counter jump at a boundary.
+    fn close(&mut self, seg: i64) -> Result<(), String> {
+        let mut m = self.open.remove(&seg).ok_or("segment not open")?;
+        m.out.write_trailer().map_err(|e| format!("trailer {seg}: {e}"))?;
+        drop(m);
+        let tmp = self.tmp(seg);
+        let mut bytes = std::fs::read(&tmp).map_err(|e| format!("read {seg}: {e}"))?;
+        continue_counters(&mut bytes, &mut self.cc);
+        std::fs::write(&tmp, &bytes).map_err(|e| format!("write {seg}: {e}"))?;
+        std::fs::rename(&tmp, self.path(seg)).map_err(|e| format!("rename {seg}: {e}"))
+    }
+
+    fn mux(&mut self, seg: i64) -> Result<&mut Mux, String> {
+        if !self.open.contains_key(&seg) {
+            let m = self.open_mux(seg)?;
+            self.open.insert(seg, m);
+        }
+        Ok(self.open.get_mut(&seg).unwrap())
+    }
+
+    fn open_mux(&self, seg: i64) -> Result<Mux, String> {
+        let mut out = format::output_as(&self.tmp(seg), "mpegts").map_err(|e| format!("open {seg}: {e}"))?;
+        let vparams = self.video_params.clone().ok_or("no video parameters")?;
+        let vcodec = codec::encoder::find_by_name("libx264").ok_or("no libx264")?;
+        {
+            let mut st = out.add_stream(vcodec).map_err(|e| format!("add video: {e}"))?;
+            st.set_parameters(vparams);
+            st.set_time_base(ENC_TB);
+        }
+        if let Some((aparams, _)) = self.audio.as_ref() {
+            let acodec = codec::encoder::find(aparams.id()).ok_or("no encoder for audio codec")?;
+            let mut st = out.add_stream(acodec).map_err(|e| format!("add audio: {e}"))?;
+            st.set_parameters(aparams.clone());
+        }
+        // max_delay 0 on the format context: the muxer's own delay offset would otherwise be added to some streams and not others. The output base is added by `with_base`, to every packet alike.
+        // SAFETY: plain fields of the format context we own, set before its header is written.
+        unsafe {
+            (*out.as_mut_ptr()).max_delay = 0;
+            (*out.as_mut_ptr()).avoid_negative_ts = ff::ffi::AVFMT_AVOID_NEG_TS_DISABLED;
+        }
+        out.write_header().map_err(|e| format!("header {seg}: {e}"))?;
+        let video_tb = out.stream(0).unwrap().time_base();
+        let audio_tb = out.stream(1).map(|s| s.time_base());
+        Ok(Mux { out, audio_tb, video_tb })
+    }
+
+    fn tmp(&self, seg: i64) -> PathBuf {
+        self.dir.join(format!("{seg}.ts.tmp"))
+    }
+
+    fn path(&self, seg: i64) -> PathBuf {
+        self.dir.join(format!("{seg}.ts"))
+    }
+}
+
+impl Segments {
+    /// Drops the temporary files of the segments still open, after an error: they are not whole.
+    pub fn abort(&mut self) {
+        for s in std::mem::take(&mut self.open).into_keys() {
+            let _ = std::fs::remove_file(self.tmp(s));
+        }
+    }
+}
+
+/// Sets the continuity counter of every packet that carries a payload to one more than the previous such packet's on its
+/// PID (`last` holds those counters across segments). Packets without a payload do not count, as in the TS standard.
+fn continue_counters(bytes: &mut [u8], last: &mut std::collections::HashMap<u16, u8>) {
+    for pkt in bytes.chunks_exact_mut(188) {
+        if pkt[0] != 0x47 || (pkt[3] >> 4) & 1 == 0 {
+            continue;
+        }
+        let pid = (u16::from(pkt[1] & 0x1f) << 8) | u16::from(pkt[2]);
+        let cc = last.get(&pid).map_or(pkt[3] & 0xf, |l| (l + 1) & 0xf);
+        pkt[3] = (pkt[3] & 0xf0) | cc;
+        last.insert(pid, cc);
+    }
+}

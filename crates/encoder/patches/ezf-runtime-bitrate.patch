@@ -1,0 +1,237 @@
+diff -ruN -x target -x Cargo.lock ezf/ez-ffmpeg-0.20.2/src/core/context/encoder_control.rs ezf-patched/src/core/context/encoder_control.rs
+--- ezf/ez-ffmpeg-0.20.2/src/core/context/encoder_control.rs	1969-12-31 18:00:00.000000000 -0600
++++ ezf-patched/src/core/context/encoder_control.rs	2026-12-21 06:43:37.503571450 -0600
+@@ -0,0 +1,76 @@
++//! Live rate control for a running video encoder.
++//!
++//! An [`EncoderControl`] is created from an [`Output`](crate::output::Output)
++//! before the context is built, and stays usable after the scheduler starts.
++//! Setting a new bitrate only records the values; the encode thread copies them
++//! into the encoder's `AVCodecContext` right before it sends the next frame, so
++//! the codec sees the change on a frame boundary without being reopened. The
++//! hot path costs one relaxed atomic load per frame.
++
++use ffmpeg_sys_next::AVCodecContext;
++use std::sync::atomic::{AtomicU64, Ordering};
++use std::sync::{Arc, Mutex};
++
++#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
++pub(crate) struct RateValues {
++    pub(crate) bit_rate: i64,
++    pub(crate) rc_max_rate: i64,
++    pub(crate) rc_buffer_size: i64,
++}
++
++#[derive(Default)]
++struct Shared {
++    generation: AtomicU64,
++    values: Mutex<RateValues>,
++}
++
++/// Cloneable handle that changes a running video encoder's bitrate.
++///
++/// Obtained from `Output::video_encoder_control()`. The new values take effect
++/// on the next frame the encoder receives; the encoder is not restarted.
++/// Currently applies to the non-`-shortest` video path (the default).
++#[derive(Clone, Default)]
++pub struct EncoderControl {
++    shared: Arc<Shared>,
++}
++
++impl EncoderControl {
++    pub fn new() -> Self {
++        Self::default()
++    }
++
++    /// Request a new target bitrate with optional max rate and VBV buffer size, in bits
++    /// (same units as `AVCodecContext::bit_rate`, `rc_max_rate`, `rc_buffer_size`).
++    /// A value of `0` is written as-is, so pass the same values you want the encoder to keep.
++    pub fn set_video_bitrate(&self, bit_rate: i64, max_rate: i64, buf_size: i64) {
++        let values = RateValues {
++            bit_rate,
++            rc_max_rate: max_rate,
++            rc_buffer_size: buf_size,
++        };
++        *self.shared.values.lock().unwrap() = values;
++        self.shared.generation.fetch_add(1, Ordering::Release);
++    }
++
++    /// Encode-thread side: if a newer request exists than `seen`, write it into `ctx`.
++    ///
++    /// # Safety
++    /// `ctx` must be a valid, open encoder context owned by the calling thread.
++    pub(crate) unsafe fn apply_if_changed(&self, ctx: *mut AVCodecContext, seen: &mut u64) {
++        let generation = self.shared.generation.load(Ordering::Acquire);
++        if generation == *seen {
++            return;
++        }
++        let values = *self.shared.values.lock().unwrap();
++        *seen = generation;
++        (*ctx).bit_rate = values.bit_rate;
++        (*ctx).rc_max_rate = values.rc_max_rate;
++        (*ctx).rc_buffer_size = values.rc_buffer_size as _;
++        log::info!(
++            "encoder rate change applied: bit_rate={} rc_max_rate={} rc_buffer_size={}",
++            values.bit_rate,
++            values.rc_max_rate,
++            values.rc_buffer_size
++        );
++    }
++}
+diff -ruN -x target -x Cargo.lock ezf/ez-ffmpeg-0.20.2/src/core/context/encoder_stream.rs ezf-patched/src/core/context/encoder_stream.rs
+--- ezf/ez-ffmpeg-0.20.2/src/core/context/encoder_stream.rs	2006-07-23 20:21:28.000000000 -0500
++++ ezf-patched/src/core/context/encoder_stream.rs	2026-12-21 06:43:37.507571618 -0600
+@@ -67,6 +67,8 @@
+     /// `0` means unset, matching FFmpeg: the encoder default or the
+     /// streamcopy auto-clear path applies.
+     pub(crate) codec_tag: u32,
++    /// Live bitrate control (video only); applied on the encode thread between frames.
++    pub(crate) rate_control: Option<std::sync::Arc<crate::core::context::encoder_control::EncoderControl>>,
+ }
+ 
+ impl EncoderStream {
+@@ -101,6 +103,7 @@
+             strict_avoptions,
+             per_map_codec_opts,
+             codec_tag: 0,
++            rate_control: None,
+         }
+     }
+ 
+diff -ruN -x target -x Cargo.lock ezf/ez-ffmpeg-0.20.2/src/core/context/ffmpeg_context/open_output.rs ezf-patched/src/core/context/ffmpeg_context/open_output.rs
+--- ezf/ez-ffmpeg-0.20.2/src/core/context/ffmpeg_context/open_output.rs	2006-07-23 20:21:28.000000000 -0500
++++ ezf-patched/src/core/context/ffmpeg_context/open_output.rs	2026-12-21 06:43:37.507571618 -0600
+@@ -412,6 +412,7 @@
+     );
+     // Set after construction so `Muxer::new` keeps its parameter list.
+     mux.dispositions = output.dispositions.clone();
++    mux.rate_control = output.rate_control.clone();
+ 
+     if let PreparedTarget::PacketSink(sink) = prepared {
+         // PacketSinkPolicy: the encoder-visible muxing flags are pinned by
+diff -ruN -x target -x Cargo.lock ezf/ez-ffmpeg-0.20.2/src/core/context/mod.rs ezf-patched/src/core/context/mod.rs
+--- ezf/ez-ffmpeg-0.20.2/src/core/context/mod.rs	2006-07-23 20:21:28.000000000 -0500
++++ ezf-patched/src/core/context/mod.rs	2026-12-21 06:43:37.503571450 -0600
+@@ -316,6 +316,7 @@
+ /// }).set_format("mp4");
+ /// ```
+ pub mod output;
++pub mod encoder_control;
+ 
+ /// The **filter_complex** module defines the [`FilterComplex`](crate::core::context::filter_complex::FilterComplex)
+ /// struct, which encapsulates one or more FFmpeg filter descriptions (e.g., `"scale=1280:720"`,
+diff -ruN -x target -x Cargo.lock ezf/ez-ffmpeg-0.20.2/src/core/context/muxer.rs ezf-patched/src/core/context/muxer.rs
+--- ezf/ez-ffmpeg-0.20.2/src/core/context/muxer.rs	2006-07-23 20:21:28.000000000 -0500
++++ ezf-patched/src/core/context/muxer.rs	2026-12-21 06:43:37.507571618 -0600
+@@ -171,6 +171,9 @@
+     /// Applied to re-encoded video only.
+     pub(crate) forced_kf: ForcedKeyframePlan,
+ 
++    /// Live bitrate control handed to the video encoder stream (set after construction).
++    pub(crate) rate_control: Option<std::sync::Arc<crate::core::context::encoder_control::EncoderControl>>,
++
+     pub(crate) max_video_frames: Option<i64>,
+     pub(crate) max_audio_frames: Option<i64>,
+     pub(crate) max_subtitle_frames: Option<i64>,
+@@ -409,6 +412,7 @@
+             video_qscale,
+             audio_qscale,
+             forced_kf,
++            rate_control: None,
+             max_video_frames,
+             max_audio_frames,
+             max_subtitle_frames,
+@@ -606,6 +610,9 @@
+             self.strict_avoptions,
+             per_map_codec_opts,
+         );
++        if media_type == AVMediaType::AVMEDIA_TYPE_VIDEO {
++            stream.rate_control = self.rate_control.clone();
++        }
+         let codec_tag = self.codec_tag_for(media_type);
+         stream.codec_tag = codec_tag;
+         if codec_tag != 0 {
+diff -ruN -x target -x Cargo.lock ezf/ez-ffmpeg-0.20.2/src/core/context/output/mod.rs ezf-patched/src/core/context/output/mod.rs
+--- ezf/ez-ffmpeg-0.20.2/src/core/context/output/mod.rs	2006-07-23 20:21:28.000000000 -0500
++++ ezf-patched/src/core/context/output/mod.rs	2026-12-21 06:43:37.507571618 -0600
+@@ -373,6 +373,9 @@
+     /// Ordered `-disposition[:stream_specifier] value` options.
+     pub(crate) dispositions: Vec<(String, String)>,
+ 
++    /// Live bitrate control for the video encoder of this output (see `video_encoder_control`).
++    pub(crate) rate_control: Option<std::sync::Arc<crate::core::context::encoder_control::EncoderControl>>,
++
+     /// Chapter-specific metadata, indexed by chapter index
+     pub(crate) chapter_metadata: HashMap<usize, HashMap<String, String>>,
+ 
+@@ -528,6 +531,7 @@
+             global_metadata: None,
+             stream_metadata: Vec::new(),
+             dispositions: Vec::new(),
++            rate_control: None,
+             chapter_metadata: HashMap::new(),
+             program_metadata: HashMap::new(),
+             metadata_map: Vec::new(),
+@@ -1674,6 +1678,18 @@
+         self
+     }
+ 
++    /// Returns a handle that changes this output's video bitrate while the encode runs.
++    ///
++    /// Call before building the context: the handle is shared, so the first call
++    /// creates it and later calls return the same one. The encoder picks up each
++    /// `set_video_bitrate` on the next frame without restarting.
++    pub fn video_encoder_control(&mut self) -> crate::core::context::encoder_control::EncoderControl {
++        if self.rate_control.is_none() {
++            self.rate_control = Some(std::sync::Arc::new(Default::default()));
++        }
++        self.rate_control.as_ref().unwrap().as_ref().clone()
++    }
++
+     /// Sets the video bitrate (equivalent to `-b:v` in FFmpeg).
+     ///
+     /// The bitrate string follows FFmpeg conventions:
+diff -ruN -x target -x Cargo.lock ezf/ez-ffmpeg-0.20.2/src/core/scheduler/enc_task.rs ezf-patched/src/core/scheduler/enc_task.rs
+--- ezf/ez-ffmpeg-0.20.2/src/core/scheduler/enc_task.rs	2006-07-23 20:21:28.000000000 -0500
++++ ezf-patched/src/core/scheduler/enc_task.rs	2026-12-21 06:43:37.511571785 -0600
+@@ -176,6 +176,7 @@
+ 
+     let stream_box = enc_stream.stream.clone();
+     let stream_index = enc_stream.stream_index;
++    let rate_control = enc_stream.rate_control.clone();
+ 
+     let encoder_name = unsafe {
+         CStr::from_ptr((*enc_stream.encoder).name)
+@@ -220,6 +221,8 @@
+         // Per-encoder forced-keyframe cursor (fftools KeyframeForceCtx list
+         // subset, plus typed periodic mode).
+         let mut forced_kf = ForcedKeyframes::from_plan(forced_kf_plan);
++        // Live bitrate generation last applied to this encoder (see EncoderControl).
++        let mut rate_seen: u64 = 0;
+ 
+         // ===== Architecture B (sq_enc / -shortest): producer-then-drainer =====
+         // Runs only for an encoded-A/V member of an sq_enc mux. The encoder both
+@@ -457,6 +460,12 @@
+                 SyncFrame::Break => break
+             };
+ 
++            // Live bitrate change: write pending values into the open encoder on this
++            // thread, between frames. No-op unless an EncoderControl set a new value.
++            if let (Some(rc), true) = (rate_control.as_ref(), opened) {
++                rc.apply_if_changed(enc_ctx_box.as_mut_ptr(), &mut rate_seen);
++            }
++
+             let result = frame_encode(
+                 enc_ctx_box.as_mut_ptr(),
+                 receive_frame_box.frame.as_mut_ptr(),
+diff -ruN -x target -x Cargo.lock ezf/ez-ffmpeg-0.20.2/src/lib.rs ezf-patched/src/lib.rs
+--- ezf/ez-ffmpeg-0.20.2/src/lib.rs	2006-07-23 20:21:28.000000000 -0500
++++ ezf-patched/src/lib.rs	2026-12-21 06:43:37.503571450 -0600
+@@ -193,6 +193,7 @@
+ pub use self::core::context::ffmpeg_context::FfmpegContext;
+ pub use self::core::context::input::Input;
+ pub use self::core::context::output::Output;
++pub use self::core::context::encoder_control::EncoderControl;
+ pub use self::core::context::output::StreamMap;
+ pub use self::core::device;
+ pub use self::core::filter;
