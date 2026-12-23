@@ -95,16 +95,52 @@ async fn match_id(item: &Item, tmdb: &Tmdb, language: &str) -> laravel::Result<O
     if let Some(id) = numeric_tmdb(item) {
         return Ok(Some(id));
     }
+    if let Some((name, country)) = country_of(&item.name).filter(|_| item.kind == "Series") {
+        // Its folder has the English title; its files often the one the show has at home.
+        for name in [title_on_files(item.id).await?.as_deref(), Some(name)].into_iter().flatten() {
+            if let Some(id) = of_country(name, country, tmdb, language).await? {
+                return Ok(Some(id));
+            }
+        }
+        return Ok(None);
+    }
     let ids: BTreeMap<String, String> = item.provider_ids.clone().map(|ids| ids.value().clone()).unwrap_or_default();
     for name in names(item) {
         let (name, year) = scan::title_and_year(&name);
-        let info = remote_search::search_info(Some(name), item.year.or(year), ids.clone());
+        // The year written beside a name goes before the item's, which may come from another name ("Blade Runner 2049").
+        let info = remote_search::search_info(Some(name), year.or(item.year), ids.clone());
         let found = remote_search::tmdb_search(&item.kind, tmdb, &info, language).await?;
         if let Some(id) = found.first().and_then(|r| r.provider_ids().get("Tmdb").cloned()) {
             return Ok(Some(id));
         }
     }
     Ok(None)
+}
+
+/// A series named with its country, "Top Chef (FR)": the first TMDB match of the name that comes from there. Without one,
+/// nothing: the first match of the bare name is another country's show.
+async fn of_country(name: &str, country: &str, tmdb: &Tmdb, language: &str) -> laravel::Result<Option<String>> {
+    let query = [("query", name.to_owned()), ("language", language.to_owned())];
+    let found = metadata::fetch(tmdb, "search/tv", &query).await?;
+    let from = |show: &serde_json::Value| show["origin_country"].as_array().is_some_and(|list| list.iter().any(|c| c == country));
+    Ok(found["results"].as_array().into_iter().flatten().find(|show| from(show)).map(|show| show["id"].to_string()))
+}
+
+/// The show's title as the file of one of its episodes has it, before its number: "En.Therapie.S01E01.VOF" gives "En Therapie".
+async fn title_on_files(series: Uuid) -> laravel::Result<Option<String>> {
+    let episode = Item::query().filter(Item::series_id.eq(series) & Item::kind.eq("Episode") & !Item::path.is_null()).order_by(Item::path).first().await?;
+    let Some(path) = episode.and_then(|episode| episode.path) else { return Ok(None) };
+    let file = path.rsplit('/').next().unwrap_or(&path);
+    let number = file.as_bytes().windows(3).position(|w| matches!(w[0], b's' | b'S') && w[1].is_ascii_digit() && w[2].is_ascii_digit());
+    let title = number.and_then(|at| file.get(..at)).map(|title| title.replace(['.', '_'], " ").trim_matches([' ', '-']).to_owned());
+    Ok(title.filter(|title| !title.is_empty()))
+}
+
+/// The name and the country of "Name (CC)"; the United Kingdom is GB for TMDB.
+fn country_of(name: &str) -> Option<(&str, &str)> {
+    let (title, rest) = name.trim_end().rsplit_once('(')?;
+    let code = rest.strip_suffix(')').filter(|c| c.len() == 2 && c.bytes().all(|b| b.is_ascii_uppercase()))?;
+    Some((title.trim_end(), if code == "UK" { "GB" } else { code }))
 }
 
 /// The names to look the item up by, best first: its own, then its folder's and its file's. A title embedded in the file may

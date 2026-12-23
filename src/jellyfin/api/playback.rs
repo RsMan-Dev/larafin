@@ -694,6 +694,9 @@ pub(crate) async fn playing(request: &Request, item: &Item, state: PlayState) ->
     store_playing(request, item, state, Vec::new(), None).await
 }
 
+/// The seconds a paused playback still counts as watched, for the scheduled tasks.
+const PAUSE_WATCHED: i64 = 15 * 60;
+
 /// As `playing`, with the queue and the PlaylistItemId the report carried.
 pub(crate) async fn store_playing(request: &Request, item: &Item, state: PlayState, queue: Vec<QueueItem>, playlist_item_id: Option<String>) -> laravel::Result<()> {
     let session = auth::session(request).await?.id;
@@ -702,7 +705,11 @@ pub(crate) async fn store_playing(request: &Request, item: &Item, state: PlaySta
     let paused_at = state.is_paused.then(|| before.and_then(|b| b.paused_at).unwrap_or(at.as_second()));
     let now = Playing { item: item.id, state, checked_in: at.to_string(), queue, playlist_item_id, paused_at };
     cache::put(&remote::key(session, "playing"), now, 5.minutes()).await?;
-    task_work::note_playback().await
+    // A pause left behind keeps reporting: past a while, nobody watches.
+    if paused_at.is_none_or(|since| at.as_second() - since < PAUSE_WATCHED) {
+        task_work::note_playback().await?;
+    }
+    Ok(())
 }
 
 /// The caller's session plays nothing anymore.
