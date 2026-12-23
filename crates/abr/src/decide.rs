@@ -44,7 +44,7 @@ const BLIND_DROP_S: f64 = 0.25;
 /// Blind search: the time between two changes, seconds; the first step, the least step (the search never stops, the link may
 /// change), and the largest one, as shares of the rate held.
 const PROBE_WAIT_S: f64 = 10.0;
-const PROBE_STEP_FIRST: f64 = 0.15;
+const PROBE_STEP_FIRST: f64 = 0.30;
 const PROBE_STEP_MIN: f64 = 0.03;
 const PROBE_STEP_MAX: f64 = 0.50;
 /// A probe stands if the buffer has not fallen by more than `PROBE_FALL_S`, `PROBE_VERIFY` decisions after its switch (the
