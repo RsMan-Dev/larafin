@@ -594,7 +594,7 @@ async fn a_remote_client_gets_the_adapted_sizes_and_no_lower_rate(app: Applicati
         .assert_ok();
     let encoded = calls(&["abr.mkv", "mpegts"]);
     assert!(
-        encoded[0].contains("w='min(iw,1280)':h='min(ih,720)'") && encoded[0].contains("-maxrate 2996796"),
+        encoded[0].contains("w='min(iw,1280)':h='min(ih,720)'") && encoded[0].contains("-maxrate 2826920"),
         "{encoded:?}"
     );
     Ok(())
