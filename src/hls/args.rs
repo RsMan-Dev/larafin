@@ -391,7 +391,11 @@ fn reorder_delay(plan: &Plan) -> f64 {
 /// input's seek point, and the segment's audio starts before its key frame (`audio_start`). On one input each new run lost
 /// 60-100 ms of sound, on which a home cinema receiver resets.
 fn audio_input(args: &mut Vec<OsString>, file: &Path, start: f64) {
-    args.extend(["-ss".into(), format!("{:.6}", (start - 1.0).max(0.0)).into(), "-i".into(), file.into()]);
+    // No seek near the film's start: one to 0 lands on the first key frame, and drops the sound a late picture has before it.
+    if start > 1.0 {
+        args.extend(["-ss".into(), format!("{:.6}", start - 1.0).into()]);
+    }
+    args.extend(["-i".into(), file.into()]);
 }
 
 /// The samples an encoder puts before the first one it is given: its first packet is that much early. Measured with

@@ -1,0 +1,464 @@
+//! The encoder without restarts (`crates/encoder`): one process per playback, whose rate, picture size and audio change at a
+//! segment boundary on a command, where `job` restarts ffmpeg. It takes the software H.264 streams it can make
+//! (`Setting::of`); anything else, and any failure, goes to `job`. Off when the program is not configured.
+//!
+//! A higher rate is a command: the segments already made are served as they are, and the ABR waits for the new rate to be
+//! served before it decides again (`settling`). A lower rate never waits: a segment made too heavy restarts the run.
+
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering::Relaxed};
+use std::sync::{Arc, LazyLock, Mutex};
+use std::time::{Duration, Instant};
+
+use laravel::str::Uuid;
+use rustix::process::{Pid, Signal, kill_process};
+use serde_json::{Value, json};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::process::{Child, ChildStdin, Command};
+
+use super::Plan;
+use super::job::Owner;
+
+/// A run nobody asks a segment of ends after this, as `job`'s.
+const IDLE: Duration = Duration::from_secs(60);
+/// The longest wait for a segment, then for a command's answer, before ffmpeg takes over.
+const WAIT: Duration = Duration::from_secs(20);
+const ANSWER: Duration = Duration::from_secs(3);
+/// A run this long under real time leaves the item to ffmpeg, whose streams are lightened (`speed`).
+const SLOW: Duration = Duration::from_secs(15);
+/// A run pauses this far ahead of the segment asked, seconds: short, since a command only reaches what is not made yet.
+const AHEAD: f64 = 6.0;
+
+/// What a command may change: the picture's box, the video's rate, and the audio, copied (None) or encoded at a rate.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Setting {
+    size: (i64, i64),
+    rate: i64,
+    audio: Option<Option<i64>>,
+}
+
+impl Setting {
+    /// The setting of `plan` with what never changes in its stream; None when the encoder does not make such a stream.
+    pub fn of(plan: &Plan) -> Option<(Self, String)> {
+        let fixed = plan.copy_video || plan.keyed || plan.fmp4 || plan.m2ts || plan.hevc || plan.exact || plan.burn.is_some();
+        if fixed || !plan.video.live() || plan.fps.is_none_or(|fps| fps <= 0.0) {
+            return None;
+        }
+        let audio = match &plan.audio {
+            None => None,
+            Some(track) => {
+                let codec = track.codec.as_deref()?;
+                let same = plan.channels.is_none_or(|c| Some(c) == track.channels) && plan.sample_rate.is_none_or(|r| Some(r) == track.sample_rate);
+                if !matches!(codec, "ac3" | "eac3" | "aac") || super::translate::is_he_aac(Some(track)) || !same {
+                    return None;
+                }
+                match plan.audio_codec {
+                    None => Some(None),
+                    Some(to) if to == codec => Some(Some(plan.audio_bitrate?)),
+                    Some(_) => return None,
+                }
+            }
+        };
+        let setting = Setting { size: (plan.width?, plan.height?), rate: plan.video_bitrate?, audio };
+        let stable = format!("{:?}|{}|{:?}|{:?}", plan.video, plan.segment_ms, plan.audio.as_ref().and_then(|a| a.index), plan.fps);
+        Some((setting, stable))
+    }
+
+    fn total(&self) -> i64 {
+        self.rate + self.audio.flatten().unwrap_or(0)
+    }
+
+    fn video(&self) -> Value {
+        json!({ "maxrate": self.rate, "bufsize": self.rate * 2, "width": self.size.0, "height": self.size.1 })
+    }
+
+    /// The command that turns `from` into this setting at segment `n`, and the number of its answers.
+    fn command(&self, from: &Setting, n: i64) -> (String, usize) {
+        let mut command = json!({ "from": n, "video": self.video() });
+        // The size opens a new encoder: named only when it changes.
+        if self.size == from.size {
+            command["video"] = json!({ "maxrate": self.rate, "bufsize": self.rate * 2 });
+        }
+        let answers = match (&self.audio, self.audio == from.audio) {
+            (Some(audio), false) => {
+                command["audio"] = audio.map_or(json!({ "copy": true }), |rate| json!({ "bitrate": rate }));
+                2
+            }
+            _ => 1,
+        };
+        (command.to_string(), answers)
+    }
+}
+
+/// A stream for the encoder: what `job` gets as ffmpeg's arguments.
+pub struct Spec {
+    pub program: String,
+    pub libraries: PathBuf,
+    pub item: Uuid,
+    pub file: PathBuf,
+    pub setting: Setting,
+    pub stable: String,
+    /// Where the segments of this setting are cached.
+    pub dir: String,
+    /// The film's time segment `n` starts at.
+    pub start: f64,
+    pub length: f64,
+    pub burst: f64,
+    pub read_rate: f64,
+    pub plan: Plan,
+}
+
+impl Spec {
+    fn job(&self, n: i64, out: &Path) -> Value {
+        let (preset, crf) = self.plan.video.quality();
+        let audio = self.plan.audio.as_ref().map(|track| match self.setting.audio.flatten() {
+            None => json!({ "stream": track.index, "copy": true }),
+            Some(rate) => json!({ "stream": track.index, "codec": track.codec, "bitrate": rate }),
+        });
+        let mut job = json!({
+            "input": self.file, "start": self.start, "segment_length": self.length, "first_segment": n, "output_dir": out,
+            "filter": self.plan.video.chain("{w}", "{h}", false), "width": self.setting.size.0, "height": self.setting.size.1,
+            "video": { "preset": preset, "crf": crf, "maxrate": self.setting.rate, "bufsize": self.setting.rate * 2, "x264opts": super::hardware::X264_HLS },
+            "read_rate": self.read_rate, "read_burst": self.burst,
+        });
+        if let Some(audio) = audio {
+            job["audio"] = audio;
+        }
+        job
+    }
+}
+
+/// A command sent and not answered yet.
+struct Sent {
+    dir: String,
+    setting: Setting,
+    answers: usize,
+    from: i64,
+}
+
+#[derive(Default)]
+struct State {
+    /// The settings in effect, each from its segment on, with the cache folder of its segments.
+    timeline: Vec<(i64, String, Setting)>,
+    sent: VecDeque<Sent>,
+    /// Set once the process ended or refused a command: why.
+    ended: Option<String>,
+}
+
+struct Run {
+    stable: String,
+    owner: Owner,
+    item: Uuid,
+    start: i64,
+    length: f64,
+    dir: PathBuf,
+    pid: Option<Pid>,
+    stdin: tokio::sync::Mutex<ChildStdin>,
+    state: Mutex<State>,
+    written: AtomicI64,
+    asked: AtomicI64,
+    touched: Mutex<Instant>,
+    paused: AtomicBool,
+}
+
+static RUNS: LazyLock<Mutex<HashMap<String, Arc<Run>>>> = LazyLock::new(Default::default);
+static DECIDING: LazyLock<super::turn::Turns> = LazyLock::new(Default::default);
+/// The items the encoder refused, failed on or made too slowly, until the server restarts: ffmpeg makes them.
+static REFUSED: LazyLock<Mutex<HashSet<Uuid>>> = LazyLock::new(Default::default);
+
+impl Run {
+    /// The last whole segment: the encoder names one once it is whole.
+    fn written(&self) -> i64 {
+        let mut n = self.written.load(Relaxed);
+        while self.dir.join(format!("{}.ts", n + 1)).exists() {
+            n += 1;
+        }
+        self.written.store(n, Relaxed);
+        n
+    }
+
+    fn signal(&self, signal: Signal) {
+        if let Some(pid) = self.pid.filter(|_| self.state.lock().unwrap().ended.is_none()) {
+            let _ = kill_process(pid, signal);
+        }
+    }
+
+    fn pause(&self, paused: bool) {
+        if self.paused.swap(paused, Relaxed) != paused {
+            self.signal(if paused { Signal::STOP } else { Signal::CONT });
+        }
+    }
+
+    fn end(&self, why: &str) {
+        self.signal(Signal::KILL);
+        self.state.lock().unwrap().ended.get_or_insert(why.to_owned());
+    }
+
+    /// The setting segment `n` has, once every command sent is answered.
+    fn at(&self, n: i64) -> Option<(String, Setting)> {
+        let state = self.state.lock().unwrap();
+        state.timeline.iter().rev().find(|(from, ..)| *from <= n).map(|(_, dir, setting)| (dir.clone(), setting.clone()))
+    }
+
+    fn ended(&self) -> Option<String> {
+        self.state.lock().unwrap().ended.clone()
+    }
+
+    /// Asks for `setting` from segment `n` on, and waits for the segment it really starts at. False when it was refused.
+    async fn change(&self, n: i64, setting: &Setting, dir: &str) -> bool {
+        let line = {
+            let mut state = self.state.lock().unwrap();
+            let last = state.sent.back().map(|s| s.setting.clone()).or_else(|| state.timeline.last().map(|t| t.2.clone()));
+            let Some(last) = last.filter(|last| last != setting) else { return state.ended.is_none() };
+            let (line, answers) = setting.command(&last, n);
+            state.sent.push_back(Sent { dir: dir.to_owned(), setting: setting.clone(), answers, from: n });
+            line + "\n"
+        };
+        if self.stdin.lock().await.write_all(line.as_bytes()).await.is_err() {
+            return false;
+        }
+        let since = Instant::now();
+        while since.elapsed() < ANSWER {
+            let (ended, answered) = {
+                let state = self.state.lock().unwrap();
+                (state.ended.is_some(), state.sent.is_empty())
+            };
+            if ended || answered {
+                return !ended;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        false
+    }
+
+    /// An answer line of the encoder: the segment a command applies from, or why it does not.
+    fn answer(&self, line: &str) {
+        let Ok(value) = serde_json::from_str::<Value>(line) else { return };
+        let Some(ok) = value["ok"].as_bool() else { return };
+        let mut state = self.state.lock().unwrap();
+        let state = &mut *state;
+        let Some(sent) = state.sent.front_mut() else { return };
+        if !ok {
+            state.ended.get_or_insert(format!("command refused: {}", value["error"]));
+            return;
+        }
+        sent.from = sent.from.max(value["applies_from"].as_i64().unwrap_or(sent.from));
+        sent.answers -= 1;
+        if sent.answers == 0
+            && let Some(done) = state.sent.pop_front()
+        {
+            // A later command for the same segment replaces the earlier one.
+            state.timeline.retain(|(from, ..)| *from < done.from);
+            state.timeline.push((done.from, done.dir, done.setting));
+        }
+    }
+}
+
+fn player(owner: &Owner) -> String {
+    owner.session.as_deref().or(owner.device.as_deref()).unwrap_or_default().to_owned()
+}
+
+/// Whether the encoder may make the item: it has not failed on it.
+pub fn takes(item: Uuid) -> bool {
+    !REFUSED.lock().unwrap().contains(&item)
+}
+
+/// Whether the run of the player still has segments of an earlier setting to serve from segment `n` on: the rate decided
+/// last has not been tried on the link yet.
+pub fn settling(owner: &Owner, n: i64) -> bool {
+    let run = RUNS.lock().unwrap().get(&player(owner)).cloned();
+    run.is_some_and(|run| {
+        let state = run.state.lock().unwrap();
+        state.ended.is_none() && state.timeline.last().is_some_and(|(from, ..)| *from > n)
+    })
+}
+
+/// Segment `n` and the cache folder it belongs to, from the player's run or a new one. None: ffmpeg makes it.
+pub async fn segment(root: &Path, owner: Owner, spec: Spec, n: i64) -> laravel::Result<Option<(Vec<u8>, String)>> {
+    let player = player(&owner);
+    let deciding = super::turn::turn(&DECIDING, player.clone()).await;
+    let gap = (24.0 / spec.length).floor().max(1.0) as i64;
+    let current = RUNS.lock().unwrap().get(&player).cloned();
+    let mut kept = None;
+    if let Some(run) = current.filter(|run| run.stable == spec.stable && run.item == spec.item && run.ended().is_none() && n >= run.start && n - run.written() <= gap) {
+        *run.touched.lock().unwrap() = Instant::now();
+        run.asked.store(n, Relaxed);
+        run.pause(false);
+        if !run.change(n, &spec.setting, &spec.dir).await {
+            return Ok(refuse(&run, &player));
+        }
+        // Made heavier than the link takes now: this segment is made again, by a run that starts at it.
+        if run.at(n).is_some_and(|(_, setting)| setting.total() <= spec.setting.total()) {
+            kept = Some(run);
+        }
+    }
+    let run = match kept {
+        Some(run) => run,
+        None => match start(root, owner, &spec, n, &player).await {
+            Ok(run) => run,
+            Err(error) => {
+                tracing::warn!(%error, "live encoder not started");
+                REFUSED.lock().unwrap().insert(spec.item);
+                return Ok(None);
+            }
+        },
+    };
+    drop(deciding);
+    let (path, since) = (run.dir.join(format!("{n}.ts")), Instant::now());
+    loop {
+        if let Ok(bytes) = tokio::fs::read(&path).await {
+            let dir = run.at(n).map_or(spec.dir, |(dir, _)| dir);
+            return Ok(Some((bytes, dir)));
+        }
+        // Stopped by a seek or by the player leaving: nothing failed.
+        if !RUNS.lock().unwrap().get(&player).is_some_and(|now| Arc::ptr_eq(now, &run)) {
+            return Err(laravel::abort(503));
+        }
+        if run.ended().is_some() || since.elapsed() > WAIT {
+            return Ok(refuse(&run, &player));
+        }
+        *run.touched.lock().unwrap() = Instant::now();
+        tokio::time::sleep(Duration::from_millis(30)).await;
+    }
+}
+
+/// The run failed: its item is left to ffmpeg, which starts at the segment asked.
+fn refuse(run: &Arc<Run>, player: &str) -> Option<(Vec<u8>, String)> {
+    run.end("no answer in time");
+    tracing::warn!(item = %run.item, why = run.ended(), "live encoder failed: ffmpeg takes over");
+    REFUSED.lock().unwrap().insert(run.item);
+    forget(player, run);
+    None
+}
+
+async fn start(root: &Path, owner: Owner, spec: &Spec, n: i64, player: &str) -> laravel::Result<Arc<Run>> {
+    let dir = root.join(laravel::str::uuid().simple().to_string());
+    tokio::fs::create_dir_all(&dir).await?;
+    let mut child = Command::new(&spec.program)
+        .arg(spec.job(n, &dir).to_string())
+        .env("LD_LIBRARY_PATH", &spec.libraries)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()?;
+    let pipes = child.stdin.take().zip(child.stdout.take()).zip(child.stderr.take());
+    let ((stdin, stdout), stderr) = pipes.ok_or_else(|| laravel::Error::msg("live encoder without pipes"))?;
+    let run = Arc::new(Run {
+        stable: spec.stable.clone(),
+        owner: owner.clone(),
+        item: spec.item,
+        start: n,
+        length: spec.length,
+        dir,
+        pid: child.id().and_then(|id| Pid::from_raw(id as i32)),
+        stdin: tokio::sync::Mutex::new(stdin),
+        state: Mutex::new(State { timeline: vec![(n, spec.dir.clone(), spec.setting.clone())], ..Default::default() }),
+        written: AtomicI64::new(n - 1),
+        asked: AtomicI64::new(n),
+        touched: Mutex::new(Instant::now()),
+        paused: AtomicBool::new(false),
+    });
+    let stale = RUNS.lock().unwrap().insert(player.to_owned(), run.clone());
+    tracing::info!(segment = n, running = stale.is_some(), "live encoder started for a stream");
+    if let Some(stale) = stale {
+        stale.end("replaced");
+    }
+    // One encoding per playback session: an ffmpeg run of it ends too.
+    laravel::task::spawn(async move { super::job::stop_commands(&owner).await });
+    let answers = run.clone();
+    laravel::task::spawn(async move {
+        let mut lines = BufReader::new(stdout).lines();
+        while let Ok(Some(line)) = lines.next_line().await {
+            answers.answer(&line);
+        }
+    });
+    laravel::task::spawn(watch(player.to_owned(), run.clone(), child, stderr));
+    Ok(run)
+}
+
+/// Follows a run to its end: its last error line, its pauses, and the minute without a request that stops it.
+async fn watch(player: String, run: Arc<Run>, mut child: Child, stderr: tokio::process::ChildStderr) {
+    let last = Arc::new(Mutex::new(String::new()));
+    let kept = last.clone();
+    laravel::task::spawn(async move {
+        let mut lines = BufReader::new(stderr).lines();
+        while let Ok(Some(line)) = lines.next_line().await {
+            if line.starts_with("larafin-encoder:") {
+                *kept.lock().unwrap() = line;
+            }
+        }
+    });
+    let (mut since, mut from) = (Instant::now(), run.start - 1);
+    loop {
+        tokio::select! {
+            status = child.wait() => {
+                if !status.is_ok_and(|s| s.success()) {
+                    tokio::time::sleep(Duration::from_millis(50)).await;
+                    let why = last.lock().unwrap().clone();
+                    run.state.lock().unwrap().ended.get_or_insert(why);
+                }
+                break;
+            }
+            () = tokio::time::sleep(Duration::from_millis(500)) => {}
+        }
+        if run.touched.lock().unwrap().elapsed() > IDLE {
+            run.end("idle");
+        }
+        let (written, asked) = (run.written(), run.asked.load(Relaxed));
+        let ahead = (written - asked) as f64 * run.length;
+        run.pause(ahead >= AHEAD.max(2.0 * run.length));
+        // Under real time while the player waits for it: ffmpeg's streams can be lightened, this one's cannot.
+        if run.paused.load(Relaxed) || ahead > 0.0 {
+            (since, from) = (Instant::now(), written);
+        } else if since.elapsed() > SLOW {
+            if ((written - from) as f64 * run.length) < since.elapsed().as_secs_f64() {
+                run.end("slower than real time");
+            }
+            (since, from) = (Instant::now(), written);
+        }
+    }
+    // A finished run keeps its last segments for the player; another one, or a stop, drops them.
+    while run.ended().is_none() && run.touched.lock().unwrap().elapsed() < IDLE {
+        tokio::time::sleep(Duration::from_secs(1)).await;
+    }
+    if run.ended().is_none_or(|why| why == "idle" || why == "stopped" || why == "replaced") {
+        forget(&player, &run);
+    }
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    drop(tokio::fs::remove_dir_all(&run.dir).await);
+}
+
+/// Drops `run` unless a newer one of the player took its place.
+fn forget(player: &str, run: &Arc<Run>) {
+    let mut runs = RUNS.lock().unwrap();
+    if runs.get(player).is_some_and(|now| Arc::ptr_eq(now, run)) {
+        runs.remove(player);
+    }
+}
+
+fn held(owner: &Owner) -> Vec<(String, Arc<Run>)> {
+    RUNS.lock().unwrap().iter().filter(|(_, run)| owner.holds(&run.owner)).map(|(k, run)| (k.clone(), run.clone())).collect()
+}
+
+/// Ends the runs of `owner`.
+pub fn stop(owner: &Owner) {
+    for (player, run) in held(owner) {
+        run.end("stopped");
+        forget(&player, &run);
+    }
+}
+
+/// Whether a run of the play session is going.
+pub fn active(session: &str) -> bool {
+    !held(&Owner { device: None, session: Some(session.to_owned()) }).is_empty()
+}
+
+/// A ping or a report of `session` keeps its run going.
+pub fn touch(session: &str) {
+    for (_, run) in held(&Owner { device: None, session: Some(session.to_owned()) }) {
+        *run.touched.lock().unwrap() = Instant::now();
+    }
+}

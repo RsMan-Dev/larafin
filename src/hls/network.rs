@@ -312,9 +312,13 @@ fn video_rate_at(device: &str, cap: i64, size: (i64, i64), settle: bool) -> i64 
     rate
 }
 
+/// The reserve, seconds, over which a decision waits for the last one to be served.
+const SETTLING_RESERVE: f64 = 20.0;
+
 /// Segment `n` is asked from the device: its throughput is sampled and its rung decided under `ceiling` bits per second
 /// (`abr::decide`), starting from the stall cap when none is held; the stream's measured rate follows the rung.
-pub fn asked(device: &str, n: i64, ceiling: i64, restart: bool, width: &dyn Fn(i64) -> Option<i64>) {
+/// `settling`: the rate decided last is not served yet, so nothing is decided while the player's reserve is safe.
+pub fn asked(device: &str, n: i64, ceiling: i64, restart: bool, settling: bool, width: &dyn Fn(i64) -> Option<i64>) {
     let device = &key(device);
     let now = Instant::now();
     if let Some(bps) = abr::asked(device, now, n, segment_length(device, n)) {
@@ -327,6 +331,9 @@ pub fn asked(device: &str, n: i64, ceiling: i64, restart: bool, width: &dyn Fn(i
         }) {
             tracing::warn!(%error, device, "adaptive bitrate: the sample was not recorded");
         }
+    }
+    if settling && abr::held(device).is_some_and(|reserve| reserve >= SETTLING_RESERVE) {
+        return;
     }
     let switch = if restart { abr::COPY_RESTART_S } else { abr::RESTART_S };
     let before = abr::limit(device);

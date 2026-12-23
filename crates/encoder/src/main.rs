@@ -180,11 +180,10 @@ fn secs(ts: Option<i64>, tb: Rational) -> Option<f64> {
     ts.map(|t| t as f64 * f64::from(tb))
 }
 
-/// Where a change of audio mode applies: a copy starts at the segment's first sample, an encode on the grid.
-/// Sides of the picture: even, from 2 to 4096.
+/// The box the picture fits in: the filter makes its sides even.
 fn check_size(w: i64, h: i64) -> Result<(), String> {
-    if !(2..=4096).contains(&w) || !(2..=4096).contains(&h) || w % 2 != 0 || h % 2 != 0 {
-        return Err(format!("size {w}x{h}: each side is even, from 2 to 4096"));
+    if !(2..=4096).contains(&w) || !(2..=4096).contains(&h) {
+        return Err(format!("size {w}x{h}: each side is from 2 to 4096"));
     }
     Ok(())
 }
@@ -206,7 +205,7 @@ impl Run {
         let vstream = ictx.streams().best(media::Type::Video).ok_or("no video stream")?;
         let (vidx, tb_v, fps) = (vstream.index(), vstream.time_base(), vstream.avg_frame_rate());
         let vparams = vstream.parameters();
-        video::check_reorder(&job.video, job.width, job.height, fps)?;
+        video::check_reorder(&job.video, job.width & !1, job.height & !1, fps)?;
         let length = job.segment_length;
         let from = job.first_segment;
         let file_start = file_start_of(&ictx);

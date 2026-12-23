@@ -33,7 +33,7 @@ pub struct Owner {
 
 impl Owner {
     /// Jellyfin's match, ignoring case: the play session when one is named, else the device.
-    fn holds(&self, job: &Owner) -> bool {
+    pub(super) fn holds(&self, job: &Owner) -> bool {
         let same = |a: &Option<String>, b: &Option<String>| matches!((a, b), (Some(a), Some(b)) if a.eq_ignore_ascii_case(b));
         match &self.session {
             Some(_) => same(&job.session, &self.session),
@@ -65,6 +65,8 @@ pub enum Made {
     Stopped,
     /// Its run was stopped for a lighter level: ask again, the level is in the cache.
     Relevel,
+    /// A segment of the encoder without restarts, and the cache folder of the setting it was made with.
+    Stored(Vec<u8>, String),
 }
 
 struct Job {
@@ -409,6 +411,12 @@ fn forget(key: &str, job: &Arc<Job>) {
 
 /// `DELETE /Videos/ActiveEncodings`, and a playback stopped: ends the runs of `owner`.
 pub async fn stop(owner: &Owner) {
+    super::live::stop(owner);
+    stop_commands(owner).await;
+}
+
+/// Ends the ffmpeg runs of `owner`.
+pub(super) async fn stop_commands(owner: &Owner) {
     let held: Vec<(String, Arc<Job>)> = JOBS
         .lock()
         .unwrap()
@@ -424,11 +432,12 @@ pub async fn stop(owner: &Owner) {
 
 /// Whether a run of the play session is going (`GetTranscodingJob`).
 pub fn active(session: &str) -> bool {
-    JOBS.lock().unwrap().values().any(|job| job.owner.session.as_deref() == Some(session))
+    super::live::active(session) || JOBS.lock().unwrap().values().any(|job| job.owner.session.as_deref() == Some(session))
 }
 
 /// `PingTranscodingJob`: a ping or a progress report of `session` keeps its runs going.
 pub fn touch(session: &str) {
+    super::live::touch(session);
     for job in JOBS.lock().unwrap().values() {
         if job.owner.session.as_deref() == Some(session) {
             job.touch();

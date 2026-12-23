@@ -24,6 +24,7 @@ mod master;
 pub mod network;
 mod segment;
 mod speed;
+mod live;
 mod subtitles;
 pub mod timing;
 mod translate;

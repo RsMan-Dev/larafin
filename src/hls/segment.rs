@@ -16,7 +16,7 @@ use super::job::{self, Made};
 use super::timing::Timing;
 use super::turn::{Turn, turn};
 use super::{
-    CACHED_SEGMENT_LIMIT, Cut, HARDWARE_FAILED, MAKING, Output, Plan, args, ceiling, cuts, hardware, network, plan, planned,
+    CACHED_SEGMENT_LIMIT, Cut, HARDWARE_FAILED, MAKING, Output, Plan, args, ceiling, cuts, hardware, live, network, plan, planned,
     runtime_of, speed, stamp, uncapped, width_at,
 };
 use crate::config::transcoding::Transcoding;
@@ -48,7 +48,8 @@ pub async fn segment(
     if let (Some(device), Some(top)) = (device, ceiling(item, output, &base)) {
         let width = |rate: i64| width_at(output, rate - base.audio_param);
         // A switch restarts the stream unless the plan's segments take the cap in place (`in_place`).
-        network::asked(device, n, top, !super::in_place(item, &base), &width);
+        let owner = job::Owner { device: Some(device.to_owned()), session: output.play_session_id.clone() };
+        network::asked(device, n, top, !super::in_place(item, &base), live::settling(&owner, n), &width);
     }
     let mut plan = plan(item, output, &options);
     // The client's stored profile is read as a stream starts (once per stream: `client::load` keeps the memory copy).
@@ -150,6 +151,11 @@ pub async fn segment(
         }
         let bytes = match made {
             Made::Segment(bytes) => bytes,
+            // Made ahead with an earlier setting: cached as what it is.
+            Made::Stored(bytes, stored) => {
+                dir = stored;
+                bytes
+            }
             Made::Failed(error) => return Err(laravel::Error::msg(error)),
             Made::Stopped | Made::Relevel => return Err(laravel::abort(503)),
         };
@@ -163,7 +169,7 @@ pub async fn segment(
     // a request for it joins the running run (`job::segment`) instead of starting one at segment 0.
     let made = transcode(transcoding, &dir, item, &plan, &speed_key, &cuts, n, output, timing).await?;
     let bytes = match made {
-        Made::Segment(bytes) => bytes,
+        Made::Segment(bytes) | Made::Stored(bytes, _) => bytes,
         Made::Failed(error) => return Err(laravel::Error::msg(error)),
         Made::Stopped | Made::Relevel => return Err(laravel::abort(503)),
     };
@@ -375,6 +381,29 @@ async fn transcode(
         Some(temp) => Path::new(temp).join("hls"),
         None => Path::new(&transcoding.transcode_dir).to_path_buf(),
     };
+    let setting = live::Setting::of(plan).filter(|_| n >= 0 && output.device_id.is_some() && !transcoding.live_encoder.is_empty() && live::takes(item.id));
+    if let (Some((setting, stable)), Some(cut)) = (setting, usize::try_from(n).ok().and_then(|n| cuts.get(n))) {
+        let reserve = output.device_id.as_deref().and_then(network::reserve);
+        let spec = live::Spec {
+            program: transcoding.live_encoder.clone(),
+            // The libraries of the ffmpeg in use, beside it.
+            libraries: Path::new(&transcoding.ffmpeg).with_file_name("lib"),
+            item: item.id,
+            file: file.clone(),
+            setting,
+            stable,
+            dir: dir.to_owned(),
+            start: cut.start,
+            length,
+            burst: burst(length, reserve),
+            read_rate: READ_RATE,
+            plan: plan.clone(),
+        };
+        if let Some((bytes, dir)) = live::segment(&root, owner.clone(), spec, n).await? {
+            timing.mark("live");
+            return Ok(Made::Stored(bytes, dir));
+        }
+    }
     job::segment(
         &root,
         dir,

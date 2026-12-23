@@ -32,6 +32,14 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     cargo build --profile $PROFILE --locked && cp target/$PROFILE/larafin /usr/local/bin/larafin
 
 # The extensions shipped with larafin, built to WebAssembly; the server installs them on start.
+# The encoder without restarts links the FFmpeg libraries: built on Debian's 7.1 headers, run on jellyfin-ffmpeg's.
+FROM rust:1-trixie AS encoder
+RUN apt-get update && apt-get install -y --no-install-recommends clang libclang-dev pkg-config libavcodec-dev libavformat-dev \
+    libavfilter-dev libavdevice-dev libswscale-dev libswresample-dev libavutil-dev
+WORKDIR /src
+COPY crates/encoder .
+RUN --mount=type=cache,target=/usr/local/cargo/registry cargo build --release --locked
+
 FROM rust:1-trixie AS extensions
 ENV CARGO_TARGET_DIR=/src/extensions/target
 WORKDIR /src
@@ -60,6 +68,7 @@ COPY --from=ytdlp /yt-dlp /opt/yt-dlp
 RUN ln -s /opt/yt-dlp/yt-dlp /usr/local/bin/yt-dlp
 WORKDIR /app
 COPY --from=back /usr/local/bin/larafin /usr/local/bin/larafin
+COPY --from=encoder /src/target/release/larafin-encoder /usr/local/bin/larafin-encoder
 COPY --from=front /src/public public
 COPY resources/views resources/views
 COPY --from=extensions /src/storage/extensions resources/extensions
@@ -68,7 +77,7 @@ COPY --from=extensions /src/storage/extensions resources/extensions
 # MALLOC_CONF: 8 jemalloc arenas returning freed pages after 1 s cut the peak memory under load by about 40 %, at the same throughput.
 ENV APP_ENV=production APP_DEBUG=false SERVER_PORT=8096 SESSION_LIFETIME=43200 \
     MALLOC_CONF=narenas:8,dirty_decay_ms:1000,muzzy_decay_ms:0 \
-    FFMPEG=/usr/lib/jellyfin-ffmpeg/ffmpeg FFPROBE=/usr/lib/jellyfin-ffmpeg/ffprobe \
+    LARAFIN_ENCODER=/usr/local/bin/larafin-encoder FFMPEG=/usr/lib/jellyfin-ffmpeg/ffmpeg FFPROBE=/usr/lib/jellyfin-ffmpeg/ffprobe \
     MEDIA_ROOT=/media JELLYFIN_CONFIG_DIR=/jellyfin-config LOG_CHANNEL=daily,stderr
 VOLUME /app/storage
 EXPOSE 8096

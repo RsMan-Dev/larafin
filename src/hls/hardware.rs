@@ -123,6 +123,9 @@ pub enum Tonemap {
     Zscale,
 }
 
+/// Jellyfin's fast motion search for HLS.
+pub const X264_HLS: &str = "subme=0:me_range=16:rc_lookahead=10:me=hex:open_gop=0";
+
 /// The encoding of the video track; its `Debug` form is part of the segments' cache key.
 #[derive(Debug, Clone)]
 pub struct Video {
@@ -163,6 +166,21 @@ impl Video {
     }
 
     /// Jellyfin's `GetNumberOfThreads`: the configured count, within the cores; 0 leaves it to ffmpeg.
+    /// Whether the encoder without restarts makes this video: libx264 on a chain of one input, at its full quality.
+    pub fn live(&self) -> bool {
+        self.encoder == "libx264"
+            && matches!(self.tonemap, Tonemap::None | Tonemap::Tonemapx | Tonemap::Zscale)
+            && !(self.cuda_frames || self.dovi || self.deinterlace || self.fast_scale || self.skip_loop_filter)
+            && self.quality().0 != "ultrafast"
+    }
+
+    /// libx264's preset and constant rate factor, as `output` writes them.
+    pub fn quality(&self) -> (String, f64) {
+        let args = self.output(None);
+        let after = |name: &str| args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).cloned();
+        (after("-preset").unwrap_or_else(|| "veryfast".to_owned()), after("-crf").and_then(|c| c.parse().ok()).unwrap_or(23.0))
+    }
+
     pub fn threads(&self) -> i64 {
         let cores = std::thread::available_parallelism().map_or(1, |n| n.get() as i64);
         match self.options.encoding_thread_count {
@@ -205,7 +223,7 @@ impl Video {
         if e == "libx264" {
             args.extend(["-sc_threshold:v:0", "0"].map(str::to_owned));
             // Jellyfin's fast motion search for HLS: the encoder keeps up with playback on a 4K source.
-            args.extend(["-x264opts:0", "subme=0:me_range=16:rc_lookahead=10:me=hex:open_gop=0"].map(str::to_owned));
+            args.extend(["-x264opts:0", X264_HLS].map(str::to_owned));
         }
         if e == "libx265" {
             args.extend(["-x265-params:0", "no-scenecut=1:no-open-gop=1:no-info=1"].map(str::to_owned));

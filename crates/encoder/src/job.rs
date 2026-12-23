@@ -75,8 +75,8 @@ pub fn read(argv_job: Option<String>, first_line: impl FnOnce() -> String) -> Re
 /// Refuses at once what this program does not make: the server then runs the ffmpeg command for the whole playback.
 pub fn check(job: &Job) -> Result<(), String> {
     for (w, h) in [(job.width, job.height)] {
-        if !(2..=4096).contains(&w) || !(2..=4096).contains(&h) || w % 2 != 0 || h % 2 != 0 {
-            return Err(format!("size {w}x{h}: each side is even, from 2 to 4096"));
+        if !(2..=4096).contains(&w) || !(2..=4096).contains(&h) {
+            return Err(format!("size {w}x{h}: each side is from 2 to 4096"));
         }
     }
     if job.video.maxrate <= 0 || job.video.bufsize <= 0 {
