@@ -35,6 +35,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # Some tests make clips and fingerprint them with the real ffmpeg.
+      - run: sudo apt-get update -q && sudo apt-get install -yq ffmpeg
       - run: cargo clippy --all-targets --locked -- -D warnings
       # Tests load the bundled extensions from storage/extensions.
       - run: sh extensions/build.sh --locked
