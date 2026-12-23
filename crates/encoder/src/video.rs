@@ -72,7 +72,9 @@ impl Pipe {
         // Decoder threads chosen by the library, as the CLI's default; a single thread decodes 4K HEVC too slowly.
         let mut ctx = Context::from_parameters(params).map_err(|e| format!("decoder: {e}"))?;
         ctx.set_threading(ff::codec::threading::Config { kind: ff::codec::threading::Type::Frame, count: 0 });
-        let dec = ctx.decoder().video().map_err(|e| format!("decoder: {e}"))?;
+        let mut dec = ctx.decoder().video().map_err(|e| format!("decoder: {e}"))?;
+        // The frames no other is made from skip the loop filter: no error spreads, and the loss is not measurable once scaled.
+        dec.skip_loop_filter(ff::codec::discard::Discard::NonReference);
         let (packets, taken) = sync_channel(PACKETS_AHEAD);
         let (made, frames) = sync_channel(FRAMES_AHEAD);
         std::thread::spawn(move || decode_all(dec, &taken, &made));

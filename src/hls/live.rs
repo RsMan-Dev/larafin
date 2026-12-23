@@ -198,6 +198,14 @@ impl Run {
         }
     }
 
+    /// Runs while less than `AHEAD` is made past segment `n`, or a command waits for its answer; paused otherwise. Woken at
+    /// each request, a light picture gained more film than the player played: minutes of an old rate stood before the next.
+    fn pace(&self, n: i64) {
+        let ahead = (self.written() - n) as f64 * self.length;
+        let answering = !self.state.lock().unwrap().sent.is_empty();
+        self.pause(!answering && ahead >= AHEAD.max(2.0 * self.length));
+    }
+
     fn end(&self, why: &str) {
         self.signal(Signal::KILL);
         self.state.lock().unwrap().ended.get_or_insert(why.to_owned());
@@ -229,6 +237,8 @@ impl Run {
             state.sent.push_back(Sent { dir: dir.to_owned(), setting: setting.clone(), answers, from: n });
             line + "\n"
         };
+        // A paused encoder answers nothing.
+        self.pause(false);
         if self.stdin.lock().await.write_all(line.as_bytes()).await.is_err() {
             return false;
         }
@@ -298,7 +308,7 @@ pub async fn segment(root: &Path, owner: Owner, spec: Spec, n: i64) -> laravel::
     if let Some(run) = current.filter(|run| run.stable == spec.stable && run.item == spec.item && run.ended().is_none() && n >= run.start && n - run.written() <= gap) {
         *run.touched.lock().unwrap() = Instant::now();
         run.asked.store(n, Relaxed);
-        run.pause(false);
+        run.pace(n);
         if !run.change(n, &spec.setting, &spec.dir).await {
             return Ok(refuse(&run, &player));
         }
@@ -423,7 +433,7 @@ async fn watch(player: String, run: Arc<Run>, mut child: Child, stderr: tokio::p
         }
         let (written, asked) = (run.written(), run.asked.load(Relaxed));
         let ahead = (written - asked) as f64 * run.length;
-        run.pause(ahead >= AHEAD.max(2.0 * run.length));
+        run.pace(asked);
         // Under real time while the player waits for it: ffmpeg's streams can be lightened, this one's cannot.
         if run.paused.load(Relaxed) || ahead > 0.0 {
             (since, from) = (Instant::now(), written);
