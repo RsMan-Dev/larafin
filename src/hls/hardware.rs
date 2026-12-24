@@ -350,6 +350,9 @@ impl Video {
         let mut args: Vec<String> = args.split_whitespace().map(str::to_owned).collect();
         if self.skip_loop_filter && !self.cuda_frames {
             args.extend(["-skip_loop_filter", "all"].map(str::to_owned));
+        } else if !self.hardware() {
+            // The frames no other is made from, as in the live encoder: less work, and no loss that can be seen once scaled.
+            args.extend(["-skip_loop_filter", "noref"].map(str::to_owned));
         }
         args
     }
