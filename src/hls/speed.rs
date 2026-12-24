@@ -162,7 +162,7 @@ impl Rate {
             self.first.filter(|&(c, _)| clock - c >= SAMPLE)?
         };
         let elapsed = clock - from_clock;
-        (elapsed > 0.0).then(|| (media - from_media) / elapsed)
+        (elapsed > 0.0).then_some((media - from_media) / elapsed)
     }
 }
 

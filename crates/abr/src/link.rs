@@ -220,7 +220,7 @@ impl Link {
             fb += bytes;
             ft += (receive - latency).max(receive * 0.1);
         }
-        let fast = (ft > 0.0).then(|| fb * 8.0 / ft);
+        let fast = (ft > 0.0).then_some(fb * 8.0 / ft);
         Some(fast.map_or(slow, |f| slow.min(f)))
     }
 
@@ -248,7 +248,7 @@ impl Link {
         let sbt: f64 = pts.iter().map(|p| (p.0 - mb) * (p.1 - mt)).sum();
         let slope = sbt / sbb;
         let latency = mt - slope * mb;
-        (slope > 0.0 && latency >= 0.0).then(|| (8.0 / slope, latency))
+        (slope > 0.0 && latency >= 0.0).then_some((8.0 / slope, latency))
     }
 
     /// The goodput of the last fresh real deliveries, bit/s: their bytes over their receive time, the round trip included, so a
@@ -264,7 +264,7 @@ impl Link {
             receive += t;
             count += 1;
         }
-        (count >= GOODPUT_MIN && receive > 0.0).then(|| bytes * 8.0 / receive)
+        (count >= GOODPUT_MIN && receive > 0.0).then_some(bytes * 8.0 / receive)
     }
 
     /// The throughput, bit/s, for the logs: the last sample's, else the persisted average's.

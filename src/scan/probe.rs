@@ -317,7 +317,7 @@ fn text<T: FromStr>(v: &Option<String>) -> Option<T> {
 fn rate(v: &Option<String>) -> Option<f64> {
     let (num, den) = v.as_deref()?.split_once('/')?;
     let (num, den): (f64, f64) = (num.parse().ok()?, den.parse().ok()?);
-    (den != 0.0).then(|| num / den)
+    (den != 0.0).then_some(num / den)
 }
 
 #[cfg(test)]

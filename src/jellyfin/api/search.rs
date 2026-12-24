@@ -143,16 +143,6 @@ fn collation_key(text: &str) -> String {
         .collect()
 }
 
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn collation_key_orders_as_icu() {
-        let mut names = ["Spider-Man 2", "Spider-Man (2002)", "spider-man : No Way Home", "Víctor", "Victor", "Vic"];
-        names.sort_by_key(|n| super::collation_key(n));
-        assert_eq!(names, ["spider-man : No Way Home", "Spider-Man (2002)", "Spider-Man 2", "Vic", "Víctor", "Victor"]);
-    }
-}
-
 /// One result of `/Items?SearchTerm`: an item, or a person, genre or studio as Jellyfin's item query returns them.
 #[derive(Serialize, schemars::JsonSchema)]
 #[serde(untagged)]
@@ -202,4 +192,14 @@ pub(crate) async fn items(user: &User, query: &ItemQuery, term: &str, shape: Sha
     }).collect();
     let persons = PersonView { server_id: server_id.to_owned(), favorites, user_data, tally: None };
     Ok((view, persons, Page { items, total_record_count, start_index, owner_id: None }))
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn collation_key_orders_as_icu() {
+        let mut names = ["Spider-Man 2", "Spider-Man (2002)", "spider-man : No Way Home", "Víctor", "Victor", "Vic"];
+        names.sort_by_key(|n| super::collation_key(n));
+        assert_eq!(names, ["spider-man : No Way Home", "Spider-Man (2002)", "Spider-Man 2", "Vic", "Víctor", "Victor"]);
+    }
 }
