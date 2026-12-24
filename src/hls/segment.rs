@@ -310,15 +310,21 @@ fn paced(mut args: Vec<std::ffi::OsString>, burst: f64) -> Vec<std::ffi::OsStrin
     args
 }
 
-/// `plan` drawing its embedded SubRip track from the cached extraction: from the film, ffmpeg's filter reads the whole file
-/// before the first picture (40 s for a 4K one). None when nothing changes; an ASS track needs the fonts the film carries.
+/// `plan` drawing its embedded SubRip or ASS track from the cached extraction: from the film, ffmpeg's filter reads the whole
+/// file before the first picture (40 s for a 4K one). None when nothing changes.
 async fn burnt_track(transcoding: &Transcoding, file: &Path, item: &Item, plan: &Plan) -> Option<Plan> {
     let (track, _) = plan.burn.as_ref()?;
-    if track.is_external || !matches!(track.codec.as_deref(), Some("subrip" | "srt")) {
-        return None;
-    }
+    let format = match track.codec.as_deref() {
+        Some("subrip" | "srt") if !track.is_external => "srt",
+        Some("ass" | "ssa") if !track.is_external => "ass",
+        _ => return None,
+    };
     let index = u32::try_from(track.index?).ok()?;
-    let key = super::subtitles::track(&transcoding.ffmpeg, file, item.id, index, &[], "srt")
+    let key = async {
+        let key = super::subtitles::track(&transcoding.ffmpeg, file, item.id, index, &[], format).await?;
+        if format == "ass" { super::subtitles::with_fonts(&transcoding.ffmpeg, file, key).await } else { Ok(key) }
+    };
+    let key = key
         .await
         .inspect_err(|error| tracing::warn!(%error, "burnt subtitles read from the film"))
         .ok()?;

@@ -61,6 +61,8 @@ struct Run {
     initial: Option<Mode>,
     aidx: Option<usize>,
     tb_a: Rational,
+    /// A copied track's first packet and its packets' length, in seconds (`on_grid`).
+    grid: Option<(f64, f64)>,
     seg: Segments,
     /// Last video segment fed to the encoder.
     cur_seg: i64,
@@ -220,7 +222,7 @@ impl Run {
         let vpipe = Pipe::new(vparams, tb_v, fps, job.filter.clone(), job.video.clone(), job.width, job.height)?;
         let mut seg = Segments::new(job.output_dir.clone().into());
         let (mut audio, mut aidx, mut tb_a) = (None, None, tb_v);
-        let mut initial = None;
+        let (mut initial, mut grid) = (None, None);
         if let Some(aj) = job.audio.as_ref() {
             let s = ictx.stream(aj.stream).ok_or("no such audio stream")?;
             let (tb, params) = (s.time_base(), s.parameters());
@@ -247,6 +249,9 @@ impl Run {
             let mode = if aj.copy { Mode::Copy } else { Mode::Encode { bitrate: aj.bitrate.unwrap() } };
             // The mux's audio stream: the source's parameters for a copy, the target codec's otherwise.
             let aparams = if aj.copy { params } else { a.stream_params(&params)? };
+            if let Some(start) = secs(Some(s.start_time()).filter(|&t| t != i64::MIN), tb).filter(|_| a.copy_ok()) {
+                grid = Some((start - file_start, a.frame as f64 / a.rate as f64));
+            }
             seg.set_audio(aparams);
             // Copy and encode both start at the first packet at or after `first_audio`, the ffmpeg command's audio start.
             initial = Some(mode);
@@ -275,6 +280,7 @@ impl Run {
             initial,
             aidx,
             tb_a,
+            grid,
             seg,
             cur_seg: from - 1,
             read_seg: from - 1,
@@ -501,11 +507,13 @@ impl Run {
     /// from the decoded frames. The packet's own position decides which of the two its interval is.
     fn audio_packet(&mut self, pkt: Packet) -> Result<(), String> {
         let Some(t) = secs(pkt.pts().or(pkt.dts()), self.tb_a) else { return Ok(()) };
+        // Which side of a cut the packet is on is judged on the grid; its own time is what is written.
+        let (raw, t) = (t, self.on_grid(t));
         self.audio_at = t;
         let Some(au) = self.audio.as_mut() else { return Ok(()) };
         // The first interval opens at the first packet at or after the job's audio start, copied and encoded alike. The seek
         // lands on the key frame before, seconds earlier: the packets up to there only warm the decoder up.
-        let at = (t * au.rate as f64).round() as i64;
+        let at = (raw * au.rate as f64).round() as i64;
         // One of another codec opens a little before: its frames do not start where the encoder's do.
         let early = if au.copy_ok() { 0.0 } else { AUDIO_EARLY };
         if t >= self.first_audio - early - EPS {
@@ -530,7 +538,9 @@ impl Run {
                 Err(e) => say!("{{\"ok\":false,\"error\":{:?},\"applies_from\":{apply}}}", format!("audio: {e}")),
             }
         }
-        let copy = matches!(au.mode_at(at), Some(Mode::Copy));
+        // A copied stretch starts on the encoder's grid, and the source's packet for it may be rounded to just before: a packet
+        // belongs where all but its first quarter is, or neither would have it.
+        let copy = matches!(au.mode_at(at + au.frame / 4), Some(Mode::Copy));
         // A corrupt packet is logged and replaced by one frame of silence where it sits, so the grid holds. Copied, it passes.
         let frames = match au.decode(Some(&pkt)) {
             Ok(f) => f,
@@ -588,9 +598,15 @@ impl Run {
         self.job.until.is_some_and(|u| t >= u)
     }
 
+    /// The time of a packet of the source's codec, without its rounding: Matroska keeps milliseconds, and an AAC packet lasts
+    /// 21.33 of them. On a cut to a hair, a run copying it and the run before, encoding it, each left it to the other.
+    fn on_grid(&self, t: f64) -> f64 {
+        self.grid.map_or(t, |(start, frame)| start + ((t - start) / frame).round() * frame)
+    }
+
     /// The segment an audio packet at `t` seconds belongs to: its cut's segment, but not past the last one.
     fn audio_segment(&self, t: f64) -> i64 {
-        let s = self.cuts.audio_seg(t);
+        let s = self.cuts.audio_seg(self.on_grid(t));
         self.last_seg.map_or(s, |l| s.min(l))
     }
 

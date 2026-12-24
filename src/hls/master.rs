@@ -70,11 +70,13 @@ fn build(
         let source = query
             .get("MediaSourceId")
             .unwrap_or_else(|| item.id.simple().to_string());
-        // An fMP4 copy run starts its media one second late (`args::copy_run`, 90 kHz clock); an encoded one starts at 0.
+        // An fMP4 copy run starts its media one second late (`args::copy_run`, 90 kHz clock); an encoded one starts at 0. In
+        // MPEG-TS a copy starts at 1.4 s, the muxer's own delay, and an encoded run at 10 s.
         let mpegts = match (plan.fmp4, plan.copy_video) {
             (true, true) => 90_000,
             (true, false) => 0,
-            _ => 900_000,
+            (false, true) => 126_000,
+            (false, false) => 900_000,
         };
         lines.extend(subtitles.iter().map(|s| {
             let index = s.index.unwrap_or_default();

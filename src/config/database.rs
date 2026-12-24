@@ -24,7 +24,9 @@ fn database(env: &Env) -> Database {
             // Without statistics on new indexes the planner picked (kind, premiere_date) and sorted every movie (6400 to 4100 req/s);
             // the optimize SQLite advises at open analyzes only tables whose statistics are missing or stale. No analysis_limit:
             // sampled statistics counted 401 primary items out of 7548 and slowed search and Latest four times.
-            let connection = connection.initialize("PRAGMA journal_mode = WAL").initialize("PRAGMA synchronous = NORMAL");
+            // A write waits 30 s for its turn, not SQLite's usual 5: with the disk busy (a file of 8 GB written beside it) one commit
+            // held the others for 5.7 s, and the reports of a playback were refused.
+            let connection = connection.initialize("PRAGMA busy_timeout = 30000").initialize("PRAGMA journal_mode = WAL").initialize("PRAGMA synchronous = NORMAL");
             database.connections.insert(name, connection.initialize("PRAGMA optimize = 0x10002"));
         }
     }

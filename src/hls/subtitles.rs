@@ -135,6 +135,35 @@ pub async fn track(
     Ok(key)
 }
 
+/// The cache key of the extracted ASS track `key` in a small Matroska file with the fonts `file` carries, which libass reads
+/// there. ffmpeg opens `file` for its header alone (`-t`): the fonts are in it.
+pub(super) async fn with_fonts(ffmpeg: &str, file: &Path, key: String) -> laravel::Result<String> {
+    let cache = storage::disk("local")?;
+    let bundle = format!("{key}.mkv");
+    if cache.exists(&bundle).await? {
+        return Ok(bundle);
+    }
+    let track = crate::models::disk_file("local", &key)?;
+    // A track without a line makes a Matroska file nothing opens, and needs no font.
+    if !tokio::fs::read(&track).await?.windows(9).any(|w| w == b"Dialogue:") {
+        return Ok(key);
+    }
+    let dir = std::env::temp_dir().join(format!("larafin-subtitles-{}", laravel::str::uuid().simple()));
+    tokio::fs::create_dir_all(&dir).await?;
+    let _gone = Gone(dir.clone());
+    let out = dir.join("track.mkv");
+    let mut args: Vec<&OsStr> = vec![ffmpeg.as_ref()];
+    args.extend(["-nostdin", "-v", "error", "-i"].map(OsStr::new));
+    args.push(track.as_os_str());
+    args.extend(["-t", "0.001", "-i"].map(OsStr::new));
+    args.push(file.as_os_str());
+    args.extend(["-map", "0:0", "-map", "1:t?", "-map_chapters", "-1", "-c", "copy"].map(OsStr::new));
+    args.push(out.as_os_str());
+    Process::new(args).timeout(1.minutes()).run().await?.ensure_successful()?;
+    cache.put(&bundle, tokio::fs::read(&out).await?).await?;
+    Ok(bundle)
+}
+
 /// Extracts `wanted` (stream indexes; `required` must pass when given) from `file` into the cache. From the cues when they
 /// can be checked; otherwise, for the asked track only, the whole file is read as before. Logs one line.
 #[allow(clippy::too_many_arguments)]
