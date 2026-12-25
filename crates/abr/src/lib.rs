@@ -12,7 +12,7 @@ mod link;
 
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 pub use ladder::{index_under, rate};
 
@@ -34,13 +34,18 @@ pub const COPY_RESTART_S: f64 = 6.0;
 struct Device {
     link: Link,
     rules: State,
+    /// When the rate was last decided.
+    decided: Option<Instant>,
 }
 
 impl Device {
     fn new() -> Self {
-        Device { link: Link::new(), rules: State::new() }
+        Device { link: Link::new(), rules: State::new(), decided: None }
     }
 }
+
+/// No segment asked for this long: the player was paused. Longer than any player that plays waits between two.
+const PAUSED: Duration = Duration::from_secs(120);
 
 static DEVICES: LazyLock<Mutex<HashMap<String, Device>>> = LazyLock::new(Default::default);
 
@@ -146,7 +151,7 @@ pub fn decide(device: &str, now: Instant, ceiling_bps: i64, cap: Option<i64>, sw
     // The player's max: the fine rung at or under the ceiling, so the rate decided never passes the ceiling.
     let client = rate(index_under(ceiling_bps.max(0))) as f64;
     with(device, |d| {
-        let Device { link, rules } = d;
+        let Device { link, rules, decided } = d;
         let reserve = link.reserve(now);
         // Each real sample counts by its own age. With the buffer full the player is paced: a real sample older than
         // `REAL_BLIND_S` no longer reads the link, and the blind search takes over (it is kept under a low buffer, where the
@@ -157,6 +162,13 @@ pub fn decide(device: &str, now: Instant, ceiling_bps: i64, cap: Option<i64>, sw
         // The start: the persisted average over the margin, else the stall cap, else the client's own ask, as Jellyfin starts
         // it: the segments that follow measure the link.
         let start = link.seed.map(|bps| bps / MARGIN).or(cap.map(|c| c as f64)).unwrap_or(client).clamp(floor, client);
+        // After a pause the rate held tells of the link before it: a fall just before would last for minutes, climbed out of step
+        // by step. The stream starts as a new one would, unless it held more.
+        let paused = decided.replace(now).is_some_and(|at| now.duration_since(at) > PAUSED);
+        if paused && rules.rate.is_some_and(|rate| rate < start) {
+            rules.restart();
+            rules.rate = Some(start);
+        }
         // Past the reserve the player asks again at, what it holds says nothing of the link: a full player lets it run down to there.
         let enough = link.player.again;
         if let Some(enough) = enough {
@@ -203,7 +215,6 @@ pub fn stalled(device: &str, cap: i64) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::Duration;
 
     const MBIT: i64 = 1_000_000;
 
@@ -216,6 +227,25 @@ mod tests {
         decide(device, Instant::now(), 3 * MBIT, None, 0.0);
         assert_eq!(limit(device), Some(rate(index_under(3 * MBIT))), "the limit at the max is the client's top rung");
         end(device);
+    }
+
+    #[test]
+    fn after_a_pause_a_rate_that_had_fallen_starts_again_from_the_links_average() {
+        let device = "test-device-paused";
+        let after = |held: f64, gap: u64| {
+            start(device);
+            seed(device, Some(3e6));
+            let t0 = Instant::now();
+            decide(device, t0, 20 * MBIT, None, 0.0);
+            DEVICES.lock().unwrap().get_mut(device).unwrap().rules.rate = Some(held);
+            decide(device, t0 + Duration::from_secs(gap), 20 * MBIT, None, 0.0);
+            let rate = DEVICES.lock().unwrap().get(device).unwrap().rules.rate.unwrap();
+            end(device);
+            rate
+        };
+        assert!(after(0.4e6, 1800) >= 3e6 / MARGIN * 0.99, "the average, not the fall before the pause");
+        assert!(after(0.4e6, 3) < 1e6, "no pause: the rate climbs as before");
+        assert_eq!(after(6e6, 1800), after(6e6, 3), "a rate above the average is decided as without a pause");
     }
 
     /// The buffer of `d` is served up to `end` seconds (what the reserve counts after a delivery).

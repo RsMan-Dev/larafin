@@ -31,6 +31,7 @@ const ANSWER: Duration = Duration::from_secs(3);
 const SLOW: Duration = Duration::from_secs(15);
 /// A run pauses this far ahead of the segment asked, seconds: short, since a command only reaches what is not made yet.
 const AHEAD: f64 = 6.0;
+const TOO_SLOW: &str = "slower than real time";
 
 /// What a command may change: the picture's box, the video's rate, and the audio, copied (None) or encoded at a rate.
 #[derive(Clone, Debug, PartialEq)]
@@ -45,7 +46,7 @@ pub struct Setting {
 impl Setting {
     /// The setting of `plan` with what never changes in its stream; None when the encoder does not make such a stream.
     pub fn of(plan: &Plan) -> Option<(Self, String)> {
-        let fixed = plan.copy_video || plan.keyed || plan.fmp4 || plan.m2ts || plan.hevc || plan.exact || plan.burn.is_some();
+        let fixed = plan.copy_video || plan.keyed || plan.fmp4 || plan.m2ts || plan.hevc || plan.exact || plan.burn.as_ref().is_some_and(|(track, _)| !super::text(track));
         if fixed || !plan.video.live() || plan.fps.is_none_or(|fps| fps <= 0.0) {
             return None;
         }
@@ -71,7 +72,8 @@ impl Setting {
         let setting = Setting { size: (plan.width?, plan.height?), rate, audio, total: rate + heard };
         // What an encoder of another codec makes is fixed for the run; a copied track's own codec is its own.
         let made = plan.audio.as_ref().filter(|a| matches!(a.codec.as_deref(), Some("opus" | "dts"))).map(|_| (plan.audio_codec, plan.channels));
-        let stable = format!("{:?}|{}|{:?}|{made:?}|{:?}", plan.video, plan.segment_ms, plan.audio.as_ref().and_then(|a| a.index), plan.fps);
+        let burnt = plan.burn.as_ref().map(|(track, rank)| (track.path.as_deref(), rank));
+        let stable = format!("{:?}|{}|{:?}|{made:?}|{:?}|{burnt:?}", plan.video, plan.segment_ms, plan.audio.as_ref().and_then(|a| a.index), plan.fps);
         Some((setting, stable))
     }
 
@@ -118,6 +120,24 @@ pub struct Spec {
 }
 
 impl Spec {
+    /// The picture's chain, its text subtitle drawn last, on the scaled picture.
+    fn filter(&self) -> String {
+        let scaled = self.plan.video.chain("{w}", "{h}", false);
+        // The caller made sure that the subtitle's filter can be written.
+        match self.plan.burn.as_ref().and_then(|(track, rank)| super::args::drawn(&self.file, track, *rank).ok()) {
+            Some(drawn) => format!("{scaled},{drawn}"),
+            None => scaled,
+        }
+    }
+
+    /// An item too heavy above 1080p is made at 1080p at most.
+    fn fit(&mut self) {
+        let (w, h) = &mut self.setting.size;
+        if *w > FULL_HD.0 && SLOWED.lock().unwrap().contains(&self.item) {
+            (*w, *h) = (FULL_HD.0, (*h).min(FULL_HD.1));
+        }
+    }
+
     fn job(&self, n: i64, out: &Path) -> Value {
         let (preset, crf) = self.plan.video.quality();
         let audio = self.plan.audio.as_ref().map(|track| match self.setting.audio.flatten() {
@@ -126,7 +146,7 @@ impl Spec {
         });
         let mut job = json!({
             "input": self.file, "start": self.start, "segment_length": self.length, "first_segment": n, "output_dir": out,
-            "filter": self.plan.video.chain("{w}", "{h}", false), "width": self.setting.size.0, "height": self.setting.size.1,
+            "filter": self.filter(), "width": self.setting.size.0, "height": self.setting.size.1,
             "video": { "preset": preset, "crf": crf, "maxrate": self.setting.rate, "bufsize": self.setting.rate * 2, "x264opts": super::hardware::X264_HLS },
             "read_rate": self.read_rate, "read_burst": self.burst,
         });
@@ -172,6 +192,9 @@ struct Run {
 
 static RUNS: LazyLock<Mutex<HashMap<String, Arc<Run>>>> = LazyLock::new(Default::default);
 static DECIDING: LazyLock<super::turn::Turns> = LazyLock::new(Default::default);
+/// The items made under real time above 1080p, until the server restarts (`Spec::fit`).
+static SLOWED: LazyLock<Mutex<HashSet<Uuid>>> = LazyLock::new(Default::default);
+const FULL_HD: (i64, i64) = (1920, 1080);
 /// The items the encoder refused, failed on or made too slowly, until the server restarts: ffmpeg makes them.
 static REFUSED: LazyLock<Mutex<HashSet<Uuid>>> = LazyLock::new(Default::default);
 
@@ -221,6 +244,11 @@ impl Run {
     async fn payable(&self, n: i64, payable: Option<f64>) -> bool {
         let made = tokio::fs::metadata(self.dir.join(format!("{n}.ts"))).await;
         made.ok().zip(payable).is_some_and(|(file, bits)| (file.len() * 8) as f64 <= bits)
+    }
+
+    /// Whether its last segments are above 1080p.
+    fn large(&self) -> bool {
+        self.state.lock().unwrap().timeline.last().is_some_and(|(.., setting)| setting.size.0 > FULL_HD.0)
     }
 
     fn ended(&self) -> Option<String> {
@@ -299,7 +327,8 @@ pub fn settling(owner: &Owner, n: i64) -> bool {
 }
 
 /// Segment `n` and the cache folder it belongs to, from the player's run or a new one. None: ffmpeg makes it.
-pub async fn segment(root: &Path, owner: Owner, spec: Spec, n: i64) -> laravel::Result<Option<(Vec<u8>, String)>> {
+pub async fn segment(root: &Path, owner: Owner, mut spec: Spec, n: i64) -> laravel::Result<Option<(Vec<u8>, String)>> {
+    spec.fit();
     let player = player(&owner);
     let deciding = super::turn::turn(&DECIDING, player.clone()).await;
     let gap = (24.0 / spec.length).floor().max(1.0) as i64;
@@ -318,9 +347,9 @@ pub async fn segment(root: &Path, owner: Owner, spec: Spec, n: i64) -> laravel::
             kept = Some(run);
         }
     }
-    let run = match kept {
+    let mut run = match kept {
         Some(run) => run,
-        None => match start(root, owner, &spec, n, &player).await {
+        None => match start(root, owner.clone(), &spec, n, &player).await {
             Ok(run) => run,
             Err(error) => {
                 tracing::warn!(%error, "live encoder not started");
@@ -330,11 +359,18 @@ pub async fn segment(root: &Path, owner: Owner, spec: Spec, n: i64) -> laravel::
         },
     };
     drop(deciding);
-    let (path, since) = (run.dir.join(format!("{n}.ts")), Instant::now());
+    let (mut path, mut since) = (run.dir.join(format!("{n}.ts")), Instant::now());
     loop {
         if let Ok(bytes) = tokio::fs::read(&path).await {
             let dir = run.at(n).map_or(spec.dir, |(dir, _)| dir);
             return Ok(Some((bytes, dir)));
+        }
+        // Too slow above 1080p: made again from here at 1080p, before ffmpeg is called.
+        if spec.setting.size.0 > FULL_HD.0 && run.ended().is_some_and(|why| why == TOO_SLOW) {
+            spec.fit();
+            run = start(root, owner.clone(), &spec, n, &player).await?;
+            (path, since) = (run.dir.join(format!("{n}.ts")), Instant::now());
+            continue;
         }
         // Stopped by a seek or by the player leaving: nothing failed.
         if !RUNS.lock().unwrap().get(&player).is_some_and(|now| Arc::ptr_eq(now, &run)) {
@@ -439,7 +475,10 @@ async fn watch(player: String, run: Arc<Run>, mut child: Child, stderr: tokio::p
             (since, from) = (Instant::now(), written);
         } else if since.elapsed() > SLOW {
             if ((written - from) as f64 * run.length) < since.elapsed().as_secs_f64() {
-                run.end("slower than real time");
+                if run.large() {
+                    SLOWED.lock().unwrap().insert(run.item);
+                }
+                run.end(TOO_SLOW);
             }
             (since, from) = (Instant::now(), written);
         }

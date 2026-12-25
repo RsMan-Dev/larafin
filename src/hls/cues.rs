@@ -219,7 +219,15 @@ impl Index {
                     let bytes = pread(&f, body, size as usize)?;
                     match id {
                         SEEK_HEAD => {
-                            for seek in children(&bytes).filter(|c| c.0 == SEEK) {
+                            // mkvmerge may leave here nothing but the place of a second seek head, at the end of the file.
+                            let second = children(&bytes)
+                                .filter(|c| c.0 == SEEK && child(c.1, SEEK_ID) == Some(u64::from(SEEK_HEAD)))
+                                .find_map(|c| child(c.1, SEEK_POSITION))
+                                .and_then(|p| head(&f, segment.checked_add(p)?))
+                                .filter(|&(id, size, _)| id == SEEK_HEAD && size < ELEMENT_LIMIT)
+                                .and_then(|(_, size, body)| pread(&f, body, size as usize))
+                                .unwrap_or_default();
+                            for seek in children(&bytes).chain(children(&second)).filter(|c| c.0 == SEEK) {
                                 let target = child(seek.1, SEEK_ID);
                                 let position = child(seek.1, SEEK_POSITION);
                                 if target == Some(u64::from(CUES)) {

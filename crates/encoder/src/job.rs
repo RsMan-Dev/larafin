@@ -92,7 +92,17 @@ pub fn check(job: &Job) -> Result<(), String> {
         return Err("unsupported video encoder: only libx264".into());
     }
     // A picture subtitle is overlaid from a second input, and a graph of several chains is not built here.
-    if job.filter.contains("overlay") || job.filter.contains("scale2ref") || job.filter.contains('[') || job.filter.contains(';') {
+    // A text one is drawn in the same chain, from a path whose brackets are escaped.
+    let mut chars = job.filter.chars();
+    let mut labelled = false;
+    while let Some(c) = chars.next() {
+        match c {
+            '\\' => drop(chars.next()),
+            '[' | ';' => labelled = true,
+            _ => {}
+        }
+    }
+    if job.filter.contains("overlay=") || job.filter.contains("scale2ref") || labelled {
         return Err("unsupported filter graph: a second input or labelled pads".into());
     }
     Ok(())

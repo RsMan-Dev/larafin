@@ -4,6 +4,7 @@ use std::ffi::OsString;
 use std::path::Path;
 
 use super::{Cut, Plan, job, text};
+use crate::models::MediaStream;
 
 /// ffmpeg's arguments for a copied video from segment `from` to the end of the file: one run cut by the segment muxer
 /// at the planned key frames, so that each segment starts on the key frame the playlist names and none is lost between two.
@@ -452,17 +453,20 @@ fn video_filter(file: &Path, plan: &Plan) -> laravel::Result<String> {
             "{input}{scale}[base];[0:{}][base]scale2ref=w=rw:h=rh[sub][main];[main][sub]overlay=eof_action=pass:repeatlast=0{upload}[v]",
             track.index.unwrap_or_default()
         ),
-        Some((track, rank)) => {
-            let (path, rank) = match track.path.as_deref().filter(|_| track.is_external) {
-                Some(path) if track.uploaded => (crate::models::disk_file("local", path)?, String::new()),
-                Some(path) => (crate::models::media_file(path)?, String::new()),
-                None => (file.to_owned(), format!(":si={rank}")),
-            };
-            // A path in an option value in a filtergraph: escaped for each level. libass reads the fonts the file carries.
-            let path = escape(&escape(&path.to_string_lossy(), "\\':"), "\\'[],;");
-            format!("{input}{scale},subtitles=filename={path}{rank}{upload}[v]")
-        }
+        Some((track, rank)) => format!("{input}{scale},{}{upload}[v]", drawn(file, track, *rank)?),
     })
+}
+
+/// The filter that draws the text `track` of `file`, the `rank`th of its subtitles, on the scaled picture.
+pub(super) fn drawn(file: &Path, track: &MediaStream, rank: usize) -> laravel::Result<String> {
+    let (path, rank) = match track.path.as_deref().filter(|_| track.is_external) {
+        Some(path) if track.uploaded => (crate::models::disk_file("local", path)?, String::new()),
+        Some(path) => (crate::models::media_file(path)?, String::new()),
+        None => (file.to_owned(), format!(":si={rank}")),
+    };
+    // A path in an option value in a filtergraph: escaped for each level. libass reads the fonts the file carries.
+    let path = escape(&escape(&path.to_string_lossy(), "\\':"), "\\'[],;");
+    Ok(format!("subtitles=filename={path}{rank}"))
 }
 
 fn escape(value: &str, special: &str) -> String {

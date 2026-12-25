@@ -388,7 +388,8 @@ async fn transcode(
         Some(temp) => Path::new(temp).join("hls"),
         None => Path::new(&transcoding.transcode_dir).to_path_buf(),
     };
-    let setting = live::Setting::of(plan).filter(|_| n >= 0 && output.device_id.is_some() && !transcoding.live_encoder.is_empty() && live::takes(item.id));
+    let drawable = plan.burn.as_ref().is_none_or(|(track, rank)| args::drawn(&file, track, *rank).is_ok());
+    let setting = live::Setting::of(plan).filter(|_| drawable && n >= 0 && output.device_id.is_some() && !transcoding.live_encoder.is_empty() && live::takes(item.id));
     if let (Some((setting, stable)), Some(cut)) = (setting, usize::try_from(n).ok().and_then(|n| cuts.get(n))) {
         let reserve = output.device_id.as_deref().and_then(network::reserve);
         let spec = live::Spec {
@@ -433,8 +434,8 @@ async fn transcode(
 }
 
 /// What ffmpeg writes for a plan: bumped when its arguments change the segments, so that a cache made before is not served.
-/// 2: no chapter track. 3: picture subtitles stretched to the video. 4: a copied video cut by one run. 5: copy cuts and fMP4 headers fixed. 6: copy cuts counted from the first packet's real pts.  7: fMP4 copy runs one second later, no negative tfdt. 8: keyed transcodes. 9: a segment's audio starts at the key frame's dts, encoded audio on its frame grid. 10: a run from 0:00 is not shifted. 11: the cuts of a film whose picture starts late. 12: a copy run's sound starts where an encoded one's ends, and keyed frames keep their own times.
-const SEGMENT_FORMAT: u32 = 12;
+/// 2: no chapter track. 3: picture subtitles stretched to the video. 4: a copied video cut by one run. 5: copy cuts and fMP4 headers fixed. 6: copy cuts counted from the first packet's real pts.  7: fMP4 copy runs one second later, no negative tfdt. 8: keyed transcodes. 9: a segment's audio starts at the key frame's dts, encoded audio on its frame grid. 10: a run from 0:00 is not shifted. 11: the cuts of a film whose picture starts late. 12: a copy run's sound starts where an encoded one's ends, and keyed frames keep their own times. 13: the index behind a second seek head is read, and so are its key frames.
+const SEGMENT_FORMAT: u32 = 13;
 
 /// The cache directory of the segments of `item` made with `plan`: hashed from the plan, the segment format and the file's size and date.
 async fn shape(item: &Item, plan: &Plan, file: &Path) -> String {
