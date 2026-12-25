@@ -8,12 +8,13 @@ use std::path::PathBuf;
 
 use crate::video::ENC_TB;
 
-/// The output timeline's base: every packet of every stream is written this many seconds after its film time, as the CLI's.
+/// The output timeline's base, unless the job names one: every packet of every stream is written this many seconds after its
+/// film time, as the CLI's.
 const BASE_SECS: f64 = 10.0;
 
 /// Adds the output base to a packet's timestamps, in the packet's time base.
-fn with_base(pkt: &mut Packet, tb: Rational) {
-    let ticks = (BASE_SECS * f64::from(tb.denominator()) / f64::from(tb.numerator())).round() as i64;
+fn with_base(pkt: &mut Packet, tb: Rational, base: f64) {
+    let ticks = (base * f64::from(tb.denominator()) / f64::from(tb.numerator())).round() as i64;
     if let Some(p) = pkt.pts() {
         pkt.set_pts(Some(p + ticks));
     }
@@ -37,10 +38,11 @@ pub struct Segments {
     audio: Option<(codec::Parameters, Rational)>,
     /// The last continuity counter written for each PID, over the segments closed so far.
     cc: std::collections::HashMap<u16, u8>,
+    base: f64,
 }
 
 impl Segments {
-    pub fn new(dir: PathBuf) -> Self {
+    pub fn new(dir: PathBuf, base: Option<f64>) -> Self {
         // Temporary files left by a run that was killed: they are not whole, and no run writes them any more.
         if let Ok(entries) = std::fs::read_dir(&dir) {
             for e in entries.flatten() {
@@ -49,7 +51,7 @@ impl Segments {
                 }
             }
         }
-        Segments { dir, open: BTreeMap::new(), video_params: None, audio: None, cc: Default::default() }
+        Segments { dir, open: BTreeMap::new(), video_params: None, audio: None, cc: Default::default(), base: base.unwrap_or(BASE_SECS) }
     }
 
     pub fn set_audio(&mut self, params: codec::Parameters) {
@@ -57,19 +59,21 @@ impl Segments {
     }
 
     pub fn write_video(&mut self, seg: i64, mut pkt: Packet) -> Result<(), String> {
+        let base = self.base;
         let m = self.mux(seg)?;
         pkt.set_stream(0);
-        with_base(&mut pkt, Rational::new(ENC_TB.0, ENC_TB.1));
+        with_base(&mut pkt, Rational::new(ENC_TB.0, ENC_TB.1), base);
         pkt.rescale_ts(ENC_TB, m.video_tb);
         pkt.write_interleaved(&mut m.out).map_err(|e| format!("mux video: {e}"))
     }
 
     /// `src_tb`: the time base of the packet's pts (the source's for a copy, 1/rate for an encoded packet).
     pub fn write_audio(&mut self, seg: i64, mut pkt: Packet, src_tb: Rational) -> Result<(), String> {
+        let base = self.base;
         let m = self.mux(seg)?;
         let dst = m.audio_tb.ok_or("no audio stream in segment")?;
         pkt.set_stream(1);
-        with_base(&mut pkt, src_tb);
+        with_base(&mut pkt, src_tb, base);
         pkt.rescale_ts(src_tb, dst);
         pkt.write_interleaved(&mut m.out).map_err(|e| format!("mux audio: {e}"))
     }

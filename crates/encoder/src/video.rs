@@ -38,8 +38,14 @@ pub struct Pipe {
     in_fmt: Option<(Pixel, u32, u32)>,
     /// The decoded frames' matrix: what the encoder takes when the filtered frames carry none.
     in_matrix: Option<ff::ffi::AVColorSpace>,
-    /// The next encoded frame is forced to an IDR.
-    key_next: bool,
+    /// The times of the frames coded as an IDR, not reached yet: a filter may hold frames back.
+    keys: std::collections::VecDeque<f64>,
+    /// The filter's own time base: a deinterlacer halves the source's.
+    out_tb: Rational,
+    /// The frames keep their own times, off the frame rate's grid: a copy's neighbours do.
+    pub exact: bool,
+    /// The picture subtitle drawn on the filtered frames.
+    pub pictures: Option<crate::pictures::Pictures>,
 }
 
 /// Decodes the packets as they come, then what the decoder still holds; ends when the encoder's side is gone.
@@ -48,6 +54,11 @@ fn decode_all(mut dec: decoder::Video, packets: &Receiver<Packet>, frames: &Sync
         let mut frame = frame::Video::empty();
         if dec.receive_frame(&mut frame).is_err() {
             return true;
+        }
+        // A container that gives only decode times (AVI): the decoder tells the frame's own from them.
+        if frame.pts().is_none() {
+            let t = frame.timestamp();
+            frame.set_pts(t);
         }
         if frames.send(frame).is_err() {
             return false;
@@ -78,7 +89,7 @@ impl Pipe {
         let (packets, taken) = sync_channel(PACKETS_AHEAD);
         let (made, frames) = sync_channel(FRAMES_AHEAD);
         std::thread::spawn(move || decode_all(dec, &taken, &made));
-        Ok(Pipe { packets: Some(packets), frames, tb, fps, chain, cfg, width, height, graph: None, enc: None, in_fmt: None, in_matrix: None, key_next: false })
+        Ok(Pipe { packets: Some(packets), frames, tb, fps, chain, cfg, width, height, graph: None, enc: None, in_fmt: None, in_matrix: None, keys: Default::default(), out_tb: tb, exact: false, pictures: None })
     }
 
     /// Hands one packet to the decoder and returns the frames ready by now; at the end (`None`), all that are left.
@@ -115,8 +126,8 @@ impl Pipe {
         self.ensure_open(f)?;
         let g = self.graph.as_mut().unwrap();
         g.get("in").unwrap().source().add(f).map_err(|e| format!("filter in: {e}"))?;
-        if key {
-            self.key_next = true;
+        if let (true, Some(pts)) = (key, f.pts()) {
+            self.keys.push_back(pts as f64 * f64::from(self.tb));
         }
         self.drain_graph()
     }
@@ -179,19 +190,25 @@ impl Pipe {
             }
             let enc = self.enc.as_mut().unwrap();
             // As the ffmpeg command: the picture type is the encoder's choice, except at a segment start (an IDR).
-            if self.key_next {
+            let t = out.pts().map(|pts| pts as f64 * f64::from(self.out_tb));
+            if self.keys.front().is_some_and(|&key| t.is_none_or(|t| t >= key - 1e-4)) {
                 out.set_kind(ff::util::picture::Type::I);
-                self.key_next = false;
+                self.keys.pop_front();
             } else {
                 out.set_kind(ff::util::picture::Type::None);
             }
             if out.width() as i64 != self.width || out.height() as i64 != self.height {
                 return Err(format!("frame {}x{} for an encoder of {}x{}", out.width(), out.height(), self.width, self.height));
             }
-            if let Some(pts) = out.pts() {
+            if let (Some(pictures), Some(t)) = (self.pictures.as_mut(), t) {
+                pictures.draw(&mut out, t)?;
+            }
+            if let (Some(t), true) = (t, self.exact) {
+                out.set_pts(Some((t * f64::from(ENC_TB.1)).round() as i64));
+            } else if let Some(t) = t {
                 // The frame sits on the grid of the frame rate, as the CLI's constant-rate output does: a source whose
                 // frames are off the grid by a few milliseconds is written on it.
-                let index = (pts as f64 * f64::from(self.tb) * f64::from(self.fps)).round();
+                let index = (t * f64::from(self.fps)).round();
                 let ticks = index * f64::from(ENC_TB.1) * f64::from(self.fps.denominator()) / f64::from(self.fps.numerator());
                 out.set_pts(Some(ticks.round() as i64));
             }
@@ -234,6 +251,8 @@ impl Pipe {
         // The encoder takes the size the chain outputs: a 2.39:1 film scaled into a 16:9 box is shorter than the box.
         let (ow, oh) = {
             let mut sink = g.get("out").ok_or("no sink")?;
+            // SAFETY: as below.
+            self.out_tb = Rational::from(unsafe { ff::ffi::av_buffersink_get_time_base(sink.as_mut_ptr()) });
             // SAFETY: the sink context belongs to the graph we just validated.
             unsafe { (ff::ffi::av_buffersink_get_w(sink.as_mut_ptr()) as i64, ff::ffi::av_buffersink_get_h(sink.as_mut_ptr()) as i64) }
         };

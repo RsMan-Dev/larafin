@@ -388,7 +388,7 @@ async fn transcode(
         Some(temp) => Path::new(temp).join("hls"),
         None => Path::new(&transcoding.transcode_dir).to_path_buf(),
     };
-    let drawable = plan.burn.as_ref().is_none_or(|(track, rank)| args::drawn(&file, track, *rank).is_ok());
+    let drawable = plan.burn.as_ref().is_none_or(|(track, rank)| !super::text(track) || args::drawn(&file, track, *rank).is_ok());
     let setting = live::Setting::of(plan).filter(|_| drawable && n >= 0 && output.device_id.is_some() && !transcoding.live_encoder.is_empty() && live::takes(item.id));
     if let (Some((setting, stable)), Some(cut)) = (setting, usize::try_from(n).ok().and_then(|n| cuts.get(n))) {
         let reserve = output.device_id.as_deref().and_then(network::reserve);
@@ -402,6 +402,7 @@ async fn transcode(
             stable,
             dir: dir.to_owned(),
             start: cut.start,
+            cuts: plan.keyed.then(|| cuts.iter().skip(n as usize).map(|cut| cut.start).collect()),
             length,
             burst: burst(length, reserve, output.device_id.as_deref().and_then(network::fills_to)),
             read_rate: READ_RATE,
@@ -413,6 +414,8 @@ async fn transcode(
             return Ok(Made::Stored(bytes, dir));
         }
     }
+    // The encoder's run, if one was going, is taken over: one encoding per playback.
+    live::stop(&owner);
     job::segment(
         &root,
         dir,

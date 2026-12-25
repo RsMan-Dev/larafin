@@ -170,7 +170,7 @@ impl Video {
     pub fn live(&self) -> bool {
         self.encoder == "libx264"
             && matches!(self.tonemap, Tonemap::None | Tonemap::Tonemapx | Tonemap::Zscale)
-            && !(self.cuda_frames || self.dovi || self.deinterlace || self.fast_scale || self.skip_loop_filter)
+            && !(self.cuda_frames || self.fast_scale || self.skip_loop_filter)
             && self.quality().0 != "ultrafast"
     }
 

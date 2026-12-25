@@ -6,6 +6,7 @@ mod say;
 mod audio;
 mod control;
 mod job;
+mod pictures;
 mod segments;
 mod video;
 
@@ -99,14 +100,20 @@ fn seg_of(t: f64, length: f64) -> i64 {
 /// Frames of reorder delay that the encoder holds (libx264 at veryfast: two B-frames); checked when the encoder opens.
 pub const REORDER_FRAMES: f64 = 2.0;
 
+/// The most a container rounds a timestamp by, seconds. A packet further off the grid is past a hole of the track: its time is
+/// its own.
+const ROUNDING: f64 = 0.0011;
+
 /// Seconds a seek starts before the job's start (see `Run::new`).
 const SEEK_PREROLL: f64 = 2.0;
 
 /// Where the segments are cut, as the ffmpeg command cuts them: a key frame at the first frame at or after the job's start,
 /// then one at each whole segment length from there. A segment's audio starts at its key frame's dts, which is the key
 /// frame's pts less the reorder delay.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 struct Cuts {
+    /// The cuts of a copy taken over, in seconds, and the frames they are at: they follow no rule.
+    given: Option<std::rc::Rc<(Vec<f64>, Vec<i64>)>>,
     from: i64,
     anchor: i64,
     per_seg: f64,
@@ -114,8 +121,15 @@ struct Cuts {
 }
 
 impl Cuts {
-    fn new(from: i64, start: f64, length: f64, fps: f64) -> Self {
-        Cuts { from, anchor: (start * fps - 1e-6).ceil() as i64, per_seg: length * fps, fps }
+    fn new(from: i64, start: f64, length: f64, fps: f64, given: Option<Vec<f64>>) -> Self {
+        let given = given.map(|at| {
+            let frames: Vec<i64> = at.iter().map(|&t| frame_index(t, fps)).collect();
+            std::rc::Rc::new((at, frames))
+        });
+        if let Some(anchor) = given.as_ref().map(|g| g.1[0]) {
+            return Cuts { given, from, anchor, per_seg: length * fps, fps };
+        }
+        Cuts { given, from, anchor: (start * fps - 1e-6).ceil() as i64, per_seg: length * fps, fps }
     }
 
     /// Frame index of the key frame that starts segment `from + k`.
@@ -125,6 +139,9 @@ impl Cuts {
 
     /// The segment of the frame with index `j`.
     fn frame_seg(&self, j: i64) -> i64 {
+        if let Some(given) = &self.given {
+            return self.from + (given.1.partition_point(|&key| key <= j) as i64 - 1).max(0);
+        }
         let mut k = ((j - self.anchor) as f64 / self.per_seg).floor() as i64;
         while k > 0 && self.key(k) > j {
             k -= 1;
@@ -137,11 +154,17 @@ impl Cuts {
 
     /// Where segment `n`'s audio starts, in seconds of the film.
     fn audio_cut(&self, n: i64) -> f64 {
+        if let Some(given) = &self.given {
+            return given.0.get((n - self.from).max(0) as usize).map_or(f64::INFINITY, |t| t - REORDER_FRAMES / self.fps);
+        }
         (self.key(n - self.from) as f64 - REORDER_FRAMES) / self.fps
     }
 
     /// The segment of the audio at `t` seconds: the last cut at or before it, and the first segment before any cut.
     fn audio_seg(&self, t: f64) -> i64 {
+        if let Some(given) = &self.given {
+            return self.from + (given.0.partition_point(|&cut| cut - REORDER_FRAMES / self.fps <= t + EPS) as i64 - 1).max(0);
+        }
         let x = t * self.fps + REORDER_FRAMES;
         let mut k = ((x - self.anchor as f64) / self.per_seg).floor() as i64;
         while k > 0 && self.key(k) as f64 > x {
@@ -214,13 +237,19 @@ impl Run {
         let length = job.segment_length;
         let from = job.first_segment;
         let file_start = file_start_of(&ictx);
-        let cuts = Cuts::new(from, job.start, length, f64::from(fps));
+        let cuts = Cuts::new(from, job.start, length, f64::from(fps), job.cuts.clone());
         // Accurate seek: decoding starts at the key frame before `start`; frames before the cut are dropped.
         // A TS seek lands at or after its target, so it starts SEEK_PREROLL earlier; the frames before the start are dropped.
         let ts = ((job.start + file_start - SEEK_PREROLL).max(0.0) * 1e6) as i64;
         let first_audio = cuts.audio_cut(from).max(0.0);
-        let vpipe = Pipe::new(vparams, tb_v, fps, job.filter.clone(), job.video.clone(), job.width, job.height)?;
-        let mut seg = Segments::new(job.output_dir.clone().into());
+        let (width, height) = unsafe { ((*vparams.as_ptr()).width, (*vparams.as_ptr()).height) };
+        let mut vpipe = Pipe::new(vparams, tb_v, fps, job.filter.clone(), job.video.clone(), job.width, job.height)?;
+        vpipe.exact = job.cuts.is_some();
+        if let Some(stream) = job.pictures {
+            let params = ictx.stream(stream).ok_or("no such subtitle stream")?.parameters();
+            vpipe.pictures = Some(pictures::Pictures::new(&params, (width, height))?);
+        }
+        let mut seg = Segments::new(job.output_dir.clone().into(), job.base);
         let (mut audio, mut aidx, mut tb_a) = (None, None, tb_v);
         let (mut initial, mut grid) = (None, None);
         if let Some(aj) = job.audio.as_ref() {
@@ -232,7 +261,7 @@ impl Run {
                 return Err("audio: bitrate needed to encode".into());
             }
             // MP3 timestamps are not contiguous within 0.1 ms (steps up to 0.86 ms), so no MP3 audio is taken here.
-            if src == "mp3" {
+            if src == "mp3" && target == "mp3" {
                 return Err("audio: MP3 audio is not handled here (its timestamps are not contiguous); the server keeps the ffmpeg command".into());
             }
             let a = Audio::new(params.clone(), tb, &target, aj.channels.filter(|_| !aj.copy))?;
@@ -378,7 +407,7 @@ impl Run {
             say!("{{\"ok\":false,\"error\":\"no audio track\"}}");
             return;
         };
-        if au.src_codec == "mp3" {
+        if au.src_codec == "mp3" && au.copy_ok() {
             say!("{{\"ok\":false,\"error\":\"audio: MP3 audio is not handled here; the current audio is unchanged\"}}");
             return;
         }
@@ -429,10 +458,6 @@ impl Run {
 
     /// One video packet: decode, and hand each frame on.
     fn video_packet(&mut self, pkt: Packet) -> Result<(), String> {
-        // A container that gives only decode times (AVI) has no presentation order to keep: refused, not guessed.
-        if pkt.pts().is_none() {
-            return Err("video: packets without presentation times (AVI) are not handled; the server keeps the ffmpeg command".into());
-        }
         let frames = self.vpipe.decode(Some(pkt));
         for f in frames {
             self.on_frame(&f)?;
@@ -442,7 +467,7 @@ impl Run {
 
     fn on_frame(&mut self, f: &ff::frame::Video) -> Result<(), String> {
         let Some(t) = secs(f.pts(), self.tb_v) else { return Ok(()) };
-        if t < self.from as f64 * self.length - EPS {
+        if self.cuts.given.is_none() && t < self.from as f64 * self.length - EPS {
             return Ok(());
         }
         // A frame on the grid slot of the frame before it adds nothing (the CLI's constant-rate output drops it too).
@@ -455,7 +480,7 @@ impl Run {
             return Ok(());
         }
         // The cuts count from the first picture, as ffmpeg's do: a film's may come after its start.
-        if self.last_frame.is_none() {
+        if self.last_frame.is_none() && self.cuts.given.is_none() {
             self.cuts.anchor = j;
         }
         self.last_frame = Some(j);
@@ -482,8 +507,11 @@ impl Run {
             self.cur_seg = s;
         }
         let pkts = self.vpipe.encode(f, key)?;
-        self.seg.video_params = self.vpipe.encoder().map(|e| codec::Parameters::from(&**e));
-        self.flush_queue()?;
+        // A filter may keep the first frame back (a deinterlacer): the encoder opens on the first that comes out.
+        if let Some(encoder) = self.vpipe.encoder() {
+            self.seg.video_params = Some(codec::Parameters::from(&**encoder));
+            self.flush_queue()?;
+        }
         self.route_video(pkts)
     }
 
@@ -601,7 +629,7 @@ impl Run {
     /// The time of a packet of the source's codec, without its rounding: Matroska keeps milliseconds, and an AAC packet lasts
     /// 21.33 of them. On a cut to a hair, a run copying it and the run before, encoding it, each left it to the other.
     fn on_grid(&self, t: f64) -> f64 {
-        self.grid.map_or(t, |(start, frame)| start + ((t - start) / frame).round() * frame)
+        self.grid.map(|(start, frame)| start + ((t - start) / frame).round() * frame).filter(|on| (on - t).abs() < ROUNDING).unwrap_or(t)
     }
 
     /// The segment an audio packet at `t` seconds belongs to: its cut's segment, but not past the last one.
@@ -652,7 +680,7 @@ impl Run {
             Some(a) => Some(self.audio_at - if a.busy() { AUDIO_MARGIN } else { 0.0 }),
             None => None,
         };
-        let cuts = self.cuts;
+        let cuts = self.cuts.clone();
         let cut = move |n: i64| cuts.audio_cut(n);
         for s in self.seg.close_ready(self.video_done, audio_at, &cut)? {
             self.report(s);
@@ -763,7 +791,8 @@ fn pump(run: &mut Run, ictx: &mut format::context::Input, commands: &Receiver<Re
         if until.is_some_and(|u| media_t >= u + 1.0) {
             break;
         }
-        run.read_seg = run.read_seg.max(seg_of(media_t, run.length));
+        let read = if run.cuts.given.is_some() { run.cuts.frame_seg((media_t * run.cuts.fps).floor() as i64) } else { seg_of(media_t, run.length) };
+        run.read_seg = run.read_seg.max(read);
         loop {
             match commands.try_recv() {
                 Ok(Ok(c)) => run.accept(c),
@@ -786,6 +815,10 @@ fn pump(run: &mut Run, ictx: &mut format::context::Input, commands: &Receiver<Re
             run.video_packet(pkt)?;
         } else if Some(idx) == run.aidx {
             run.audio_packet(pkt)?;
+        } else if Some(idx) == run.job.pictures {
+            if let (Some(pictures), Some(t)) = (run.vpipe.pictures.as_mut(), secs(pkt.pts().or(pkt.dts()), tb)) {
+                pictures.packet(&pkt, t);
+            }
         }
     }
     run.finish()?;

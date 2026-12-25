@@ -29,6 +29,16 @@ pub struct Job {
     pub read_rate: f64,
     /// Seconds of film read at full speed before the rate applies (`-readrate_initial_burst`).
     pub read_burst: f64,
+    /// Where each segment from the first starts, in seconds: the key frames of a copy whose playlist is taken over. Absent:
+    /// one every `segment_length`.
+    #[serde(default)]
+    pub cuts: Option<Vec<f64>>,
+    /// The seconds added to every timestamp written: a copy's clock, when its playlist is taken over.
+    #[serde(default)]
+    pub base: Option<f64>,
+    /// The stream of the picture subtitle drawn on the video.
+    #[serde(default)]
+    pub pictures: Option<usize>,
     /// Stop after this many seconds of film (absolute timeline); absent: to the end of the file.
     #[serde(default)]
     pub until: Option<f64>,
@@ -85,13 +95,16 @@ pub fn check(job: &Job) -> Result<(), String> {
     if job.until.is_some_and(|u| u <= job.start) {
         return Err(format!("until {} must be after start {}", job.until.unwrap_or_default(), job.start));
     }
+    if job.cuts.as_ref().is_some_and(|c| c.first() != Some(&job.start) || c.windows(2).any(|w| w[1] <= w[0])) {
+        return Err("cuts must rise from the job's start".into());
+    }
     if job.container.as_deref().is_some_and(|c| c != "mpegts") {
         return Err("unsupported container: only mpegts".into());
     }
     if job.video.encoder.as_deref().is_some_and(|e| e != "libx264") {
         return Err("unsupported video encoder: only libx264".into());
     }
-    // A picture subtitle is overlaid from a second input, and a graph of several chains is not built here.
+    // A picture subtitle is laid on the frames after the filters (`pictures`); a graph of several chains is not built here.
     // A text one is drawn in the same chain, from a path whose brackets are escaped.
     let mut chars = job.filter.chars();
     let mut labelled = false;
