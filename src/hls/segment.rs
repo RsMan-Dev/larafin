@@ -1,8 +1,10 @@
 //! Segments of the HLS streams: from the cache, else taken from the run of the stream that gets there, each made once
 //! however many requests ask for it.
 
+use std::collections::HashSet;
 use std::path::Path;
 use std::process::Stdio;
+use std::sync::{LazyLock, Mutex};
 
 use laravel::cache;
 use laravel::http::{IntoResponse, Response, Streamed};
@@ -310,28 +312,53 @@ fn paced(mut args: Vec<std::ffi::OsString>, burst: f64) -> Vec<std::ffi::OsStrin
     args
 }
 
-/// `plan` drawing its embedded SubRip or ASS track from the cached extraction: from the film, ffmpeg's filter reads the whole
-/// file before the first picture (40 s for a 4K one). None when nothing changes.
-async fn burnt_track(transcoding: &Transcoding, file: &Path, item: &Item, plan: &Plan) -> Option<Plan> {
-    let (track, _) = plan.burn.as_ref()?;
-    let format = match track.codec.as_deref() {
-        Some("subrip" | "srt") if !track.is_external => "srt",
-        Some("ass" | "ssa") if !track.is_external => "ass",
-        _ => return None,
+/// The longest a segment waits for the subtitle drawn on it. Past it the film starts without, and the subtitle joins the
+/// picture as soon as it is read: a file without a usable index is read whole, half a minute for a 4K film.
+const SUBTITLE_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// The subtitles being read, by item and track: one reader each, and only the segment that started it waits.
+static READING: LazyLock<Mutex<HashSet<(laravel::str::Uuid, u32)>>> = LazyLock::new(Default::default);
+
+/// The subtitle a plan draws.
+enum Drawn {
+    /// As the plan names it: a picture track, an external file, or one that could not be read apart.
+    AsPlanned,
+    /// Read from the film into the cache, under this key.
+    Read(String),
+    /// Still being read.
+    Late,
+}
+
+/// The embedded SubRip or ASS track `plan` draws, read apart: from the film, ffmpeg's filter reads the whole file before the
+/// first picture.
+async fn drawn_track(transcoding: &Transcoding, file: &Path, item: &Item, plan: &Plan) -> Drawn {
+    let Some((track, _)) = plan.burn.as_ref().filter(|(track, _)| !track.is_external) else { return Drawn::AsPlanned };
+    let ass = match track.codec.as_deref() {
+        Some("subrip" | "srt") => false,
+        Some("ass" | "ssa") => true,
+        _ => return Drawn::AsPlanned,
     };
-    let index = u32::try_from(track.index?).ok()?;
-    let key = async {
-        let key = super::subtitles::track(&transcoding.ffmpeg, file, item.id, index, &[], format).await?;
-        if format == "ass" { super::subtitles::with_fonts(&transcoding.ffmpeg, file, key).await } else { Ok(key) }
-    };
-    let key = key
-        .await
-        .inspect_err(|error| tracing::warn!(%error, "burnt subtitles read from the film"))
-        .ok()?;
-    let mut plan = plan.clone();
-    let (track, _) = plan.burn.as_mut()?;
-    (track.is_external, track.uploaded, track.path) = (true, true, Some(key));
-    Some(plan)
+    let Some(index) = track.index.and_then(|i| u32::try_from(i).ok()) else { return Drawn::AsPlanned };
+    let reading = (item.id, index);
+    if !READING.lock().unwrap().insert(reading) {
+        return Drawn::Late;
+    }
+    let (ffmpeg, file) = (transcoding.ffmpeg.clone(), file.to_owned());
+    // Detached: the reading goes on past the segment that waits for it.
+    let read = laravel::task::spawn(async move {
+        let key = if ass { super::subtitles::drawn(&ffmpeg, &file, reading.0, index).await } else { super::subtitles::track(&ffmpeg, &file, reading.0, index, &[], "srt").await };
+        READING.lock().unwrap().remove(&reading);
+        key
+    });
+    match tokio::time::timeout(SUBTITLE_WAIT, read).await {
+        Err(_) => Drawn::Late,
+        Ok(Ok(Ok(key))) => Drawn::Read(key),
+        Ok(Ok(Err(error))) => {
+            tracing::warn!(%error, "burnt subtitles read from the film");
+            Drawn::AsPlanned
+        }
+        Ok(Err(_)) => Drawn::AsPlanned,
+    }
 }
 
 /// Segment `n` of a transcoded `plan`: from the run of its stream that gets there, else from a new run (`job::segment`).
@@ -351,8 +378,18 @@ async fn transcode(
     let file = item.local_path()?;
     let options = hardware::options().await?;
     timing.mark("options_transcode");
-    let extracted = burnt_track(transcoding, &file, item, plan).await;
-    let plan = extracted.as_ref().unwrap_or(plan);
+    let drawn = drawn_track(transcoding, &file, item, plan).await;
+    let late = matches!(drawn, Drawn::Late);
+    let mut changed = plan.clone();
+    match (drawn, changed.burn.as_mut()) {
+        (Drawn::Read(key), Some((track, _))) => (track.is_external, track.uploaded, track.path) = (true, true, Some(key)),
+        (Drawn::Late, _) => changed.burn = None,
+        _ => {}
+    }
+    let plan = &changed;
+    // Without its subtitle, a segment is kept apart: the next playback has it drawn.
+    let bare = format!("{dir}-bare");
+    let dir = if late { bare.as_str() } else { dir };
     timing.mark("burnt_track");
     let climb = (!plan.copy_video && !plan.video.hardware()).then(|| speed::Climb {
         item: item.id,
@@ -416,7 +453,7 @@ async fn transcode(
     }
     // The encoder's run, if one was going, is taken over: one encoding per playback.
     live::stop(&owner);
-    job::segment(
+    let made = job::segment(
         &root,
         dir,
         ext,
@@ -433,7 +470,11 @@ async fn transcode(
             (false, false) => args::continuous(&transcoding.ffmpeg, &file, plan, cuts, from, files).map(pace),
         },
     )
-    .await
+    .await?;
+    Ok(match made {
+        Made::Segment(bytes) if late => Made::Stored(bytes, bare),
+        made => made,
+    })
 }
 
 /// What ffmpeg writes for a plan: bumped when its arguments change the segments, so that a cache made before is not served.

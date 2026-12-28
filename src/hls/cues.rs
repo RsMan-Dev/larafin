@@ -40,6 +40,7 @@ const CUE_TRACK: u32 = 0xF7;
 const CUE_CLUSTER_POSITION: u32 = 0xF1;
 const CUE_RELATIVE_POSITION: u32 = 0xF0;
 const TAGS: u32 = 0x1254_C367;
+const ATTACHMENTS: u32 = 0x1941_A469;
 const TAG: u32 = 0x7373;
 const TARGETS: u32 = 0x63C0;
 const TAG_TRACK_UID: u32 = 0x63C5;
@@ -172,10 +173,13 @@ pub(super) struct Index {
     writer: String,
     /// Where the first cluster is.
     first_cluster: Option<u64>,
+    /// Where the Attachments element is: the fonts.
+    attachments_at: Option<u64>,
 }
 
 impl Index {
-    /// The index of `path`, from its header and its seek head: the walk stops once the `Cues` are read. None when the
+    /// The index of `path`, from its header and its seek head: the walk stops once the `Cues` are read and the first cluster is
+    /// met (a file made to be streamed has them in that order). None when the
     /// file is not Matroska or has no `Cues`.
     fn open(path: &Path) -> Option<Index> {
         let f = File::open(path).ok()?;
@@ -199,14 +203,17 @@ impl Index {
         let end = segment + size;
         let (mut scale, mut info, mut tracks, mut cues, mut tags_at) = (1_000_000, None, Vec::new(), None, None);
         let mut writer = String::new();
-        let mut first_cluster = None;
+        let (mut first_cluster, mut attachments_at) = (None, None);
         let (mut cues_at, mut at) = (None, segment);
-        while at < end && cues.is_none() {
+        while at < end && (cues.is_none() || first_cluster.is_none()) {
             let (id, size, body) = head(&f, at)?;
             match id {
                 // The clusters fill the file: the index after them is reached through the seek head.
                 CLUSTER => {
                     first_cluster = first_cluster.or(Some(at));
+                    if cues.is_some() {
+                        break;
+                    }
                     match cues_at.map(|p: u64| segment.saturating_add(p)).filter(|&p| p > at) {
                         Some(p) => {
                             at = p;
@@ -232,6 +239,9 @@ impl Index {
                                 let position = child(seek.1, SEEK_POSITION);
                                 if target == Some(u64::from(CUES)) {
                                     cues_at = cues_at.or(position);
+                                }
+                                if target == Some(u64::from(ATTACHMENTS)) {
+                                    attachments_at = attachments_at.or(position.map(|p| segment.saturating_add(p)));
                                 }
                                 if target == Some(u64::from(TAGS)) {
                                     tags_at = tags_at.or(position.map(|p| segment.saturating_add(p)));
@@ -264,6 +274,7 @@ impl Index {
                         }
                     }
                 }
+                ATTACHMENTS => attachments_at = Some(at),
                 _ => {}
             }
             at = body.checked_add(size)?;
@@ -279,6 +290,7 @@ impl Index {
             tags_at,
             writer,
             first_cluster,
+            attachments_at,
         })
     }
 }
@@ -479,7 +491,7 @@ fn block_fields(elem: &[u8]) -> Option<(u32, u64, i64, usize)> {
 /// Each subtitle block sits in a cluster stamped with its cue's time and keeps a zero timecode; the first block of every
 /// track is kept at its original place, so ffmpeg finds the same start time. `required`, when given, must pass: None
 /// otherwise. None when the index can not be trusted.
-pub(super) fn excerpt(file: &Path, wanted: &[u32], out: &Path, required: Option<u32>) -> Option<Excerpt> {
+pub(super) fn excerpt(file: &Path, wanted: &[u32], out: &Path, required: Option<u32>, fonts_too: bool) -> Option<Excerpt> {
     let index = Index::open(file)?;
     let counts = frames(&index)?;
     let cues = index.cues.as_ref()?;
@@ -655,6 +667,11 @@ pub(super) fn excerpt(file: &Path, wanted: &[u32], out: &Path, required: Option<
         put(&mut tracks, TRACK_ENTRY, &t.body);
     }
     put(&mut segment, TRACKS, &tracks);
+    // The fonts an ASS track is drawn with, a few megabytes. Without them it is drawn with others.
+    let fonts = index.attachments_at.and_then(|at| head(f, at)).filter(|&(id, size, _)| id == ATTACHMENTS && size < ELEMENT_LIMIT);
+    if let Some(fonts) = fonts.filter(|_| fonts_too).and_then(|(_, size, body)| pread(f, body, size as usize)) {
+        put(&mut segment, ATTACHMENTS, &fonts);
+    }
     for ((stamp, _), elems) in &groups {
         let mut body = Vec::new();
         put(&mut body, TIMESTAMP, &u64::try_from(*stamp).ok()?.to_be_bytes());

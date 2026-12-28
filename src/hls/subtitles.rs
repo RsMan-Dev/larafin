@@ -135,9 +135,42 @@ pub async fn track(
     Ok(key)
 }
 
+/// The cache key of the embedded ASS track `index` of `file`, with the fonts it carries, in a small Matroska file for libass:
+/// from the index in one go, else extracted first (`with_fonts`).
+pub(super) async fn drawn(ffmpeg: &str, file: &Path, item: Uuid, index: u32) -> laravel::Result<String> {
+    let cache = storage::disk("local")?;
+    let bundle = format!("{}.mkv", subtitle_key(item, &super::stamp(file).await, index, "ass"));
+    if cache.exists(&bundle).await? {
+        return Ok(bundle);
+    }
+    let started = std::time::Instant::now();
+    let dir = std::env::temp_dir().join(format!("larafin-subtitles-{}", laravel::str::uuid().simple()));
+    tokio::fs::create_dir_all(&dir).await?;
+    let _gone = Gone(dir.clone());
+    let (excerpt, out) = (dir.join("excerpt.mkv"), dir.join("track.mkv"));
+    let (source, to) = (file.to_path_buf(), excerpt.clone());
+    let picked = laravel::task::spawn_blocking(move || cues::excerpt(&source, &[index], &to, Some(index), true)).await?;
+    // A track without a line makes a Matroska file nothing opens.
+    if picked.is_some_and(|picked| picked.blocks > 0) {
+        let track = format!("0:{index}");
+        let mut args: Vec<&OsStr> = vec![ffmpeg.as_ref()];
+        args.extend(["-nostdin", "-v", "error", "-i"].map(OsStr::new));
+        args.push(excerpt.as_os_str());
+        args.extend(["-map", &track, "-map", "0:t?", "-map_chapters", "-1", "-c", "copy"].map(OsStr::new));
+        args.push(out.as_os_str());
+        if Process::new(args).timeout(1.minutes()).run().await?.successful() {
+            cache.put(&bundle, tokio::fs::read(&out).await?).await?;
+            tracing::info!(track = index, ms = started.elapsed().as_millis() as u64, "subtitles: read with their fonts from the index");
+            return Ok(bundle);
+        }
+    }
+    let key = track(ffmpeg, file, item, index, &[], "ass").await?;
+    with_fonts(ffmpeg, file, key).await
+}
+
 /// The cache key of the extracted ASS track `key` in a small Matroska file with the fonts `file` carries, which libass reads
 /// there. ffmpeg opens `file` for its header alone (`-t`): the fonts are in it.
-pub(super) async fn with_fonts(ffmpeg: &str, file: &Path, key: String) -> laravel::Result<String> {
+async fn with_fonts(ffmpeg: &str, file: &Path, key: String) -> laravel::Result<String> {
     let cache = storage::disk("local")?;
     let bundle = format!("{key}.mkv");
     if cache.exists(&bundle).await? {
@@ -187,7 +220,7 @@ async fn fill(
     let _gone = Gone(dir.clone());
     let excerpt = dir.join("excerpt.mkv");
     let (source, out, list) = (file.to_path_buf(), excerpt.clone(), wanted.to_vec());
-    let picked = laravel::task::spawn_blocking(move || cues::excerpt(&source, &list, &out, required)).await?;
+    let picked = laravel::task::spawn_blocking(move || cues::excerpt(&source, &list, &out, required, false)).await?;
     match picked {
         Some(picked) => {
             // The excerpt keeps every stream index of the file, so the streams map as they are.

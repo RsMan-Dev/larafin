@@ -104,6 +104,9 @@ pub const REORDER_FRAMES: f64 = 2.0;
 /// its own.
 const ROUNDING: f64 = 0.0011;
 
+/// A cut this close after a frame is on it, in frames: a frame rate and a segment length are rounded numbers.
+const ON_FRAME: f64 = 1e-3;
+
 /// Seconds a seek starts before the job's start (see `Run::new`).
 const SEEK_PREROLL: f64 = 2.0;
 
@@ -115,7 +118,11 @@ struct Cuts {
     /// The cuts of a copy taken over, in seconds, and the frames they are at: they follow no rule.
     given: Option<std::rc::Rc<(Vec<f64>, Vec<i64>)>>,
     from: i64,
+    /// The first frame.
     anchor: i64,
+    /// Where the cuts count from, in frames, not rounded: a segment is not always a whole number of frames, and every run must
+    /// cut where the one it takes over from would have.
+    origin: f64,
     per_seg: f64,
     fps: f64,
 }
@@ -127,14 +134,14 @@ impl Cuts {
             std::rc::Rc::new((at, frames))
         });
         if let Some(anchor) = given.as_ref().map(|g| g.1[0]) {
-            return Cuts { given, from, anchor, per_seg: length * fps, fps };
+            return Cuts { given, from, anchor, origin: anchor as f64, per_seg: length * fps, fps };
         }
-        Cuts { given, from, anchor: (start * fps - 1e-6).ceil() as i64, per_seg: length * fps, fps }
+        Cuts { given, from, anchor: (start * fps - ON_FRAME).ceil() as i64, origin: start * fps, per_seg: length * fps, fps }
     }
 
     /// Frame index of the key frame that starts segment `from + k`.
     fn key(&self, k: i64) -> i64 {
-        (self.anchor as f64 + k as f64 * self.per_seg - 1e-6).ceil() as i64
+        (self.origin + k as f64 * self.per_seg - ON_FRAME).ceil() as i64
     }
 
     /// The segment of the frame with index `j`.
@@ -142,7 +149,7 @@ impl Cuts {
         if let Some(given) = &self.given {
             return self.from + (given.1.partition_point(|&key| key <= j) as i64 - 1).max(0);
         }
-        let mut k = ((j - self.anchor) as f64 / self.per_seg).floor() as i64;
+        let mut k = ((j as f64 - self.origin) / self.per_seg).floor() as i64;
         while k > 0 && self.key(k) > j {
             k -= 1;
         }
@@ -166,7 +173,7 @@ impl Cuts {
             return self.from + (given.0.partition_point(|&cut| cut - REORDER_FRAMES / self.fps <= t + EPS) as i64 - 1).max(0);
         }
         let x = t * self.fps + REORDER_FRAMES;
-        let mut k = ((x - self.anchor as f64) / self.per_seg).floor() as i64;
+        let mut k = ((x - self.origin) / self.per_seg).floor() as i64;
         while k > 0 && self.key(k) as f64 > x {
             k -= 1;
         }
@@ -480,8 +487,9 @@ impl Run {
             return Ok(());
         }
         // The cuts count from the first picture, as ffmpeg's do: a film's may come after its start.
-        if self.last_frame.is_none() && self.cuts.given.is_none() {
+        if self.last_frame.is_none() && self.cuts.given.is_none() && j > self.cuts.anchor {
             self.cuts.anchor = j;
+            self.cuts.origin = j as f64;
         }
         self.last_frame = Some(j);
         let s = self.cuts.frame_seg(j);
