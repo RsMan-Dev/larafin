@@ -456,6 +456,9 @@ async fn transcode(
             timing.mark("live");
             return Ok(Made::Stored(bytes, dir));
         }
+        if plan.video.hardware() {
+            return Ok(job::Made::Failed("the encoder failed on the graphics card".to_owned()));
+        }
     }
     // The encoder's run, if one was going, is taken over: one encoding per playback.
     live::stop(&owner);

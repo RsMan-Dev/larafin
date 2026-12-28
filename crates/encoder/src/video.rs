@@ -9,11 +9,14 @@ use ff::{frame, Dictionary, Packet, Rational};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, TrySendError, sync_channel};
 use std::time::Duration;
 
+use crate::gpu::{self, Card, Hardware, Pool};
 use crate::job::Encoder;
 
 /// The packets and the frames kept between the decoder's thread and the encoder's: a 4K frame of 10 bits is 25 MB.
 const PACKETS_AHEAD: usize = 16;
 const FRAMES_AHEAD: usize = 6;
+/// The card's frames kept out of its decoder: those waiting, the one filtered and those a filter or the encoder holds.
+const FRAMES_HELD: i32 = FRAMES_AHEAD as i32 + 10;
 /// The wait for a frame before the packet is offered again.
 const RETRY: Duration = Duration::from_millis(2);
 
@@ -44,6 +47,11 @@ pub struct Pipe {
     out_tb: Rational,
     /// The picture subtitle drawn on the filtered frames.
     pub pictures: Option<crate::pictures::Pictures>,
+    card: Option<Card>,
+    /// The card's frames for an encoder that takes no other, when the filters work in memory.
+    pool: Option<Pool>,
+    /// The times, in the encoder's time base, of the frames asked as an IDR and not coded yet.
+    due: std::collections::VecDeque<i64>,
 }
 
 /// Decodes the packets as they come, then what the decoder still holds; ends when the encoder's side is gone.
@@ -77,17 +85,21 @@ fn decode_all(mut dec: decoder::Video, packets: &Receiver<Packet>, frames: &Sync
 }
 
 impl Pipe {
-    pub fn new(params: ff::codec::Parameters, tb: Rational, fps: Rational, chain: String, cfg: Encoder, width: i64, height: i64) -> Result<Self, String> {
+    pub fn new(params: ff::codec::Parameters, tb: Rational, fps: Rational, chain: String, cfg: Encoder, width: i64, height: i64, hardware: Option<&Hardware>) -> Result<Self, String> {
+        let card = hardware.map(Card::open).transpose()?;
         // Decoder threads chosen by the library, as the CLI's default; a single thread decodes 4K HEVC too slowly.
         let mut ctx = Context::from_parameters(params).map_err(|e| format!("decoder: {e}"))?;
         ctx.set_threading(ff::codec::threading::Config { kind: ff::codec::threading::Type::Frame, count: 0 });
+        if let Some(card) = card.as_ref().filter(|card| card.frames) {
+            card.decode(&mut ctx, FRAMES_HELD);
+        }
         let mut dec = ctx.decoder().video().map_err(|e| format!("decoder: {e}"))?;
         // The frames no other is made from skip the loop filter: no error spreads, and the loss is not measurable once scaled.
         dec.skip_loop_filter(ff::codec::discard::Discard::NonReference);
         let (packets, taken) = sync_channel(PACKETS_AHEAD);
         let (made, frames) = sync_channel(FRAMES_AHEAD);
         std::thread::spawn(move || decode_all(dec, &taken, &made));
-        Ok(Pipe { packets: Some(packets), frames, tb, fps, chain, cfg, width, height, graph: None, enc: None, in_fmt: None, in_matrix: None, keys: Default::default(), out_tb: tb, pictures: None })
+        Ok(Pipe { packets: Some(packets), frames, tb, fps, chain, cfg, width, height, graph: None, enc: None, in_fmt: None, in_matrix: None, keys: Default::default(), out_tb: tb, pictures: None, card, pool: None, due: Default::default() })
     }
 
     /// Hands one packet to the decoder and returns the frames ready by now; at the end (`None`), all that are left.
@@ -137,10 +149,11 @@ impl Pipe {
         let mut pkts = self.drain_graph()?;
         if let Some(enc) = self.enc.as_mut() {
             enc.send_eof().map_err(|e| format!("encoder eof: {e}"))?;
-            pkts.extend(receive_all(enc));
+            pkts.extend(receive_all(enc, self.fps, &mut self.due)?);
         }
         self.graph = None;
         self.enc = None;
+        self.pool = None;
         Ok(pkts)
     }
 
@@ -167,7 +180,7 @@ impl Pipe {
                 if !crf {
                     (*c).bit_rate = maxrate;
                 }
-                (*c).rc_max_rate = maxrate;
+                (*c).rc_max_rate = self.cfg.ceiling();
                 (*c).rc_buffer_size = bufsize as _;
             }
         }
@@ -183,11 +196,13 @@ impl Pipe {
             }
             // The encoder opens on the first filtered frame, which carries the picture properties to code.
             if self.enc.is_none() {
-                let enc = open_encoder(&self.cfg, self.width, self.height, self.fps, &out, self.in_matrix)?;
+                let (enc, pool) = open_encoder(&self.cfg, self.width, self.height, self.fps, &out, self.in_matrix, self.card.as_ref())?;
+                self.pool = pool;
                 // SAFETY: plain field of the open encoder's context.
                 let reorder = unsafe { (*enc.as_ptr()).has_b_frames } as f64;
-                if reorder != crate::REORDER_FRAMES {
-                    return Err(format!("encoder holds {reorder} frames of reorder delay; the audio cuts assume {}", crate::REORDER_FRAMES));
+                let expected = if self.cfg.software() { crate::REORDER_FRAMES } else { 0.0 };
+                if reorder != expected {
+                    return Err(format!("encoder holds {reorder} frames of reorder delay, not {expected}"));
                 }
                 self.enc = Some(enc);
             }
@@ -197,6 +212,7 @@ impl Pipe {
             if self.keys.front().is_some_and(|&key| t.is_none_or(|t| t >= key - 1e-4)) {
                 out.set_kind(ff::util::picture::Type::I);
                 self.keys.pop_front();
+                self.due.extend(t.map(|t| (t * f64::from(ENC_TB.1)).round() as i64));
             } else {
                 out.set_kind(ff::util::picture::Type::None);
             }
@@ -207,8 +223,15 @@ impl Pipe {
                 pictures.draw(&mut out, t)?;
             }
             out.set_pts(t.map(|t| (t * f64::from(ENC_TB.1)).round() as i64));
+            // The cards take the two chroma planes as one, and some only what is in their own memory.
+            if !self.cfg.software() && !gpu::on_card(&out) && out.format() == Pixel::YUV420P {
+                out = gpu::nv12(&out);
+            }
+            if let Some(pool) = &self.pool {
+                out = pool.upload(&out)?;
+            }
             enc.send_frame(&out).map_err(|e| format!("encode: {e}"))?;
-            pkts.extend(receive_all(enc));
+            pkts.extend(receive_all(enc, self.fps, &mut self.due)?);
         }
         Ok(pkts)
     }
@@ -235,13 +258,21 @@ impl Pipe {
             sn,
             sd
         );
-        let chain = self.chain.replace("{w}", &self.width.to_string()).replace("{h}", &self.height.to_string());
+        let mut chain = self.chain.replace("{w}", &self.width.to_string()).replace("{h}", &self.height.to_string());
+        let card = self.card.as_ref();
+        // The card does not decode this stream: its frames are made in memory, and sent to the filters.
+        if card.is_some_and(|card| card.frames) && !gpu::on_card(f) {
+            chain = format!("format={},hwupload,{chain}", if gpu::depth(pix) > 8 { "p010" } else { "nv12" });
+        }
         let mut g = filter::Graph::new();
         let buffer = filter::find("buffer").ok_or("no buffer filter")?;
         let sink = filter::find("buffersink").ok_or("no buffersink filter")?;
-        g.add(&buffer, "in", &args).map_err(|e| format!("buffer: {e}"))?;
+        add_source(&mut g, &buffer, &args, f)?;
         g.add(&sink, "out", "").map_err(|e| format!("buffersink: {e}"))?;
         g.output("in", 0).and_then(|p| p.input("out", 0)).and_then(|p| p.parse(&chain)).map_err(|e| format!("filter chain: {e}"))?;
+        if let Some(card) = card {
+            card.filters(&mut g);
+        }
         g.validate().map_err(|e| format!("filter validate: {e}"))?;
         // The encoder takes the size the chain outputs: a 2.39:1 film scaled into a 16:9 box is shorter than the box.
         let (ow, oh) = {
@@ -269,7 +300,7 @@ impl Pipe {
 /// encoder does not hold `REORDER_FRAMES` of reorder delay (the audio cuts depend on it).
 pub fn check_reorder(cfg: &Encoder, width: i64, height: i64, fps: Rational) -> Result<(), String> {
     let blank = frame::Video::new(Pixel::YUV420P, width as u32, height as u32);
-    let enc = open_encoder(cfg, width, height, fps, &blank, None)?;
+    let (enc, _) = open_encoder(cfg, width, height, fps, &blank, None, None)?;
     // SAFETY: plain field of the open encoder's context.
     let reorder = unsafe { (*enc.as_ptr()).has_b_frames } as f64;
     if reorder != crate::REORDER_FRAMES {
@@ -278,12 +309,12 @@ pub fn check_reorder(cfg: &Encoder, width: i64, height: i64, fps: Rational) -> R
     Ok(())
 }
 
-fn open_encoder(cfg: &Encoder, width: i64, height: i64, fps: Rational, first: &frame::Video, in_matrix: Option<ff::ffi::AVColorSpace>) -> Result<encoder::Video, String> {
-    let codec = encoder::find_by_name("libx264").ok_or("no libx264")?;
+fn open_encoder(cfg: &Encoder, width: i64, height: i64, fps: Rational, first: &frame::Video, in_matrix: Option<ff::ffi::AVColorSpace>, card: Option<&Card>) -> Result<(encoder::Video, Option<Pool>), String> {
+    let codec = encoder::find_by_name(cfg.name()).ok_or(format!("no encoder {}", cfg.name()))?;
     let mut ctx = Context::new_with_codec(codec).encoder().video().map_err(|e| format!("encoder: {e}"))?;
     ctx.set_width(width as u32);
     ctx.set_height(height as u32);
-    ctx.set_format(Pixel::YUV420P);
+    ctx.set_format(if cfg.software() { Pixel::YUV420P } else { Pixel::NV12 });
     ctx.set_time_base(ENC_TB);
     ctx.set_frame_rate(Some(fps));
     ctx.set_gop(250);
@@ -296,7 +327,7 @@ fn open_encoder(cfg: &Encoder, width: i64, height: i64, fps: Rational, first: &f
     unsafe {
         let c = ctx.as_mut_ptr();
         let p = first.as_ptr();
-        (*c).rc_max_rate = cfg.maxrate;
+        (*c).rc_max_rate = cfg.ceiling();
         (*c).rc_buffer_size = cfg.bufsize as _;
         (*c).color_range = (*p).color_range;
         (*c).color_primaries = (*p).color_primaries;
@@ -318,6 +349,17 @@ fn open_encoder(cfg: &Encoder, width: i64, height: i64, fps: Rational, first: &f
         };
     }
     let mut opts = Dictionary::new();
+    if !cfg.software() {
+        // No frame ahead of its turn: `receive_all` gives the delay the audio cuts count on.
+        ctx.set_max_b_frames(0);
+        let pool = match card {
+            // SAFETY: the context is not open yet.
+            Some(card) => card.encoder(unsafe { ctx.as_mut_ptr() }, first, cfg.name() == "h264_vaapi")?,
+            None => None,
+        };
+        cfg.options.iter().for_each(|(name, value)| opts.set(name, value));
+        return ctx.open_as_with(codec, opts).map(|enc| (enc, pool)).map_err(|e| format!("open {}: {e}", cfg.name()));
+    }
     opts.set("preset", &cfg.preset);
     if let Some(crf) = cfg.crf {
         opts.set("crf", &crf.to_string());
@@ -326,19 +368,61 @@ fn open_encoder(cfg: &Encoder, width: i64, height: i64, fps: Rational, first: &f
     opts.set("sc_threshold", "0");
     // 16 frame threads: with the host's 44 the first packet waits for ~44 frames (measured: first segment 0.5-1 s later).
     opts.set("threads", "16");
-    ctx.open_as_with(codec, opts).map_err(|e| format!("open libx264: {e}"))
+    ctx.open_as_with(codec, opts).map(|enc| (enc, None)).map_err(|e| format!("open libx264: {e}"))
 }
 
-fn receive_all(enc: &mut encoder::Video) -> Vec<Packet> {
+/// The packets made by now, each decoded as long before it shows as x264's: the audio cuts count on `REORDER_FRAMES`, and an
+/// encoder that keeps the frames in their order has none. A segment that does not start on an IDR is an error (`due`).
+fn receive_all(enc: &mut encoder::Video, fps: Rational, due: &mut std::collections::VecDeque<i64>) -> Result<Vec<Packet>, String> {
+    // SAFETY: plain field of the open encoder's context.
+    let missing = crate::REORDER_FRAMES - unsafe { (*enc.as_ptr()).has_b_frames } as f64;
+    let early = (missing / f64::from(fps) * f64::from(ENC_TB.1)).round() as i64;
     let mut out = Vec::new();
     loop {
         let mut p = Packet::empty();
         if enc.receive_packet(&mut p).is_err() {
             break;
         }
+        if early > 0 {
+            p.set_dts(p.pts().map(|pts| pts - early));
+        }
+        if due.front().is_some_and(|&key| p.pts() == Some(key)) {
+            due.pop_front();
+            if !p.is_key() {
+                return Err("the encoder ignored the key frame a segment starts with".into());
+            }
+        }
         out.push(p);
     }
-    out
+    Ok(out)
+}
+
+/// The graph's input, described by `first`; frames on a card also bring their pool, which only the parameters carry.
+fn add_source(g: &mut filter::Graph, buffer: &filter::Filter, args: &str, first: &frame::Video) -> Result<(), String> {
+    if !gpu::on_card(first) {
+        return g.add(buffer, "in", args).map(drop).map_err(|e| format!("buffer: {e}"));
+    }
+    let failed = |code: i32| format!("buffer: {}", ff::Error::from(code));
+    let settings = std::ffi::CString::new(args).map_err(|_| "buffer: bad description")?;
+    // SAFETY: the filter is allocated in our graph, given its parameters, then started; the parameters are copied by the call.
+    unsafe {
+        let context = ff::ffi::avfilter_graph_alloc_filter(g.as_mut_ptr(), buffer.as_ptr(), c"in".as_ptr());
+        let parameters = ff::ffi::av_buffersrc_parameters_alloc();
+        if context.is_null() || parameters.is_null() {
+            return Err("buffer: out of memory".into());
+        }
+        (*parameters).hw_frames_ctx = (*first.as_ptr()).hw_frames_ctx;
+        let code = ff::ffi::av_buffersrc_parameters_set(context, parameters);
+        ff::ffi::av_free(parameters as *mut std::ffi::c_void);
+        if code < 0 {
+            return Err(failed(code));
+        }
+        let code = ff::ffi::avfilter_init_str(context, settings.as_ptr());
+        if code < 0 {
+            return Err(failed(code));
+        }
+    }
+    Ok(())
 }
 
 impl Pipe {

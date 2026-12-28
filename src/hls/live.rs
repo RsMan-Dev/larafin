@@ -1,5 +1,5 @@
 //! The encoder without restarts (`crates/encoder`): one process per playback, whose rate, picture size and audio change at a
-//! segment boundary on a command, where `job` restarts ffmpeg. It takes the software H.264 streams it can make
+//! segment boundary on a command, where `job` restarts ffmpeg. It takes the H.264 streams it can make, in software or on a card
 //! (`Setting::of`); anything else, and any failure, goes to `job`. Off when the program is not configured.
 //!
 //! A higher rate is a command: the segments already made are served as they are, and the ABR waits for the new rate to be
@@ -138,7 +138,7 @@ pub struct Spec {
 impl Spec {
     /// The picture's chain, its text subtitle drawn last, on the scaled picture.
     fn filter(&self) -> String {
-        let scaled = self.plan.video.chain("{w}", "{h}", false);
+        let scaled = self.plan.video.live_chain("{w}", "{h}");
         // The caller made sure that the subtitle's filter can be written.
         match self.plan.burn.as_ref().filter(|(track, _)| super::text(track)).and_then(|(track, rank)| super::args::drawn(&self.file, track, *rank).ok()) {
             Some(drawn) => format!("{scaled},{drawn}"),
@@ -156,7 +156,14 @@ impl Spec {
     }
 
     fn job(&self, n: i64, out: &Path) -> Value {
-        let (preset, crf) = self.plan.video.quality();
+        let mut video = json!({ "maxrate": self.setting.rate, "bufsize": self.setting.rate * 2 });
+        if self.plan.video.hardware() {
+            video["encoder"] = json!(self.plan.video.encoder);
+            video["options"] = json!(self.plan.video.settings(self.setting.rate));
+        } else {
+            let (preset, crf) = self.plan.video.quality();
+            (video["preset"], video["crf"], video["x264opts"]) = (json!(preset), json!(crf), json!(super::hardware::X264_HLS));
+        }
         let audio = self.plan.audio.as_ref().map(|track| match self.setting.audio.flatten() {
             None => json!({ "stream": track.index, "copy": true }),
             Some(rate) => json!({ "stream": track.index, "codec": self.plan.audio_codec, "bitrate": rate, "channels": self.plan.channels.or(track.channels) }),
@@ -164,11 +171,14 @@ impl Spec {
         let mut job = json!({
             "input": self.file, "start": self.start, "segment_length": self.length, "first_segment": n, "output_dir": out,
             "filter": self.setting.filter, "width": self.setting.size.0, "height": self.setting.size.1,
-            "video": { "preset": preset, "crf": crf, "maxrate": self.setting.rate, "bufsize": self.setting.rate * 2, "x264opts": super::hardware::X264_HLS },
+            "video": video,
             "read_rate": self.read_rate, "read_burst": self.burst,
         });
         if let Some(audio) = audio {
             job["audio"] = audio;
+        }
+        if let Some(card) = self.plan.video.card() {
+            job["hardware"] = card;
         }
         if let Some(cuts) = &self.cuts {
             job["cuts"] = json!(cuts);
@@ -381,7 +391,7 @@ pub async fn segment(root: &Path, owner: Owner, mut spec: Spec, n: i64) -> larav
         run.asked.store(n, Relaxed);
         run.pace(n);
         if !run.change(n, &spec.setting, &spec.dir).await {
-            return Ok(refuse(&run, &player));
+            return Ok(refuse(&run, &player, &spec));
         }
         // Made at a higher rate than asked now: served if the reserve pays for it, else made again by a run that starts at it.
         let lighter = run.at(n).is_some_and(|(_, setting)| setting.total <= spec.setting.total);
@@ -395,7 +405,9 @@ pub async fn segment(root: &Path, owner: Owner, mut spec: Spec, n: i64) -> larav
             Ok(run) => run,
             Err(error) => {
                 tracing::warn!(%error, "live encoder not started");
-                REFUSED.lock().unwrap().insert(spec.item);
+                if !spec.plan.video.hardware() {
+                    REFUSED.lock().unwrap().insert(spec.item);
+                }
                 return Ok(None);
             }
         },
@@ -418,18 +430,21 @@ pub async fn segment(root: &Path, owner: Owner, mut spec: Spec, n: i64) -> larav
             return Err(laravel::abort(503));
         }
         if run.ended().is_some() || since.elapsed() > WAIT {
-            return Ok(refuse(&run, &player));
+            return Ok(refuse(&run, &player, &spec));
         }
         *run.touched.lock().unwrap() = Instant::now();
         tokio::time::sleep(Duration::from_millis(30)).await;
     }
 }
 
-/// The run failed: its item is left to ffmpeg, which starts at the segment asked.
-fn refuse(run: &Arc<Run>, player: &str) -> Option<(Vec<u8>, String)> {
+/// The run failed: its item is left to ffmpeg, which starts at the segment asked. A card that failed says nothing of the item: it
+/// is made again in memory (`segment`).
+fn refuse(run: &Arc<Run>, player: &str, spec: &Spec) -> Option<(Vec<u8>, String)> {
     run.end("no answer in time");
-    tracing::warn!(item = %run.item, why = run.ended(), "live encoder failed: ffmpeg takes over");
-    REFUSED.lock().unwrap().insert(run.item);
+    tracing::warn!(item = %run.item, encoder = %spec.plan.video.encoder, why = run.ended(), "live encoder failed");
+    if !spec.plan.video.hardware() {
+        REFUSED.lock().unwrap().insert(run.item);
+    }
     forget(player, run);
     None
 }

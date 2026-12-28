@@ -3,10 +3,13 @@
 
 use std::ffi::OsString;
 
+use std::collections::BTreeMap;
+
 use laravel::cache;
 use crate::prelude::*;
 use laravel::process::Process;
 use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
 
 use crate::config::server::Server;
 use crate::jellyfin::api::dashboard;
@@ -132,6 +135,8 @@ pub struct Video {
     pub encoder: String,
     /// Decoded by NVDEC and scaled by `scale_cuda`, the frames staying on the GPU.
     cuda_frames: bool,
+    /// Decoded and scaled by VA-API, for its encoder or QSV's, in the encoder without restarts.
+    va_frames: bool,
     tonemap: Tonemap,
     /// The transfer of an HDR source, written back by `setparams` before tone mapping.
     transfer: String,
@@ -151,6 +156,7 @@ impl Video {
         Video {
             encoder: (if hevc { "libx265" } else { "libx264" }).to_owned(),
             cuda_frames: false,
+            va_frames: false,
             tonemap: Tonemap::None,
             transfer: String::new(),
             dovi: false,
@@ -165,9 +171,11 @@ impl Video {
         !self.encoder.starts_with("lib")
     }
 
-    /// Jellyfin's `GetNumberOfThreads`: the configured count, within the cores; 0 leaves it to ffmpeg.
-    /// Whether the encoder without restarts makes this video: libx264 on a chain of one input, at its full quality.
+    /// Whether the encoder without restarts makes this video: a card's H.264, or libx264 at its full quality.
     pub fn live(&self) -> bool {
+        if self.hardware() {
+            return self.encoder.starts_with("h264_") && self.tonemap != Tonemap::Placebo;
+        }
         self.encoder == "libx264"
             && matches!(self.tonemap, Tonemap::None | Tonemap::Tonemapx | Tonemap::Zscale)
             && !(self.cuda_frames || self.fast_scale || self.skip_loop_filter)
@@ -181,6 +189,37 @@ impl Video {
         (after("-preset").unwrap_or_else(|| "veryfast".to_owned()), after("-crf").and_then(|c| c.parse().ok()).unwrap_or(23.0))
     }
 
+    /// The card the encoder without restarts opens; None when all is made in memory, as for AMF, which finds its own.
+    pub fn card(&self) -> Option<Value> {
+        let path = |path: &str| Some(path.to_owned()).filter(|p| !p.is_empty());
+        match self.encoder.as_str() {
+            "h264_nvenc" => Some(json!({ "device": "cuda", "path": "0", "frames": self.cuda_frames })),
+            "h264_vaapi" => Some(json!({ "device": "vaapi", "path": path(&self.options.vaapi_device), "frames": self.va_frames })),
+            // On Linux Quick Sync is reached through VA-API, by Intel's driver.
+            "h264_qsv" => {
+                let path = path(&self.options.qsv_device);
+                let options = if path.is_some() { json!({ "driver": "iHD" }) } else { json!({ "driver": "iHD", "vendor_id": "0x8086" }) };
+                Some(json!({ "device": "vaapi", "path": path, "options": options, "derive": "qsv", "frames": self.va_frames }))
+            }
+            _ => None,
+        }
+    }
+
+    /// The settings of a card's encoder by name, as `output` gives them, without the rates, which change as it runs.
+    pub fn settings(&self, bitrate: i64) -> BTreeMap<String, String> {
+        let args = self.output(Some(bitrate));
+        let pairs = args.as_chunks::<2>().0.iter().map(|[name, value]| (name.trim_start_matches('-').to_owned(), value.clone()));
+        let mut settings: BTreeMap<String, String> = pairs.filter(|(name, _)| !["c:v", "b:v", "maxrate", "bufsize", "rc_init_occupancy"].contains(&name.as_str())).collect();
+        // The frame a segment starts with is asked as a key frame: it must be one a player can start from.
+        match self.encoder.as_str() {
+            "h264_nvenc" => drop(settings.insert("forced-idr".to_owned(), "1".to_owned())),
+            "h264_qsv" | "h264_amf" => drop(settings.insert("forced_idr".to_owned(), "1".to_owned())),
+            _ => {}
+        }
+        settings
+    }
+
+    /// Jellyfin's `GetNumberOfThreads`: the configured count, within the cores; 0 leaves it to ffmpeg.
     pub fn threads(&self) -> i64 {
         let cores = std::thread::available_parallelism().map_or(1, |n| n.get() as i64);
         match self.options.encoding_thread_count {
@@ -307,9 +346,13 @@ impl Video {
             Tonemap::None
         };
         let cuda_frames = cuda && matches!(tonemap, Tonemap::None | Tonemap::Cuda);
+        // Dolby Vision 5 is reshaped from the frames as they were decoded: it stays in memory.
+        let va = (encoder.ends_with("_vaapi") || encoder.ends_with("_qsv")) && Caps::has(&caps.hwaccels, "vaapi") && filter("scale_vaapi");
+        let va_frames = va && !burn && !deinterlace && decodable && !(hdr && range.1 == "DOVI");
         Video {
             encoder,
             cuda_frames,
+            va_frames,
             tonemap,
             transfer,
             dovi: hdr && range.1 == "DOVI",
@@ -358,9 +401,19 @@ impl Video {
     }
 
     /// The chain after any drawn subtitle: no larger than `width`×`height`, tone mapped, in the encoder's format.
-    // shortcut: VA-API and QSV decode, scale and tone map in software (not `scale_vaapi`/`tonemap_vaapi`), and AMF
-    // on Linux too, as Jellyfin's Windows-only d3d11va chain is not ported.
+    // shortcut: VA-API and QSV tone map in software (not `tonemap_vaapi`), and decode and scale there too in the ffmpeg command;
+    // AMF does all of it in software, as Jellyfin's Windows-only d3d11va chain is not ported.
     pub fn chain(&self, width: &str, height: &str, exact: bool) -> String {
+        self.chain_on(width, height, exact, false)
+    }
+
+    /// The same for the encoder without restarts, which uploads what an encoder takes on its card: the frames leave this chain
+    /// in planar 4:2:0, on which it draws a subtitle, or on the card they were decoded and scaled on.
+    pub fn live_chain(&self, width: &str, height: &str) -> String {
+        self.chain_on(width, height, false, true)
+    }
+
+    fn chain_on(&self, width: &str, height: &str, exact: bool, live: bool) -> String {
         let o = &self.options;
         // GetFixedOutputSize: hardware encoders take at most 4096 a side.
         let side = |asked: &str| {
@@ -421,14 +474,26 @@ impl Video {
             }
             return chain.join(",");
         }
-        let format = if self.encoder.ends_with("_vaapi") || self.encoder.ends_with("_qsv") {
+        let format = if !live && (self.encoder.ends_with("_vaapi") || self.encoder.ends_with("_qsv")) {
             "nv12"
         } else {
             "yuv420p"
         };
         let flags = if self.fast_scale { ":flags=fast_bilinear" } else { "" };
-        // Slices scaled side by side: the same picture, sooner. ffmpeg's own default is one thread.
-        chain.push(format!("scale={size}{flags}:threads=8"));
+        if live && self.va_frames {
+            // HDR leaves the card once scaled: tone mapped in memory at the size of the output, not of the source.
+            let hdr = self.tonemap != Tonemap::None;
+            chain.push(format!("scale_vaapi={size}:format={}", if hdr { "p010,hwdownload,format=p010" } else { "nv12" }));
+            if !hdr {
+                if self.encoder.ends_with("_qsv") {
+                    chain.push("hwmap=derive_device=qsv,format=qsv".to_owned());
+                }
+                return chain.join(",");
+            }
+        } else {
+            // Slices scaled side by side: the same picture, sooner. ffmpeg's own default is one thread.
+            chain.push(format!("scale={size}{flags}:threads=8"));
+        }
         match self.tonemap {
             Tonemap::Placebo => {
                 let algorithm = if algorithm == "bt2390" { "bt.2390" } else { algorithm };
@@ -673,5 +738,46 @@ mod tests {
         );
         let failed = Video::choose(&options("vaapi"), &caps, Some(&hdr()), false, false, true);
         assert!(failed.chain("iw", "ih", false).contains("zscale") && !failed.hardware());
+    }
+
+    /// What the encoder without restarts gets for each card: its device, its frames' path, its encoder's settings.
+    #[test]
+    fn cards_are_given_to_the_encoder_without_restarts() {
+        let caps = Caps {
+            encoders: " h264_vaapi h264_qsv h264_nvenc h264_amf ".into(),
+            filters: " tonemapx scale_vaapi scale_cuda tonemap_cuda ".into(),
+            hwaccels: " vaapi cuda ".into(),
+        };
+        let sdr = MediaStream { codec: Some("h264".into()), bit_depth: Some(8), ..Default::default() };
+        let choose = |kind: &str, source: &MediaStream, burn: bool| {
+            let options = Options { hardware_decoding_codecs: vec!["h264".into(), "hevc".into()], enable_decoding_color_depth10_hevc: true, enable_tonemapping: true, ..options(kind) };
+            Video::choose(&options, &caps, Some(source), false, burn, false)
+        };
+        let sized = "w='min(iw,{w})':h='min(ih,{h})':force_original_aspect_ratio=decrease:force_divisible_by=2";
+        let tagged = "setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709";
+
+        let vaapi = choose("vaapi", &sdr, false);
+        assert!(vaapi.live());
+        assert_eq!(vaapi.card().unwrap(), serde_json::json!({ "device": "vaapi", "path": "/dev/dri/renderD128", "frames": true }));
+        assert_eq!(vaapi.live_chain("{w}", "{h}"), format!("{tagged},scale_vaapi={sized}:format=nv12"));
+        assert_eq!(vaapi.settings(4_000_000).into_iter().collect::<Vec<_>>(), [("rc_mode".to_owned(), "VBR".to_owned())]);
+
+        // A subtitle is drawn in memory, on planar frames.
+        let drawn = choose("vaapi", &sdr, true);
+        assert_eq!(drawn.card().unwrap()["frames"], false);
+        assert_eq!(drawn.live_chain("{w}", "{h}"), format!("{tagged},scale={sized}:threads=8,format=yuv420p"));
+
+        let hdr = choose("qsv", &hdr(), false).live_chain("{w}", "{h}");
+        assert!(hdr.contains(":format=p010,hwdownload,format=p010,tonemapx=") && hdr.contains(":format=yuv420p"), "{hdr}");
+        let qsv = choose("qsv", &sdr, false);
+        assert!(qsv.live_chain("{w}", "{h}").ends_with(":format=nv12,hwmap=derive_device=qsv,format=qsv"));
+        assert_eq!(qsv.card().unwrap()["derive"], "qsv");
+        assert_eq!(qsv.settings(4_000_000)["forced_idr"], "1");
+        assert!(!qsv.settings(4_000_000).contains_key("rc_init_occupancy"));
+
+        let nvenc = choose("nvenc", &sdr, false);
+        assert!(nvenc.live() && nvenc.live_chain("{w}", "{h}").contains("scale_cuda="));
+        assert_eq!(nvenc.settings(4_000_000).into_iter().collect::<Vec<_>>(), [("forced-idr".to_owned(), "1".to_owned()), ("preset".to_owned(), "p1".to_owned())]);
+        assert!(choose("amf", &sdr, false).card().is_none());
     }
 }

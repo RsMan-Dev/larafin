@@ -4,6 +4,7 @@
 #[macro_use]
 mod say;
 mod audio;
+mod gpu;
 mod control;
 mod job;
 mod pictures;
@@ -259,7 +260,9 @@ impl Run {
         let vstream = ictx.streams().best(media::Type::Video).ok_or("no video stream")?;
         let (vidx, tb_v, fps) = (vstream.index(), vstream.time_base(), vstream.avg_frame_rate());
         let vparams = vstream.parameters();
-        video::check_reorder(&job.video, job.width & !1, job.height & !1, fps)?;
+        if job.video.software() {
+            video::check_reorder(&job.video, job.width & !1, job.height & !1, fps)?;
+        }
         let length = job.segment_length;
         let from = job.first_segment;
         let file_start = file_start_of(&ictx);
@@ -269,7 +272,7 @@ impl Run {
         let ts = ((job.start + file_start - SEEK_PREROLL).max(0.0) * 1e6) as i64;
         let first_audio = cuts.audio_cut(from).max(0.0);
         let (width, height) = unsafe { ((*vparams.as_ptr()).width, (*vparams.as_ptr()).height) };
-        let mut vpipe = Pipe::new(vparams, tb_v, fps, job.filter.clone(), job.video.clone(), job.width, job.height)?;
+        let mut vpipe = Pipe::new(vparams, tb_v, fps, job.filter.clone(), job.video.clone(), job.width, job.height, job.hardware.as_ref())?;
         if let Some(stream) = job.pictures {
             let params = ictx.stream(stream).ok_or("no such subtitle stream")?.parameters();
             vpipe.pictures = Some(pictures::Pictures::new(&params, (width, height))?);
@@ -537,6 +540,10 @@ impl Run {
                 break;
             }
             self.pend_rate.pop_first();
+            if self.job.video.reopens() {
+                let pkts = self.vpipe.finish()?;
+                self.route_video(pkts)?;
+            }
             self.vpipe.set_rate(max, buf);
         }
         let key = s != self.cur_seg;

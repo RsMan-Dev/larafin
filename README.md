@@ -693,7 +693,7 @@ Measured against Jellyfin and [Ferrofin](https://github.com/mangoleaf/ferrofin),
 | Images | Partial | Items and users; genre, studio and music genre images return none |
 | Direct play | Done | `/Videos/{id}/stream`, `/Audio/{id}/stream` |
 | HLS transcoding | Done | `src/hls.rs`, ffmpeg through `FFMPEG` |
-| Hardware encoding | Partial | NVENC, VAAPI, QSV and AMF in `src/hls/hardware.rs`, tested with a fake ffmpeg; RKMPP, VideoToolbox and V4L2M2M not implemented |
+| Hardware encoding | Partial | NVENC, VAAPI, QSV and AMF: decoding, scaling and encoding on the card (`src/hls/hardware.rs`, `crates/encoder/src/gpu.rs`), and back to software when it fails. Not run on a real card yet: reports welcome. RKMPP, VideoToolbox and V4L2M2M not implemented |
 | Live TV: M3U, XMLTV, HDHomeRun | Done | `src/jellyfin/live_tv/` |
 | DVR: timers, series timers, recordings | Done | `src/jellyfin/live_tv/recorder.rs`, `src/jellyfin/api/recordings.rs` |
 | Sessions, playstate, remote control | Done | `src/jellyfin/api/remote.rs`, `GET /socket` in `src/jellyfin/socket.rs` |

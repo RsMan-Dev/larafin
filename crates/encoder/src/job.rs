@@ -19,6 +19,9 @@ pub struct Job {
     pub width: i64,
     pub height: i64,
     pub video: Encoder,
+    /// The card that decodes, scales or encodes; absent: all in memory.
+    #[serde(default)]
+    pub hardware: Option<crate::gpu::Hardware>,
     /// Container: only MPEG-TS is made here; fMP4 falls back to the ffmpeg command.
     #[serde(default)]
     pub container: Option<String>,
@@ -61,6 +64,7 @@ pub struct AudioJob {
 #[derive(Deserialize, Debug, Clone)]
 #[serde(deny_unknown_fields)]
 pub struct Encoder {
+    #[serde(default)]
     pub preset: String,
     /// Constant rate factor; absent: average bitrate (ABR) at `maxrate`, which is what the rate changes steer.
     pub crf: Option<f64>,
@@ -68,10 +72,34 @@ pub struct Encoder {
     pub maxrate: i64,
     /// Bits.
     pub bufsize: i64,
+    #[serde(default)]
     pub x264opts: String,
-    /// Video encoder: only libx264 is made here.
+    /// Video encoder: libx264 when absent, or a card's H.264 one.
     #[serde(default)]
     pub encoder: Option<String>,
+    /// The settings of a card's encoder, by their names in ffmpeg.
+    #[serde(default)]
+    pub options: std::collections::BTreeMap<String, String>,
+}
+
+impl Encoder {
+    pub fn name(&self) -> &str {
+        self.encoder.as_deref().unwrap_or("libx264")
+    }
+
+    /// The highest rate, which QSV takes for a constant one when it is the average too.
+    pub fn ceiling(&self) -> i64 {
+        self.maxrate + i64::from(self.name() == "h264_qsv")
+    }
+
+    pub fn software(&self) -> bool {
+        self.name() == "libx264"
+    }
+
+    /// Whether a new rate needs a new encoder: ffmpeg changes it in the open one for x264, NVENC and QSV.
+    pub fn reopens(&self) -> bool {
+        matches!(self.name(), "h264_vaapi" | "h264_amf")
+    }
 }
 
 pub fn read(argv_job: Option<String>, first_line: impl FnOnce() -> String) -> Result<Job, String> {
@@ -101,8 +129,11 @@ pub fn check(job: &Job) -> Result<(), String> {
     if job.container.as_deref().is_some_and(|c| c != "mpegts") {
         return Err("unsupported container: only mpegts".into());
     }
-    if job.video.encoder.as_deref().is_some_and(|e| e != "libx264") {
-        return Err("unsupported video encoder: only libx264".into());
+    if !matches!(job.video.name(), "libx264" | "h264_nvenc" | "h264_vaapi" | "h264_qsv" | "h264_amf") || !crate::gpu::known(job.video.name()) {
+        return Err(format!("unsupported video encoder {}", job.video.name()));
+    }
+    if job.video.name() == "h264_vaapi" && job.hardware.is_none() {
+        return Err("h264_vaapi needs its device".into());
     }
     check_filter(&job.filter)
 }
