@@ -20,6 +20,10 @@ services:
     command: ["serve", "--host", "0.0.0.0", "--port", "8096"]
     ports:
       - "${PORT:-8096}:8096"
+    # BBR: a stream does not slow down at each packet lost, as on a mobile link. The host needs the tcp_bbr module (see the README);
+    # without it the container does not start: remove these two lines. Behind a reverse proxy, the proxy needs them too.
+    sysctls:
+      net.ipv4.tcp_congestion_control: bbr
     volumes:
       - storage:/app/storage
       - ${MEDIA_DIR:-./media}:/media

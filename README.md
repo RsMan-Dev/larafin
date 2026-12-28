@@ -40,6 +40,7 @@ DB_PASSWORD=$(openssl rand -hex 16)        # PostgreSQL only
 MEILI_MASTER_KEY=$(openssl rand -hex 16)   # Meilisearch only
 MEDIA_DIR=/path/to/your/media              # mounted at /media
 EOF
+echo tcp_bbr | sudo tee /etc/modules-load.d/bbr.conf && sudo modprobe tcp_bbr   # see "Streaming over a mobile link"
 docker compose up -d                       # pulls the image, migrates, starts
 ```
 
@@ -73,6 +74,10 @@ services:
     command: ["serve", "--host", "0.0.0.0", "--port", "8096"]
     ports:
       - "${PORT:-8096}:8096"
+    # BBR: a stream does not slow down at each packet lost, as on a mobile link. The host needs the tcp_bbr module (see the README);
+    # without it the container does not start: remove these two lines. Behind a reverse proxy, the proxy needs them too.
+    sysctls:
+      net.ipv4.tcp_congestion_control: bbr
     volumes:
       - storage:/app/storage
       - ${MEDIA_DIR:-./media}:/media
@@ -117,6 +122,10 @@ services:
     command: ["serve", "--host", "0.0.0.0", "--port", "8096"]
     ports:
       - "${PORT:-8096}:8096"
+    # BBR: a stream does not slow down at each packet lost, as on a mobile link. The host needs the tcp_bbr module (see the README);
+    # without it the container does not start: remove these two lines. Behind a reverse proxy, the proxy needs them too.
+    sysctls:
+      net.ipv4.tcp_congestion_control: bbr
     volumes:
       - storage:/app/storage
       - ${MEDIA_DIR:-./media}:/media
@@ -164,6 +173,10 @@ services:
     command: ["serve", "--host", "0.0.0.0", "--port", "8096"]
     ports:
       - "${PORT:-8096}:8096"
+    # BBR: a stream does not slow down at each packet lost, as on a mobile link. The host needs the tcp_bbr module (see the README);
+    # without it the container does not start: remove these two lines. Behind a reverse proxy, the proxy needs them too.
+    sysctls:
+      net.ipv4.tcp_congestion_control: bbr
     volumes:
       - storage:/app/storage
       - ${MEDIA_DIR:-./media}:/media
@@ -233,6 +246,10 @@ services:
     command: ["serve", "--host", "0.0.0.0", "--port", "8096"]
     ports:
       - "${PORT:-8096}:8096"
+    # BBR: a stream does not slow down at each packet lost, as on a mobile link. The host needs the tcp_bbr module (see the README);
+    # without it the container does not start: remove these two lines. Behind a reverse proxy, the proxy needs them too.
+    sysctls:
+      net.ipv4.tcp_congestion_control: bbr
     volumes:
       - storage:/app/storage
       - ${MEDIA_DIR:-./media}:/media
@@ -303,6 +320,10 @@ services:
     command: ["serve", "--host", "0.0.0.0", "--port", "8096"]
     ports:
       - "${PORT:-8096}:8096"
+    # BBR: a stream does not slow down at each packet lost, as on a mobile link. The host needs the tcp_bbr module (see the README);
+    # without it the container does not start: remove these two lines. Behind a reverse proxy, the proxy needs them too.
+    sysctls:
+      net.ipv4.tcp_congestion_control: bbr
     volumes:
       - storage:/app/storage
       - ${MEDIA_DIR:-./media}:/media
@@ -370,6 +391,10 @@ services:
     command: ["serve", "--host", "0.0.0.0", "--port", "8096"]
     ports:
       - "${PORT:-8096}:8096"
+    # BBR: a stream does not slow down at each packet lost, as on a mobile link. The host needs the tcp_bbr module (see the README);
+    # without it the container does not start: remove these two lines. Behind a reverse proxy, the proxy needs them too.
+    sysctls:
+      net.ipv4.tcp_congestion_control: bbr
     volumes:
       - storage:/app/storage
       - ${MEDIA_DIR:-./media}:/media
@@ -428,6 +453,26 @@ volumes:
 </details>
 
 **First start:** the wizard stays open to anyone who reaches the port until the first account exists: finish it before exposing the port, or bind `127.0.0.1:8096:8096`. Headless: `POST /Startup/User` with `{"Name":"admin","Password":"…"}`, then `POST /Startup/Complete`. A Jellyfin import creates the accounts and skips the wizard.
+
+### Streaming over a mobile link
+
+Linux sends with CUBIC by default, which takes each lost packet for a full link and slows down: at 2 % of loss, common on a mobile network, one connection falls to 1 or 2 Mbit/s whatever the link can carry, and the picture with it. BBR measures the link instead. On the same episode over the same phone, the stream went from 0.4 to 5 Mbit/s in two minutes, then up to 15 in 4K.
+
+The blocks above ask for it with `net.ipv4.tcp_congestion_control: bbr`. It has to be set where the connection of the player ends:
+
+- **Larafin reached directly:** nothing more than the block, once the host has loaded the module (`modprobe tcp_bbr`, kept across reboots by `/etc/modules-load.d/bbr.conf`).
+- **Behind a reverse proxy** (Traefik, nginx, Caddy…): the proxy is what sends to the player. Give *its* container the same setting, then recreate it:
+
+```yaml
+services:
+  traefik:
+    sysctls:
+      net.ipv4.tcp_congestion_control: bbr
+```
+
+- **Without Docker, or with `network_mode: host`:** set it on the host, `sysctl -w net.ipv4.tcp_congestion_control=bbr`, and in `/etc/sysctl.d/` to keep it.
+
+A kernel without the module refuses the container with `failed to write sysctl net.ipv4.tcp_congestion_control`: remove the `sysctls` lines, everything else works without them.
 
 ### Choosing the database
 
