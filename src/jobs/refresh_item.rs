@@ -74,7 +74,11 @@ impl RefreshItem {
             media.trickplay = old.trickplay.clone();
             media.other_trickplays = old.other_trickplays.clone();
             media.additional_parts = old.additional_parts.clone();
-            let (mut runtime, mut size) = (runtime, std::fs::metadata(&file).map(|m| m.len() as i64).ok());
+            let whole = match item.disc() {
+                Some(_) => Some(scan::disc::size(&crate::models::disk_file("media", &path)?)),
+                None => std::fs::metadata(&file).map(|m| m.len() as i64).ok(),
+            };
+            let (mut runtime, mut size) = (runtime, whole);
             for part in &old.additional_parts {
                 let part = media_file(part)?;
                 let Ok(info) = scan::probe(&transcoding.ffprobe, &part, false).await else { continue };

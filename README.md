@@ -688,6 +688,7 @@ Measured against Jellyfin and [Ferrofin](https://github.com/mangoleaf/ferrofin),
 | Forgotten password | Done | PIN file on the server, local network only, as in Jellyfin |
 | Users and policies | Done | `src/jellyfin/api/users.rs`, `src/policies/` |
 | Libraries, scan, real-time folder monitoring | Done | `src/scan.rs`, `src/monitor.rs`, `library:scan` |
+| DVD and Blu-ray folders | Done | `VIDEO_TS` and `BDMV`: the main title as one film, with its chapters and languages (`src/scan/disc.rs`). No menus, no encrypted discs, no `.iso` files |
 | Browse, search and filters | Done | `src/jellyfin/api/browse.rs`, `src/jellyfin/api/search.rs` |
 | Images | Partial | Items and users; genre, studio and music genre images return none |
 | Direct play | Done | `/Videos/{id}/stream`, `/Audio/{id}/stream` |

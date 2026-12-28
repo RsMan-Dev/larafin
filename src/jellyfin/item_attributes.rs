@@ -368,7 +368,7 @@ impl Item {
 
     #[append]
     pub fn video_type(&self) -> Option<&'static str> {
-        (self.media_type() == "Video").then_some("VideoFile")
+        (self.media_type() == "Video").then(|| self.video_type_name())
     }
 
     #[append(when, rename = "People")]

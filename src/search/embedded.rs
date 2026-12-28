@@ -1,10 +1,9 @@
-//! The `embedded` search engine: one tantivy index per search index, in a folder of this process, with no server.
+//! The `embedded` search engine: one tantivy index per search index, in a folder, with no server. The processes of an installation
+//! (the server, its worker, a command) share the folder: each writes in its turn, and reads what the others wrote.
 use std::cmp::{Ordering, Reverse};
 use std::collections::HashMap;
 use std::ops::Bound;
-use std::path::PathBuf;
-use std::sync::atomic::AtomicBool;
-use std::sync::atomic::Ordering::{Acquire, Release};
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex, Weak};
 
 use laravel::container::Container;
@@ -39,37 +38,44 @@ const EXACT_FIELDS: [&str; 2] = ["suffixes", "sort_name"];
 const EXACT: i32 = 1000;
 
 tokio::task_local! {
-    /// Set while an HTTP request runs: its writes stay in the writer until `commit_all` ends the request.
+    /// Set while an HTTP request runs: its writes stay pending until `commit_all` ends the request.
     static DEFERRED: ();
 }
 
 /// Every engine's state, held weakly: each app has its own engine, and a request's commit reaches all of them.
 static STATES: Mutex<Vec<Weak<State>>> = Mutex::new(Vec::new());
 
-/// The engine's state: the folder of the indexes, and each open index with its writer and reader.
+/// The engine's state: the folder of the indexes, and each open index with its reader.
 struct State {
     root: PathBuf,
     shards: Mutex<HashMap<String, Arc<Shard>>>,
 }
 
 struct Shard {
+    dir: PathBuf,
     index: Tantivy,
-    writer: Mutex<IndexWriter>,
     reader: IndexReader,
-    /// Changes applied to the writer and not committed yet: set and cleared under the writer's lock.
-    dirty: AtomicBool,
+    /// The index's description when the reader last read it: another process's commit changes it.
+    seen: Mutex<Vec<u8>>,
+    /// The changes to commit, kept here until they are: only one process at a time may hold tantivy's writer.
+    pending: Mutex<Vec<Change>>,
     /// Each live segment's names and keys, decoded once: a segment never changes, and a lookup in its
     /// dictionary decompresses a whole block, where an array is read in nanoseconds.
     names: Mutex<HashMap<SegmentId, Decoded>>,
 }
 
+enum Change {
+    /// The document of a key, in place of the one it had.
+    Put(Term, TantivyDocument),
+    Delete(Term),
+    Clear,
+}
+
 impl Drop for Shard {
     fn drop(&mut self) {
-        // A poisoned writer may hold a half-applied change: it is left out, as a panic already lost it.
-        if let (true, Ok(writer)) = (*self.dirty.get_mut(), self.writer.get_mut())
-            && let Err(error) = writer.commit() {
-                tracing::error!(%error, "the embedded search could not commit its last changes");
-            }
+        if let Err(error) = commit(self) {
+            tracing::error!(%error, "the embedded search could not commit its last changes");
+        }
     }
 }
 
@@ -108,14 +114,14 @@ pub async fn commit_all() {
     let shards: Vec<Arc<Shard>> = states
         .iter()
         .filter_map(|state| state.shards.lock().ok())
-        .flat_map(|shards| shards.values().filter(|shard| shard.dirty.load(Acquire)).cloned().collect::<Vec<_>>())
+        .flat_map(|shards| shards.values().filter(|shard| shard.pending.try_lock().map_or(true, |pending| !pending.is_empty())).cloned().collect::<Vec<_>>())
         .collect();
     if shards.is_empty() {
         return;
     }
     let done = tokio::task::spawn_blocking(move || {
         for shard in shards {
-            if let Err(error) = commit_pending(&shard) {
+            if let Err(error) = commit(&shard) {
                 tracing::error!(%error, "the embedded search could not commit a request's changes");
             }
         }
@@ -764,22 +770,31 @@ fn cell(reader: Option<&Reader>, doc: DocId) -> Cell {
 impl Embedded {
     fn shard(&self, index: &Index, create: bool) -> laravel::Result<Option<Arc<Shard>>> {
         let mut shards = self.0.shards.lock().map_err(|_| laravel::Error::msg("the embedded search lock is poisoned"))?;
-        if let Some(shard) = shards.get(&index.name) {
-            return Ok(Some(shard.clone()));
-        }
         let dir = self.0.root.join(&index.name);
-        let built = if dir.join("meta.json").exists() {
-            Tantivy::open_in_dir(&dir)?
-        } else if create {
-            std::fs::create_dir_all(&dir)?;
-            Tantivy::create_in_dir(&dir, schema(index))?
-        } else {
-            return Ok(None);
-        };
+        let mut described = description(&dir)?;
+        if let Some(shard) = shards.get(&index.name) {
+            if described.as_ref().is_some_and(|now| shard.shows(now).unwrap_or(false)) {
+                return Ok(Some(shard.clone()));
+            }
+            // Deleted or built again by another process, maybe with other fields.
+            shards.remove(&index.name);
+        }
+        if described.is_none() {
+            if !create {
+                return Ok(None);
+            }
+            let _turn = turn(&dir)?;
+            described = description(&dir)?;
+            if described.is_none() {
+                std::fs::create_dir_all(&dir)?;
+                Tantivy::create_in_dir(&dir, schema(index))?;
+                described = description(&dir)?;
+            }
+        }
+        let built = Tantivy::open_in_dir(&dir)?;
         built.tokenizers().register(ANALYZER, analyzer());
-        let writer = built.writer_with_num_threads(1, WRITER_BYTES)?;
         let reader = built.reader_builder().reload_policy(ReloadPolicy::Manual).try_into()?;
-        let shard = Arc::new(Shard { index: built, writer: Mutex::new(writer), reader, dirty: AtomicBool::new(false), names: Mutex::new(HashMap::new()) });
+        let shard = Arc::new(Shard { dir, index: built, reader, seen: Mutex::new(described.unwrap_or_default()), pending: Mutex::default(), names: Mutex::default() });
         shards.insert(index.name.clone(), shard.clone());
         Ok(Some(shard))
     }
@@ -796,44 +811,75 @@ impl Embedded {
     }
 }
 
-fn writer(shard: &Shard) -> laravel::Result<std::sync::MutexGuard<'_, IndexWriter>> {
-    shard.writer.lock().map_err(|_| laravel::Error::msg("the embedded search writer is poisoned"))
-}
-
-/// Applies `change`, commits it and shows it to the searches before returning: the framework
-/// calls the engine once the database transaction commits, so the index follows it at once.
-fn commit(shard: &Shard, change: impl FnOnce(&mut IndexWriter) -> laravel::Result<()>) -> laravel::Result<()> {
-    let mut writer = writer(shard)?;
-    change(&mut writer)?;
-    writer.commit()?;
-    shard.reader.reload()?;
-    shard.dirty.store(false, Release);
-    Ok(())
-}
-
-/// Applies `change` now, or during a request leaves it in the writer for `commit_all` to commit.
-fn write(shard: &Shard, defer: bool, change: impl FnOnce(&mut IndexWriter) -> laravel::Result<()>) -> laravel::Result<()> {
-    if !defer {
-        return commit(shard, change);
+/// What tantivy tells of the index in `dir`, replaced whole at each commit; None when there is no index.
+fn description(dir: &Path) -> laravel::Result<Option<Vec<u8>>> {
+    match std::fs::read(dir.join("meta.json")) {
+        Ok(text) => Ok(Some(text)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error.into()),
     }
-    let mut writer = writer(shard)?;
-    shard.dirty.store(true, Release);
-    change(&mut writer)
 }
 
-/// Commits the changes left pending by `write`, so a search reads them; a no-op when there are none.
-fn commit_pending(shard: &Shard) -> laravel::Result<()> {
-    if !shard.dirty.load(Acquire) {
+/// Waits for the turn of this process to write the index in `dir`, which lasts until the file is dropped.
+fn turn(dir: &Path) -> laravel::Result<std::fs::File> {
+    if let Some(root) = dir.parent() {
+        std::fs::create_dir_all(root)?;
+    }
+    let file = std::fs::File::options().create(true).append(true).open(dir.with_extension("lock"))?;
+    file.lock()?;
+    Ok(file)
+}
+
+impl Shard {
+    /// Has the reader show the index described by `now`; false when it is another index, with other fields.
+    fn shows(&self, now: &[u8]) -> laravel::Result<bool> {
+        let mut seen = self.seen.lock().map_err(|_| laravel::Error::msg("the embedded search reader is poisoned"))?;
+        if *seen != now {
+            if self.index.load_metas()?.schema != self.index.schema() {
+                return Ok(false);
+            }
+            self.reader.reload()?;
+            *seen = now.to_vec();
+        }
+        Ok(true)
+    }
+}
+
+/// Adds `changes` to the pending ones, and commits them now unless `defer` leaves them to `commit_all`.
+fn write(shard: &Shard, defer: bool, changes: impl IntoIterator<Item = Change>) -> laravel::Result<()> {
+    shard.pending.lock().map_err(|_| laravel::Error::msg("the embedded search changes are poisoned"))?.extend(changes);
+    if defer { Ok(()) } else { commit(shard) }
+}
+
+/// Commits the pending changes and shows them to the searches before returning: the framework calls the engine once the
+/// database transaction commits, so the index follows it at once. They stay pending when it fails, for the next commit.
+fn commit(shard: &Shard) -> laravel::Result<()> {
+    let mut pending = shard.pending.lock().map_err(|_| laravel::Error::msg("the embedded search changes are poisoned"))?;
+    if pending.is_empty() {
         return Ok(());
     }
-    let mut writer = writer(shard)?;
-    // Checked under the lock: `write` sets the flag under it too, so a change made meanwhile is seen here.
-    if !shard.dirty.load(Acquire) {
-        return Ok(());
+    let _turn = turn(&shard.dir)?;
+    let mut writer: IndexWriter = shard.index.writer_with_num_threads(1, WRITER_BYTES)?;
+    for change in pending.iter() {
+        match change {
+            Change::Put(key, document) => {
+                writer.delete_term(key.clone());
+                writer.add_document(document.clone())?;
+            }
+            Change::Delete(key) => {
+                writer.delete_term(key.clone());
+            }
+            Change::Clear => {
+                writer.delete_all_documents()?;
+            }
+        }
     }
     writer.commit()?;
     shard.reader.reload()?;
-    shard.dirty.store(false, Release);
+    pending.clear();
+    drop(pending);
+    // The segments this commit merges: a writer dropped before the end leaves them all apart.
+    writer.wait_merging_threads()?;
     Ok(())
 }
 
@@ -851,13 +897,7 @@ impl Engine for Embedded {
             let schema = shard.index.schema();
             let key = schema.get_field(KEY)?;
             let rows = documents.iter().map(|source| document(index, &schema, source)).collect::<laravel::Result<Vec<_>>>()?;
-            write(&shard, defer, |writer| {
-                for (source, row) in documents.iter().zip(rows) {
-                    writer.delete_term(Term::from_field_text(key, &key_text(&source.key)));
-                    writer.add_document(row)?;
-                }
-                Ok(())
-            })
+            write(&shard, defer, documents.iter().zip(rows).map(|(source, row)| Change::Put(Term::from_field_text(key, &key_text(&source.key)), row)))
         })
         .await
     }
@@ -868,12 +908,7 @@ impl Engine for Embedded {
         self.run(index, false, move |shard, _| {
             let Some(shard) = shard else { return Ok(()) };
             let key = shard.index.schema().get_field(KEY)?;
-            write(&shard, defer, |writer| {
-                keys.iter().for_each(|text| {
-                    writer.delete_term(Term::from_field_text(key, text));
-                });
-                Ok(())
-            })
+            write(&shard, defer, keys.iter().map(|text| Change::Delete(Term::from_field_text(key, text))))
         })
         .await
     }
@@ -885,7 +920,7 @@ impl Engine for Embedded {
         let search = search.clone();
         self.run(index, false, move |shard, index| {
             let Some(shard) = shard else { return Ok(hits(Vec::new(), 0, None)) };
-            commit_pending(&shard)?;
+            commit(&shard)?;
             let schema = shard.index.schema();
             let searcher = shard.reader.searcher();
             let query = query(index, &schema, &searcher, &search)?;
@@ -946,10 +981,7 @@ impl Engine for Embedded {
     async fn flush(&self, index: &Index) -> laravel::Result<()> {
         self.run(index, false, move |shard, _| {
             let Some(shard) = shard else { return Ok(()) };
-            commit(&shard, |writer| {
-                writer.delete_all_documents()?;
-                Ok(())
-            })
+            write(&shard, false, [Change::Clear])
         })
         .await
     }
@@ -962,6 +994,7 @@ impl Engine for Embedded {
         let mut shards = self.0.shards.lock().map_err(|_| laravel::Error::msg("the embedded search lock is poisoned"))?;
         shards.remove(name);
         let dir = self.0.root.join(name);
+        let _turn = turn(&dir)?;
         let existed = dir.exists();
         if existed {
             std::fs::remove_dir_all(&dir)?;

@@ -21,6 +21,7 @@ use crate::models::{Image, Item, ItemPerson, LazyJson, Library, LibraryNotice, M
 mod artwork;
 pub mod books;
 mod covers;
+pub mod disc;
 mod embedded;
 mod exif;
 pub mod extras;
@@ -234,7 +235,7 @@ async fn add_items(library: &Library, ffprobe: &str, listed: &HashSet<&str>, vid
         .collect();
     let mut groups: BTreeMap<(u8, String), Vec<Member>> = BTreeMap::new();
     for &(root, file) in videos {
-        let (key, rank) = group_key(root, file, tv);
+        let (key, rank) = group_key(root, &disc::shown(file), tv);
         groups.entry(key).or_default().push((rank, root, file));
     }
     for ((kind, _), mut members) in groups {
@@ -285,7 +286,7 @@ async fn reprobe_if_stale(ffprobe: &str, item: &mut Item, files: &[&str], counts
     let (mut size, mut newest) = (0, None);
     for file in files {
         let meta = disk.metadata(file).await?;
-        size += meta.size as i64;
+        size += if disc::kind(file).is_some() { disc::size(&crate::models::disk_file("media", file)?) } else { meta.size as i64 };
         newest = newest.max(meta.last_modified.and_then(|t| laravel::time::Timestamp::try_from(t).ok()));
     }
     let replaced = item.size.is_some_and(|s| s != size) || newest.is_some_and(|t| t > item.updated_at);
@@ -320,6 +321,7 @@ async fn refresh_images(listed: &HashSet<&str>, found: &[(&str, String)], items:
         }
         let Some(path) = item.path.clone() else { continue };
         let Some(root) = roots.iter().find(|r| path.starts_with(&format!("{r}/"))) else { continue };
+        let path = disc::shown(&path);
         let (dir, last) = path.rsplit_once('/').unwrap_or(("", &path));
         let stem = last.rsplit_once('.').map_or(last, |(stem, _)| stem);
         let pictures = match item.kind.as_str() {
@@ -418,7 +420,10 @@ async fn folder_seasons(library: &Library, found: &[(&str, String)], videos: &[(
 /// Creates the item of `files[0]` (with `files[1..]` as its stacked parts) and writes its NFO. A show gets its
 /// series and season first, created when missing.
 async fn create_item(library: &Library, ffprobe: &str, listed: &HashSet<&str>, items: &mut Vec<Item>, root: &str, files: &[&str], (version, name): (Option<Uuid>, Option<String>)) -> laravel::Result<Uuid> {
-    let file = files[0];
+    let own = files[0];
+    let shown = disc::shown(own);
+    // What the item is named by; its own path stays the disc's index.
+    let file = shown.as_str();
     let (dir, last) = file.rsplit_once('/').unwrap_or(("", file));
     let stem = last.rsplit_once('.').map_or(last, |(stem, _)| stem);
     let base = part_of(stem).map_or(stem, |(base, _)| base);
@@ -446,8 +451,8 @@ async fn create_item(library: &Library, ffprobe: &str, listed: &HashSet<&str>, i
         let name = name.or(title).unwrap_or_else(|| base.to_owned());
         let index = numbers.map(|(_, e)| e);
         let nfo_path = format!("{}.nfo", file.rsplit_once('.').map_or(file, |(stem, _)| stem));
-        let created = modified_at(file).await;
-        let mut episode = create!(Item { library_id: library.id, kind: "Episode", parent_id: season, series_id: series, parent_index_number: number, index_number: index, index_number_end: ending_of(file, index), sort_name: Item::sort_key_of("Episode", &name, Some(number), index), name: name, path: file.to_owned(), size: size, runtime_seconds: runtime, primary_version_id: version, images: artwork::merge(artwork::file_images(listed, dir, stem), None).map(LazyJson::from), created_at: created }).await?;
+        let created = modified_at(own).await;
+        let mut episode = create!(Item { library_id: library.id, kind: "Episode", parent_id: season, series_id: series, parent_index_number: number, index_number: index, index_number_end: ending_of(file, index), sort_name: Item::sort_key_of("Episode", &name, Some(number), index), name: name, path: own.to_owned(), size: size, runtime_seconds: runtime, primary_version_id: version, images: artwork::merge(artwork::file_images(listed, dir, stem), None).map(LazyJson::from), created_at: created }).await?;
         episode.save_media(media).await?;
         return Ok(apply_nfo(episode, read_nfo_in(listed, &[nfo_path])).await?.id);
     }
@@ -461,8 +466,8 @@ async fn create_item(library: &Library, ffprobe: &str, listed: &HashSet<&str>, i
     // A movie in its own folder takes the folder's pictures first; its file's ones fill the kinds left.
     let folder = if dir != root { artwork::folder_images(listed, dir, true) } else { Vec::new() };
     let images = artwork::merge(artwork::complete(folder, artwork::file_images(listed, dir, base)), None).map(LazyJson::from);
-    let created = modified_at(file).await;
-    let mut item = create!(Item { library_id: library.id, kind: music_videos::kind(library, dir == root), sort_name: Item::sort_key(&name), name: name, year: year, path: file.to_owned(), size: size, runtime_seconds: runtime, primary_version_id: version, images: images, created_at: created }).await?;
+    let created = modified_at(own).await;
+    let mut item = create!(Item { library_id: library.id, kind: music_videos::kind(library, dir == root), sort_name: Item::sort_key(&name), name: name, year: year, path: own.to_owned(), size: size, runtime_seconds: runtime, primary_version_id: version, images: images, created_at: created }).await?;
     item.save_media(media).await?;
     Ok(music_videos::enrich(apply_nfo(item, nfo).await?, &info, library.options.as_ref().unwrap_or(&Value::Null), &format!("{dir}/{base}.nfo")).await?.id)
 }
@@ -483,7 +488,10 @@ async fn media_of(ffprobe: &str, library: &Library, files: &[&str]) -> laravel::
     let options = library.options.as_ref().unwrap_or(&Value::Null);
     let (mut media, mut runtime, mut size, mut title, mut first) = (Media::default(), None::<i32>, 0i64, None, Probe::default());
     for (n, part) in files.iter().enumerate() {
-        size += disk.size(part).await? as i64;
+        size += match disc::kind(part) {
+            Some(_) => disc::size(&crate::models::disk_file("media", part)?),
+            None => disk.size(part).await? as i64,
+        };
         let info = probe(ffprobe, &media_file(part)?, true).await.unwrap_or_default();
         let (m, r) = if n == 0 { read_media(ffprobe, part, &info).await } else { media_from_probe(&info, &extension(part)) };
         if n == 0 {
@@ -495,6 +503,7 @@ async fn media_of(ffprobe: &str, library: &Library, files: &[&str]) -> laravel::
     }
     // A single video file's peak bitrates, from its Matroska index; a stack's parts are not one stream, so they have none.
     if files.len() == 1
+        && disc::kind(files[0]).is_none()
         && media.streams.iter().any(|s| s.kind == "Video")
         && let Ok(path) = media_file(files[0])
         && let Some(peaks) = peaks::read_blocking(path).await
@@ -519,7 +528,12 @@ pub(crate) async fn media_of_file(ffprobe: &str, options: &Value, path: &str) ->
 
 async fn read_media(ffprobe: &str, path: &str, info: &Probe) -> (Media, Option<i32>) {
     let (mut media, runtime) = media_from_probe(info, &extension(path));
-    sidecar::prepend(&mut media, sidecar::external_subtitles(ffprobe, path).await);
+    if let Some(kind) = disc::kind(path)
+        && let Some(title) = crate::models::disk_file("media", path).ok().and_then(|index| disc::title(&index))
+    {
+        disc::complete(&mut media, &title, kind);
+    }
+    sidecar::prepend(&mut media, sidecar::external_subtitles(ffprobe, &disc::shown(path)).await);
     (media, runtime)
 }
 
@@ -750,10 +764,9 @@ fn digits(s: &str) -> Option<(i32, &str)> {
     Some((s[..end].parse().ok()?, &s[end..]))
 }
 
-/// A video file Jellyfin lists, outside the DVD and Blu-ray folder structures that it plays as one disc.
+/// A video file Jellyfin lists; a DVD or Blu-ray folder structure is one, by its index file.
 fn is_video(file: &str) -> bool {
-    // shortcut: disc folders are skipped, not played as one item; upgrade when larafin plays VIDEO_TS/BDMV.
-    naming::video::is_video_file(file) && !file.split('/').any(|d| d.eq_ignore_ascii_case("video_ts") || d.eq_ignore_ascii_case("bdmv"))
+    disc::kind(file).is_some() || naming::video::is_video_file(file) && !disc::holds(file)
 }
 
 /// Trailers, samples and bonus clips, by Jellyfin's extra rules, or anywhere below an extras folder.

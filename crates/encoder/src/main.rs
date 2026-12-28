@@ -61,6 +61,8 @@ struct Run {
     tb_v: Rational,
     vpipe: Pipe,
     audio: Option<Audio>,
+    /// The last audio packet read, kept until the next one is (`dated`).
+    last_audio: Option<Packet>,
     /// The first audio interval, opened at the first audio packet.
     initial: Option<Mode>,
     aidx: Option<usize>,
@@ -239,10 +241,21 @@ fn check_rate(maxrate: Option<i64>, bufsize: Option<i64>) -> Result<(), String> 
     Ok(())
 }
 
+/// Opens the film. The list of a disc's main title names parts of files, which ffmpeg refuses unless told otherwise.
+fn open(input: &str) -> Result<format::context::Input, ff::Error> {
+    if !input.ends_with(".ffconcat") {
+        return format::input(input);
+    }
+    let mut options = ff::Dictionary::new();
+    options.set("safe", "0");
+    options.set("protocol_whitelist", "file,concat,subfile,crypto,data");
+    format::input_with_dictionary(input, options)
+}
+
 impl Run {
     fn new(job: &Job) -> Result<(Self, format::context::Input), String> {
         job::check(job)?;
-        let mut ictx = format::input(&job.input).map_err(|e| format!("open input: {e}"))?;
+        let mut ictx = open(&job.input).map_err(|e| format!("open input: {e}"))?;
         let vstream = ictx.streams().best(media::Type::Video).ok_or("no video stream")?;
         let (vidx, tb_v, fps) = (vstream.index(), vstream.time_base(), vstream.avg_frame_rate());
         let vparams = vstream.parameters();
@@ -318,6 +331,7 @@ impl Run {
             tb_v,
             vpipe,
             audio,
+            last_audio: None,
             initial,
             aidx,
             tb_a,
@@ -619,6 +633,20 @@ impl Run {
         self.close_ready()
     }
 
+    /// The audio packet read before `next`, which tells whether its time holds: when a DVD packet starts right where a frame
+    /// does, ffmpeg gives that frame's time to the one before too, and one of the two was lost.
+    fn dated(&mut self, next: Option<Packet>) -> Option<Packet> {
+        let mut last = std::mem::replace(&mut self.last_audio, next)?;
+        let after = self.last_audio.as_ref().and_then(|next| next.pts());
+        if let (Some(at), Some(after)) = (last.pts(), after) {
+            if at == after && last.duration() > 0 {
+                last.set_pts(Some(at - last.duration()));
+                last.set_dts(last.dts().map(|d| d - last.duration()));
+            }
+        }
+        Some(last)
+    }
+
     /// Copied packets go out once no encoder still has output to come before them: an encoder flushes its tail
     /// (up to its end) only as the input passes the end plus its priming.
     fn release_held(&mut self) -> Result<(), String> {
@@ -728,6 +756,9 @@ impl Run {
         }
         let pkts = self.vpipe.finish()?;
         self.route_video(pkts)?;
+        if let Some(last) = self.dated(None) {
+            self.audio_packet(last)?;
+        }
         if self.audio.is_some() {
             let frames = self.audio.as_mut().unwrap().decode(None)?;
             let mut outs = Vec::new();
@@ -842,7 +873,9 @@ fn pump(run: &mut Run, ictx: &mut format::context::Input, commands: &Receiver<Re
         if idx == run.vidx {
             run.video_packet(pkt)?;
         } else if Some(idx) == run.aidx {
-            run.audio_packet(pkt)?;
+            if let Some(pkt) = run.dated(Some(pkt)) {
+                run.audio_packet(pkt)?;
+            }
         } else if Some(idx) == run.job.pictures {
             if let (Some(pictures), Some(t)) = (run.vpipe.pictures.as_mut(), secs(pkt.pts().or(pkt.dts()), tb)) {
                 pictures.packet(&pkt, t);

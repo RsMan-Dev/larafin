@@ -26,7 +26,7 @@ fn id(n: u128) -> String {
 }
 
 fn embedded_app() -> Application {
-    // A folder per app: two apps on one folder would both open its index writer.
+    // A folder per app, as each has its own database.
     static APPS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     let n = APPS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let dir = std::env::temp_dir().join(format!("search-embedded-{}-{n}", std::process::id()));
@@ -489,6 +489,40 @@ async fn embedded_deferred_writes_are_searchable(app: Application) -> laravel::R
         .await
     })
     .await
+}
+
+/// The server and its worker are two processes on one folder: both write to it, and each finds what the other wrote,
+/// deleted or built again.
+#[laravel::test(app = embedded_app)]
+async fn embedded_index_is_shared_between_processes(app: Application) -> laravel::Result<()> {
+    let folder = app.scope(|| async { laravel::config().section::<app::config::search::EmbeddedSearch>().path.clone() }).await;
+    let worker = app_with("embedded", vec![("SEARCH_EMBEDDED_PATH", folder)]);
+    let add = async |n: u128, name: &'static str| create!(Item { id: uid(n), library_id: uid(1), kind: "Movie", name: name, sort_name: Item::sort_key(name) }).await.map(|_| ());
+    let found = async || Item::search("").order_by(Item::sort_name.asc()).keys().await;
+    for app in [&app, &worker] {
+        app.scope(async || create!(Library { id: uid(1), name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await).await?;
+    }
+    app.scope(async || add(501, "Alpha").await).await?;
+    worker.scope(async || add(502, "Bravo").await).await?;
+    assert_eq!(app.scope(found).await?, [uid(501), uid(502)]);
+    app.scope(async || add(503, "Charlie").await).await?;
+    assert_eq!(worker.scope(found).await?, [uid(501), uid(502), uid(503)]);
+    // Many at once from both: each waits for its turn.
+    let many = async |app: &Application, first: u128| {
+        for n in first..first + 10 {
+            app.scope(async || add(n, "Delta").await).await?;
+        }
+        Ok::<(), laravel::Error>(())
+    };
+    let (one, other) = tokio::join!(many(&app, 600), many(&worker, 700));
+    one?;
+    other?;
+    assert_eq!((app.scope(found).await?.len(), worker.scope(found).await?.len()), (23, 23));
+    worker.scope(async || {
+        create!(Item { id: uid(501), library_id: uid(1), kind: "Movie", name: "Alpha", sort_name: Item::sort_key("Alpha") }).await?.delete().await
+    }).await?;
+    assert_eq!(app.scope(found).await?.len(), 22);
+    Ok(())
 }
 
 /// `order_by` a name sorts across segments: each create is its own commit, so the names of two segments interleave,

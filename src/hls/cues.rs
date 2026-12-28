@@ -730,6 +730,7 @@ async fn run(ffprobe: &str, args: &[&str], file: &Path) -> laravel::Result<Strin
     let args: Vec<OsString> = [ffprobe]
         .iter()
         .chain(args)
+        .chain(crate::scan::disc::opening(file))
         .map(OsString::from)
         .chain([file.into()])
         .collect();

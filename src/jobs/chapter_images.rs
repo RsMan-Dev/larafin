@@ -68,9 +68,9 @@ pub async fn extract(id: Uuid, ffmpeg: &str) -> laravel::Result<()> {
 async fn frame(ffmpeg: &str, file: &Path, seek: f64, key: &str) -> laravel::Result<()> {
     let out = std::env::temp_dir().join(format!("larafin-chapter-{}.jpg", laravel::str::uuid().simple()));
     let seek = format!("{seek:.3}");
-    let head = [ffmpeg, "-nostdin", "-v", "error", "-ss", seek.as_str(), "-i"];
+    let head = [ffmpeg, "-nostdin", "-v", "error", "-ss", seek.as_str()];
     let tail = ["-frames:v", "1", "-an", "-sn", "-q:v", "4"];
-    let args: Vec<&OsStr> = head.iter().map(|a| a.as_ref())
+    let args: Vec<&OsStr> = head.iter().chain(crate::scan::disc::opening(file)).chain(&["-i"]).map(|a| a.as_ref())
         .chain([file.as_os_str()])
         .chain(tail.iter().map(|a| a.as_ref()))
         .chain([out.as_os_str()])

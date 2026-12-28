@@ -115,7 +115,7 @@ pub async fn probe(ffprobe: &str, file: &Path, video: bool) -> laravel::Result<P
         // A stock ffprobe opens the decoder, and so reports `refs` (RefFrames), only once frames are requested.
         flags.extend(["-show_frames", "-read_intervals", "%+#1"]);
     }
-    let args: Vec<&OsStr> = std::iter::once(ffprobe).chain(flags).map(OsStr::new).chain([file.as_os_str()]).collect();
+    let args: Vec<&OsStr> = std::iter::once(ffprobe).chain(flags).chain(super::disc::opening(file).iter().copied()).map(OsStr::new).chain([file.as_os_str()]).collect();
     let result = Process::new(args).timeout(2.minutes()).run().await?.ensure_successful()?;
     Ok(serde_json::from_slice(result.output_bytes())?)
 }

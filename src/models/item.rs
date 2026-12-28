@@ -10,6 +10,7 @@ use laravel::event::{Event, listener};
 use laravel::model::{BelongsTo, BelongsToMany, HasMany, HasOne, Changes, Draft, Hooks, Model, Updated, create, join_row, model, update};
 use laravel::search::__Declared;
 use crate::prelude::*;
+use crate::scan::disc;
 use laravel::storage;
 use laravel::str::{Str, Uuid};
 use laravel::time::Timestamp;
@@ -757,6 +758,20 @@ impl Item {
         Ok(())
     }
 
+    /// Jellyfin's `VideoType`.
+    pub fn video_type_name(&self) -> &'static str {
+        match self.disc() {
+            Some(disc::Kind::Dvd) => "Dvd",
+            Some(disc::Kind::BluRay) => "BluRay",
+            None => "VideoFile",
+        }
+    }
+
+    /// The DVD or Blu-ray structure the item is, when it is one.
+    pub fn disc(&self) -> Option<disc::Kind> {
+        self.path.as_deref().and_then(disc::kind)
+    }
+
     /// The file on this server, for tools such as ffmpeg that need a path.
     pub fn local_path(&self) -> laravel::Result<PathBuf> {
         media_file(self.path.as_deref().or_abort(404)?)
@@ -815,8 +830,14 @@ impl Item {
 }
 
 /// The file behind an item path on the `media` disk; a path with `..` is a 404.
+///
+/// A disc's index file gives the list of the disc's main title, which opens as one file with `disc::opening`.
 pub fn media_file(path: &str) -> laravel::Result<PathBuf> {
-    disk_file("media", path)
+    let file = disk_file("media", path)?;
+    if disc::kind(path).is_none() {
+        return Ok(file);
+    }
+    Ok(disc::view(&file, &disk_file("local", "discs")?).unwrap_or(file))
 }
 
 /// The absolute path of a file on a local disk, for programs like ffmpeg that need one.

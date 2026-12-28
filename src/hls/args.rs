@@ -29,12 +29,8 @@ pub(super) fn copy_run(
     ]
     .map(OsString::from)
     .into();
-    args.extend([
-        "-ss".into(),
-        format!("{:.6}", cut.seek).into(),
-        "-i".into(),
-        file.into(),
-    ]);
+    args.extend(["-ss".into(), format!("{:.6}", cut.seek).into()]);
+    input(&mut args, file);
     // A run that takes over from an encoded one at a higher rate: its sound starts where that one's ends (`audio_start`), before
     // the key frame, so it is read from an input of its own, as in `cut_run`.
     let joined = first > 0 && !plan.fmp4;
@@ -130,12 +126,8 @@ pub(super) fn cut_run(
     .map(OsString::from)
     .into();
     args.extend(plan.video.input().into_iter().map(OsString::from));
-    args.extend([
-        "-ss".into(),
-        format!("{:.6}", cut.seek).into(),
-        "-i".into(),
-        file.into(),
-    ]);
+    args.extend(["-ss".into(), format!("{:.6}", cut.seek).into()]);
+    input(&mut args, file);
     audio_input(&mut args, file, cut.start);
     video_out(&mut args, file, plan)?;
     args.extend([
@@ -228,12 +220,8 @@ pub(super) fn continuous(
     .map(OsString::from)
     .into();
     args.extend(plan.video.input().into_iter().map(OsString::from));
-    args.extend([
-        "-ss".into(),
-        format!("{:.6}", cut.seek).into(),
-        "-i".into(),
-        file.into(),
-    ]);
+    args.extend(["-ss".into(), format!("{:.6}", cut.seek).into()]);
+    input(&mut args, file);
     audio_input(&mut args, file, cut.start);
     video_out(&mut args, file, plan)?;
     args.extend([
@@ -311,7 +299,7 @@ pub(super) fn progressive(ffmpeg: &str, file: &Path, plan: &Plan, start: f64, co
     if start > 0.0 {
         args.extend(["-ss".into(), format!("{start:.6}").into()]);
     }
-    args.extend(["-i".into(), file.into()]);
+    input(&mut args, file);
     video_out(&mut args, file, plan)?;
     audio(&mut args, plan, start, None, false);
     let muxer: &[&str] = match container {
@@ -407,6 +395,12 @@ fn audio_input(args: &mut Vec<OsString>, file: &Path, start: f64) {
     if start > 1.0 {
         args.extend(["-ss".into(), format!("{:.6}", start - 1.0).into()]);
     }
+    input(args, file);
+}
+
+/// `file` as an input.
+fn input(args: &mut Vec<OsString>, file: &Path) {
+    args.extend(crate::scan::disc::opening(file).iter().map(OsString::from));
     args.extend(["-i".into(), file.into()]);
 }
 

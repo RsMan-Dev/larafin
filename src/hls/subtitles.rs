@@ -43,9 +43,9 @@ pub async fn subtitles(
             "-nostdin".as_ref(),
             "-v".as_ref(),
             "error".as_ref(),
-            "-i".as_ref(),
-            file.as_os_str(),
         ];
+        args.extend(crate::scan::disc::opening(file).iter().chain(&["-i"]).map(OsStr::new));
+        args.push(file.as_os_str());
         args.extend(copy_of(muxer).iter().map(OsStr::new));
         args.extend(["-f", muxer, "pipe:1"].map(OsStr::new));
         let result = Process::new(args)
@@ -296,9 +296,9 @@ async fn extract(
         "-nostdin".as_ref(),
         "-v".as_ref(),
         "error".as_ref(),
-        "-i".as_ref(),
-        file.as_os_str(),
     ];
+    args.extend(crate::scan::disc::opening(file).iter().chain(&["-i"]).map(OsStr::new));
+    args.push(file.as_os_str());
     for (map, out) in &outs {
         args.extend([OsStr::new("-map"), OsStr::new(map)]);
         args.extend(copy_of(muxer).iter().map(OsStr::new));

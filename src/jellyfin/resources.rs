@@ -430,10 +430,11 @@ pub fn media_source(item: &Item, culture: &str) -> MediaSourceJson {
         is_remote: false,
         path: None,
         run_time_ticks: run_time_ticks(item),
-        supports_direct_play: true,
-        supports_direct_stream: true,
+        // A disc is several files: no player opens it by one URL.
+        supports_direct_play: item.disc().is_none(),
+        supports_direct_stream: item.disc().is_none(),
         supports_transcoding: true,
-        video_type: "VideoFile",
+        video_type: item.video_type_name(),
         transcoding_sub_protocol: "http".into(),
         bitrate: container_bitrate(item, &media),
         e_tag: item.id.simple().to_string(),
@@ -463,7 +464,10 @@ pub fn media_source(item: &Item, culture: &str) -> MediaSourceJson {
 /// becomes the file extension when it is in the list, else the first entry. PlaybackInfo keeps the list.
 /// An item's file as the server sees it, for administrators: Jellyfin's `Path`.
 pub fn server_path(item: &Item) -> Option<String> {
-    let path = crate::models::media_file(item.path.as_deref()?).ok()?.to_string_lossy().into_owned();
+    let file = crate::models::disk_file("media", item.path.as_deref()?).ok()?;
+    // A disc is its film's folder, as Jellyfin names it.
+    let film = item.disc().and_then(|_| crate::scan::disc::folder(&file).or(Some(&file))?.parent());
+    let path = film.unwrap_or(&file).to_string_lossy().into_owned();
     Some(substituted(&path, &path_substitutions()))
 }
 

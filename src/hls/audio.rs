@@ -59,6 +59,7 @@ pub async fn encode_audio(ffmpeg: &str, file: &Path, format: &str, segment: Opti
     if let Some(start) = &start {
         args.extend(["-ss".into(), start.clone()]);
     }
+    args.extend(crate::scan::disc::opening(file).iter().map(|a| a.to_string()));
     args.extend(["-i".into(), file.display().to_string()]);
     if let Some(start) = &start {
         args.extend([

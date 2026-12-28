@@ -905,6 +905,7 @@ pub(crate) async fn keyframes(ffprobe: &str, item: &Item) -> laravel::Result<Str
     ]
     .map(OsString::from)
     .into();
+    args.extend(crate::scan::disc::opening(&file).iter().map(OsString::from));
     args.push(file.into());
     // Reading every packet of a large file outlasts the request timeout: the probe runs on its own, once per file, so
     // the request the timeout dropped leaves it cached for the player's next try.

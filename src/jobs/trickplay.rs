@@ -62,7 +62,7 @@ pub fn qscale_of(quality: i64) -> i64 {
 
 /// One ffmpeg run: `pre` options, then `-threads` and the input, then `post` options and the output.
 async fn run_ffmpeg(bin: &str, pre: &[&str], input: &Path, post: &[&str], output: &Path, threads: &str) -> laravel::Result<()> {
-    let args: Vec<&OsStr> = [bin, "-nostdin", "-v", "error"].into_iter().chain(pre.iter().copied()).chain(["-threads", threads, "-i"]).map(OsStr::new)
+    let args: Vec<&OsStr> = [bin, "-nostdin", "-v", "error"].into_iter().chain(pre.iter().copied()).chain(["-threads", threads]).chain(crate::scan::disc::opening(input).iter().copied()).chain(["-i"]).map(OsStr::new)
         .chain([input.as_os_str()])
         .chain(post.iter().map(|a| OsStr::new(*a)))
         .chain([output.as_os_str()])
