@@ -43,9 +43,9 @@ struct Run {
     job: Job,
     t0: Instant,
     length: f64,
-    /// The grid slot of the last frame taken.
+    /// The time of the last frame taken, in ticks.
     last_frame: Option<i64>,
-    /// Frame rate of the source: the segment cuts of audio are on its frame grid.
+    /// Where the segments are cut.
     cuts: Cuts,
     /// The last segment `until` reaches: audio after the last cut is still part of it, as the ffmpeg command's last segment.
     last_seg: Option<i64>,
@@ -100,13 +100,6 @@ fn seg_of(t: f64, length: f64) -> i64 {
 /// Frames of reorder delay that the encoder holds (libx264 at veryfast: two B-frames); checked when the encoder opens.
 pub const REORDER_FRAMES: f64 = 2.0;
 
-/// The most a container rounds a timestamp by, seconds. A packet further off the grid is past a hole of the track: its time is
-/// its own.
-const ROUNDING: f64 = 0.0011;
-
-/// A cut this close after a frame is on it, in frames: a frame rate and a segment length are rounded numbers.
-const ON_FRAME: f64 = 1e-3;
-
 /// Seconds a seek starts before the job's start (see `Run::new`).
 const SEEK_PREROLL: f64 = 2.0;
 
@@ -120,31 +113,34 @@ struct Cuts {
     from: i64,
     /// The first frame.
     anchor: i64,
-    /// Where the cuts count from, in frames, not rounded: a segment is not always a whole number of frames, and every run must
-    /// cut where the one it takes over from would have.
+    /// Where the cuts count from, not rounded: a segment is not always a whole number of frames, and every run must cut where
+    /// the one it takes over from would have.
     origin: f64,
     per_seg: f64,
     fps: f64,
+    /// What the container rounds a frame's time by, in ticks: a frame this close before a cut is on it.
+    rounding: f64,
 }
 
 impl Cuts {
-    fn new(from: i64, start: f64, length: f64, fps: f64, given: Option<Vec<f64>>) -> Self {
+    fn new(from: i64, start: f64, length: f64, fps: f64, tb: Rational, given: Option<Vec<f64>>) -> Self {
+        let rounding = (f64::from(tb) * TICKS * 0.6).max(1.0);
         let given = given.map(|at| {
-            let frames: Vec<i64> = at.iter().map(|&t| frame_index(t, fps)).collect();
+            let frames: Vec<i64> = at.iter().map(|&t| tick(t)).collect();
             std::rc::Rc::new((at, frames))
         });
         if let Some(anchor) = given.as_ref().map(|g| g.1[0]) {
-            return Cuts { given, from, anchor, origin: anchor as f64, per_seg: length * fps, fps };
+            return Cuts { given, from, anchor, origin: anchor as f64, per_seg: length * TICKS, fps, rounding };
         }
-        Cuts { given, from, anchor: (start * fps - ON_FRAME).ceil() as i64, origin: start * fps, per_seg: length * fps, fps }
+        Cuts { given, from, anchor: (start * TICKS - rounding).ceil() as i64, origin: start * TICKS, per_seg: length * TICKS, fps, rounding }
     }
 
-    /// Frame index of the key frame that starts segment `from + k`.
+    /// Where segment `from + k` starts: its key frame is the first frame from there on, in ticks.
     fn key(&self, k: i64) -> i64 {
-        (self.origin + k as f64 * self.per_seg - ON_FRAME).ceil() as i64
+        (self.origin + k as f64 * self.per_seg - self.rounding).ceil() as i64
     }
 
-    /// The segment of the frame with index `j`.
+    /// The segment of the frame at tick `j`.
     fn frame_seg(&self, j: i64) -> i64 {
         if let Some(given) = &self.given {
             return self.from + (given.1.partition_point(|&key| key <= j) as i64 - 1).max(0);
@@ -164,7 +160,7 @@ impl Cuts {
         if let Some(given) = &self.given {
             return given.0.get((n - self.from).max(0) as usize).map_or(f64::INFINITY, |t| t - REORDER_FRAMES / self.fps);
         }
-        (self.key(n - self.from) as f64 - REORDER_FRAMES) / self.fps
+        self.key(n - self.from) as f64 / TICKS - REORDER_FRAMES / self.fps
     }
 
     /// The segment of the audio at `t` seconds: the last cut at or before it, and the first segment before any cut.
@@ -172,7 +168,7 @@ impl Cuts {
         if let Some(given) = &self.given {
             return self.from + (given.0.partition_point(|&cut| cut - REORDER_FRAMES / self.fps <= t + EPS) as i64 - 1).max(0);
         }
-        let x = t * self.fps + REORDER_FRAMES;
+        let x = (t + REORDER_FRAMES / self.fps) * TICKS;
         let mut k = ((x - self.origin) / self.per_seg).floor() as i64;
         while k > 0 && self.key(k) as f64 > x {
             k -= 1;
@@ -184,9 +180,12 @@ impl Cuts {
     }
 }
 
-/// The frame index of a time in seconds.
-fn frame_index(t: f64, fps: f64) -> i64 {
-    (t * fps).round() as i64
+/// A frame's own time names it, in ticks of the encoder's clock: the rate a file declares may be wrong (23.81 for 23.976, from a
+/// frame length kept in milliseconds), and a frame lost or moved with it.
+const TICKS: f64 = video::ENC_TB.1 as f64;
+
+fn tick(t: f64) -> i64 {
+    (t * TICKS).round() as i64
 }
 
 /// The file's start time in seconds (the container's, not a stream's); 0 when it has none.
@@ -244,14 +243,13 @@ impl Run {
         let length = job.segment_length;
         let from = job.first_segment;
         let file_start = file_start_of(&ictx);
-        let cuts = Cuts::new(from, job.start, length, f64::from(fps), job.cuts.clone());
+        let cuts = Cuts::new(from, job.start, length, f64::from(fps), tb_v, job.cuts.clone());
         // Accurate seek: decoding starts at the key frame before `start`; frames before the cut are dropped.
         // A TS seek lands at or after its target, so it starts SEEK_PREROLL earlier; the frames before the start are dropped.
         let ts = ((job.start + file_start - SEEK_PREROLL).max(0.0) * 1e6) as i64;
         let first_audio = cuts.audio_cut(from).max(0.0);
         let (width, height) = unsafe { ((*vparams.as_ptr()).width, (*vparams.as_ptr()).height) };
         let mut vpipe = Pipe::new(vparams, tb_v, fps, job.filter.clone(), job.video.clone(), job.width, job.height)?;
-        vpipe.exact = job.cuts.is_some();
         if let Some(stream) = job.pictures {
             let params = ictx.stream(stream).ok_or("no such subtitle stream")?.parameters();
             vpipe.pictures = Some(pictures::Pictures::new(&params, (width, height))?);
@@ -474,11 +472,7 @@ impl Run {
 
     fn on_frame(&mut self, f: &ff::frame::Video) -> Result<(), String> {
         let Some(t) = secs(f.pts(), self.tb_v) else { return Ok(()) };
-        if self.cuts.given.is_none() && t < self.from as f64 * self.length - EPS {
-            return Ok(());
-        }
-        // A frame on the grid slot of the frame before it adds nothing (the CLI's constant-rate output drops it too).
-        let j = frame_index(t, self.cuts.fps);
+        let j = tick(t);
         // The seek lands at or before the job's start: the frames before its first frame are decoded, not written.
         if j < self.cuts.anchor {
             return Ok(());
@@ -486,8 +480,10 @@ impl Run {
         if self.last_frame.is_some_and(|l| j <= l) {
             return Ok(());
         }
-        // The cuts count from the first picture, as ffmpeg's do: a film's may come after its start.
-        if self.last_frame.is_none() && self.cuts.given.is_none() && j > self.cuts.anchor {
+        // The cuts count from the first picture, as ffmpeg's do: a film's may come a frame or more after its start. A run that
+        // starts later cuts where the others do.
+        let late = (j - self.cuts.anchor) as f64 >= TICKS / self.cuts.fps;
+        if self.last_frame.is_none() && self.cuts.given.is_none() && self.from == 0 && late {
             self.cuts.anchor = j;
             self.cuts.origin = j as f64;
         }
@@ -530,9 +526,9 @@ impl Run {
             if self.past_until(pts as f64 / 90_000.0) {
                 continue;
             }
-            let s = self.cuts.frame_seg(frame_index(pts as f64 / 90_000.0, self.cuts.fps));
+            let s = self.cuts.frame_seg(pts);
             // A packet with dts in segment d means every packet below d has been emitted: segments below d are complete.
-            let d = self.cuts.frame_seg(frame_index(dts as f64 / 90_000.0, self.cuts.fps));
+            let d = self.cuts.frame_seg(dts);
             self.video_done = self.video_done.max(d);
             self.seg.write_video(s, p)?;
         }
@@ -634,10 +630,10 @@ impl Run {
         self.job.until.is_some_and(|u| t >= u)
     }
 
-    /// The time of a packet of the source's codec, without its rounding: Matroska keeps milliseconds, and an AAC packet lasts
-    /// 21.33 of them. On a cut to a hair, a run copying it and the run before, encoding it, each left it to the other.
+    /// The time of a packet of the source's codec, without its container's rounding, at most a tick of the track: Matroska keeps
+    /// milliseconds, and an AAC packet lasts 21.33 of them. Further off, it is past a hole of the track: its time is its own. On a cut to a hair, a run copying it and the run before, encoding it, each left it to the other.
     fn on_grid(&self, t: f64) -> f64 {
-        self.grid.map(|(start, frame)| start + ((t - start) / frame).round() * frame).filter(|on| (on - t).abs() < ROUNDING).unwrap_or(t)
+        self.grid.map(|(start, frame)| start + ((t - start) / frame).round() * frame).filter(|on| (on - t).abs() <= f64::from(self.tb_a) * 1.01).unwrap_or(t)
     }
 
     /// The segment an audio packet at `t` seconds belongs to: its cut's segment, but not past the last one.
@@ -799,7 +795,7 @@ fn pump(run: &mut Run, ictx: &mut format::context::Input, commands: &Receiver<Re
         if until.is_some_and(|u| media_t >= u + 1.0) {
             break;
         }
-        let read = if run.cuts.given.is_some() { run.cuts.frame_seg((media_t * run.cuts.fps).floor() as i64) } else { seg_of(media_t, run.length) };
+        let read = if run.cuts.given.is_some() { run.cuts.frame_seg(tick(media_t)) } else { seg_of(media_t, run.length) };
         run.read_seg = run.read_seg.max(read);
         loop {
             match commands.try_recv() {

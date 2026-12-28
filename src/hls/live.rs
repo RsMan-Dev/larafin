@@ -120,6 +120,8 @@ pub struct Spec {
     pub dir: String,
     /// The film's time segment `n` starts at.
     pub start: f64,
+    /// The sizes the stream can take, as its master playlist names them.
+    pub steps: Vec<(i64, i64)>,
     /// A copy's playlist is taken over: where its segments start, from `n` on.
     pub cuts: Option<Vec<f64>>,
     pub length: f64,
@@ -141,12 +143,13 @@ impl Spec {
         }
     }
 
-    /// An item too heavy above 1080p is made at 1080p at most.
-    fn fit(&mut self) {
-        let (w, h) = &mut self.setting.size;
-        if *w > FULL_HD.0 && SLOWED.lock().unwrap().contains(&self.item) {
-            (*w, *h) = (FULL_HD.0, (*h).min(FULL_HD.1));
-        }
+    /// An item made too slowly goes down to the stream's next step. False when it has none: decoding is what is slow, and
+    /// ffmpeg's streams are lightened further (`speed`).
+    fn fit(&mut self) -> bool {
+        let Some(slow) = SLOWED.lock().unwrap().get(&self.item).copied().filter(|slow| *slow <= self.setting.size.0) else { return false };
+        let Some(&size) = self.steps.iter().filter(|step| step.0 < slow).max_by_key(|step| step.0) else { return false };
+        self.setting.size = size;
+        true
     }
 
     fn job(&self, n: i64, out: &Path) -> Value {
@@ -210,9 +213,8 @@ struct Run {
 
 static RUNS: LazyLock<Mutex<HashMap<String, Arc<Run>>>> = LazyLock::new(Default::default);
 static DECIDING: LazyLock<super::turn::Turns> = LazyLock::new(Default::default);
-/// The items made under real time above 1080p, until the server restarts (`Spec::fit`).
-static SLOWED: LazyLock<Mutex<HashSet<Uuid>>> = LazyLock::new(Default::default);
-const FULL_HD: (i64, i64) = (1920, 1080);
+/// The width an item was made too slowly at, until the server restarts: it is made at a smaller step.
+static SLOWED: LazyLock<Mutex<HashMap<Uuid, i64>>> = LazyLock::new(Default::default);
 /// The items the encoder refused, failed on or made too slowly, until the server restarts: ffmpeg makes them.
 static REFUSED: LazyLock<Mutex<HashSet<Uuid>>> = LazyLock::new(Default::default);
 
@@ -264,9 +266,11 @@ impl Run {
         made.ok().zip(payable).is_some_and(|(file, bits)| (file.len() * 8) as f64 <= bits)
     }
 
-    /// Whether its last segments are above 1080p.
-    fn large(&self) -> bool {
-        self.state.lock().unwrap().timeline.last().is_some_and(|(.., setting)| setting.size.0 > FULL_HD.0)
+    /// Its picture is made too slowly at this size.
+    fn slowed(&self) {
+        if let Some((.., setting)) = self.state.lock().unwrap().timeline.last() {
+            SLOWED.lock().unwrap().insert(self.item, setting.size.0);
+        }
     }
 
     fn ended(&self) -> Option<String> {
@@ -383,9 +387,8 @@ pub async fn segment(root: &Path, owner: Owner, mut spec: Spec, n: i64) -> larav
             let dir = run.at(n).map_or(spec.dir, |(dir, _)| dir);
             return Ok(Some((bytes, dir)));
         }
-        // Too slow above 1080p: made again from here at 1080p, before ffmpeg is called.
-        if spec.setting.size.0 > FULL_HD.0 && run.ended().is_some_and(|why| why == TOO_SLOW) {
-            spec.fit();
+        // Too slow at this size: made again from here at one the machine can make, before ffmpeg is called.
+        if run.ended().is_some_and(|why| why == TOO_SLOW) && spec.fit() {
             run = start(root, owner.clone(), &spec, n, &player).await?;
             (path, since) = (run.dir.join(format!("{n}.ts")), Instant::now());
             continue;
@@ -493,9 +496,7 @@ async fn watch(player: String, run: Arc<Run>, mut child: Child, stderr: tokio::p
             (since, from) = (Instant::now(), written);
         } else if since.elapsed() > SLOW {
             if ((written - from) as f64 * run.length) < since.elapsed().as_secs_f64() {
-                if run.large() {
-                    SLOWED.lock().unwrap().insert(run.item);
-                }
+                run.slowed();
                 run.end(TOO_SLOW);
             }
             (since, from) = (Instant::now(), written);

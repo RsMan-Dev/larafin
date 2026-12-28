@@ -44,7 +44,8 @@ impl Device {
     }
 }
 
-/// No segment asked for this long: the player was paused. Longer than any player that plays waits between two.
+/// The longest silence taken for playing while the player's buffer is not known yet. Known, it is that buffer: a player that
+/// asks for nothing longer than it holds was paused.
 const PAUSED: Duration = Duration::from_secs(120);
 
 static DEVICES: LazyLock<Mutex<HashMap<String, Device>>> = LazyLock::new(Default::default);
@@ -164,7 +165,8 @@ pub fn decide(device: &str, now: Instant, ceiling_bps: i64, cap: Option<i64>, sw
         let start = link.seed.map(|bps| bps / MARGIN).or(cap.map(|c| c as f64)).unwrap_or(client).clamp(floor, client);
         // After a pause the rate held tells of the link before it: a fall just before would last for minutes, climbed out of step
         // by step. The stream starts as a new one would, unless it held more.
-        let paused = decided.replace(now).is_some_and(|at| now.duration_since(at) > PAUSED);
+        let holds = link.player.fills_to().map_or(PAUSED, Duration::from_secs_f64);
+        let paused = decided.replace(now).is_some_and(|at| now.duration_since(at) > holds);
         if paused && rules.rate.is_some_and(|rate| rate < start) {
             rules.restart();
             rules.rate = Some(start);

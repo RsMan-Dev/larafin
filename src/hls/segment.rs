@@ -312,12 +312,24 @@ fn paced(mut args: Vec<std::ffi::OsString>, burst: f64) -> Vec<std::ffi::OsStrin
     args
 }
 
-/// The longest a segment waits for the subtitle drawn on it. Past it the film starts without, and the subtitle joins the
-/// picture as soon as it is read: a file without a usable index is read whole, half a minute for a 4K film.
+/// The longest a segment waits for the subtitle drawn on it when the player holds nothing: at a start or a seek, where the wait
+/// is seen. A player with a reserve waits on half of it, and misses no line. Past that the film goes on without, and the
+/// subtitle joins the picture once read: a file without a usable index is read whole, half a minute for a 4K film.
 const SUBTITLE_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
 
 /// The subtitles being read, by item and track: one reader each, and only the segment that started it waits.
 static READING: LazyLock<Mutex<HashSet<(laravel::str::Uuid, u32)>>> = LazyLock::new(Default::default);
+/// The tracks that could not be read apart, until the server restarts: not tried again at each segment.
+static UNREAD: LazyLock<Mutex<HashSet<(laravel::str::Uuid, u32)>>> = LazyLock::new(Default::default);
+
+/// A track being read: no longer once this is dropped, however the reading ends.
+struct Reading((laravel::str::Uuid, u32));
+
+impl Drop for Reading {
+    fn drop(&mut self) {
+        READING.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(&self.0);
+    }
+}
 
 /// The subtitle a plan draws.
 enum Drawn {
@@ -331,7 +343,7 @@ enum Drawn {
 
 /// The embedded SubRip or ASS track `plan` draws, read apart: from the film, ffmpeg's filter reads the whole file before the
 /// first picture.
-async fn drawn_track(transcoding: &Transcoding, file: &Path, item: &Item, plan: &Plan) -> Drawn {
+async fn drawn_track(transcoding: &Transcoding, file: &Path, item: &Item, plan: &Plan, reserve: Option<f64>) -> Drawn {
     let Some((track, _)) = plan.burn.as_ref().filter(|(track, _)| !track.is_external) else { return Drawn::AsPlanned };
     let ass = match track.codec.as_deref() {
         Some("subrip" | "srt") => false,
@@ -340,24 +352,29 @@ async fn drawn_track(transcoding: &Transcoding, file: &Path, item: &Item, plan: 
     };
     let Some(index) = track.index.and_then(|i| u32::try_from(i).ok()) else { return Drawn::AsPlanned };
     let reading = (item.id, index);
+    if UNREAD.lock().unwrap().contains(&reading) {
+        return Drawn::AsPlanned;
+    }
     if !READING.lock().unwrap().insert(reading) {
         return Drawn::Late;
     }
+    let guard = Reading(reading);
     let (ffmpeg, file) = (transcoding.ffmpeg.clone(), file.to_owned());
     // Detached: the reading goes on past the segment that waits for it.
     let read = laravel::task::spawn(async move {
-        let key = if ass { super::subtitles::drawn(&ffmpeg, &file, reading.0, index).await } else { super::subtitles::track(&ffmpeg, &file, reading.0, index, &[], "srt").await };
-        READING.lock().unwrap().remove(&reading);
-        key
+        let _reading = guard;
+        let read = if ass { super::subtitles::drawn(&ffmpeg, &file, reading.0, index).await } else { super::subtitles::track(&ffmpeg, &file, reading.0, index, &[], "srt").await };
+        if let Err(error) = &read {
+            tracing::warn!(%error, "burnt subtitles read from the film");
+            UNREAD.lock().unwrap().insert(reading);
+        }
+        read
     });
-    match tokio::time::timeout(SUBTITLE_WAIT, read).await {
+    let wait = SUBTITLE_WAIT.max(std::time::Duration::from_secs_f64(reserve.unwrap_or(0.0).max(0.0) / 2.0));
+    match tokio::time::timeout(wait, read).await {
         Err(_) => Drawn::Late,
         Ok(Ok(Ok(key))) => Drawn::Read(key),
-        Ok(Ok(Err(error))) => {
-            tracing::warn!(%error, "burnt subtitles read from the film");
-            Drawn::AsPlanned
-        }
-        Ok(Err(_)) => Drawn::AsPlanned,
+        Ok(_) => Drawn::AsPlanned,
     }
 }
 
@@ -378,7 +395,7 @@ async fn transcode(
     let file = item.local_path()?;
     let options = hardware::options().await?;
     timing.mark("options_transcode");
-    let drawn = drawn_track(transcoding, &file, item, plan).await;
+    let drawn = drawn_track(transcoding, &file, item, plan, output.device_id.as_deref().and_then(network::reserve)).await;
     let late = matches!(drawn, Drawn::Late);
     let mut changed = plan.clone();
     match (drawn, changed.burn.as_mut()) {
@@ -439,6 +456,7 @@ async fn transcode(
             stable,
             dir: dir.to_owned(),
             start: cut.start,
+            steps: super::translate::ladder(item, output, &options).into_iter().map(|(_, size)| size).collect(),
             cuts: plan.keyed.then(|| cuts.iter().skip(n as usize).map(|cut| cut.start).collect()),
             length,
             burst: burst(length, reserve, output.device_id.as_deref().and_then(network::fills_to)),
@@ -478,8 +496,8 @@ async fn transcode(
 }
 
 /// What ffmpeg writes for a plan: bumped when its arguments change the segments, so that a cache made before is not served.
-/// 2: no chapter track. 3: picture subtitles stretched to the video. 4: a copied video cut by one run. 5: copy cuts and fMP4 headers fixed. 6: copy cuts counted from the first packet's real pts.  7: fMP4 copy runs one second later, no negative tfdt. 8: keyed transcodes. 9: a segment's audio starts at the key frame's dts, encoded audio on its frame grid. 10: a run from 0:00 is not shifted. 11: the cuts of a film whose picture starts late. 12: a copy run's sound starts where an encoded one's ends, and keyed frames keep their own times. 13: the index behind a second seek head is read, and so are its key frames.
-const SEGMENT_FORMAT: u32 = 13;
+/// 2: no chapter track. 3: picture subtitles stretched to the video. 4: a copied video cut by one run. 5: copy cuts and fMP4 headers fixed. 6: copy cuts counted from the first packet's real pts.  7: fMP4 copy runs one second later, no negative tfdt. 8: keyed transcodes. 9: a segment's audio starts at the key frame's dts, encoded audio on its frame grid. 10: a run from 0:00 is not shifted. 11: the cuts of a film whose picture starts late. 12: a copy run's sound starts where an encoded one's ends, and keyed frames keep their own times. 13: the index behind a second seek head is read, and so are its key frames. 14: frames keep their own times.
+const SEGMENT_FORMAT: u32 = 14;
 
 /// The cache directory of the segments of `item` made with `plan`: hashed from the plan, the segment format and the file's size and date.
 async fn shape(item: &Item, plan: &Plan, file: &Path) -> String {

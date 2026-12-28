@@ -42,8 +42,6 @@ pub struct Pipe {
     keys: std::collections::VecDeque<f64>,
     /// The filter's own time base: a deinterlacer halves the source's.
     out_tb: Rational,
-    /// The frames keep their own times, off the frame rate's grid: a copy's neighbours do.
-    pub exact: bool,
     /// The picture subtitle drawn on the filtered frames.
     pub pictures: Option<crate::pictures::Pictures>,
 }
@@ -89,7 +87,7 @@ impl Pipe {
         let (packets, taken) = sync_channel(PACKETS_AHEAD);
         let (made, frames) = sync_channel(FRAMES_AHEAD);
         std::thread::spawn(move || decode_all(dec, &taken, &made));
-        Ok(Pipe { packets: Some(packets), frames, tb, fps, chain, cfg, width, height, graph: None, enc: None, in_fmt: None, in_matrix: None, keys: Default::default(), out_tb: tb, exact: false, pictures: None })
+        Ok(Pipe { packets: Some(packets), frames, tb, fps, chain, cfg, width, height, graph: None, enc: None, in_fmt: None, in_matrix: None, keys: Default::default(), out_tb: tb, pictures: None })
     }
 
     /// Hands one packet to the decoder and returns the frames ready by now; at the end (`None`), all that are left.
@@ -203,15 +201,7 @@ impl Pipe {
             if let (Some(pictures), Some(t)) = (self.pictures.as_mut(), t) {
                 pictures.draw(&mut out, t)?;
             }
-            if let (Some(t), true) = (t, self.exact) {
-                out.set_pts(Some((t * f64::from(ENC_TB.1)).round() as i64));
-            } else if let Some(t) = t {
-                // The frame sits on the grid of the frame rate, as the CLI's constant-rate output does: a source whose
-                // frames are off the grid by a few milliseconds is written on it.
-                let index = (t * f64::from(self.fps)).round();
-                let ticks = index * f64::from(ENC_TB.1) * f64::from(self.fps.denominator()) / f64::from(self.fps.numerator());
-                out.set_pts(Some(ticks.round() as i64));
-            }
+            out.set_pts(t.map(|t| (t * f64::from(ENC_TB.1)).round() as i64));
             enc.send_frame(&out).map_err(|e| format!("encode: {e}"))?;
             pkts.extend(receive_all(enc));
         }
