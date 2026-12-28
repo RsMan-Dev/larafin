@@ -24,6 +24,9 @@ use job::Job;
 use segments::Segments;
 use video::Pipe;
 
+/// The time between two reports of the progress.
+const TELL_EVERY: Duration = Duration::from_millis(500);
+
 /// Tolerance for a timestamp that sits on a segment boundary.
 const EPS: f64 = 1e-6;
 /// Audio closes a segment this long after its end, while an encoder may still hold packets of it.
@@ -87,10 +90,14 @@ struct Run {
     /// Pending changes, by the segment they apply from: one per segment and kind, the last command wins.
     pend_size: BTreeMap<i64, (i64, i64)>,
     pend_rate: BTreeMap<i64, (i64, i64)>,
+    /// Chains to come, each with a size of the same segment.
+    pend_filter: BTreeMap<i64, String>,
     pend_audio: BTreeMap<i64, Mode>,
     /// The last audio switch applied: its segment, its grid point and its mode.
     applied_audio: Option<(i64, i64, Mode)>,
     segments_done: usize,
+    /// When the progress was last told.
+    told: Instant,
 }
 
 fn seg_of(t: f64, length: f64) -> i64 {
@@ -329,9 +336,11 @@ impl Run {
             queue: VecDeque::new(),
             pend_size: BTreeMap::new(),
             pend_rate: BTreeMap::new(),
+            pend_filter: BTreeMap::new(),
             pend_audio: BTreeMap::new(),
             applied_audio: None,
             segments_done: 0,
+            told: Instant::now(),
         };
         Ok((run, ictx))
     }
@@ -383,6 +392,13 @@ impl Run {
                 return;
             }
         };
+        if let Some(filter) = v.filter {
+            if let Err(e) = job::check_filter(&filter).and(size.map(drop).ok_or("a filter needs its size".to_owned())) {
+                say!("{{\"ok\":false,\"error\":{:?}}}", e);
+                return;
+            }
+            self.pend_filter.insert(apply, filter);
+        }
         if let Some(crf) = v.crf {
             // The encoder reads crf when it opens: this applies from the next size change.
             self.vpipe.set_crf(crf);
@@ -497,6 +513,9 @@ impl Run {
             // The old size ends here: its encoder is flushed, and the next frame opens one at the new size.
             let pkts = self.vpipe.finish()?;
             self.route_video(pkts)?;
+            if let Some(chain) = self.pend_filter.remove(&apply) {
+                self.vpipe.set_chain(chain);
+            }
             self.vpipe.resize(w, h);
         }
         while let Some((&apply, &(max, buf))) = self.pend_rate.first_key_value() {
@@ -531,6 +550,11 @@ impl Run {
             let d = self.cuts.frame_seg(dts);
             self.video_done = self.video_done.max(d);
             self.seg.write_video(s, p)?;
+            // The film's time reached: the server knows the speed from it, well before a segment is whole.
+            if self.told.elapsed() >= TELL_EVERY {
+                self.told = Instant::now();
+                say!("{{\"at\":{:.3}}}", dts as f64 / TICKS);
+            }
         }
         self.close_ready()
     }

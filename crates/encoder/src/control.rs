@@ -20,6 +20,8 @@ pub struct VideoChange {
     pub crf: Option<f64>,
     pub width: Option<i64>,
     pub height: Option<i64>,
+    /// Another video chain, such as one that draws a subtitle; with the size it is made at.
+    pub filter: Option<String>,
 }
 
 #[derive(Deserialize, Debug)]

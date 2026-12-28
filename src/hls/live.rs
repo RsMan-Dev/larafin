@@ -28,8 +28,6 @@ const IDLE: Duration = Duration::from_secs(60);
 /// The longest wait for a segment, then for a command's answer, before ffmpeg takes over.
 const WAIT: Duration = Duration::from_secs(20);
 const ANSWER: Duration = Duration::from_secs(3);
-/// A run this long under real time leaves the item to ffmpeg, whose streams are lightened (`speed`).
-const SLOW: Duration = Duration::from_secs(15);
 /// A run pauses this far ahead of the segment asked, seconds: short, since a command only reaches what is not made yet.
 const AHEAD: f64 = 6.0;
 /// Where a copied film's timestamps start in MPEG-TS, seconds: the muxer's own delay (`master` tells it to the subtitles).
@@ -44,6 +42,8 @@ pub struct Setting {
     audio: Option<Option<i64>>,
     /// The whole stream's rate, a copied track's included.
     total: i64,
+    /// The picture's chain, with the text subtitle it draws (`Spec::filter`).
+    filter: String,
 }
 
 /// The stream of a picture subtitle, which the encoder reads beside the video.
@@ -78,10 +78,11 @@ impl Setting {
         };
         let rate = plan.video_bitrate?;
         let heard = audio.map_or(0, |encoded| encoded.unwrap_or_else(|| super::translate::full_audio_rate(plan)));
-        let setting = Setting { size: (plan.width?, plan.height?), rate, audio, total: rate + heard };
+        let setting = Setting { size: (plan.width?, plan.height?), rate, audio, total: rate + heard, filter: String::new() };
         // What an encoder of another codec makes is fixed for the run; a copied track's own codec is its own.
         let made = plan.audio.as_ref().filter(|a| plan.audio_codec.is_some_and(|to| a.codec.as_deref() != Some(to))).map(|_| (plan.audio_codec, plan.channels));
-        let burnt = plan.burn.as_ref().map(|(track, rank)| (track.path.as_deref(), rank));
+        // A text subtitle joins a run that goes on (`filter`); a picture one is read by the encoder from its start.
+        let burnt = plan.burn.as_ref().and_then(|(track, _)| pictures(track));
         let stable = format!("{:?}|{}|{:?}|{made:?}|{:?}|{burnt:?}|{}", plan.video, plan.segment_ms, plan.audio.as_ref().and_then(|a| a.index), plan.fps, plan.keyed);
         Some((setting, stable))
     }
@@ -94,7 +95,9 @@ impl Setting {
     fn command(&self, from: &Setting, n: i64) -> (String, usize) {
         let mut command = json!({ "from": n, "video": self.video() });
         // The size opens a new encoder: named only when it changes.
-        if self.size == from.size {
+        if self.filter != from.filter {
+            command["video"]["filter"] = json!(self.filter);
+        } else if self.size == from.size {
             command["video"] = json!({ "maxrate": self.rate, "bufsize": self.rate * 2 });
         }
         let answers = match (&self.audio, self.audio == from.audio) {
@@ -160,7 +163,7 @@ impl Spec {
         });
         let mut job = json!({
             "input": self.file, "start": self.start, "segment_length": self.length, "first_segment": n, "output_dir": out,
-            "filter": self.filter(), "width": self.setting.size.0, "height": self.setting.size.1,
+            "filter": self.setting.filter, "width": self.setting.size.0, "height": self.setting.size.1,
             "video": { "preset": preset, "crf": crf, "maxrate": self.setting.rate, "bufsize": self.setting.rate * 2, "x264opts": super::hardware::X264_HLS },
             "read_rate": self.read_rate, "read_burst": self.burst,
         });
@@ -209,11 +212,21 @@ struct Run {
     asked: AtomicI64,
     touched: Mutex<Instant>,
     paused: AtomicBool,
+    speed: Mutex<Option<Speed>>,
+}
+
+/// The film's time the encoder reached, `at` when last `seen`, and where it was as the measure began: its speed, from its first
+/// pictures on, the opening of the film left out.
+struct Speed {
+    since: Instant,
+    from: f64,
+    seen: Instant,
+    at: f64,
 }
 
 static RUNS: LazyLock<Mutex<HashMap<String, Arc<Run>>>> = LazyLock::new(Default::default);
 static DECIDING: LazyLock<super::turn::Turns> = LazyLock::new(Default::default);
-/// The width an item was made too slowly at, until the server restarts: it is made at a smaller step.
+/// The width an item was made too slowly at, until its playback ends: it is made at a smaller step.
 static SLOWED: LazyLock<Mutex<HashMap<Uuid, i64>>> = LazyLock::new(Default::default);
 /// The items the encoder refused, failed on or made too slowly, until the server restarts: ffmpeg makes them.
 static REFUSED: LazyLock<Mutex<HashSet<Uuid>>> = LazyLock::new(Default::default);
@@ -309,6 +322,12 @@ impl Run {
     /// An answer line of the encoder: the segment a command applies from, or why it does not.
     fn answer(&self, line: &str) {
         let Ok(value) = serde_json::from_str::<Value>(line) else { return };
+        if let Some(at) = value["at"].as_f64() {
+            let (now, mut speed) = (Instant::now(), self.speed.lock().unwrap());
+            let (since, from) = speed.as_ref().map_or((now, at), |speed| (speed.since, speed.from));
+            *speed = Some(Speed { since, from, seen: now, at });
+            return;
+        }
         let Some(ok) = value["ok"].as_bool() else { return };
         let mut state = self.state.lock().unwrap();
         let state = &mut *state;
@@ -351,6 +370,7 @@ pub fn settling(owner: &Owner, n: i64) -> bool {
 /// Segment `n` and the cache folder it belongs to, from the player's run or a new one. None: ffmpeg makes it.
 pub async fn segment(root: &Path, owner: Owner, mut spec: Spec, n: i64) -> laravel::Result<Option<(Vec<u8>, String)>> {
     spec.fit();
+    spec.setting.filter = spec.filter();
     let player = player(&owner);
     let deciding = super::turn::turn(&DECIDING, player.clone()).await;
     let gap = (24.0 / spec.length).floor().max(1.0) as i64;
@@ -441,6 +461,7 @@ async fn start(root: &Path, owner: Owner, spec: &Spec, n: i64, player: &str) -> 
         asked: AtomicI64::new(n),
         touched: Mutex::new(Instant::now()),
         paused: AtomicBool::new(false),
+        speed: Mutex::default(),
     });
     let stale = RUNS.lock().unwrap().insert(player.to_owned(), run.clone());
     tracing::info!(segment = n, running = stale.is_some(), "live encoder started for a stream");
@@ -472,7 +493,6 @@ async fn watch(player: String, run: Arc<Run>, mut child: Child, stderr: tokio::p
             }
         }
     });
-    let (mut since, mut from) = (Instant::now(), run.start - 1);
     loop {
         tokio::select! {
             status = child.wait() => {
@@ -491,15 +511,19 @@ async fn watch(player: String, run: Arc<Run>, mut child: Child, stderr: tokio::p
         let (written, asked) = (run.written(), run.asked.load(Relaxed));
         let ahead = (written - asked) as f64 * run.length;
         run.pace(asked);
-        // Under real time while the player waits for it: ffmpeg's streams can be lightened, this one's cannot.
+        // Under real time while the player waits for it. What is lost on the clock comes out of the player's reserve: half of it
+        // may go before the size is given up, and nothing when there is none.
+        let mut speed = run.speed.lock().unwrap();
         if run.paused.load(Relaxed) || ahead > 0.0 {
-            (since, from) = (Instant::now(), written);
-        } else if since.elapsed() > SLOW {
-            if ((written - from) as f64 * run.length) < since.elapsed().as_secs_f64() {
+            *speed = None;
+        } else if let Some(Speed { since, from, seen, at }) = &*speed {
+            let (watched, made) = (seen.duration_since(*since).as_secs_f64(), at - from);
+            let reserve = run.owner.device.as_deref().and_then(super::network::reserve).unwrap_or(0.0);
+            // Judged over a segment's time at least: the encoder works by bursts.
+            if watched >= run.length && watched - made > reserve / 2.0 {
                 run.slowed();
                 run.end(TOO_SLOW);
             }
-            (since, from) = (Instant::now(), written);
         }
     }
     // A finished run keeps its last segments for the player; another one, or a stop, drops them.
@@ -528,6 +552,8 @@ fn held(owner: &Owner) -> Vec<(String, Arc<Run>)> {
 /// Ends the runs of `owner`.
 pub fn stop(owner: &Owner) {
     for (player, run) in held(owner) {
+        // The next playback tries the full size again: the machine may be less busy.
+        SLOWED.lock().unwrap().remove(&run.item);
         run.end("stopped");
         forget(&player, &run);
     }

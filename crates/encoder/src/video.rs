@@ -144,6 +144,11 @@ impl Pipe {
         Ok(pkts)
     }
 
+    /// The next graph is built with this chain.
+    pub fn set_chain(&mut self, chain: String) {
+        self.chain = chain;
+    }
+
     /// The next encoder opens at this size.
     pub fn resize(&mut self, width: i64, height: i64) {
         self.width = width;

@@ -104,9 +104,14 @@ pub fn check(job: &Job) -> Result<(), String> {
     if job.video.encoder.as_deref().is_some_and(|e| e != "libx264") {
         return Err("unsupported video encoder: only libx264".into());
     }
+    check_filter(&job.filter)
+}
+
+/// Refuses a chain this program does not build.
+pub fn check_filter(filter: &str) -> Result<(), String> {
     // A picture subtitle is laid on the frames after the filters (`pictures`); a graph of several chains is not built here.
     // A text one is drawn in the same chain, from a path whose brackets are escaped.
-    let mut chars = job.filter.chars();
+    let mut chars = filter.chars();
     let mut labelled = false;
     while let Some(c) = chars.next() {
         match c {
@@ -115,7 +120,7 @@ pub fn check(job: &Job) -> Result<(), String> {
             _ => {}
         }
     }
-    if job.filter.contains("overlay=") || job.filter.contains("scale2ref") || labelled {
+    if filter.contains("overlay=") || filter.contains("scale2ref") || labelled {
         return Err("unsupported filter graph: a second input or labelled pads".into());
     }
     Ok(())

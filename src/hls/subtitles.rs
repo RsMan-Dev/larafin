@@ -135,6 +135,20 @@ pub async fn track(
     Ok(key)
 }
 
+/// The cache key of the embedded track `index` of `file` as it is drawn, when it was read already (`drawn`, `track`).
+pub(super) async fn read_already(file: &Path, item: Uuid, index: u32, ass: bool) -> Option<String> {
+    let cache = storage::disk("local").ok()?;
+    let stamp = super::stamp(file).await;
+    let text = subtitle_key(item, &stamp, index, if ass { "ass" } else { "srt" });
+    // An ASS track without a line is kept without its fonts (`with_fonts`).
+    for key in if ass { vec![format!("{text}.mkv"), format!("{text}.empty")] } else { vec![text] } {
+        if cache.exists(&key).await.unwrap_or(false) {
+            return Some(key);
+        }
+    }
+    None
+}
+
 /// The cache key of the embedded ASS track `index` of `file`, with the fonts it carries, in a small Matroska file for libass:
 /// from the index in one go, else extracted first (`with_fonts`).
 pub(super) async fn drawn(ffmpeg: &str, file: &Path, item: Uuid, index: u32) -> laravel::Result<String> {
@@ -179,7 +193,9 @@ async fn with_fonts(ffmpeg: &str, file: &Path, key: String) -> laravel::Result<S
     let track = crate::models::disk_file("local", &key)?;
     // A track without a line makes a Matroska file nothing opens, and needs no font.
     if !tokio::fs::read(&track).await?.windows(9).any(|w| w == b"Dialogue:") {
-        return Ok(key);
+        let empty = format!("{key}.empty");
+        cache.put(&empty, tokio::fs::read(&track).await?).await?;
+        return Ok(empty);
     }
     let dir = std::env::temp_dir().join(format!("larafin-subtitles-{}", laravel::str::uuid().simple()));
     tokio::fs::create_dir_all(&dir).await?;

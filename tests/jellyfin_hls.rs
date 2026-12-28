@@ -250,10 +250,11 @@ async fn caps_and_channels_follow_the_request(app: Application) -> laravel::Resu
 }
 
 #[laravel::test(app = fake_app)]
-async fn text_subtitles_are_drawn_when_asked_to_encode(app: Application) -> laravel::Result<()> {
+async fn a_film_does_not_wait_for_the_text_subtitles_it_draws(app: Application) -> laravel::Result<()> {
     let _local = laravel::storage::fake("local")?;
     let user = User::factory().create().await?;
-    let subtitles = json!([{ "index": 2, "type": "Subtitle", "codec": "subrip" }, { "index": 3, "type": "Subtitle", "codec": "ass" }]);
+    let subtitles = json!([{ "index": 2, "type": "Subtitle", "codec": "subrip" }, { "index": 3, "type": "Subtitle", "codec": "ass" },
+        { "index": 4, "type": "Subtitle", "codec": "srt", "is_external": true, "path": "subs.fr.srt" }]);
     let film = film(
         "subs.mkv",
         json!({ "index": 1, "type": "Audio", "codec": "aac", "channels": 2 }),
@@ -267,14 +268,18 @@ async fn text_subtitles_are_drawn_when_asked_to_encode(app: Application) -> lara
     .await
     .assert_ok();
     let call = calls(&["subs.mkv", "mpegts"]).concat();
+    // The track is still to be read from the film: the first segment is made without it.
+    assert!(!call.contains("subtitles="), "{call}");
     assert!(
         call.contains("[0:0]setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709,scale=")
-            && call.contains(",subtitles=filename=")
-            && call.contains("subs.mkv:si=1[v]")
             && call.contains("-c:v libx264")
             && call.contains("-c:a copy"),
         "{call}"
     );
+    // One in a file of its own is drawn from the start.
+    app.get(format!("/Videos/{id}/hls1/main/0.ts?VideoCodec=h264&SubtitleStreamIndex=4&SubtitleMethod=Encode&ApiKey={token}")).await.assert_ok();
+    let call = calls(&["subs.mkv", "mpegts", "subtitles="]).concat();
+    assert!(call.contains(",subtitles=filename=") && call.contains("subs.fr.srt[v]"), "{call}");
     Ok(())
 }
 

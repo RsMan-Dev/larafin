@@ -54,6 +54,8 @@ const VIDEO: u64 = 1;
 const SUBTITLE: u64 = 0x11;
 /// Larger index or header elements are not read.
 const ELEMENT_LIMIT: u64 = 64 << 20;
+/// The longest header of a BlockGroup: an id of one byte, a size of eight.
+const GROUP_HEADER: usize = 9;
 /// Larger blocks are not read: a subtitle block is a line or a picture.
 const BLOCK_LIMIT: u64 = 16 << 20;
 /// The most subtitle bytes held in memory: a PGS film is tens of megabytes.
@@ -315,9 +317,10 @@ pub(super) fn keyframes(file: &Path) -> Option<Vec<f64>> {
     (!times.is_empty()).then_some(times)
 }
 
-/// The NUMBER_OF_FRAMES statistic of each track by its UID: the block count mkvmerge writes into the Tags. Empty when
-/// the file has no such Tags; None when they can not be read or hold two values for one track.
-fn frames(index: &Index) -> Option<HashMap<u64, u64>> {
+/// The NUMBER_OF_FRAMES statistics of each track by its UID: the block count mkvmerge writes into the Tags. A file made again
+/// from another may hold several, the old one's or the same twice. Empty when the file has no such Tags; None when they can
+/// not be read.
+fn frames(index: &Index) -> Option<HashMap<u64, Vec<u64>>> {
     let Some(at) = index.tags_at else {
         return Some(HashMap::new());
     };
@@ -326,7 +329,7 @@ fn frames(index: &Index) -> Option<HashMap<u64, u64>> {
         return None;
     }
     let bytes = pread(&index.file, body, size as usize)?;
-    let mut counts = HashMap::new();
+    let mut counts: HashMap<u64, Vec<u64>> = HashMap::new();
     for tag in children(&bytes).filter(|c| c.0 == TAG).map(|c| c.1) {
         let Some(uid) = children(tag).find(|c| c.0 == TARGETS).and_then(|t| child(t.1, TAG_TRACK_UID)) else {
             continue;
@@ -336,10 +339,9 @@ fn frames(index: &Index) -> Option<HashMap<u64, u64>> {
             if name != Some(b"NUMBER_OF_FRAMES") {
                 continue;
             }
-            let text = children(simple).find(|c| c.0 == TAG_STRING)?.1;
-            let n: u64 = std::str::from_utf8(text).ok()?.trim_end_matches('\0').trim().parse().ok()?;
-            if counts.insert(uid, n).is_some() {
-                return None;
+            let text = children(simple).find(|c| c.0 == TAG_STRING).and_then(|c| std::str::from_utf8(c.1).ok());
+            if let Some(n) = text.and_then(|text| text.trim_end_matches('\0').trim().parse().ok()) {
+                counts.entry(uid).or_default().push(n);
             }
         }
     }
@@ -449,7 +451,15 @@ fn parallel<T: Send>(offsets: &[u64], read: impl Fn(u64) -> T + Sync) -> Vec<Opt
 
 /// The whole element at `at`: its first 4 KB, then the rest when it is larger.
 fn element_at(f: &File, at: u64) -> Option<Vec<u8>> {
-    let first = pread_upto(f, at, 4096)?;
+    let mut at = at;
+    let mut first = pread_upto(f, at, 4096)?;
+    // Old mkvmerge versions name the Block in its BlockGroup: the group, which holds the block's duration, starts just before.
+    if header(&first)?.0 == BLOCK {
+        let before = pread(f, at.checked_sub(GROUP_HEADER as u64)?, GROUP_HEADER)?;
+        let start = (0..GROUP_HEADER).rev().find(|&s| header(&before[s..]).is_some_and(|(id, _, len)| id == BLOCK_GROUP && s + len == GROUP_HEADER))?;
+        at -= (GROUP_HEADER - start) as u64;
+        first = pread_upto(f, at, 4096)?;
+    }
     let (_, size, len) = header(&first)?;
     if size == u64::MAX || size > BLOCK_LIMIT {
         return None;
@@ -498,10 +508,10 @@ pub(super) fn excerpt(file: &Path, wanted: &[u32], out: &Path, required: Option<
     let f = &index.file;
     advise_random(f);
     // The subtitle tracks asked for. The required one must pass; the others that fail the check are left out.
-    let mut kept: Vec<(u32, &Track, Option<u64>)> = Vec::new();
+    let mut kept: Vec<(u32, &Track, Option<&Vec<u64>>)> = Vec::new();
     for &s in wanted {
         let picked = index.tracks.get(s as usize).and_then(|t| {
-            let frames = t.uid.and_then(|uid| counts.get(&uid).copied());
+            let frames = t.uid.and_then(|uid| counts.get(&uid));
             (t.kind == SUBTITLE).then_some((t, frames))
         });
         match picked {
@@ -594,7 +604,7 @@ pub(super) fn excerpt(file: &Path, wanted: &[u32], out: &Path, required: Option<
     for &(stream, t, frames) in &kept {
         let counted = per_track.get(&t.number).copied().unwrap_or(0);
         let ok = match frames {
-            Some(frames) => counted == frames,
+            Some(frames) => frames.contains(&counted),
             None => {
                 let ok = trusted_writer && cued.contains(&t.number);
                 by_writer |= ok;
@@ -725,4 +735,67 @@ async fn run(ffprobe: &str, args: &[&str], file: &Path) -> laravel::Result<Strin
         .collect();
     let run = Process::new(args).timeout(2.minutes()).run().await?;
     Ok(String::from_utf8_lossy(run.ensure_successful()?.output_bytes()).into_owned())
+}
+
+#[cfg(test)]
+mod library {
+    use super::*;
+
+    /// Why the index of `file` does not give its text subtitles; None when it does. `read`: the blocks are read too.
+    fn refused(file: &Path, read: bool) -> Option<String> {
+        let Some(index) = Index::open(file) else { return Some("the header does not parse".into()) };
+        let texts: Vec<(u32, &Track)> = index
+            .tracks
+            .iter()
+            .enumerate()
+            .filter(|(_, t)| t.kind == SUBTITLE && t.body.windows(6).any(|w| w == b"S_TEXT"))
+            .map(|(n, t)| (n as u32, t))
+            .collect();
+        if texts.is_empty() {
+            return None;
+        }
+        let Some(cues) = &index.cues else { return Some("no Cues".into()) };
+        let Some(counts) = frames(&index) else { return Some("the Tags do not parse".into()) };
+        for (stream, track) in texts {
+            let places: BTreeSet<(Option<u64>, Option<u64>)> = children(cues)
+                .filter(|c| c.0 == CUE_POINT)
+                .flat_map(|c| children(c.1).filter(|p| p.0 == CUE_TRACK_POSITIONS))
+                .filter(|p| child(p.1, CUE_TRACK) == Some(track.number))
+                .map(|p| (child(p.1, CUE_CLUSTER_POSITION), child(p.1, CUE_RELATIVE_POSITION)))
+                .collect();
+            let found = places.len() as u64;
+            let declared = track.uid.and_then(|uid| counts.get(&uid));
+            if found == 0 && declared.is_none_or(|d| !d.contains(&0)) {
+                return Some(format!("no cue for a subtitle, written by {}", index.writer));
+            }
+            if declared.is_some_and(|d| !d.contains(&found)) {
+                return Some(format!("{found} cues, {declared:?} declared, written by {}", index.writer));
+            }
+            let out = std::env::temp_dir().join("library.mkv");
+            if read && excerpt(file, &[stream], &out, Some(stream), true).is_none() {
+                return Some(format!("accepted but not read, written by {}", index.writer));
+            }
+        }
+        None
+    }
+
+    /// The films of `LISTE`, one path a line, `+` before those whose blocks are read too.
+    #[test]
+    #[ignore = "reads a library: LISTE=files.txt cargo test every_index -- --ignored --nocapture"]
+    fn every_index_gives_its_subtitles() {
+        let list = std::fs::read_to_string(std::env::var("LISTE").unwrap()).unwrap();
+        let (mut files, mut kinds) = (0, BTreeMap::<String, (usize, String)>::new());
+        for line in list.lines() {
+            let path = line.trim_start_matches('+');
+            files += 1;
+            if let Some(why) = refused(Path::new(path), line.starts_with('+')) {
+                let kind = kinds.entry(why).or_insert((0, path.to_owned()));
+                kind.0 += 1;
+            }
+        }
+        println!("{files} files, {} refused", kinds.values().map(|k| k.0).sum::<usize>());
+        for (why, (n, example)) in kinds {
+            println!("{n} x {why} | {example}");
+        }
+    }
 }
