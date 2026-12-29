@@ -41,9 +41,6 @@ impl Engine for Meilisearch {
     }
 
     async fn upsert(&self, index: &Index, documents: &[Document]) -> Result<()> {
-        if documents.is_empty() {
-            return Ok(());
-        }
         let documents: Vec<Json> = documents
             .iter()
             .map(|document| {
@@ -67,9 +64,6 @@ impl Engine for Meilisearch {
     }
 
     async fn delete(&self, index: &Index, keys: &[Json]) -> Result<()> {
-        if keys.is_empty() {
-            return Ok(());
-        }
         let request = client::post(self.index_url(&index.name, "/documents/delete-batch")).json(keys);
         found(self.request(request).send().await)?;
 
@@ -81,9 +75,10 @@ impl Engine for Meilisearch {
         let mut body = Map::new();
         body.insert("q".into(), json!(search.terms));
         if let Some(expression) = &search.expression {
-            body.insert("filter".into(), json!(combined(expression)));
+            body.insert("filter".into(), json!(combined(expression)?));
         } else if !search.filters.is_empty() {
-            body.insert("filter".into(), json!(search.filters.iter().map(comparison).collect::<Vec<_>>().join(" AND ")));
+            let filters = search.filters.iter().map(comparison).collect::<Result<Vec<_>>>()?;
+            body.insert("filter".into(), json!(filters.join(" AND ")));
         }
         if !search.sort.is_empty() {
             let mut sort: Vec<String> = search
@@ -334,10 +329,10 @@ fn same_embedder(wanted: &Json, current: &Json) -> bool {
 }
 
 /// An expression as a Meilisearch filter, such as `(published = true OR rank > 2)`.
-fn combined(expression: &Expression) -> String {
+fn combined(expression: &Expression) -> Result<String> {
     let join = |items: &[Expression], symbol: &str| {
-        let items: Vec<String> = items.iter().map(combined).collect();
-        format!("({})", items.join(symbol))
+        let items = items.iter().map(combined).collect::<Result<Vec<_>>>()?;
+        Ok(format!("({})", items.join(symbol)))
     };
     match expression {
         Expression::Filter(filter) => comparison(filter),
@@ -347,10 +342,10 @@ fn combined(expression: &Expression) -> String {
 }
 
 /// A comparison, such as `rank > 2`.
-fn comparison(filter: &Filter) -> String {
+fn comparison(filter: &Filter) -> Result<String> {
     match (filter.operator, &filter.value) {
-        (Operator::Eq, Json::Null) => return format!("{} IS NULL", filter.field),
-        (Operator::Ne, Json::Null) => return format!("{} IS NOT NULL", filter.field),
+        (Operator::Eq, Json::Null) => return Ok(format!("{} IS NULL", filter.field)),
+        (Operator::Ne, Json::Null) => return Ok(format!("{} IS NOT NULL", filter.field)),
         _ => {}
     }
     let symbol = match filter.operator {
@@ -364,17 +359,20 @@ fn comparison(filter: &Filter) -> String {
         Operator::NotIn => "NOT IN",
     };
     let value = match &filter.value {
-        Json::Array(values) => format!("[{}]", values.iter().map(value).collect::<Vec<_>>().join(", ")),
-        other => value(other),
+        Json::Array(values) => format!("[{}]", values.iter().map(value).collect::<Result<Vec<_>>>()?.join(", ")),
+        other => value(other)?,
     };
-    format!("{} {symbol} {value}", filter.field)
+    Ok(format!("{} {symbol} {value}", filter.field))
 }
 
 /// A value in a filter expression. Text is quoted, with `"` and `\` escaped.
-fn value(value: &Json) -> String {
+fn value(value: &Json) -> Result<String> {
     match value {
-        Json::String(text) => format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\"")),
-        other => other.to_string(),
+        Json::Null => Err(crate::error::fail(
+            "Meilisearch can't compare a range or list with null; use `is_null` or `is_not_null` to check for null",
+        )),
+        Json::String(text) => Ok(format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))),
+        other => Ok(other.to_string()),
     }
 }
 

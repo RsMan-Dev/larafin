@@ -23,8 +23,6 @@ use tokio::sync::Semaphore;
 
 use crate::config::server::Server;
 use crate::jellyfin::api::dashboard;
-use laravel::auth::RequestGuard;
-use crate::jellyfin::auth::DeviceTokens;
 
 use crate::jellyfin::{media, resources};
 use crate::models::{Channel, Image, Item, LazyJson, Person, Program, User};
@@ -231,7 +229,7 @@ async fn avatar_owner(me: User, user_id: Option<String>) -> laravel::Result<User
 pub async fn user_show(Query(target): Query<UserImageQuery>, Query(query): Query<ImageQuery>, request: Request) -> laravel::Result<UseApi<Response, media::Image>> {
     let id = match target.user_id.as_deref() {
         Some(id) => resources::parse_id(id).or_abort(404)?,
-        None => DeviceTokens.user(&request).await?.or_abort(400)?.id,
+        None => crate::jellyfin::auth::user_of(&request).await?.or_abort(400)?.id,
     };
     let user = User::find(id).await?.or_abort(404)?;
     serve(&[user.image.as_ref().map(|i| i.value().clone()).or_abort(404)?], "Primary", 0, query).await.map(Into::into)

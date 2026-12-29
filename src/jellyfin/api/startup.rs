@@ -1,7 +1,6 @@
 //! jellyfin-web's first-run wizard, open without a token until the first account exists.
 
 use crate::jellyfin::configuration::ServerConfiguration;
-use laravel::auth::RequestGuard;
 use laravel::config::Section;
 use laravel::http::NoContent;
 use laravel::model::{create, update};
@@ -11,7 +10,6 @@ use serde::Serialize;
 
 use crate::config::server::Server;
 use crate::jellyfin::api::dashboard;
-use crate::jellyfin::auth::DeviceTokens;
 use crate::models::{User, UserPolicy};
 
 #[laravel::input]
@@ -52,7 +50,7 @@ pub(crate) async fn open(request: &Request) -> laravel::Result<bool> {
     if first_run().await? {
         return Ok(true);
     }
-    match DeviceTokens.user(request).await? {
+    match crate::jellyfin::auth::user_of(request).await? {
         Some(me) if me.is_admin => Ok(false),
         Some(_) => Err(laravel::abort(403)),
         None => Err(laravel::abort(401)),

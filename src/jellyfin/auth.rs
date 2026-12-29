@@ -32,36 +32,41 @@ pub struct DeviceTokens;
 impl RequestGuard for DeviceTokens {
     type User = User;
 
-    async fn user(&self, request: &Request) -> laravel::Result<Option<User>> {
-        let Some(token) = token(request, dashboard::legacy_authorization().await?) else { return Ok(None) };
-        let hash = hash(&token);
-        let Some((user, _)) = resolve(hash.clone()).await? else { return Ok(None) };
-        let now = laravel::now().timestamp();
-        // The dashboard's sessions list reads the device's date; once a minute per token (and after a boot) is precise enough, and costs no read.
-        let stale = {
-            let mut touched = TOUCHED.lock().unwrap();
-            let fresh = touched.get(&hash).is_some_and(|t| now.as_second() - t <= 60);
-            if !fresh {
-                touched.insert(hash.clone(), now.as_second());
-            }
-            !fresh
-        };
-        if stale {
-            // Off the request: the commit waits for a disk flush (3 to 17 ms), and a lost timestamp is harmless.
-            // SessionManager.LogSessionActivity: the user's own date moves with the device's, so at most once a minute per token.
-            let mut account = user.clone();
-            laravel::task::background(async move {
-                Device::query().filter(Device::access_token.eq(hash)).update().last_activity_at(Some(now)).await?;
-                laravel::model::update!(account { last_activity_at: Some(now) }).await?;
-                Ok(())
-            })?;
-        }
-        // Jellyfin checks the account on every request: disabled, remote access, parental schedule.
-        if crate::jellyfin::access::refusal(&user, request.ip()).await?.is_some() {
-            return Ok(None);
-        }
-        Ok(Some(user))
+    async fn user(&self, request: &mut Request) -> laravel::Result<Option<User>> {
+        user_of(request).await
     }
+}
+
+/// The user of a request's token, which only reads the request.
+pub async fn user_of(request: &Request) -> laravel::Result<Option<User>> {
+    let Some(token) = token(request, dashboard::legacy_authorization().await?) else { return Ok(None) };
+    let hash = hash(&token);
+    let Some((user, _)) = resolve(hash.clone()).await? else { return Ok(None) };
+    let now = laravel::now().timestamp();
+    // The dashboard's sessions list reads the device's date; once a minute per token (and after a boot) is precise enough, and costs no read.
+    let stale = {
+        let mut touched = TOUCHED.lock().unwrap();
+        let fresh = touched.get(&hash).is_some_and(|t| now.as_second() - t <= 60);
+        if !fresh {
+            touched.insert(hash.clone(), now.as_second());
+        }
+        !fresh
+    };
+    if stale {
+        // Off the request: the commit waits for a disk flush (3 to 17 ms), and a lost timestamp is harmless.
+        // SessionManager.LogSessionActivity: the user's own date moves with the device's, so at most once a minute per token.
+        let mut account = user.clone();
+        laravel::task::background(async move {
+            Device::query().filter(Device::access_token.eq(hash)).update().last_activity_at(Some(now)).await?;
+            laravel::model::update!(account { last_activity_at: Some(now) }).await?;
+            Ok(())
+        })?;
+    }
+    // Jellyfin checks the account on every request: disabled, remote access, parental schedule.
+    if crate::jellyfin::access::refusal(&user, request.ip()).await?.is_some() {
+        return Ok(None);
+    }
+    Ok(Some(user))
 }
 
 /// The device row (the session) the request's token belongs to.

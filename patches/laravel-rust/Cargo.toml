@@ -13,7 +13,7 @@
 edition = "2024"
 rust-version = "1.99"
 name = "laravel-rust"
-version = "0.3.0"
+version = "0.7.0"
 build = false
 exclude = [
     "/macros",
@@ -50,6 +50,7 @@ repository = "https://github.com/laravel/rust-framework"
 all-features = true
 
 [features]
+ai = ["dep:laravel_ai"]
 database = [
     "dep:fake",
     "dep:laravel-rust-model-macros",
@@ -63,6 +64,7 @@ database = [
     "laravel_workflow/database",
     "laravel_schedule/database",
     "laravel_feature/database",
+    "laravel_ai?/database",
 ]
 database-mysql = [
     "database",
@@ -77,6 +79,7 @@ database-mysql = [
     "laravel_schedule/database-mysql",
     "laravel_feature/database-mysql",
     "laravel_search?/database-mysql",
+    "laravel_ai?/database-mysql",
 ]
 database-postgres = [
     "database",
@@ -91,6 +94,7 @@ database-postgres = [
     "laravel_schedule/database-postgres",
     "laravel_feature/database-postgres",
     "laravel_search?/database-postgres",
+    "laravel_ai?/database-postgres",
 ]
 database-sqlite = [
     "database",
@@ -105,6 +109,7 @@ database-sqlite = [
     "laravel_schedule/database-sqlite",
     "laravel_feature/database-sqlite",
     "laravel_search?/database-sqlite",
+    "laravel_ai?/database-sqlite",
 ]
 default = [
     "inertia",
@@ -121,6 +126,7 @@ inertia = [
     "laravel_workflow/inertia",
     "laravel_schedule/inertia",
     "laravel_feature/inertia",
+    "laravel_ai?/inertia",
 ]
 minijinja = [
     "dep:minijinja",
@@ -206,6 +212,11 @@ path = "tests/opentelemetry_exporter.rs"
 required-features = ["opentelemetry"]
 
 [[test]]
+name = "cloud_queue_credentials"
+path = "tests/cloud_queue_credentials.rs"
+required-features = ["sqs"]
+
+[[test]]
 name = "tracing_policy"
 path = "tests/tracing_policy.rs"
 required-features = [
@@ -229,12 +240,22 @@ path = "tests/model_users.rs"
 required-features = ["database-sqlite"]
 
 [[test]]
+name = "two_factor"
+path = "tests/two_factor.rs"
+required-features = ["database-sqlite"]
+
+[[test]]
 name = "testing_attribute"
 path = "tests/testing_attribute.rs"
 
 [[test]]
 name = "feature_names"
 path = "tests/feature_names.rs"
+
+[[test]]
+name = "ai"
+path = "tests/ai.rs"
+required-features = ["ai"]
 
 [dependencies.anyhow]
 version = "1"
@@ -257,7 +278,7 @@ default-features = false
 
 [dependencies.aws-smithy-http-client]
 version = "1.5"
-features = ["rustls-ring"]
+features = ["rustls-aws-lc"]
 optional = true
 default-features = false
 
@@ -359,101 +380,107 @@ features = [
 ]
 
 [dependencies.laravel-rust-database-macros]
-version = "=0.3.0"
+version = "=0.7.0"
 
 [dependencies.laravel-rust-http-macros]
-version = "=0.3.0"
+version = "=0.7.0"
 
 [dependencies.laravel-rust-macros]
-version = "=0.3.0"
+version = "=0.7.0"
 
 [dependencies.laravel-rust-model-macros]
-version = "=0.3.0"
+version = "=0.7.0"
 optional = true
 
 [dependencies.laravel-rust-queue-macros]
-version = "=0.3.0"
+version = "=0.7.0"
 
 [dependencies.laravel-rust-validation-macros]
-version = "=0.3.0"
+version = "=0.7.0"
 
 [dependencies.laravel-vite-rust]
-version = "0.1.1"
+version = "0.1.2"
+
+[dependencies.laravel_ai]
+version = "=0.7.0"
+optional = true
+default-features = false
+package = "laravel-rust-ai"
 
 [dependencies.laravel_cache]
-version = "=0.3.0"
+version = "=0.7.0"
 default-features = false
 package = "laravel-rust-cache"
 
 [dependencies.laravel_client]
-version = "=0.3.0"
+version = "=0.7.0"
 default-features = false
 package = "laravel-rust-client"
 
 [dependencies.laravel_console]
-version = "=0.3.0"
+version = "=0.7.0"
 default-features = false
 package = "laravel-rust-console"
 
 [dependencies.laravel_core]
-version = "=0.3.0"
+version = "=0.7.0"
 default-features = false
 package = "laravel-rust-core"
 
 [dependencies.laravel_database]
-version = "=0.3.0"
+version = "=0.7.0"
 default-features = false
 package = "laravel-rust-database"
 
 [dependencies.laravel_events]
-version = "=0.3.0"
+version = "=0.7.0"
 default-features = false
 package = "laravel-rust-events"
 
 [dependencies.laravel_feature]
-version = "=0.3.0"
+version = "=0.7.0"
 default-features = false
 package = "laravel-rust-feature"
 
 [dependencies.laravel_http]
-version = "=0.3.0"
+version = "=0.7.0"
 default-features = false
 package = "laravel-rust-http"
 
 [dependencies.laravel_notifications]
-version = "=0.3.0"
+version = "=0.7.0"
 default-features = false
 package = "laravel-rust-notifications"
 
 [dependencies.laravel_queue]
-version = "=0.3.0"
+version = "=0.7.0"
 default-features = false
 package = "laravel-rust-queue"
 
 [dependencies.laravel_redis]
-version = "=0.3.0"
+version = "=0.7.0"
 default-features = false
 package = "laravel-rust-redis"
 
 [dependencies.laravel_reverb]
-version = "=0.3.0"
+version = "=0.7.0"
 optional = true
 default-features = false
 package = "laravel-rust-reverb"
 
 [dependencies.laravel_schedule]
-version = "=0.3.0"
+version = "=0.7.0"
 default-features = false
 package = "laravel-rust-schedule"
 
 [dependencies.laravel_search]
-version = "=0.3.0"
+version = "=0.7.0"
 optional = true
 default-features = false
 package = "laravel-rust-search"
 
 [dependencies.laravel_workflow]
-version = "=0.3.0"
+version = "=0.7.0"
 default-features = false
 package = "laravel-rust-workflow"
 
@@ -506,7 +533,8 @@ version = "1"
 [dependencies.rustls]
 version = "0.23"
 features = [
-    "ring",
+    "aws_lc_rs",
+    "prefer-post-quantum",
     "std",
 ]
 default-features = false
@@ -580,7 +608,7 @@ features = [
 ]
 
 [dependencies.ulid]
-version = "1"
+version = "3"
 features = [
     "std",
     "serde",
@@ -619,7 +647,7 @@ version = "0.4"
 version = "0.13"
 
 [dev-dependencies.laravel_workflow]
-version = "=0.3.0"
+version = "=0.7.0"
 features = ["testing"]
 default-features = false
 package = "laravel-rust-workflow"
@@ -640,6 +668,7 @@ default-features = false
 version = "0.13"
 features = [
     "rustls-no-provider",
+    "http2",
     "multipart",
     "stream",
 ]
@@ -672,6 +701,10 @@ features = [
     "time",
     "test-util",
 ]
+
+[dev-dependencies.tokio-rustls]
+version = "0.26"
+default-features = false
 
 [dev-dependencies.uuid]
 version = "1"

@@ -3,13 +3,11 @@
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
-use laravel::auth::RequestGuard;
 use crate::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::config::server::Server;
 use crate::jellyfin::api::dashboard;
-use crate::jellyfin::auth::DeviceTokens;
 use crate::models::User;
 
 /// The server's `MetadataCountryCode`, which picks the parental rating system.
@@ -182,7 +180,7 @@ fn generic(name: &str, score: i32) -> ParentalRating {
 
 /// Open during the first-run wizard, then to any signed-in user, as Jellyfin's `FirstTimeSetupOrDefault`.
 async fn open(request: &Request) -> laravel::Result<()> {
-    if User::query().count().await? == 0 || DeviceTokens.user(request).await?.is_some() {
+    if User::query().count().await? == 0 || crate::jellyfin::auth::user_of(request).await?.is_some() {
         return Ok(());
     }
     Err(laravel::abort(401))

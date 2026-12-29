@@ -13,7 +13,7 @@
 edition = "2024"
 rust-version = "1.99"
 name = "laravel-rust-model-macros"
-version = "0.3.0"
+version = "0.7.0"
 build = false
 autolib = false
 autobins = false
@@ -36,10 +36,11 @@ path = "src/lib.rs"
 proc-macro = true
 
 [dependencies.laravel-rust-macro-support]
-version = "=0.3.0"
+version = "=0.7.0"
 
-[dependencies.pluralizer]
-version = "0.6"
+[dependencies.laravel_inflector]
+version = "=0.7.0"
+package = "laravel-rust-inflector"
 
 [dependencies.proc-macro2]
 version = "1"

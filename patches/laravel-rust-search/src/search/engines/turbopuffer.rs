@@ -82,9 +82,6 @@ impl Engine for Turbopuffer {
     }
 
     async fn upsert(&self, index: &Index, documents: &[Document]) -> Result<()> {
-        if documents.is_empty() {
-            return Ok(());
-        }
         let mut rows = Vec::new();
         for document in documents {
             let mut row = document.fields.clone();
@@ -113,9 +110,6 @@ impl Engine for Turbopuffer {
     }
 
     async fn delete(&self, index: &Index, keys: &[Json]) -> Result<()> {
-        if keys.is_empty() {
-            return Ok(());
-        }
         let request = client::post(self.namespace(&index.name, "")).json(json!({ "deletes": keys }));
         found(self.request(request).send().await)?;
 

@@ -1,6 +1,6 @@
 //! Cookies of the web pages that another site shows in a frame, as the webOS app shows ours.
 
-use laravel::auth::{Authenticate, RequestGuard};
+use laravel::auth::Authenticate;
 use laravel::http::Next;
 use crate::prelude::*;
 
@@ -37,7 +37,7 @@ pub async fn framed_cookies(request: Request, next: Next) -> Response {
 #[laravel::http::middleware]
 pub async fn framed_token(request: Request, next: Next) -> laravel::Result<Response> {
     // shortcut: a valid token is looked up twice (here, then by the guard); only framed pages send one.
-    if DeviceTokens.user(&request).await?.is_none() {
+    if crate::jellyfin::auth::user_of(&request).await?.is_none() {
         return Ok(next.run(request).await);
     }
     Authenticate::via::<DeviceTokens>().handle(request, next).await

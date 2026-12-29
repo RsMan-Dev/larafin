@@ -3,7 +3,6 @@
 use crate::extensions::{EventKind, PlaybackDecision, calls};
 use std::collections::HashMap;
 
-use laravel::auth::RequestGuard;
 use laravel::http::NoContent;
 use laravel::cache;
 use laravel::config::Section;
@@ -546,7 +545,7 @@ pub struct LegacyOwner {
 pub async fn legacy_segment(Params((id, playlist, segment)): Params<(String, String, String)>, Query(output): Query<hls::Output>, Query(owner): Query<LegacyOwner>, transcoding: Section<Transcoding>, request: Request) -> laravel::Result<UseApi<Response, media::Video>> {
     let requested = std::time::Instant::now();
     if playlist == "live" {
-        let user = crate::jellyfin::auth::DeviceTokens.user(&request).await?.ok_or_else(|| laravel::abort(401))?;
+        let user = crate::jellyfin::auth::user_of(&request).await?.ok_or_else(|| laravel::abort(401))?;
         return crate::jellyfin::api::live_tv::segment(Authenticated(user), Params((id, playlist, segment)), Query(output), transcoding, request).await;
     }
     let item_id = resources::parse_id(&id).or_abort(404)?;

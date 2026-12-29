@@ -13,7 +13,7 @@
 edition = "2024"
 rust-version = "1.99"
 name = "laravel-rust-search"
-version = "0.3.0"
+version = "0.7.0"
 build = false
 autolib = false
 autobins = false
@@ -77,40 +77,40 @@ features = [
 ]
 
 [dependencies.laravel_cache]
-version = "=0.3.0"
+version = "=0.7.0"
 default-features = false
 package = "laravel-rust-cache"
 
 [dependencies.laravel_client]
-version = "=0.3.0"
+version = "=0.7.0"
 default-features = false
 package = "laravel-rust-client"
 
 [dependencies.laravel_console]
-version = "=0.3.0"
+version = "=0.7.0"
 default-features = false
 package = "laravel-rust-console"
 
 [dependencies.laravel_core]
-version = "=0.3.0"
+version = "=0.7.0"
 features = ["database"]
 default-features = false
 package = "laravel-rust-core"
 
 [dependencies.laravel_database]
-version = "=0.3.0"
+version = "=0.7.0"
 features = ["database"]
 default-features = false
 package = "laravel-rust-database"
 
 [dependencies.laravel_events]
-version = "=0.3.0"
+version = "=0.7.0"
 features = ["database"]
 default-features = false
 package = "laravel-rust-events"
 
 [dependencies.laravel_queue]
-version = "=0.3.0"
+version = "=0.7.0"
 features = ["database"]
 default-features = false
 package = "laravel-rust-queue"
@@ -142,14 +142,6 @@ features = [
     "sync",
     "time",
 ]
-
-[dependencies.ulid]
-version = "1"
-features = [
-    "std",
-    "serde",
-]
-default-features = false
 
 [dependencies.uuid]
 version = "1"

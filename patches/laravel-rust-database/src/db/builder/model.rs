@@ -36,32 +36,12 @@ impl<M> fmt::Debug for InlineColumn<M> {
 
 /// Puts what one `with` or `with_count` asked for into the models a query returned.
 pub(crate) trait Loader<M>: Send + Sync {
-    fn load<'a>(&'a self, models: &'a mut [&mut M], location: &'static Location<'static>) -> BoxFuture<'a, Result<()>>;
-
-    /// Reads what `attach` needs for the models that `missing` selects, without keeping the models,
-    /// so loaders can run together. `None` when the loader can't split, and `load` or
-    /// `load_missing` runs it instead.
-    fn fetch<'a>(
+    fn load<'a>(
         &'a self,
-        _models: &mut [&mut M],
-        _missing: bool,
-        _location: &'static Location<'static>,
-    ) -> Option<BoxFuture<'a, Result<Box<dyn Any + Send>>>> {
-        None
-    }
-
-    /// Puts what `fetch` read into the models that `missing` selected.
-    fn attach<'a>(
-        &'a self,
-        _models: &'a mut [&mut M],
-        _fetched: Box<dyn Any + Send>,
-        _missing: bool,
-        _location: &'static Location<'static>,
-    ) -> BoxFuture<'a, Result<()>> {
-        Box::pin(std::future::ready(Err(crate::error::fail(
-            "a loader was attached without a fetch",
-        ))))
-    }
+        models: &'a mut [&mut M],
+        use_write_connection: bool,
+        location: &'static Location<'static>,
+    ) -> BoxFuture<'a, Result<()>>;
 
     /// What `load` puts into the models, put only into the models that don't hold it yet.
     fn load_missing<'a>(

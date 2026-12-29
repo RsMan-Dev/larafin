@@ -8,8 +8,7 @@ use laravel::axum::body::to_bytes;
 
 use laravel::http::NoContent;
 use laravel::http::header::{CONTENT_TYPE, HeaderName, HeaderValue};
-use laravel::auth::{Auth, RequestGuard};
-use crate::jellyfin::auth::DeviceTokens;
+use laravel::auth::Auth;
 use crate::prelude::*;
 use laravel::validation::Valid;
 use serde::Serialize;
@@ -139,7 +138,7 @@ pub fn mounted(request: laravel::axum::extract::Request) -> std::pin::Pin<Box<dy
 
 async fn mount(request: Request) -> laravel::Result<Response> {
     let extension = extensions::mount_of(request.path()).ok_or_else(|| laravel::abort(404))?;
-    let me = DeviceTokens.user(&request).await?.ok_or_else(|| laravel::abort(401))?;
+    let me = crate::jellyfin::auth::user_of(&request).await?.ok_or_else(|| laravel::abort(401))?;
     let path = request.path().trim_start_matches('/').to_owned();
     // Boxed: the state of a call stays out of the stack that every request's future holds.
     Box::pin(forward(extension, me, path, request)).await
