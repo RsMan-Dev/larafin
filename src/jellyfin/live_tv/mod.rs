@@ -5,6 +5,7 @@ pub mod hdhomerun;
 pub mod hls;
 pub mod input;
 pub mod metadata;
+pub mod notify;
 pub mod options;
 pub mod recorder;
 pub mod schedules_direct;

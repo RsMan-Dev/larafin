@@ -1,9 +1,7 @@
+use laravel::event::Event;
 use laravel::model::model;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
-use serde::Serialize;
-
-use crate::models::User;
 
 /// A slot to record on a channel, from a programme or by hand; `status` is `New`, `InProgress`, `Completed`, `Cancelled` or `Error`.
 #[larafin_macros::extend_serialize]
@@ -42,26 +40,49 @@ pub struct Timer {
     pub updated_at: Timestamp,
 }
 
-#[derive(Serialize, schemars::JsonSchema)]
-#[serde(rename_all = "PascalCase")]
-struct TimerEvent {
-    id: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    program_id: Option<String>,
+/// A timer or series timer was booked or cancelled. The live TV listener tells the sessions of every user with live TV access.
+#[derive(Event)]
+pub struct TimerChanged {
+    pub kind: String,
+    pub id: Uuid,
+    pub program_id: Option<Uuid>,
 }
 
 impl Timer {
     /// `TimerCreated` (with the programme) or `TimerCancelled` for this timer.
     pub async fn announce(&self, kind: &str) -> laravel::Result<()> {
-        Self::notify(kind, self.id, self.program_id.filter(|_| kind == "TimerCreated")).await
+        Self::notify(kind, self.id, announced_program(kind, self.program_id)).await
     }
 
-    /// RecordingNotifier.cs: a timer or series timer event to the sessions of every user with live TV access.
+    /// RecordingNotifier.cs: a timer or series timer event, sent by the listener of `TimerChanged`.
     pub async fn notify(kind: &str, id: Uuid, program_id: Option<Uuid>) -> laravel::Result<()> {
-        let program_id = program_id.map(|p| p.simple().to_string());
-        for user in User::query().get().await?.iter().filter(|u| crate::models::policy(u).enable_live_tv_access) {
-            crate::jellyfin::socket::send_to_user(user.id, kind, TimerEvent { id: id.simple().to_string(), program_id: program_id.clone() });
-        }
-        Ok(())
+        TimerChanged { kind: kind.to_owned(), id, program_id }.dispatch().await
+    }
+}
+
+/// Only a booking names its programme; a cancellation names the timer alone.
+fn announced_program(kind: &str, program_id: Option<Uuid>) -> Option<Uuid> {
+    program_id.filter(|_| kind == "TimerCreated")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::announced_program;
+    use laravel::str::Uuid;
+
+    #[test]
+    fn a_booking_names_its_programme() {
+        let program = Uuid::from_u128(7);
+        assert_eq!(announced_program("TimerCreated", Some(program)), Some(program));
+    }
+
+    #[test]
+    fn a_cancellation_names_no_programme() {
+        assert_eq!(announced_program("TimerCancelled", Some(Uuid::from_u128(7))), None);
+    }
+
+    #[test]
+    fn a_timer_without_programme_names_none() {
+        assert_eq!(announced_program("TimerCreated", None), None);
     }
 }

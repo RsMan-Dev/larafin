@@ -60,7 +60,7 @@ pub use program::Program;
 pub use recording::Recording;
 pub use series_progress::{Episode, Play, SeriesProgress, cursors};
 pub use series_timer::SeriesTimer;
-pub use timer::Timer;
+pub use timer::{Timer, TimerChanged};
 pub use tuner_host::TunerHost;
 pub use user::{User, UserFactory};
 pub use user_configuration::UserConfiguration;
