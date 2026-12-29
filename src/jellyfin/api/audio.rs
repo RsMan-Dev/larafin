@@ -1,7 +1,7 @@
 //! Audio tracks: the file as stored, a transcode when the client cannot read it, and HLS segments of the track.
 
 use laravel::config::Section;
-use crate::openapi::UseApi;
+use larafin_openapi::UseApi;
 use laravel::prelude::*;
 use laravel::storage;
 

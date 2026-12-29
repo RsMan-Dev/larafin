@@ -7,7 +7,7 @@ use larafin_json::Json;
 use schemars::JsonSchema;
 use serde::Serialize;
 
-use crate::openapi::Output;
+use larafin_openapi::Output;
 
 /// A view `#[serialize_extension]` gives its models while they serialize.
 pub trait Scope {

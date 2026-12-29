@@ -1,5 +1,3 @@
-//! Stands in for the OpenAPI description laravel-rust does not provide yet: remove this module once it does.
-//!
 //! An OpenAPI 3.1 description, built with [`aide`], of the routes whose handlers are wrapped in [`api`].
 //! Each extractor says what it reads with [`Input`], each return type what it answers with [`Output`].
 //! The tag of an operation is its handler's module, in PascalCase, and its id is `Tag_handler`.
@@ -19,13 +17,10 @@ use aide::operation::{ParamLocation, parameters_from_schema};
 use laravel::routing::RouteTable;
 use schemars::{JsonSchema, Schema};
 
-mod command;
-mod impls;
 
-pub use impls::UseApi;
 
 /// The extension a `Params<T>` leaves its schema in, until the URI's parameter names are known.
-const PARAMS: &str = "x-laravel-params";
+pub(crate) const PARAMS: &str = "x-laravel-params";
 
 /// Builds the description of one handler's operation.
 type Describer = fn(&mut GenContext) -> Operation;
@@ -110,7 +105,7 @@ pub fn spec(app: &laravel::Application, version: String) -> OpenApi {
 }
 
 /// The OpenAPI document of every route described by [`api`].
-pub fn document(routes: &RouteTable, info: Info) -> OpenApi {
+pub(crate) fn document(routes: &RouteTable, info: Info) -> OpenApi {
     in_context(|ctx| {
         let mut paths = Paths::default();
         let mut ids = HashSet::new();
@@ -274,6 +269,7 @@ fn variants(uri: &str) -> Vec<(String, Vec<String>, String)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::any::type_name_of_val;
 
     #[test]
     fn names_come_from_the_handler_path() {
@@ -304,5 +300,21 @@ mod tests {
         let mut ids = HashSet::new();
         assert_eq!(unique(&mut ids, "show".into()), "show");
         assert_eq!(unique(&mut ids, "show".into()), "show2");
+    }
+
+    #[test]
+    fn a_handler_is_described_only_once_it_is_wrapped_by_api() {
+        async fn handler() -> &'static str {
+            "x"
+        }
+        assert!(!DESCRIBERS.lock().unwrap().contains_key(type_name_of_val(&handler)));
+        let _wrapped = api(handler);
+        assert!(DESCRIBERS.lock().unwrap().contains_key(type_name_of_val(&handler)));
+    }
+
+    #[test]
+    fn a_document_of_no_routes_has_no_paths() {
+        let document = document(&RouteTable::default(), Info::default());
+        assert!(document.paths.unwrap().paths.is_empty());
     }
 }

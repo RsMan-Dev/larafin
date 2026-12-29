@@ -2,7 +2,7 @@
 
 use crate::jellyfin::local_metadata;
 use crate::jellyfin::media;
-use crate::openapi::UseApi;
+use larafin_openapi::UseApi;
 use laravel::validation::Valid;
 use std::collections::BTreeMap;
 

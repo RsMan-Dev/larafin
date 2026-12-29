@@ -3,7 +3,7 @@ use crate::jellyfin::defaults;
 use laravel::http::NoContent;
 use laravel::config::Section;
 use laravel::model::create;
-use crate::openapi::UseApi;
+use larafin_openapi::UseApi;
 use laravel::prelude::*;
 use larafin_json::Json;
 use serde::{Deserialize, Serialize};

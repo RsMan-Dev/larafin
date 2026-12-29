@@ -2,7 +2,7 @@
 
 use crate::jellyfin::api::users::UserChoice;
 use crate::jellyfin::media;
-use crate::openapi::UseApi;
+use larafin_openapi::UseApi;
 use std::path::Path;
 
 use laravel::axum::body::Bytes;

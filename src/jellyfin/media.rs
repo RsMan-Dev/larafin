@@ -5,7 +5,7 @@ use aide::generate::GenContext;
 use aide::openapi::{MediaType, Operation, RequestBody, Response, SchemaObject, StatusCode};
 use aide::operation::set_body;
 
-use crate::openapi::{Input, Output};
+use larafin_openapi::{Input, Output};
 
 /// The body as a string schema, `binary` when `format` says so.
 fn media(ctx: &mut GenContext, format: &str) -> MediaType {

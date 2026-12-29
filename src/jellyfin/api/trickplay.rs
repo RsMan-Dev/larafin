@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use crate::openapi::UseApi;
+use larafin_openapi::UseApi;
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use serde::Serialize;

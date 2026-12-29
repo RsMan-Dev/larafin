@@ -9,6 +9,6 @@ async fn route_openapi(
     app: &Application,
     console: &mut Console,
 ) -> laravel::Result<u8> {
-    console.line(serde_json::to_string_pretty(&super::spec(app, api_version))?);
+    console.line(serde_json::to_string_pretty(&larafin_openapi::spec(app, api_version))?);
     Ok(0)
 }

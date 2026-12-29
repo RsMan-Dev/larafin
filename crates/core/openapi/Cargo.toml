@@ -1,0 +1,14 @@
+[package]
+name = "larafin-openapi"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+# Remove this crate when laravel-rust describes its routes itself.
+[dependencies]
+aide = { version = "=0.16.0-alpha.4", default-features = false, features = ["axum-json", "axum-query"] }
+laravel-rust = { version = "0.7.0", features = ["database-sqlite", "database-postgres", "search"] }
+larafin-json = { path = "../json" }
+schemars = { version = "1.2", default-features = false, features = ["std", "derive", "preserve_order", "raw_value", "uuid1"] }
+serde_json = { version = "1", features = ["raw_value"] }

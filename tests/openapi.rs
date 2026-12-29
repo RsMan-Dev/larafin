@@ -1,5 +1,5 @@
 use aide::openapi::{Operation, ReferenceOr};
-use app::openapi::spec;
+use larafin_openapi::spec;
 use laravel::testing::prelude::*;
 
 #[laravel::test]

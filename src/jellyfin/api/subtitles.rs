@@ -3,7 +3,7 @@
 use laravel::validation::Valid;
 use base64::Engine;
 use laravel::http::NoContent;
-use crate::openapi::UseApi;
+use larafin_openapi::UseApi;
 use laravel::prelude::*;
 use larafin_json::Json;
 use laravel::storage;

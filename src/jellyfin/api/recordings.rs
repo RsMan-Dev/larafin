@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use laravel::http::NoContent;
 use laravel::db;
 use laravel::model::{create, update};
-use crate::openapi::UseApi;
+use larafin_openapi::UseApi;
 use laravel::prelude::*;
 use larafin_json::Json;
 use laravel::storage;

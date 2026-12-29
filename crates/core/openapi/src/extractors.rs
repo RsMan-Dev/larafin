@@ -19,7 +19,8 @@ use laravel::validation::{Valid, ValidRequest, ValidatesRequest};
 use laravel::view::{Html, View};
 use schemars::JsonSchema;
 
-use super::{Input, Output, PARAMS};
+use crate::document::PARAMS;
+use crate::{Input, Output};
 
 type Responses = Vec<(Option<StatusCode>, Answer)>;
 
@@ -234,3 +235,81 @@ macro_rules! foreign {
 }
 
 foreign!(&'static str, Vec<u8>);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use aide::generate::in_context;
+
+    fn described(responses: Responses) -> Vec<Option<u16>> {
+        responses
+            .into_iter()
+            .map(|(status, _)| match status {
+                Some(StatusCode::Code(code)) => Some(code),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_no_content_answer_is_described_as_204() {
+        let responses = in_context(|ctx| <NoContent as Output>::inferred_responses(ctx, &mut Operation::default()));
+        assert_eq!(described(responses), [Some(204)]);
+    }
+
+    #[test]
+    fn a_redirect_is_described_as_302() {
+        let responses = in_context(|ctx| <Redirect as Output>::inferred_responses(ctx, &mut Operation::default()));
+        assert_eq!(described(responses), [Some(302)]);
+    }
+
+    #[test]
+    fn an_option_describes_what_its_value_answers() {
+        let responses = in_context(|ctx| <Option<NoContent> as Output>::inferred_responses(ctx, &mut Operation::default()));
+        assert_eq!(described(responses), [Some(204)]);
+    }
+
+    #[test]
+    fn an_answer_of_unknown_shape_describes_no_response() {
+        let responses = in_context(|ctx| <Html as Output>::inferred_responses(ctx, &mut Operation::default()));
+        assert!(responses.is_empty());
+    }
+
+    #[test]
+    fn a_use_api_describes_the_type_it_names() {
+        let responses = in_context(|ctx| <UseApi<String, NoContent> as Output>::inferred_responses(ctx, &mut Operation::default()));
+        assert_eq!(described(responses), [Some(204)]);
+    }
+
+    #[test]
+    fn a_use_api_gives_back_the_value_it_wraps() {
+        let wrapped: UseApi<u8, NoContent> = UseApi::from(7);
+        assert_eq!(wrapped.into_inner(), 7);
+    }
+
+    #[test]
+    fn a_json_answer_is_described_with_a_msgpack_twin() {
+        let answer = in_context(|ctx| <Json<u8> as Output>::operation_response(ctx, &mut Operation::default())).unwrap();
+        assert!(answer.content.contains_key("application/json"));
+        assert!(answer.content.contains_key("application/msgpack"));
+    }
+
+    #[test]
+    fn packing_an_answer_without_json_leaves_it_as_it_is() {
+        assert!(packed(Answer::default()).content.is_empty());
+    }
+
+    #[test]
+    fn a_params_input_leaves_its_schema_for_the_path() {
+        let mut operation = Operation::default();
+        in_context(|ctx| <Params<String> as Input>::operation_input(ctx, &mut operation));
+        assert!(operation.extensions.contains_key(PARAMS));
+    }
+
+    #[test]
+    fn a_session_describes_no_input() {
+        let mut operation = Operation::default();
+        in_context(|ctx| <Session as Input>::operation_input(ctx, &mut operation));
+        assert!(operation.extensions.is_empty() && operation.parameters.is_empty());
+    }
+}

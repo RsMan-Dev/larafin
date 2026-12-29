@@ -1,7 +1,7 @@
 //! Library administration as jellyfin-web's dashboard calls it: virtual folders and the folder browser.
 //! Paths are shown as Jellyfin's `/media/...` and stored relative to the `media` disk.
 
-use crate::openapi::UseApi;
+use larafin_openapi::UseApi;
 use laravel::validation::{Valid, ValidatesRequest};
 use laravel::db;
 use laravel::model::{create, update};

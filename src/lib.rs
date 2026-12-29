@@ -1,5 +1,6 @@
 mod app;
 pub mod config;
+pub mod console;
 pub mod extensions;
 pub mod hls;
 pub mod http;
@@ -9,7 +10,6 @@ pub mod listeners;
 pub mod mail;
 pub mod models;
 pub mod monitor;
-pub mod openapi;
 pub mod policies;
 pub mod routes;
 pub mod scan;

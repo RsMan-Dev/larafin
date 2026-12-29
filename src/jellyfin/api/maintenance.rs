@@ -7,7 +7,7 @@ use laravel::config::app::App;
 use laravel::http::NoContent;
 use laravel::config::filesystems::LocalDisk;
 use laravel::config::logging::Logging;
-use crate::openapi::UseApi;
+use larafin_openapi::UseApi;
 use laravel::prelude::*;
 use larafin_json::Json;
 use laravel::process::Process;

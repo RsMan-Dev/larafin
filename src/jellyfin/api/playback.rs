@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use laravel::http::NoContent;
 use laravel::cache;
 use laravel::config::Section;
-use crate::openapi::UseApi;
+use larafin_openapi::UseApi;
 use laravel::prelude::*;
 use larafin_json::Json;
 use laravel::validation::ValidRequest;

@@ -36,6 +36,7 @@ larafin-m3u = { path = "crates/formats/m3u" }
 larafin-matroska = { path = "crates/formats/matroska" }
 larafin-naming = { path = "crates/library/naming" }
 larafin-nfo = { path = "crates/formats/nfo" }
+larafin-openapi = { path = "crates/core/openapi" }
 larafin-search-index = { path = "crates/library/search-index" }
 larafin-subtitles = { path = "crates/formats/subtitles" }
 larafin-syncplay = { path = "crates/services/syncplay" }
