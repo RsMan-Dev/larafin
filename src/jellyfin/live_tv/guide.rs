@@ -9,10 +9,10 @@ use laravel::storage::{self};
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
 
-use super::m3u::TunerChannel;
+use larafin_m3u::TunerChannel;
 use super::schedules_direct::{self, Account};
 use super::xmltv::GuideProgram;
-use super::{hdhomerun, m3u, xmltv};
+use super::{hdhomerun, xmltv};
 use crate::models::{Channel, ListingProvider, Program, TunerHost};
 
 /// A programme stays in the guide for a day after it ended.
@@ -22,7 +22,7 @@ pub async fn refresh() -> laravel::Result<()> {
     for host in TunerHost::query().get().await? {
         let found = match host.kind.as_str() {
             "hdhomerun" => hdhomerun::lineup(&host.url, host.import_favorites_only).await?,
-            _ => m3u::parse_m3u(&fetch(&host.url).await?),
+            _ => larafin_m3u::parse_m3u(&fetch(&host.url).await?),
         };
         sync_channels(&host, found).await?;
     }

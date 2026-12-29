@@ -5,7 +5,7 @@ use std::time::Duration;
 use serde::Deserialize;
 
 use super::guide::fetch;
-use super::m3u::TunerChannel;
+use larafin_m3u::TunerChannel;
 use crate::jellyfin::configuration::TunerHostInfo;
 
 /// Jellyfin's discovery packet: type 2 (discover request), any device type, any device id, then its CRC32.

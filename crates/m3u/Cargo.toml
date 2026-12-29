@@ -1,0 +1,9 @@
+[package]
+name = "larafin-m3u"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+# The channels of an M3U playlist from a tuner. Pure, no dependency.
+[dependencies]

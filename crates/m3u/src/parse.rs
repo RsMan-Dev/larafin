@@ -84,6 +84,58 @@ mod tests {
     use super::*;
 
     #[test]
+    fn an_empty_file_has_no_channels() {
+        assert!(parse_m3u("").is_empty());
+    }
+
+    #[test]
+    fn a_header_alone_has_no_channels() {
+        assert!(parse_m3u("#EXTM3U\n").is_empty());
+    }
+
+    #[test]
+    fn windows_line_endings_leave_no_carriage_return_in_the_stream() {
+        let channels = parse_m3u("#EXTM3U\r\n#EXTINF:-1,News\r\nhttp://t/news\r\n");
+        assert_eq!((channels[0].name.as_str(), channels[0].url.as_str()), ("News", "http://t/news"));
+    }
+
+    #[test]
+    fn a_byte_order_mark_before_the_header_does_not_hide_the_channels() {
+        let channels = parse_m3u("\u{feff}#EXTM3U\n#EXTINF:-1,News\nhttp://t/news\n");
+        assert_eq!(channels.len(), 1);
+        assert_eq!(channels[0].name, "News");
+    }
+
+    #[test]
+    fn a_stream_without_its_info_line_is_skipped() {
+        assert!(parse_m3u("http://t/orphan\n").is_empty());
+    }
+
+    #[test]
+    fn a_line_without_attributes_has_no_guide_id_logo_or_group() {
+        let channels = parse_m3u("#EXTINF:-1,Plain\nhttp://t/p\n");
+        assert_eq!((channels[0].tvg_id.clone(), channels[0].logo.clone(), channels[0].group.clone(), channels[0].number.clone()), (None, None, None, None));
+    }
+
+    #[test]
+    fn empty_attribute_values_count_as_missing() {
+        let channels = parse_m3u("#EXTINF:-1 tvg-id=\"\" tvg-logo=\"\",News\nhttp://t/n\n");
+        assert_eq!((channels[0].tvg_id.clone(), channels[0].logo.clone()), (None, None));
+    }
+
+    #[test]
+    fn a_comma_inside_quotes_does_not_end_the_attributes() {
+        let channels = parse_m3u("#EXTINF:-1 group-title=\"A, B\",Title\nhttp://t/x\n");
+        assert_eq!((channels[0].group.as_deref(), channels[0].name.as_str()), (Some("A, B"), "Title"));
+    }
+
+    #[test]
+    fn without_a_comma_the_name_falls_back_to_the_guide_id() {
+        let channels = parse_m3u("#EXTINF:-1 tvg-id=\"x\"\nhttp://t/x\n");
+        assert_eq!(channels[0].name, "x");
+    }
+
+    #[test]
     fn reads_guide_id_logo_and_number() {
         let text = "#EXTM3U\n#EXTINF:-1 tvg-id=\"news.1\" tvg-chno=\"7\" tvg-logo=\"http://img/n.png\" group-title=\"News\",News, One\nhttp://tuner/news\n#EXTINF:-1 tvg-name=\"Sports\",Sports\nhttp://tuner/sports\n";
         let channels = parse_m3u(text);

@@ -2485,7 +2485,9 @@ dependencies = [
  "kamadak-exif",
  "larafin-abr",
  "larafin-casing",
+ "larafin-m3u",
  "larafin-macros",
+ "larafin-subtitles",
  "larafin-xml",
  "laravel-rust",
  "laravel-rust-core",
@@ -2536,12 +2538,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "larafin-m3u"
+version = "0.2.0"
+
+[[package]]
 name = "larafin-macros"
 version = "0.1.0"
 dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "larafin-subtitles"
+version = "0.2.0"
+dependencies = [
+ "serde",
 ]
 
 [[package]]
