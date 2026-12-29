@@ -2504,6 +2504,7 @@ dependencies = [
  "larafin-stream-decision",
  "larafin-subtitles",
  "larafin-syncplay",
+ "larafin-timing",
  "larafin-turns",
  "larafin-xml",
  "larafin-youtube",
@@ -2715,6 +2716,13 @@ dependencies = [
  "schemars",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "larafin-timing"
+version = "0.2.0"
+dependencies = [
+ "tracing",
 ]
 
 [[package]]

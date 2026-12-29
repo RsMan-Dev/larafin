@@ -26,7 +26,6 @@ mod segment;
 mod speed;
 mod live;
 mod subtitles;
-pub mod timing;
 mod translate;
 use translate::{ladder, width_at};
 use translate::{capped_share, lowered_output, normalize, resize, rung_size};

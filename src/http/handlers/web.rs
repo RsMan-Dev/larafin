@@ -378,7 +378,7 @@ pub async fn segment(Authenticated(user): Authenticated<User>, Params((id, n)): 
     let item = playable(&user, id).await?;
     // -1 is the fMP4 header the playlist's EXT-X-MAP names.
     let output = web_output(choice);
-    let (bytes, mime) = hls::segment(&transcoding, &item, n, &output, &mut hls::timing::Timing::start(n)).await?;
+    let (bytes, mime) = hls::segment(&transcoding, &item, n, &output, &mut larafin_timing::Timing::start(n)).await?;
     Ok(hls::segment_response(bytes, mime, n, &output, requested))
 }
 

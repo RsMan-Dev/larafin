@@ -9,12 +9,12 @@ use std::sync::atomic::{AtomicBool, AtomicI64, Ordering::Relaxed};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
+use larafin_timing::Timing;
 use laravel::console::Signal;
 use laravel::prelude::*;
 use laravel::process::{Process, RunningProcess};
 
 use super::speed::{self, Climb, Rate};
-use super::timing::Timing;
 
 /// `TranscodeManager`'s ping timeout for HLS.
 const IDLE: Duration = Duration::from_secs(60);

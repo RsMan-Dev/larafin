@@ -519,7 +519,7 @@ pub async fn live(Authenticated(user): Authenticated<User>, Params(id): Params<S
     let body = hls::playlist(&transcoding.ffprobe, &item, &output, |n, ext, _| format!("hls/{legacy}/{n}.{ext}?{query}")).await?;
     // As Jellyfin's WaitForMinimumSegmentCount, the answer waits until the first segments are made; like it, no limit but the request's.
     for n in 0..output.min_segments.unwrap_or_default().min(body.matches("#EXTINF:").count() as i64) {
-        hls::segment(&transcoding, &item, n, &output, &mut hls::timing::Timing::start(n)).await?;
+        hls::segment(&transcoding, &item, n, &output, &mut larafin_timing::Timing::start(n)).await?;
     }
     Ok(body.with_header("content-type", "application/vnd.apple.mpegurl").into())
 }
@@ -558,7 +558,7 @@ pub async fn legacy_segment(Params((id, playlist, segment)): Params<(String, Str
     }
     let user = User::find(owner_id).await?.or_abort(404)?;
     let n = segment_number(&segment)?;
-    let mut timing = hls::timing::Timing::start(n);
+    let mut timing = larafin_timing::Timing::start(n);
     let item = crate::jellyfin::access::playable(&user, item_id).await?;
     timing.mark("playable");
     let output = shaped(&request, &user, output).await?;
@@ -571,7 +571,7 @@ pub async fn legacy_segment(Params((id, playlist, segment)): Params<(String, Str
 pub async fn segment(Authenticated(user): Authenticated<User>, Params((id, _, segment)): Params<(String, String, String)>, Query(output): Query<hls::Output>, transcoding: Section<Transcoding>, request: Request) -> laravel::Result<UseApi<Response, media::Video>> {
     let requested = std::time::Instant::now();
     let n = segment_number(&segment)?;
-    let mut timing = hls::timing::Timing::start(n);
+    let mut timing = larafin_timing::Timing::start(n);
     if output.start_time_ticks.is_some_and(|t| t > 0) {
         return Err(laravel::abort(400));
     }
