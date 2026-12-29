@@ -28,7 +28,6 @@ pub mod extras;
 pub mod music;
 mod moved;
 mod music_videos;
-pub mod naming;
 pub mod nfo;
 mod opf;
 pub mod peaks;
@@ -393,11 +392,11 @@ async fn folder_seasons(library: &Library, found: &[(&str, String)], videos: &[(
     let with_episodes: HashSet<(String, String)> = videos.iter().filter_map(|(r, f)| folder(r, f)).collect();
     let mut folders: BTreeSet<(String, i32)> = BTreeSet::new();
     for (series_path, name) in found.iter().filter_map(|(r, f)| folder(r, f)) {
-        let extras = naming::EXTRA_RULES.iter().any(|r| r.kind == naming::ExtraRuleKind::DirectoryName && r.token.eq_ignore_ascii_case(&name));
+        let extras = larafin_naming::EXTRA_RULES.iter().any(|r| r.kind == larafin_naming::ExtraRuleKind::DirectoryName && r.token.eq_ignore_ascii_case(&name));
         if extras || with_episodes.contains(&(series_path.clone(), name.clone())) {
             continue;
         }
-        if let Some(number) = naming::tv::parse_season_path(&format!("{series_path}/{name}"), Some(&series_path), true, true).season {
+        if let Some(number) = larafin_naming::tv::parse_season_path(&format!("{series_path}/{name}"), Some(&series_path), true, true).season {
             folders.insert((series_path, number));
         }
     }
@@ -434,7 +433,7 @@ async fn create_item(library: &Library, ffprobe: &str, listed: &HashSet<&str>, i
         let series = match items.iter().find(|i| i.kind == "Series" && i.path.as_deref() == Some(series_path.as_str())).map(|i| i.id) {
             Some(id) => id,
             None => {
-                let (name, year) = naming::tv::resolve_series(&series_path);
+                let (name, year) = larafin_naming::tv::resolve_series(&series_path);
                 let images = artwork::merge(artwork::folder_images(listed, &series_path, false), None).map(LazyJson::from);
                 let series = create!(Item { library_id: library.id, kind: "Series", sort_name: Item::sort_key(&name), name: name, year: year, path: series_path.clone(), images: images }).await?;
                 let series = Box::pin(apply_nfo(series, read_nfo_in(listed, &[format!("{series_path}/tvshow.nfo")]))).await?;
@@ -444,7 +443,7 @@ async fn create_item(library: &Library, ffprobe: &str, listed: &HashSet<&str>, i
             }
         };
         let numbers = episode_of(file);
-        let folder = (parts.len() > 2).then(|| naming::tv::parse_season_path(dir, Some(&series_path), true, true).season).flatten();
+        let folder = (parts.len() > 2).then(|| larafin_naming::tv::parse_season_path(dir, Some(&series_path), true, true).season).flatten();
         let number = numbers.and_then(|(season, _)| season).or(folder).unwrap_or(1);
         let images = artwork::season_images(listed, &series_path, (parts.len() > 2).then_some(dir), number);
         let season = Box::pin(season_of(library, items, series, number, images)).await?;
@@ -672,7 +671,7 @@ fn stored_files(item: &Item) -> Vec<&str> {
 /// The base name and part number of a stacked file, by Jellyfin's stacking rules: "Film cd1", "Film.Part.2" and
 /// "Film (2020)[dvd b]" give ("Film", 1), ("Film", 2) and ("Film (2020)", 2).
 fn part_of(stem: &str) -> Option<(&str, i32)> {
-    naming::VIDEO_FILE_STACKING_RULES.iter().find_map(|rule| {
+    larafin_naming::VIDEO_FILE_STACKING_RULES.iter().find_map(|rule| {
         let caps = rule.regex.captures(stem).ok()??;
         let (base, number) = (caps.name("filename")?, caps.name("number")?.as_str());
         let number = if rule.numerical { number.parse().ok()? } else { i32::from(number.to_ascii_lowercase().as_bytes()[0] - b'a') + 1 };
@@ -728,20 +727,20 @@ async fn scan_libraries(console: &mut Console) -> laravel::Result<u8> {
 /// Title and year of a movie name, as Jellyfin's `ParseName`: "Alien (1979)" and "Alien.1979.1080p" both give
 /// ("Alien", Some(1979)).
 pub fn title_and_year(name: &str) -> (String, Option<i32>) {
-    let (title, year) = naming::video::clean_date_time(name);
-    (naming::video::clean_string(&title).unwrap_or(title), year)
+    let (title, year) = larafin_naming::video::clean_date_time(name);
+    (larafin_naming::video::clean_string(&title).unwrap_or(title), year)
 }
 
 /// Season and episode numbers of a show file, by Jellyfin's episode expressions: "Show/Season 2/05 - Title.mkv"
 /// gives (None, 5), the season then coming from the folder.
 pub fn episode_of(file: &str) -> Option<(Option<i32>, i32)> {
-    let found = naming::tv::resolve_episode(&format!("/{file}"), false, None, None, None, true)?;
+    let found = larafin_naming::tv::resolve_episode(&format!("/{file}"), false, None, None, None, true)?;
     Some((found.season, found.episode?))
 }
 
 /// The last episode of a file naming a range (`S01E01-E02`), when it is past `index`.
 fn ending_of(file: &str, index: Option<i32>) -> Option<i32> {
-    let ending = naming::tv::resolve_episode(&format!("/{file}"), false, None, None, None, true)?.ending_episode?;
+    let ending = larafin_naming::tv::resolve_episode(&format!("/{file}"), false, None, None, None, true)?.ending_episode?;
     (ending > index?).then_some(ending)
 }
 
@@ -766,13 +765,13 @@ fn digits(s: &str) -> Option<(i32, &str)> {
 
 /// A video file Jellyfin lists; a DVD or Blu-ray folder structure is one, by its index file.
 fn is_video(file: &str) -> bool {
-    larafin_disc::kind(file).is_some() || naming::video::is_video_file(file) && !larafin_disc::holds(file)
+    larafin_disc::kind(file).is_some() || larafin_naming::video::is_video_file(file) && !larafin_disc::holds(file)
 }
 
 /// Trailers, samples and bonus clips, by Jellyfin's extra rules, or anywhere below an extras folder.
 fn is_extra(root: &str, file: &str) -> bool {
     let mut folders = below(root, file).rsplit('/').skip(1);
-    naming::video::extra_info(file, root).is_some() || folders.any(|d| naming::EXTRA_RULES.iter().any(|r| r.kind == naming::ExtraRuleKind::DirectoryName && r.token.eq_ignore_ascii_case(d)))
+    larafin_naming::video::extra_info(file, root).is_some() || folders.any(|d| larafin_naming::EXTRA_RULES.iter().any(|r| r.kind == larafin_naming::ExtraRuleKind::DirectoryName && r.token.eq_ignore_ascii_case(d)))
 }
 
 #[cfg(test)]
@@ -805,7 +804,7 @@ mod tests {
         assert_eq!(episode_of("tv/Show/Show 2x05.mkv"), Some((Some(2), 5)));
         assert_eq!(episode_of("tv/Show/Season 2/05 - Title.mkv"), Some((None, 5)));
         assert_eq!(episode_of("tv/Show/Season 1/Pilot.mkv"), None);
-        let season = |folder: &str| naming::tv::parse_season_path(&format!("tv/Show/{folder}"), Some("tv/Show"), true, true).season;
+        let season = |folder: &str| larafin_naming::tv::parse_season_path(&format!("tv/Show/{folder}"), Some("tv/Show"), true, true).season;
         assert_eq!(season("Season 1"), Some(1));
         assert_eq!(season("Saison 02"), Some(2));
         assert_eq!(season("S03"), Some(3));

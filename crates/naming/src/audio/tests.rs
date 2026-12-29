@@ -41,3 +41,13 @@ fn album_parser_multidisc_path_identifies() {
         assert_eq!(is_multi_part(path), expected, "{path}");
     }
 }
+
+#[test]
+fn is_multi_part_detects_numbered_disc_folder() {
+    assert!(is_multi_part("/Music/Album/Disc 1"));
+}
+
+#[test]
+fn is_multi_part_rejects_disc_word_without_number() {
+    assert!(!is_multi_part("/Music/Album/Disc Intro"));
+}

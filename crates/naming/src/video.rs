@@ -2,10 +2,10 @@
 
 use std::path::Path;
 
-use super::{
-    CLEAN_DATE_TIMES, CLEAN_STRINGS, EXTRA_RULES, ExtraRule, ExtraRuleKind, ExtraType, FORMAT_3D_RULES,
-    STUB_FILE_EXTENSIONS, STUB_TYPES, VIDEO_FILE_EXTENSIONS, VIDEO_FLAG_DELIMITERS, has_extension, is_audio_file,
-};
+use crate::cleaning::{CLEAN_DATE_TIMES, CLEAN_STRINGS};
+use crate::extensions::{STUB_FILE_EXTENSIONS, VIDEO_FILE_EXTENSIONS, has_extension, is_audio_file};
+use crate::extras::{EXTRA_RULES, ExtraRule, ExtraRuleKind, ExtraType};
+use crate::flags::{FORMAT_3D_RULES, STUB_TYPES, VIDEO_FLAG_DELIMITERS};
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct VideoFile {

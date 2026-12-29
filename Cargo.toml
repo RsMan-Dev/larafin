@@ -15,7 +15,7 @@ path = "tests/main.rs"
 name = "app"
 
 [workspace]
-members = ["crates/abr", "crates/casing", "crates/disc", "crates/m3u", "crates/subtitles", "crates/xml", "crates/youtube"]
+members = ["crates/abr", "crates/casing", "crates/disc", "crates/m3u", "crates/naming", "crates/subtitles", "crates/xml", "crates/youtube"]
 
 [workspace.package]
 version = "0.2.0"
@@ -27,6 +27,7 @@ larafin-abr = { path = "crates/abr" }
 larafin-casing = { path = "crates/casing" }
 larafin-disc = { path = "crates/disc" }
 larafin-m3u = { path = "crates/m3u" }
+larafin-naming = { path = "crates/naming" }
 larafin-subtitles = { path = "crates/subtitles" }
 larafin-xml = { path = "crates/xml" }
 larafin-youtube = { path = "crates/youtube" }

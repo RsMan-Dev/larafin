@@ -21,7 +21,7 @@ use crate::jellyfin::api::{maintenance, metadata};
 use crate::jellyfin::resources;
 use crate::jobs::task_downloads::{download_lyrics, download_subtitles};
 use crate::models::{Activity, Image, Item, Library, Person, User, disk_file};
-use crate::scan::naming::video::is_video_file;
+use larafin_naming::video::is_video_file;
 
 const DAY: u64 = 86_400;
 

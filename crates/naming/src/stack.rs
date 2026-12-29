@@ -8,7 +8,8 @@ use fancy_regex::{Captures, Regex};
 
 use super::tv::parse_episode_path;
 use super::video::{VideoFile, clean_string, is_stub_file, is_video_file, resolve};
-use super::{ExtraType, VIDEO_FILE_STACKING_RULES};
+use crate::extras::ExtraType;
+use crate::stacking::VIDEO_FILE_STACKING_RULES;
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct FileStack {

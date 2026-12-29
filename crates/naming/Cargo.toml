@@ -1,0 +1,10 @@
+[package]
+name = "larafin-naming"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+# Recognises films, episodes, extras and albums from paths alone: no disk, no database, no framework.
+[dependencies]
+fancy-regex = "0.14"

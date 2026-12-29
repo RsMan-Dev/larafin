@@ -65,7 +65,7 @@ pub fn extra_rule(root: &str, file: &str) -> Option<(&'static str, Rule)> {
     let (stem, _) = last.rsplit_once('.')?;
     // Theme songs are the only audio rules; every other rule wants a video.
     let audio = super::music::is_audio(file);
-    if !audio && !super::naming::video::is_video_file(last) {
+    if !audio && !larafin_naming::video::is_video_file(last) {
         return None;
     }
     let fits = |t: &&(&str, &str)| (t.1 == "ThemeSong") == audio;
@@ -116,7 +116,7 @@ fn owner<'a>(owners: &'a [Item], root: &str, file: &str, rule: Rule) -> Option<&
     // A season folder without episodes is still a season (see `folder_seasons`), which owns the extras in it.
     let (series_path, _) = dir.rsplit_once('/')?;
     let series = owners.iter().find(|i| i.kind == "Series" && i.path.as_deref() == Some(series_path))?;
-    let number = super::naming::tv::parse_season_path(dir, Some(series_path), true, true).season?;
+    let number = larafin_naming::tv::parse_season_path(dir, Some(series_path), true, true).season?;
     owners.iter().find(|i| i.kind == "Season" && i.parent_id == Some(series.id) && i.index_number == Some(number))
 }
 

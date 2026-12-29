@@ -2,7 +2,24 @@
 
 use std::path::Path;
 
-use super::ALBUM_STACKING_PREFIXES;
+pub const ALBUM_STACKING_PREFIXES: &[&str] = &["cd", "digital media", "disc", "disk", "vol", "volume", "part", "act"];
+
+pub const ARTIST_SUBFOLDERS: &[&str] = &[
+    "albums",
+    "broadcasts",
+    "bootlegs",
+    "compilations",
+    "dj-mixes",
+    "eps",
+    "live",
+    "mixtapes",
+    "others",
+    "remixes",
+    "singles",
+    "soundtracks",
+    "spokenwords",
+    "streets",
+];
 
 /// True when the file name is a stacking prefix followed by a number, after separators are normalized.
 pub fn is_multi_part(path: &str) -> bool {

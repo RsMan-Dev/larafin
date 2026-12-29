@@ -6,7 +6,8 @@ use std::sync::LazyLock;
 use fancy_regex::{Captures, Regex};
 
 use super::video::{format_3d, is_stub_file, is_video_file, stub_type};
-use super::{EPISODE_EXPRESSIONS, EpisodeExpression, MULTIPLE_EPISODE_EXPRESSIONS, compile};
+use crate::expressions::{EPISODE_EXPRESSIONS, EpisodeExpression, MULTIPLE_EPISODE_EXPRESSIONS};
+use crate::pattern::compile;
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct EpisodePath {
