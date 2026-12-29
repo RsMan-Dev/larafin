@@ -46,13 +46,14 @@ const flag = (key: string, def = false) => (localPref(key) ? localPref(key) === 
 /** The settings jellyfin-web's device profile reads, from this browser and the user's display preferences. */
 export async function playbackSettings(runTicks?: number | null): Promise<Settings> {
     const shown = Number(localPref('maxVideoWidth')) || 0;
+    // Unlike jellyfin-web, which says nothing unless the user picks a size: no picture is encoded larger than the screen.
     const screenMax = Math.floor(Math.max(screen.width, screen.height) * devicePixelRatio);
     return {
         dts: flag('enableDts'), trueHd: flag('enableTrueHd'), hi10p: flag('enableHi10p'), fmp4: flag('preferFmp4HlsContainer', true),
         limitSegment: flag('limitSegmentLength'), remuxFlac: flag('alwaysRemuxFlac'), remuxMp3: flag('alwaysRemuxMp3'), noVbr: flag('disableVbrAudio'),
         pgs: flag('enablePgsRendering', true), burnIn: localPref('subtitleBurnIn'),
         channels: Number(((await customPrefs()) as Record<string, string | null>).allowedAudioChannels) || 0,
-        width: shown < 0 ? screenMax : shown, limitRes: flag('limitSupportedVideoResolution'),
+        width: shown > 0 ? shown : screenMax, limitRes: flag('limitSupportedVideoResolution'),
         preferVideo: localPref('preferredTranscodeVideoCodec'), preferAudio: localPref('preferredTranscodeVideoAudioCodec'), runTicks,
     };
 }

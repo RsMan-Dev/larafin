@@ -343,14 +343,24 @@ pub fn check_reorder(cfg: &Encoder, width: i64, height: i64, fps: Rational) -> R
     Ok(())
 }
 
-/// The SPS and PPS of the stream's encoder at another size, with `first`'s colours.
+/// The SPS and PPS of the stream's encoder at another size, with `first`'s colours and shape.
 fn parameter_sets(cfg: &Encoder, width: i64, height: i64, fps: Rational, first: &frame::Video, in_matrix: Option<ff::ffi::AVColorSpace>) -> Result<std::sync::Arc<[u8]>, String> {
     // A card's encoder would want its frames: only the header is made, and x264's says the same.
     let mut cfg = cfg.clone();
     if !cfg.software() {
         (cfg.encoder, cfg.preset, cfg.crf, cfg.x264opts) = (None, "veryfast".into(), Some(23.0), String::new());
     }
-    let (enc, _) = open_encoder(&cfg, width, height, fps, first, in_matrix, None, true)?;
+    // The picture keeps its shape at every size, so its pixels do not: a 426x240 one's 640:639 is 1:1 in 3840x2160.
+    let mut like = first.clone();
+    // SAFETY: plain fields of our own copy of the frame.
+    unsafe {
+        let sar = &mut (*like.as_mut_ptr()).sample_aspect_ratio;
+        if sar.num > 0 && sar.den > 0 {
+            let (num, den) = (sar.num as i64 * first.width() as i64 * height, sar.den as i64 * first.height() as i64 * width);
+            ff::ffi::av_reduce(&mut sar.num, &mut sar.den, num, den, u16::MAX as i64);
+        }
+    }
+    let (enc, _) = open_encoder(&cfg, width, height, fps, &like, in_matrix, None, true)?;
     // SAFETY: the open encoder's own buffer, copied while it lives.
     let sets = unsafe {
         let c = enc.as_ptr();

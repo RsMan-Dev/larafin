@@ -18,7 +18,7 @@ pub(crate) struct Plan {
     pub(crate) fmp4: bool,
     /// `-mpegts_m2ts_mode 1`: the TS segments carry 2M2TS timestamps, asked by the client.
     pub(crate) m2ts: bool,
-    /// The largest picture the stream may come to, when it is past 1080p and past this plan's: the player opens its decoder for it.
+    /// The largest picture the stream may come to, when it is past this plan's: the player opens its decoder for it.
     pub(crate) opening: Option<(i64, i64)>,
     /// The wanted length of a segment, in milliseconds.
     pub(crate) segment_ms: i64,

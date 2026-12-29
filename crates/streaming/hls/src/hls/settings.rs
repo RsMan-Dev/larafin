@@ -5,7 +5,7 @@ use super::bitrate::{audio_bitrate, scale_bitrate, video_bitrate};
 use super::codecs::{shift, shows_range, text, within_codec_limits};
 use super::output::Output;
 use super::planner::Plan;
-use crate::translate::{normalize, resize};
+use crate::translate::{encoded_max, normalize, resize};
 #[cfg(test)]
 use crate::hardware;
 
@@ -92,23 +92,30 @@ pub(crate) fn planned_media(media: Option<&Media>, o: &Output, options: &crate::
         .filter(|_| !copy_video)
         .map(|asked| video_bitrate(asked, video, hevc));
     let exact = (o.width.is_some() || o.height.is_some()) && video.is_some_and(|v| v.width.is_some() && v.height.is_some());
+    let source_size = video.and_then(|v| Some((v.width?, v.height?)));
+    // An encoded H.264 picture is bounded by the level the device declared; a copy and an HEVC encode keep the asked maximum.
+    let (max_width, max_height) = if !copy_video && !hevc {
+        encoded_max(o, source_size)
+    } else {
+        (o.max_width, o.max_height)
+    };
     let (width, height) = match video_bitrate {
         // Jellyfin's OutputWidth and OutputHeight: the size asked, clamped to the maximum; without a source size, the asked one.
-        _ if o.width.is_some() || o.height.is_some() => match video.and_then(|v| Some((v.width?, v.height?))) {
+        _ if o.width.is_some() || o.height.is_some() => match source_size {
             Some(size) => {
-                let (w, h) = resize(size, (o.width, o.height), (o.max_width, o.max_height));
+                let (w, h) = resize(size, (o.width, o.height), (max_width, max_height));
                 (Some(w), Some(h))
             }
-            None => (o.max_width.or(o.width), o.max_height.or(o.height)),
+            None => (max_width.or(o.width), max_height.or(o.height)),
         },
         // shortcut: Jellyfin also normalizes a missing VideoBitRate as 0 bit/s, down to 416 pixels; larafin keeps the size.
         Some(rate) => normalize(
             scale_bitrate(rate, Some(if hevc { "hevc" } else { "h264" }), "h264"),
-            o.max_width,
-            o.max_height,
+            max_width,
+            max_height,
             o.max_framerate.or(o.framerate),
         ),
-        None => (o.max_width, o.max_height),
+        None => (max_width, max_height),
     };
     let audio = find("Audio", o.audio_stream_index).or_else(|| find("Audio", None));
     // ShiftAudioCodecsIfNeeded: HLS cannot carry DTS or TrueHD, and 2-channel AC-3 seldom plays.

@@ -38,11 +38,7 @@ pub(crate) fn ladder(item: &Item, o: &Output, options: &crate::hardware::Options
     let Some(top) = ceiling(item, o, &base) else {
         return Vec::new();
     };
-    let Some(source) = item
-        .media_data()
-        .and_then(|m| m.streams.iter().find(|s| s.kind == "Video"))
-        .and_then(|v| v.width.zip(v.height))
-    else {
+    let Some(source) = source_size(item) else {
         return Vec::new();
     };
     // Each rung up to the top, then the top itself: the client's max may sit between two rungs.
@@ -68,11 +64,102 @@ pub(crate) fn ladder(item: &Item, o: &Output, options: &crate::hardware::Options
 /// size is asked, else the planner's size clamped to the source. `plan` and `ladder` both take it, so the master playlist
 /// announces exactly the sizes `plan` can produce.
 pub(crate) fn rung_size(o: &Output, source: (i64, i64), planned: &Plan) -> (i64, i64) {
+    let max = picture_max(o, Some(source), planned.hevc);
     let capped = match planned.video_bitrate {
-        Some(video) if o.width.is_none() && o.height.is_none() => capped_size(video, Some(source), (o.max_width, o.max_height), o.max_framerate.or(o.framerate)),
+        Some(video) if o.width.is_none() && o.height.is_none() => capped_size(video, Some(source), max, o.max_framerate.or(o.framerate)),
         _ => None,
     };
     capped.unwrap_or_else(|| resize(source, (None, None), (planned.width, planned.height)))
+}
+
+/// The picture's size bound for an encoded video: an encoded H.264 picture takes the level's bound (`encoded_max`), an HEVC one
+/// its asked maximum alone (the H.264 level does not describe it).
+pub(crate) fn picture_max(o: &Output, source: Option<(i64, i64)>, hevc: bool) -> (Option<i64>, Option<i64>) {
+    if hevc { (o.max_width, o.max_height) } else { encoded_max(o, source) }
+}
+
+/// The size of the video source of `item`, when its probe read one.
+pub(crate) fn source_size(item: &Item) -> Option<(i64, i64)> {
+    item.media_data()
+        .and_then(|m| m.streams.iter().find(|s| s.kind == "Video"))
+        .and_then(|v| v.width.zip(v.height))
+}
+
+/// The largest frame of each H.264 level in macroblocks (MaxFS), by `level_idc` (9 is level 1b, 10 is level 1): Table A-1 of the
+/// H.264 standard, as FFmpeg's libavcodec/h264_levels.c has it.
+const MAX_FRAME_MACROBLOCKS: [(i64, i64); 20] = [
+    (9, 99),
+    (10, 99),
+    (11, 396),
+    (12, 396),
+    (13, 396),
+    (20, 396),
+    (21, 792),
+    (22, 1620),
+    (30, 1620),
+    (31, 3600),
+    (32, 5120),
+    (40, 8192),
+    (41, 8192),
+    (42, 8704),
+    (50, 22080),
+    (51, 36864),
+    (52, 36864),
+    (60, 139264),
+    (61, 139264),
+    (62, 139264),
+];
+
+/// The largest frame of H.264 `level` (`level_idc`), in macroblocks: that of the greatest known level at or below it. None below
+/// level 1b, which no stream declares.
+fn max_frame_macroblocks(level: i64) -> Option<i64> {
+    MAX_FRAME_MACROBLOCKS.iter().rev().find(|(known, _)| *known <= level).map(|(_, mbs)| *mbs)
+}
+
+/// The macroblocks of a `w`x`h` frame: each side rounded up to whole macroblocks of 16 pixels.
+fn frame_macroblocks(w: i64, h: i64) -> i64 {
+    (w + 15) / 16 * ((h + 15) / 16)
+}
+
+/// The largest frame the device's `h264-level` allows, in macroblocks. None when no level is declared or it is not a known one.
+fn h264_level_macroblocks(o: &Output) -> Option<i64> {
+    o.h264_level
+        .as_deref()
+        .and_then(|l| l.trim().parse::<i64>().ok())
+        .filter(|l| *l > 0)
+        .and_then(max_frame_macroblocks)
+}
+
+/// The picture of a device that declares neither a size nor a level: it is served as a 4K one, by the owner's choice.
+const UNDECLARED: (i64, i64) = (3840, 2160);
+
+/// The size bound of an encoded H.264 picture: `o`'s maximum, lowered until a picture of the source's aspect (16:9 when unknown)
+/// fits the frame of the level the device declared, even, as large as the frame allows. `UNDECLARED` for a device that says
+/// nothing. Unchanged when the source fits already.
+pub(crate) fn encoded_max(o: &Output, source: Option<(i64, i64)>) -> (Option<i64>, Option<i64>) {
+    let max = (o.max_width, o.max_height);
+    let Some(mbs) = h264_level_macroblocks(o) else {
+        let past = source.is_some_and(|(w, h)| w > UNDECLARED.0 || h > UNDECLARED.1);
+        return if max == (None, None) && past { (Some(UNDECLARED.0), Some(UNDECLARED.1)) } else { max };
+    };
+    if source.is_some_and(|(w, h)| frame_macroblocks(w, h) <= mbs) {
+        return max;
+    }
+    let (fit_w, fit_h) = fit_frame(mbs, source.filter(|(w, h)| w * h > 0).unwrap_or((16, 9)));
+    (Some(max.0.map_or(fit_w, |m| m.min(fit_w))), Some(max.1.map_or(fit_h, |m| m.min(fit_h))))
+}
+
+/// The largest even size of `aspect` whose frame holds `mbs` macroblocks: the width its pixels allow (256 a macroblock), then
+/// narrowed until the rounded-up macroblocks fit.
+fn fit_frame(mbs: i64, (aw, ah): (i64, i64)) -> (i64, i64) {
+    let mut w = (((mbs * 256) as f64 * aw as f64 / ah as f64).sqrt() as i64) & !1;
+    loop {
+        let h = (w * ah / aw) & !1;
+        if w <= 2 || frame_macroblocks(w, h) <= mbs {
+            return (w, h);
+        }
+        w -= 2;
+    }
 }
 
 /// The video rate a total `cap` leaves the video: the audio keeps its full rate (`full_audio_rate`), the video takes the rest,
@@ -193,21 +280,17 @@ pub(crate) fn lowered_output(o: &Output, plan: &Plan, cap: i64, exact: bool) -> 
 
 /// The width `planned` normalizes a video rate to, when it sizes the picture from the bitrate: the ABR keeps a resolution
 /// until its bitrate is past the boundary. None when the client asked a size.
-pub(crate) fn width_at(o: &Output, rate: i64) -> Option<i64> {
+pub(crate) fn width_at(o: &Output, source: Option<(i64, i64)>, hevc: bool, rate: i64) -> Option<i64> {
     if o.width.is_some() || o.height.is_some() {
         return None;
     }
+    let (max_width, max_height) = picture_max(o, source, hevc);
+    let fps = o.max_framerate.or(o.framerate);
     // `rate` is the video rate (the ABR's closure takes the audio off first): the capped picture sizes it as `plan` does.
-    if let Some((w, _)) = capped_size(rate, None, (o.max_width, o.max_height), o.max_framerate.or(o.framerate)) {
+    if let Some((w, _)) = capped_size(rate, None, (max_width, max_height), fps) {
         return Some(w);
     }
-    normalize(
-        scale_bitrate(rate, Some("h264"), "h264"),
-        o.max_width,
-        o.max_height,
-        o.max_framerate.or(o.framerate),
-    )
-    .0
+    normalize(scale_bitrate(rate, Some("h264"), "h264"), max_width, max_height, fps).0
 }
 
 /// The picture a capped video rate sizes to, at the source's aspect (16:9 when unknown): 426, 640, 854 or 1280 wide, clamped to
@@ -355,7 +438,7 @@ mod tests {
             let o = crate::hls::Output { framerate: Some(fps), ..Default::default() };
             let mut last = 0;
             for rung in (0..=larafin_abr::index_under(50_000_000)).map(larafin_abr::rate) {
-                let width = super::width_at(&o, rung).unwrap_or(i64::MAX);
+                let width = super::width_at(&o, None, false, rung).unwrap_or(i64::MAX);
                 assert!(width >= last, "fps {fps}: width {width} at {rung} after {last}");
                 last = width;
             }
@@ -569,5 +652,65 @@ mod tests {
         assert_eq!(under.audio_codec.as_deref(), Some("aac"));
         assert_eq!(under.audio_bit_rate, Some(128_000));
         assert_eq!(under.video_bit_rate, Some(super::HD_VIDEO_RATE + 384_000 - 1 - 128_000));
+    }
+
+    /// A 4K H.264 source, encoded (not copied) for a device that declared `level`.
+    fn encoded_4k(level: &str, asked: crate::hls::Output) -> (crate::hls::Output, larafin_db::Media) {
+        let video = larafin_db::MediaStream {
+            kind: "Video".to_owned(),
+            codec: Some("h264".to_owned()),
+            width: Some(3840),
+            height: Some(2160),
+            bit_rate: Some(40_000_000),
+            ..Default::default()
+        };
+        let o = crate::hls::Output { h264_level: Some(level.to_owned()), allow_video_stream_copy: Some(false), ..asked };
+        (o, media_of(vec![video]))
+    }
+
+    /// A device declaring H.264 level 4.1 and no size is never sent past 1080p from a 4K source: not in the plan, nor in any rung
+    /// of the ladder (which `ladder` walks as this does, from its `ceiling` up to the top rate).
+    #[test]
+    fn a_level_41_device_is_never_sent_past_1080p_from_a_4k_source() {
+        let options = crate::hardware::Options::default();
+        let asked = crate::hls::Output { video_bit_rate: Some(20_000_000), ..Default::default() };
+        let (o, media) = encoded_4k("41", asked);
+        let plan = crate::hls::planned_media(Some(&media), &o, &options);
+        assert_eq!((plan.width, plan.height), (Some(1920), Some(1080)), "the plan");
+        let base = crate::hls::planned_media(Some(&media), &o, &options);
+        for rate in (0..=larafin_abr::index_under(20_000_000)).map(larafin_abr::rate) {
+            let lower = crate::hls::planned_media(Some(&media), &super::lowered_output(&o, &base, rate, true), &options);
+            let size = super::rung_size(&o, (3840, 2160), &lower);
+            assert!(size.0 <= 1920 && size.1 <= 1080, "rung at {rate}: {size:?}");
+        }
+    }
+
+    /// The level bound lowers only what the level does not hold: a 4K frame under level 5.2, a 1080p one under 4.1, and a
+    /// 4K one for a device that declares nothing, keep their bounds.
+    #[test]
+    fn the_level_bound_changes_nothing_a_level_holds() {
+        let none = crate::hls::Output::default();
+        assert_eq!(super::encoded_max(&none, Some((3840, 2160))), (None, None), "nothing declared: a 4K device");
+        assert_eq!(super::encoded_max(&none, Some((7680, 4320))), (Some(3840), Some(2160)), "nothing declared: no more than 4K");
+        let level52 = crate::hls::Output { h264_level: Some("52".to_owned()), ..Default::default() };
+        assert_eq!(super::encoded_max(&level52, Some((3840, 2160))), (None, None), "4K holds in level 5.2");
+        let level41 = crate::hls::Output { h264_level: Some("41".to_owned()), ..Default::default() };
+        assert_eq!(super::encoded_max(&level41, Some((1920, 1080))), (None, None), "1080p holds in level 4.1");
+        let asked = crate::hls::Output { max_width: Some(1280), max_height: Some(720), ..level41.clone() };
+        assert_eq!(super::encoded_max(&asked, Some((3840, 2160))), (Some(1280), Some(720)), "a lower asked maximum stays");
+    }
+
+    /// A 4K source under level 4.1 is fitted to 1920x1080, and a 2.37:1 one keeps its aspect: the fitted picture is even and holds
+    /// the level's 8 192 macroblocks.
+    #[test]
+    fn the_level_fits_the_picture_at_the_source_aspect() {
+        let level41 = crate::hls::Output { h264_level: Some("41".to_owned()), ..Default::default() };
+        assert_eq!(super::encoded_max(&level41, Some((3840, 2160))), (Some(1920), Some(1080)));
+        let (Some(w), Some(h)) = super::encoded_max(&level41, Some((2560, 1080))) else {
+            panic!("a level bound sizes both sides");
+        };
+        assert!(w % 2 == 0 && h % 2 == 0, "even sides: {w}x{h}");
+        assert!(super::frame_macroblocks(w, h) <= 8_192, "holds level 4.1: {w}x{h}");
+        assert!((h as f64 - w as f64 * 1080.0 / 2560.0).abs() <= 2.0, "the source's aspect within even rounding: {w}x{h}");
     }
 }

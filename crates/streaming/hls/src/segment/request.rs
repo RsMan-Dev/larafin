@@ -13,17 +13,14 @@ use super::transcode::transcode;
 use crate::hls::{CACHED_SEGMENT_LIMIT, HARDWARE_FAILED, Output, ceiling, cuts, plan, planned, uncapped};
 use crate::job::{Jobs, Made};
 use crate::live::Runs;
-use crate::translate::width_at;
+use crate::translate::{source_size, width_at};
 
-/// The pixels of the largest frame of H.264 level 4.1, which holds 1080p.
-pub(crate) const FULL_HD_FRAME: i64 = 2_228_224;
-
-/// The size a stream at `size` has its player open the decoder for: the largest of its `steps`, when that is past 1080p and
-/// past `size`. Under it every decoder keeps one mode, and a device that takes no more is told of no more.
+/// The size a stream at `size` has its player open the decoder for: the largest of its `steps`, when `size` is smaller. The steps
+/// are bounded by what the device declared (`picture_max`): it is never told of a size it did not say it takes.
 fn opening(steps: &[(i64, (i64, i64))], size: Option<(i64, i64)>) -> Option<(i64, i64)> {
     let area = |(w, h): (i64, i64)| w * h;
     let largest = steps.iter().map(|(_, step)| *step).max_by_key(|step| area(*step))?;
-    (area(largest) > FULL_HD_FRAME && size.is_some_and(|size| area(size) < area(largest))).then_some(largest)
+    size.is_some_and(|size| area(size) < area(largest)).then_some(largest)
 }
 
 /// Segment `n` of `item` for `output` (-1: the fMP4 header) and its content type, from the cache, else made (`made`); the
@@ -52,7 +49,8 @@ pub async fn segment(
     }
     let base = planned(item, output, &options);
     if let (Some(device), Some(top)) = (device, ceiling(item, output, &base)) {
-        let width = |rate: i64| width_at(output, rate - base.audio_param);
+        let source = source_size(item);
+        let width = |rate: i64| width_at(output, source, base.hevc, rate - base.audio_param);
         // A switch restarts the stream unless the plan's segments take the cap in place (`in_place`).
         let owner = crate::job::Owner { device: Some(device.to_owned()), session: output.play_session_id.clone() };
         links.asked(device, n, top, !crate::hls::in_place(item, &base), runs.settling(&owner, n), &width);
@@ -217,10 +215,10 @@ mod tests {
     use super::opening;
 
     #[test]
-    fn a_stream_that_may_come_past_1080p_opens_the_decoder_for_it() {
+    fn a_stream_opens_the_decoder_for_the_largest_size_it_may_come_to() {
         let steps = [(300_000, (1280, 720)), (5_000_000, (1920, 1080)), (14_000_000, (3840, 2160))];
         assert_eq!(opening(&steps, Some((1280, 720))), Some((3840, 2160)));
         assert_eq!(opening(&steps, Some((3840, 2160))), None, "its own header says it");
-        assert_eq!(opening(&steps[..2], Some((1280, 720))), None, "1080p needs nothing");
+        assert_eq!(opening(&steps[..2], Some((1280, 720))), Some((1920, 1080)));
     }
 }

@@ -14,5 +14,4 @@ pub(crate) use cache::purge;
 pub(crate) use drawn::drawn_track;
 pub use progressive::progressive;
 pub use request::segment;
-pub(crate) use request::FULL_HD_FRAME;
 pub use response::response;

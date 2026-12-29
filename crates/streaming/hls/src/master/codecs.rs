@@ -3,6 +3,12 @@
 use super::query::{Query, requested_profile};
 use larafin_db::{MediaStream, video_color_range};
 
+/// The pixels of the largest frame of H.264 level 4.1: 8 192 macroblocks of 256 pixels (Table A-1 of the H.264 standard).
+const H264_LEVEL_4_1_PIXELS: i64 = 8_192 * 256;
+
+/// The pixels of HEVC level 4's frame: MaxLumaPs of Table A.6 of H.265.
+const HEVC_LEVEL_4_PIXELS: i64 = 2_228_224;
+
 /// `GetPlaylistVideoCodecs`, with the level `GetOutputVideoCodecLevel` gives. An encoded picture announced `size` past 1080p
 /// takes at least the level its frame size needs (H.264 5.1, HEVC 5), a higher level asked stays.
 pub(crate) fn video_codecs(query: &Query, v: &MediaStream, copy: bool, codec: &str, level: Option<i64>, size: Option<(i64, i64)>) -> String {
@@ -17,10 +23,11 @@ pub(crate) fn video_codecs(query: &Query, v: &MediaStream, copy: bool, codec: &s
             };
             let asked = asked.unwrap_or_else(|| default.to_owned());
             let parsed: f64 = asked.parse().ok()?;
-            // H.264 4.1 and HEVC 4 hold 2 228 224 pixels a frame: a larger picture needs the level that holds it.
-            let floor = size.filter(|(w, h)| w * h > crate::segment::FULL_HD_FRAME).and(match codec {
-                "hevc" | "h265" => Some(150),
-                "h264" => Some(51),
+            // A picture larger than the level holds needs the level that holds it: H.264 4.1 holds `H264_LEVEL_4_1_PIXELS` pixels, HEVC 4
+            // `HEVC_LEVEL_4_PIXELS`.
+            let floor = size.and_then(|(w, h)| match codec {
+                "hevc" | "h265" => (w * h > HEVC_LEVEL_4_PIXELS).then_some(150),
+                "h264" => (w * h > H264_LEVEL_4_1_PIXELS).then_some(51),
                 _ => None,
             });
             let level = if parsed < 0.0 || parsed >= cap { Some(cap as i64) } else { asked.parse().ok() };
