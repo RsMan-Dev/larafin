@@ -36,6 +36,8 @@ pub struct Segments {
     open: BTreeMap<i64, Mux>,
     /// Encoder parameters for the video stream of a new segment.
     pub video_params: Option<codec::Parameters>,
+    /// What a segment's first picture comes behind (`Pipe::opening_header`).
+    pub opening: Option<std::sync::Arc<[u8]>>,
     /// Audio stream parameters and time base, when audio is copied.
     audio: Option<(codec::Parameters, Rational)>,
     /// The last continuity counter written for each PID, over the segments closed so far.
@@ -53,7 +55,7 @@ impl Segments {
                 }
             }
         }
-        Segments { dir, mp4, m2ts, open: BTreeMap::new(), video_params: None, audio: None, cc: Default::default(), base: base.unwrap_or(BASE_SECS) }
+        Segments { dir, mp4, m2ts, open: BTreeMap::new(), video_params: None, opening: None, audio: None, cc: Default::default(), base: base.unwrap_or(BASE_SECS) }
     }
 
     pub fn set_audio(&mut self, params: codec::Parameters) {
@@ -67,6 +69,13 @@ impl Segments {
 
     pub fn write_video(&mut self, seg: i64, mut pkt: Packet) -> Result<(), String> {
         let base = self.base;
+        if let Some(sets) = self.opening.as_ref().filter(|_| pkt.is_key() && !self.has(seg)) {
+            let own = pkt.size();
+            pkt.grow(sets.len());
+            let data = pkt.data_mut().ok_or("an empty key frame")?;
+            data.copy_within(..own, sets.len());
+            data[..sets.len()].copy_from_slice(sets);
+        }
         let m = self.mux(seg)?;
         pkt.set_stream(0);
         with_base(&mut pkt, Rational::new(ENC_TB.0, ENC_TB.1), base);

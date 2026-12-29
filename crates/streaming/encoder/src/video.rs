@@ -57,6 +57,10 @@ pub struct Pipe {
     pool: Option<Pool>,
     /// The times, in the encoder's time base, of the frames asked as an IDR and not coded yet.
     due: std::collections::VecDeque<i64>,
+    /// The largest picture the stream may come to.
+    pub opening: Option<(i64, i64)>,
+    /// The parameter sets of an encoder at that size, once made.
+    opened: Option<std::sync::Arc<[u8]>>,
 }
 
 /// Decodes the packets as they come, then what the decoder still holds; ends when the encoder's side is gone.
@@ -91,7 +95,7 @@ fn decode_all(mut dec: decoder::Video, packets: &Receiver<Packet>, frames: &Sync
 
 impl Pipe {
     pub fn new(params: ff::codec::Parameters, tb: Rational, fps: Rational, chain: String, cfg: Encoder, width: i64, height: i64, hardware: Option<&Hardware>, header: bool) -> Self {
-        Pipe { packets: None, frames: None, params, hardware: hardware.cloned(), header, tb, fps, chain, cfg, width, height, graph: None, enc: None, in_fmt: None, in_matrix: None, keys: Default::default(), out_tb: tb, pictures: None, card: None, pool: None, due: Default::default() }
+        Pipe { packets: None, frames: None, params, hardware: hardware.cloned(), header, tb, fps, chain, cfg, width, height, graph: None, enc: None, in_fmt: None, in_matrix: None, keys: Default::default(), out_tb: tb, pictures: None, card: None, pool: None, due: Default::default(), opening: None, opened: None }
     }
 
     /// Opens the card, when there is one, and the decoder.
@@ -223,6 +227,9 @@ impl Pipe {
                     return Err(format!("encoder holds {reorder} frames of reorder delay, not {expected}"));
                 }
                 self.enc = Some(enc);
+                if let (Some((w, h)), None) = (self.opening, &self.opened) {
+                    self.opened = Some(parameter_sets(&self.cfg, w & !1, h & !1, self.fps, &out, self.in_matrix)?);
+                }
             }
             let enc = self.enc.as_mut().unwrap();
             // As the ffmpeg command: the picture type is the encoder's choice, except at a segment start (an IDR).
@@ -309,6 +316,15 @@ impl Pipe {
     pub fn encoder(&self) -> Option<&encoder::Video> {
         self.enc.as_ref()
     }
+
+    /// The parameter sets a segment starts with before its own, while the picture is smaller than the stream may come to. A
+    /// player opens its decoder at the first ones it reads (ExoPlayer's `H264Reader`), whatever the playlist announces, and
+    /// Amlogic's decoder takes no 4K once opened at 1080p or less; opened in 4K it follows every size. The segment's own sets
+    /// have the same ids and come before any picture: they are the ones it is decoded with.
+    pub fn opening_header(&self) -> Option<std::sync::Arc<[u8]>> {
+        let (w, h) = self.opening?;
+        self.opened.clone().filter(|_| self.width * self.height < w * h)
+    }
 }
 
 /// Opens libx264 at `width` x `height`. Like the ffmpeg command, the picture properties (colour range, primaries, transfer,
@@ -325,6 +341,22 @@ pub fn check_reorder(cfg: &Encoder, width: i64, height: i64, fps: Rational) -> R
         return Err(format!("encoder holds {reorder} frames of reorder delay; the audio cuts assume {}", crate::REORDER_FRAMES));
     }
     Ok(())
+}
+
+/// The SPS and PPS of the stream's encoder at another size, with `first`'s colours.
+fn parameter_sets(cfg: &Encoder, width: i64, height: i64, fps: Rational, first: &frame::Video, in_matrix: Option<ff::ffi::AVColorSpace>) -> Result<std::sync::Arc<[u8]>, String> {
+    // A card's encoder would want its frames: only the header is made, and x264's says the same.
+    let mut cfg = cfg.clone();
+    if !cfg.software() {
+        (cfg.encoder, cfg.preset, cfg.crf, cfg.x264opts) = (None, "veryfast".into(), Some(23.0), String::new());
+    }
+    let (enc, _) = open_encoder(&cfg, width, height, fps, first, in_matrix, None, true)?;
+    // SAFETY: the open encoder's own buffer, copied while it lives.
+    let sets = unsafe {
+        let c = enc.as_ptr();
+        if (*c).extradata.is_null() { &[][..] } else { std::slice::from_raw_parts((*c).extradata, (*c).extradata_size as usize) }
+    };
+    if sets.is_empty() { Err("the encoder gave no parameter sets".into()) } else { Ok(sets.into()) }
 }
 
 fn open_encoder(cfg: &Encoder, width: i64, height: i64, fps: Rational, first: &frame::Video, in_matrix: Option<ff::ffi::AVColorSpace>, card: Option<&Card>, header: bool) -> Result<(encoder::Video, Option<Pool>), String> {
@@ -385,7 +417,10 @@ fn open_encoder(cfg: &Encoder, width: i64, height: i64, fps: Rational, first: &f
     if let Some(crf) = cfg.crf {
         opts.set("crf", &crf.to_string());
     }
-    opts.set("x264opts", &cfg.x264opts);
+    // Refused when empty.
+    if !cfg.x264opts.is_empty() {
+        opts.set("x264opts", &cfg.x264opts);
+    }
     opts.set("sc_threshold", "0");
     // 16 frame threads: with the host's 44 the first packet waits for ~44 frames (measured: first segment 0.5-1 s later).
     opts.set("threads", "16");

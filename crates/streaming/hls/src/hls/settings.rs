@@ -226,6 +226,7 @@ pub(crate) fn planned_media(media: Option<&Media>, o: &Output, options: &crate::
         hevc,
         fmp4,
         m2ts: o.enable_mpegts_m2ts_mode == Some(true) && !fmp4,
+        opening: None,
         exact,
         segment_ms,
         width,

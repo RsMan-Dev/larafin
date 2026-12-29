@@ -29,5 +29,6 @@ serde_yaml_ng = "0.10"
 tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "sync", "time"] }
 tower = { version = "0.5", features = ["util"] }
 tracing = "0.1"
+sha2 = "0.11"
 wasmtime = { version = "51", default-features = false, features = ["runtime", "cranelift", "component-model", "async", "std", "parallel-compilation", "pooling-allocator"] }
 wasmtime-wasi = { version = "51", default-features = false, features = ["p2"] }

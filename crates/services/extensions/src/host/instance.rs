@@ -1,11 +1,13 @@
 //! The instances of an extension: the pool that keeps them and the budget of their use, the lease a call holds, and the hooks it calls.
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::Ordering::Relaxed;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
+use sha2::{Digest, Sha256};
 use wasmtime::component::{Component, ComponentExportIndex, ComponentNamedList, Instance, Lift, Lower, ResourceTable};
 use wasmtime::{Store, StoreLimitsBuilder};
 
@@ -142,6 +144,19 @@ hooks! {
     call_intros "intros" (item: &str, user: &str) -> Result<Vec<String>, String>;
 }
 
+/// The component `bytes` compile to, kept by their hash: compiling is most of a load, and a reload of the folders finds
+/// most extensions as they were. A static: the same bytes always give the same component, whichever application asks.
+fn compiled(bytes: &[u8]) -> wasmtime::Result<Component> {
+    static COMPILED: LazyLock<Mutex<HashMap<[u8; 32], Component>>> = LazyLock::new(Default::default);
+    let hash = <[u8; 32]>::from(Sha256::digest(bytes));
+    if let Some(known) = COMPILED.lock().unwrap().get(&hash) {
+        return Ok(known.clone());
+    }
+    let component = Component::new(&ENGINE, bytes)?;
+    COMPILED.lock().unwrap().insert(hash, component.clone());
+    Ok(component)
+}
+
 impl Server {
     /// A server with a budget of its own: the application's servers share the one `Extensions` holds, see `compile_sharing`.
     pub async fn compile(path: PathBuf, manifest: &crate::extensions::Manifest, texts: Arc<Texts>) -> Result<Self, String> {
@@ -151,7 +166,7 @@ impl Server {
     pub(crate) async fn compile_sharing(path: PathBuf, manifest: &crate::extensions::Manifest, texts: Arc<Texts>, budget: Arc<Budget>) -> Result<Self, String> {
         let (id, name, permissions) = (manifest.id.as_str().into(), manifest.name.as_str().into(), manifest.permissions.as_slice().into());
         let compiled = tokio::task::spawn_blocking(move || -> wasmtime::Result<Shared> {
-            let component = Component::from_file(&ENGINE, &path)?;
+            let component = compiled(&std::fs::read(&path)?)?;
             // `ExtensionPre` still checks every hook's type once, at load.
             let hooks = component.get_export_index(None, "larafin:extension/hooks@1.0.0").ok_or_else(|| wasmtime::format_err!("no hooks"))?;
             let pre = ExtensionPre::new(LINKER.instantiate_pre(&component)?)?;

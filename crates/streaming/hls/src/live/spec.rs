@@ -88,6 +88,7 @@ impl Spec {
             job["container"] = json!("mp4");
             job["base"] = json!(MP4_CLOCK);
         }
+        job["opening"] = json!(self.plan.opening);
         job["copy"] = json!(self.setting.copy);
         job["m2ts"] = json!(self.plan.m2ts);
         if let Some(stream) = self.plan.burn.as_ref().and_then(|(track, _)| pictures(track)) {

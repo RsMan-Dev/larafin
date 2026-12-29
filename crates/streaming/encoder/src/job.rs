@@ -45,6 +45,9 @@ pub struct Job {
     /// The seconds added to every timestamp written: a copy's clock, when its playlist is taken over.
     #[serde(default)]
     pub base: Option<f64>,
+    /// The largest picture the stream may come to: a smaller one's segments start with its header (`Pipe::opening_header`).
+    #[serde(default)]
+    pub opening: Option<(i64, i64)>,
     /// The stream of the picture subtitle drawn on the video.
     #[serde(default)]
     pub pictures: Option<usize>,

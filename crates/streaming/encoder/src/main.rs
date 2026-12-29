@@ -282,6 +282,8 @@ impl Run {
         let first_audio = cuts.audio_cut(from).max(0.0);
         let (width, height) = unsafe { ((*vparams.as_ptr()).width, (*vparams.as_ptr()).height) };
         let mut vpipe = Pipe::new(vparams.clone(), tb_v, fps, job.filter.clone(), job.video.clone(), job.width, job.height, job.hardware.as_ref(), job.mp4());
+        // A copy keeps its own header, and a fragmented MP4 has one for the whole stream.
+        vpipe.opening = job.opening.filter(|_| !job.mp4());
         if let Some(stream) = job.pictures {
             let params = ictx.stream(stream).ok_or("no such subtitle stream")?.parameters();
             vpipe.pictures = Some(pictures::Pictures::new(&params, (width, height))?);
@@ -647,6 +649,7 @@ impl Run {
         // A filter may keep the first frame back (a deinterlacer): the encoder opens on the first that comes out.
         if let Some(encoder) = self.vpipe.encoder() {
             self.seg.video_params = Some(codec::Parameters::from(&**encoder));
+            self.seg.opening = self.vpipe.opening_header();
         }
         self.route_video(pkts)
     }

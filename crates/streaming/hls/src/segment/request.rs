@@ -15,6 +15,17 @@ use crate::job::{Jobs, Made};
 use crate::live::Runs;
 use crate::translate::width_at;
 
+/// The pixels of the largest frame of H.264 level 4.1, which holds 1080p.
+pub(crate) const FULL_HD_FRAME: i64 = 2_228_224;
+
+/// The size a stream at `size` has its player open the decoder for: the largest of its `steps`, when that is past 1080p and
+/// past `size`. Under it every decoder keeps one mode, and a device that takes no more is told of no more.
+fn opening(steps: &[(i64, (i64, i64))], size: Option<(i64, i64)>) -> Option<(i64, i64)> {
+    let area = |(w, h): (i64, i64)| w * h;
+    let largest = steps.iter().map(|(_, step)| *step).max_by_key(|step| area(*step))?;
+    (area(largest) > FULL_HD_FRAME && size.is_some_and(|size| area(size) < area(largest))).then_some(largest)
+}
+
 /// Segment `n` of `item` for `output` (-1: the fMP4 header) and its content type, from the cache, else made (`made`); the
 /// size served is kept for the device's adaptive bitrate.
 pub async fn segment(
@@ -69,6 +80,9 @@ pub async fn segment(
         if plan.keyed && !plan.copy_video && plan.video.gop_only() && transcoding.live_encoder.is_empty() {
             plan = uncapped(item, output, &options);
         }
+    }
+    if !plan.copy_video && !plan.fmp4 && !plan.hevc {
+        plan.opening = opening(&crate::translate::ladder(item, output, &options), plan.width.zip(plan.height));
     }
     let file = item.local_path()?;
     // The plan as chosen names the stream's speed level; `fit` may then lighten the plan that gets the segments.
@@ -196,4 +210,17 @@ pub async fn segment(
     store_behind(files, _making, n);
     timing.mark("write_background");
     Ok((answer, mime))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::opening;
+
+    #[test]
+    fn a_stream_that_may_come_past_1080p_opens_the_decoder_for_it() {
+        let steps = [(300_000, (1280, 720)), (5_000_000, (1920, 1080)), (14_000_000, (3840, 2160))];
+        assert_eq!(opening(&steps, Some((1280, 720))), Some((3840, 2160)));
+        assert_eq!(opening(&steps, Some((3840, 2160))), None, "its own header says it");
+        assert_eq!(opening(&steps[..2], Some((1280, 720))), None, "1080p needs nothing");
+    }
 }

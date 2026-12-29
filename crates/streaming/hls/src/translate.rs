@@ -293,6 +293,7 @@ mod tests {
             hevc: false,
             fmp4: false,
             m2ts: false,
+            opening: None,
             segment_ms: 0,
             exact: false,
             width: None,

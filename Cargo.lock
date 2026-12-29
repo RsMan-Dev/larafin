@@ -3523,6 +3523,7 @@ dependencies = [
  "serde-transcode",
  "serde_json",
  "serde_yaml_ng",
+ "sha2 0.11.3",
  "tokio",
  "tower",
  "tracing",

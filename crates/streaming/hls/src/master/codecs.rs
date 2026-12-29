@@ -18,7 +18,7 @@ pub(crate) fn video_codecs(query: &Query, v: &MediaStream, copy: bool, codec: &s
             let asked = asked.unwrap_or_else(|| default.to_owned());
             let parsed: f64 = asked.parse().ok()?;
             // H.264 4.1 and HEVC 4 hold 2 228 224 pixels a frame: a larger picture needs the level that holds it.
-            let floor = size.filter(|(w, h)| w * h > 2_228_224).and(match codec {
+            let floor = size.filter(|(w, h)| w * h > crate::segment::FULL_HD_FRAME).and(match codec {
                 "hevc" | "h265" => Some(150),
                 "h264" => Some(51),
                 _ => None,
