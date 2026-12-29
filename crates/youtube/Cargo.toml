@@ -1,0 +1,16 @@
+[package]
+name = "larafin-youtube"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+# YouTube's trailers: the search, the choice of a track, and the yt-dlp program that fetches what the API does not give.
+[dependencies]
+laravel-rust = { version = "0.7.0", features = ["database-sqlite", "database-postgres", "search"] }
+serde_json = { version = "1", features = ["raw_value"] }
+sha2 = "0.11"
+hex = "0.4"
+zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
+tokio = { version = "1", features = ["fs", "process", "sync", "time"] }
+tracing = "0.1"

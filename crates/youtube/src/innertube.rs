@@ -3,9 +3,8 @@
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+use laravel::time::ToSpan;
 use serde_json::{Value, json};
-
-use crate::prelude::*;
 
 const UA: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15";
 const PLAYER: &str = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false";
@@ -247,5 +246,105 @@ mod tests {
             {"videoRenderer": {"videoId": "ccccccccccc", "title": {"runs": [{"text": "Hour"}]}, "lengthText": {"simpleText": "1:02:03"}}}
         ]}]}]});
         assert_eq!(results(&answer), "aaaaaaaaaaa\t146\tBande annonce\nccccccccccc\t3723\tHour\n");
+    }
+
+    #[test]
+    fn a_bot_check_blocks_the_player() {
+        assert!(blocked(&json!({"playabilityStatus": {"status": "ERROR", "reason": "Sign in to confirm you're not a bot"}})));
+    }
+
+    #[test]
+    fn a_login_wall_blocks_the_player() {
+        assert!(blocked(&json!({"playabilityStatus": {"status": "LOGIN_REQUIRED"}})));
+    }
+
+    #[test]
+    fn a_playable_video_is_not_blocked() {
+        assert!(!blocked(&json!({"playabilityStatus": {"status": "OK"}})));
+    }
+
+    #[test]
+    fn a_player_without_playability_is_an_error() {
+        assert!(formats(&json!({})).is_err());
+    }
+
+    #[test]
+    fn a_player_without_adaptive_formats_is_an_error() {
+        let player = json!({"playabilityStatus": {"status": "OK"}, "streamingData": {}});
+        assert_eq!(formats(&player).err().as_deref(), Some("no adaptiveFormats"));
+    }
+
+    #[test]
+    fn a_video_without_h264_is_an_error() {
+        let player = json!({"playabilityStatus": {"status": "OK"}, "streamingData": {"adaptiveFormats": [
+            {"mimeType": "video/webm; codecs=\"vp9\"", "height": 720, "bitrate": 3000, "contentLength": "100", "url": "vp9"},
+            {"mimeType": "audio/mp4; codecs=\"mp4a\"", "bitrate": 128000, "contentLength": "10", "url": "a"}
+        ]}});
+        assert_eq!(formats(&player).err().as_deref(), Some("no 720p H.264 stream"));
+    }
+
+    #[test]
+    fn a_video_above_720p_is_not_picked() {
+        let player = json!({"playabilityStatus": {"status": "OK"}, "streamingData": {"adaptiveFormats": [
+            {"mimeType": "video/mp4; codecs=\"avc1.640028\"", "height": 1080, "bitrate": 9000, "contentLength": "100", "url": "v1080"},
+            {"mimeType": "audio/mp4; codecs=\"mp4a\"", "bitrate": 128000, "contentLength": "10", "url": "a"}
+        ]}});
+        assert_eq!(formats(&player).err().as_deref(), Some("no 720p H.264 stream"));
+    }
+
+    #[test]
+    fn a_video_without_an_mp4_audio_is_an_error() {
+        let player = json!({"playabilityStatus": {"status": "OK"}, "streamingData": {"adaptiveFormats": [
+            {"mimeType": "video/mp4; codecs=\"avc1.4d401f\"", "height": 720, "bitrate": 2000, "contentLength": "100", "url": "v"},
+            {"mimeType": "audio/webm", "bitrate": 128000, "contentLength": "10", "url": "a"}
+        ]}});
+        assert_eq!(formats(&player).err().as_deref(), Some("no audio/mp4 stream"));
+    }
+
+    #[test]
+    fn a_stream_of_no_bytes_is_refused() {
+        assert!(stream(&json!({"contentLength": "0", "url": "u"})).is_none());
+    }
+
+    #[test]
+    fn a_stream_of_exactly_the_limit_is_kept() {
+        assert!(stream(&json!({"contentLength": MAX_STREAM.to_string(), "url": "u"})).is_some());
+    }
+
+    #[test]
+    fn a_stream_longer_than_the_limit_is_refused() {
+        assert!(stream(&json!({"contentLength": (MAX_STREAM + 1).to_string(), "url": "u"})).is_none());
+    }
+
+    #[test]
+    fn a_stream_without_an_address_is_refused() {
+        assert!(stream(&json!({"contentLength": "10"})).is_none());
+    }
+
+    #[test]
+    fn an_empty_length_has_no_seconds() {
+        assert_eq!(seconds(""), None);
+    }
+
+    #[test]
+    fn a_length_of_zero_is_zero_seconds() {
+        assert_eq!(seconds("0:00"), Some(0));
+    }
+
+    #[test]
+    fn an_answer_without_videos_gives_no_lines() {
+        assert_eq!(results(&json!({"contents": []})), "");
+    }
+
+    #[test]
+    fn a_search_keeps_five_videos_at_most() {
+        let renderer = |n: u32| json!({"videoRenderer": {"videoId": format!("{n:011}"), "title": {"runs": [{"text": "Any"}]}, "lengthText": {"simpleText": "1:00"}}});
+        let answer = json!({"items": (1..=6).map(renderer).collect::<Vec<_>>()});
+        assert_eq!(results(&answer).lines().count(), 5);
+    }
+
+    #[test]
+    fn an_empty_page_has_no_visitor() {
+        assert_eq!(visitor_of(""), None);
     }
 }

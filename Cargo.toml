@@ -15,7 +15,7 @@ path = "tests/main.rs"
 name = "app"
 
 [workspace]
-members = ["crates/abr", "crates/casing", "crates/disc", "crates/m3u", "crates/subtitles", "crates/xml"]
+members = ["crates/abr", "crates/casing", "crates/disc", "crates/m3u", "crates/subtitles", "crates/xml", "crates/youtube"]
 
 [workspace.package]
 version = "0.2.0"
@@ -29,6 +29,7 @@ larafin-disc = { path = "crates/disc" }
 larafin-m3u = { path = "crates/m3u" }
 larafin-subtitles = { path = "crates/subtitles" }
 larafin-xml = { path = "crates/xml" }
+larafin-youtube = { path = "crates/youtube" }
 laravel-rust = { version = "0.7.0", features = ["database-sqlite", "database-postgres", "search"] }
 laravel_core = { package = "laravel-rust-core", version = "0.7.0" }
 schemars = { version = "1.2", default-features = false, features = ["std", "derive", "preserve_order", "raw_value", "uuid1"] }

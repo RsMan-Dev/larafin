@@ -14,9 +14,10 @@ use laravel::validation::Valid;
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::extensions::{self, Caller, HostRequest, Manifest, calls, youtube};
+use crate::extensions::{self, Caller, HostRequest, Manifest, calls};
 use laravel::config::Section;
 use crate::config::server::Server;
+use crate::config::transcoding::Transcoding;
 use crate::models::User;
 use crate::policies::AdminPolicy;
 
@@ -229,14 +230,18 @@ pub struct Tracks {
 const RANGE_MAX: u64 = 4_000_000;
 
 fn youtube_allowed(id: &str, key: &str) -> laravel::Result<()> {
-    extensions::get(id).filter(|e| e.enabled && e.may("youtube")).filter(|_| youtube::valid(key)).map(drop).ok_or_else(|| laravel::abort(404))
+    extensions::get(id).filter(|e| e.enabled && e.may("youtube")).filter(|_| larafin_youtube::valid(key)).map(drop).ok_or_else(|| laravel::abort(404))
+}
+
+fn youtube_tools(transcoding: &Transcoding) -> larafin_youtube::Tools {
+    larafin_youtube::Tools::new(&transcoding.yt_dlp, &transcoding.transcode_dir)
 }
 
 /// `GET /extensions/{id}/youtube/{key}`: the type and size of the video and audio tracks of the YouTube video `key`, for an
 /// extension with the `youtube` permission; 404 when YouTube says it is gone, 503 when neither its API nor yt-dlp answered.
-pub async fn youtube(Authenticated(_me): Authenticated<User>, Params((id, key)): Params<(String, String)>) -> laravel::Result<Response> {
+pub async fn youtube(Authenticated(_me): Authenticated<User>, Params((id, key)): Params<(String, String)>, transcoding: Section<Transcoding>) -> laravel::Result<Response> {
     youtube_allowed(&id, &key)?;
-    match youtube::tracks(&key).await {
+    match larafin_youtube::tracks(&key, &youtube_tools(&transcoding)).await {
         Ok(t) => Ok(Json(Tracks { video: TrackInfo { mime: t.video.mime, size: t.video.size }, audio: TrackInfo { mime: t.audio.mime, size: t.audio.size } }).into_response()),
         Err(true) => Err(laravel::abort(404)),
         Err(false) => Ok(StatusCode::SERVICE_UNAVAILABLE.into_response()),
@@ -245,18 +250,19 @@ pub async fn youtube(Authenticated(_me): Authenticated<User>, Params((id, key)):
 
 /// `GET /extensions/{id}/youtube/{key}/{track}` with `Range: bytes=a-b`: those bytes of its `video` or `audio` track, relayed
 /// from googlevideo, `RANGE_MAX` at most.
-pub async fn youtube_track(Authenticated(_me): Authenticated<User>, Params((id, key, track)): Params<(String, String, String)>, request: Request) -> laravel::Result<Response> {
+pub async fn youtube_track(Authenticated(_me): Authenticated<User>, Params((id, key, track)): Params<(String, String, String)>, transcoding: Section<Transcoding>, request: Request) -> laravel::Result<Response> {
     youtube_allowed(&id, &key)?;
     let audio = match track.as_str() {
         "audio" => true,
         "video" => false,
         _ => return Err(laravel::abort(404)),
     };
-    let tracks = youtube::tracks(&key).await.map_err(|_| laravel::abort(404))?;
+    let tools = youtube_tools(&transcoding);
+    let tracks = larafin_youtube::tracks(&key, &tools).await.map_err(|_| laravel::abort(404))?;
     let size = if audio { tracks.audio.size } else { tracks.video.size };
     let mime = if audio { tracks.audio.mime } else { tracks.video.mime };
     let (start, end) = request.header("range").and_then(|r| byte_range(r, size)).ok_or_else(|| laravel::abort(416))?;
-    let bytes = youtube::relay(&key, audio, start, end).await.map_err(|error| {
+    let bytes = larafin_youtube::relay(&key, audio, start, end, &tools).await.map_err(|error| {
         tracing::warn!(%error, key, "YouTube range not relayed");
         laravel::abort(502)
     })?;
@@ -286,7 +292,7 @@ pub struct Remote {
     remote: Option<u8>,
 }
 
-pub async fn youtube_trailer(me: Authenticated<User>, Params((id, item)): Params<(String, String)>, laravel::http::Query(only): laravel::http::Query<Remote>, server: Section<Server>) -> laravel::Result<Response> {
+pub async fn youtube_trailer(me: Authenticated<User>, Params((id, item)): Params<(String, String)>, laravel::http::Query(only): laravel::http::Query<Remote>, server: Section<Server>, transcoding: Section<Transcoding>) -> laravel::Result<Response> {
     extensions::get(&id).filter(|e| e.enabled && e.may("youtube")).ok_or_else(|| laravel::abort(404))?;
     let found = crate::jellyfin::api::extras::visible(&me.0, &item).await?;
     let own = crate::models::Item::query()
@@ -298,27 +304,28 @@ pub async fn youtube_trailer(me: Authenticated<User>, Params((id, item)): Params
         return Ok(format!("local:{}", own.id.simple()).into_response());
     }
     let language = crate::jellyfin::api::metadata::language(&server).await?;
+    let tools = youtube_tools(&transcoding);
     let mut trailers = found.remote_trailers.as_deref().map_or(vec![], |t| t.to_vec());
     trailers.sort_by_key(|t| !t.language.as_deref().is_some_and(|l| language.starts_with(l)));
     for trailer in trailers {
         if let Some(key) = youtube_key(&trailer.url)
-            && youtube::alive(key).await
+            && larafin_youtube::alive(key, &tools).await
         {
             return Ok(key.to_owned().into_response());
         }
     }
-    youtube_search(me, Params((id, item)), server).await
+    youtube_search(me, Params((id, item)), server, transcoding).await
 }
 
 /// The video id of a YouTube watch, embed or short link.
 fn youtube_key(url: &str) -> Option<&str> {
     let rest = ["v=", "/embed/", "youtu.be/"].iter().find_map(|m| url.split_once(m).map(|(_, r)| r))?;
-    rest.get(..11).filter(|k| youtube::valid(k))
+    rest.get(..11).filter(|k| larafin_youtube::valid(k))
 }
 
 /// `GET /extensions/{id}/youtube/search/{item}`: a trailer YouTube's search finds for an item, as its key; 202 while it
 /// searches, 404 when nothing fits.
-pub async fn youtube_search(Authenticated(me): Authenticated<User>, Params((id, item)): Params<(String, String)>, server: Section<Server>) -> laravel::Result<Response> {
+pub async fn youtube_search(Authenticated(me): Authenticated<User>, Params((id, item)): Params<(String, String)>, server: Section<Server>, transcoding: Section<Transcoding>) -> laravel::Result<Response> {
     extensions::get(&id).filter(|e| e.enabled && e.may("youtube")).ok_or_else(|| laravel::abort(404))?;
     let item = crate::jellyfin::api::extras::visible(&me, &item).await?;
     let french = crate::jellyfin::api::metadata::language(&server).await?.starts_with("fr");
@@ -330,10 +337,10 @@ pub async fn youtube_search(Authenticated(me): Authenticated<User>, Params((id, 
     };
     let query = format!("{} {words}", item.year.map(|y| y.to_string()).unwrap_or_default());
     let titles = std::iter::once(item.name.clone()).chain(item.original_title.clone()).collect();
-    match youtube::search(&item.id.simple().to_string(), titles, query).await {
-        youtube::Found::Key(key) => Ok(key.into_response()),
-        youtube::Found::Coming => Ok(StatusCode::ACCEPTED.into_response()),
-        youtube::Found::Missing => Err(laravel::abort(404)),
+    match larafin_youtube::search(&item.id.simple().to_string(), titles, query, &youtube_tools(&transcoding)).await {
+        larafin_youtube::Found::Key(key) => Ok(key.into_response()),
+        larafin_youtube::Found::Coming => Ok(StatusCode::ACCEPTED.into_response()),
+        larafin_youtube::Found::Missing => Err(laravel::abort(404)),
     }
 }
 

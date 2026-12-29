@@ -140,4 +140,36 @@ mod tests {
         assert!(super::unpack(vec![], &dir, "yt-dlp_linux", "00").is_err());
         std::fs::remove_dir_all(&dir).unwrap();
     }
+
+    #[test]
+    fn a_listing_line_without_a_name_is_skipped() {
+        assert_eq!(super::sum_of("2222\n3333  yt-dlp_linux_aarch64.zip\n", "yt-dlp_linux_aarch64.zip").as_deref(), Some("3333"));
+    }
+
+    #[test]
+    fn an_empty_listing_has_no_sum() {
+        assert_eq!(super::sum_of("", "yt-dlp_linux.zip"), None);
+    }
+
+    #[test]
+    fn bytes_that_are_not_a_zip_are_refused_even_with_the_right_sum() {
+        let bytes = b"not an archive".to_vec();
+        let expected = hex::encode(Sha256::digest(&bytes));
+        let dir = std::env::temp_dir().join(format!("ytdlp-test-bad-{}", std::process::id()));
+        assert!(super::unpack(bytes, &dir, "yt-dlp_linux", &expected).is_err());
+        assert!(!dir.join("new").exists());
+    }
+
+    #[test]
+    fn an_archive_without_its_executable_is_refused() {
+        let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        writer.start_file("README", zip::write::SimpleFileOptions::default()).unwrap();
+        writer.write_all(b"text").unwrap();
+        let bytes = writer.finish().unwrap().into_inner();
+        let expected = hex::encode(Sha256::digest(&bytes));
+        let dir = std::env::temp_dir().join(format!("ytdlp-test-no-exe-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        assert!(super::unpack(bytes, &dir, "yt-dlp_linux", &expected).is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }

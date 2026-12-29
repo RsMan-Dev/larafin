@@ -3,17 +3,15 @@
 //! for this server only. YouTube's own API gives the tracks (a fraction of a second), the latest yt-dlp when it fails, the
 //! client's embed when both do.
 
-use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
 use std::process::Stdio;
-use std::sync::Mutex;
+use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
 use super::innertube::{self, Track};
-
-use crate::config::transcoding::Transcoding;
 
 const FOLDER: &str = "youtube";
 /// A video YouTube says is gone is tried again after a day: it may come back. Until then it is missing.
@@ -40,6 +38,36 @@ pub struct Tracks {
 
 static TRACKS: Mutex<Option<HashMap<String, (Instant, Tracks)>>> = Mutex::new(None);
 
+/// The searches under way: a card asked for twice starts one search.
+static RUNNING: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(Default::default);
+
+/// Frees its search's place when the search ends, even by a panic.
+struct Running(String);
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        RUNNING.lock().unwrap().remove(&self.0);
+    }
+}
+
+/// Where the program and the files of the trailers go: the transcode directory's `youtube` folder, and the yt-dlp the
+/// admin configured, `yt-dlp` for the release kept there.
+#[derive(Clone)]
+pub struct Tools {
+    yt_dlp: String,
+    transcode_dir: PathBuf,
+}
+
+impl Tools {
+    pub fn new(yt_dlp: &str, transcode_dir: &str) -> Self {
+        Self { yt_dlp: yt_dlp.to_owned(), transcode_dir: PathBuf::from(transcode_dir) }
+    }
+
+    fn dir(&self) -> PathBuf {
+        self.transcode_dir.join(FOLDER)
+    }
+}
+
 /// YouTube's own word that the video is no more: removed, private, unavailable, not a network or bot check failure.
 fn gone(error: &str) -> bool {
     ["video is unavailable", "Private video", "has been removed", "account associated with this video has been terminated"].iter().any(|s| error.contains(s))
@@ -52,10 +80,9 @@ fn limited(error: &str) -> bool {
 }
 
 /// yt-dlp's output for the arguments `args` sets, run in its turn and tried again three times when rate-limited; else its error.
-async fn yt_dlp(args: impl Fn(&mut tokio::process::Command)) -> Result<String, String> {
-    let config = laravel::config().section::<Transcoding>().clone();
+async fn yt_dlp(tools: &Tools, args: impl Fn(&mut tokio::process::Command)) -> Result<String, String> {
     let _turn = TURN.acquire().await.map_err(|e| e.to_string())?;
-    let binary = super::ytdlp::binary(&config.yt_dlp, &dir().join("yt-dlp")).await;
+    let binary = super::ytdlp::binary(&tools.yt_dlp, &tools.dir().join("yt-dlp")).await;
     let mut error = String::new();
     for wait in std::iter::once(Duration::ZERO).chain(BACKOFF) {
         tokio::time::sleep(wait).await;
@@ -77,8 +104,8 @@ async fn yt_dlp(args: impl Fn(&mut tokio::process::Command)) -> Result<String, S
 
 /// Whether YouTube still serves `key` to embed: its oEmbed answers 401, 403 or 404 for a video not embeddable, private or
 /// removed, and the key is then marked gone for a day. Unknown (network) counts as served.
-pub async fn alive(key: &str) -> bool {
-    let mark = dir().join(format!("{key}.gone"));
+pub async fn alive(key: &str, tools: &Tools) -> bool {
+    let mark = gone_mark(tools, key);
     if tokio::fs::metadata(&mark).await.and_then(|m| m.modified()).is_ok_and(|at| at.elapsed().is_ok_and(|age| age < RETRY)) {
         return false;
     }
@@ -87,7 +114,7 @@ pub async fn alive(key: &str) -> bool {
     if ![401, 403, 404].contains(&answer.status().as_u16()) {
         return true;
     }
-    drop(tokio::fs::create_dir_all(dir()).await);
+    drop(tokio::fs::create_dir_all(tools.dir()).await);
     drop(tokio::fs::write(mark, b"").await);
     false
 }
@@ -97,28 +124,24 @@ pub fn valid(key: &str) -> bool {
     key.len() == 11 && key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
-fn dir() -> PathBuf {
-    Path::new(&laravel::config().section::<Transcoding>().transcode_dir).join(FOLDER)
-}
-
-fn gone_mark(key: &str) -> PathBuf {
-    dir().join(format!("{key}.gone"))
+fn gone_mark(tools: &Tools, key: &str) -> PathBuf {
+    tools.dir().join(format!("{key}.gone"))
 }
 
 /// The tracks of `key`: those found within the hour, else YouTube's API's, else yt-dlp's. `Err(true)` when YouTube says
 /// the video is gone (marked for a day), `Err(false)` when neither could get them.
-pub async fn tracks(key: &str) -> Result<Tracks, bool> {
+pub async fn tracks(key: &str, tools: &Tools) -> Result<Tracks, bool> {
     if let Some(found) = kept(key) {
         return Ok(found);
     }
-    if tokio::fs::metadata(gone_mark(key)).await.and_then(|m| m.modified()).is_ok_and(|at| at.elapsed().is_ok_and(|age| age < RETRY)) {
+    if tokio::fs::metadata(gone_mark(tools, key)).await.and_then(|m| m.modified()).is_ok_and(|at| at.elapsed().is_ok_and(|age| age < RETRY)) {
         return Err(true);
     }
     let found = match innertube::tracks(key, false).await {
         Ok((video, audio)) => Ok(Tracks { video, audio }),
         Err(error) => {
             tracing::info!(%error, key, "YouTube's API gave no tracks, yt-dlp");
-            yt_dlp_tracks(key).await
+            yt_dlp_tracks(tools, key).await
         }
     };
     match found {
@@ -128,8 +151,8 @@ pub async fn tracks(key: &str) -> Result<Tracks, bool> {
             if !gone(&error) {
                 return Err(false);
             }
-            drop(tokio::fs::create_dir_all(dir()).await);
-            drop(tokio::fs::write(gone_mark(key), b"").await);
+            drop(tokio::fs::create_dir_all(tools.dir()).await);
+            drop(tokio::fs::write(gone_mark(tools, key), b"").await);
             Err(true)
         }
     }
@@ -149,9 +172,9 @@ fn keep(key: &str, tracks: Tracks) -> Tracks {
 }
 
 /// Bytes `start..=end` of a track of `key`, its audio or its video. googlevideo's passing 403 gets a new visitor's tracks once.
-pub async fn relay(key: &str, audio: bool, start: u64, end: u64) -> Result<laravel::axum::body::Bytes, String> {
+pub async fn relay(key: &str, audio: bool, start: u64, end: u64, tools: &Tools) -> Result<laravel::axum::body::Bytes, String> {
     let pick = |tracks: &Tracks| if audio { tracks.audio.clone() } else { tracks.video.clone() };
-    let tracks = tracks(key).await.map_err(|_| format!("no tracks for {key}"))?;
+    let tracks = tracks(key, tools).await.map_err(|_| format!("no tracks for {key}"))?;
     match innertube::range(&pick(&tracks), start, end).await {
         Err(error) if error.contains("403 Forbidden") => {
             tracing::info!(%error, key, "googlevideo refused a range, new tracks");
@@ -163,8 +186,8 @@ pub async fn relay(key: &str, audio: bool, start: u64, end: u64) -> Result<larav
 }
 
 /// The tracks yt-dlp picks with `FORMAT`, with the addresses and user agent it would download them with.
-async fn yt_dlp_tracks(key: &str) -> Result<Tracks, String> {
-    let out = yt_dlp(|command| {
+async fn yt_dlp_tracks(tools: &Tools, key: &str) -> Result<Tracks, String> {
+    let out = yt_dlp(tools, |command| {
         command.args(["--no-config", "--no-playlist", "--no-warnings", "-J", "-f", FORMAT]).arg(format!("https://www.youtube.com/watch?v={key}"));
     })
     .await?;
@@ -188,8 +211,8 @@ pub enum Found {
 
 /// A trailer YouTube's search finds for an item TMDB has none for: searched once in the background, kept, and tried again
 /// after a day when nothing fitted. `titles` are the item's names, `query` what follows the first in the search.
-pub async fn search(item: &str, titles: Vec<String>, query: String) -> Found {
-    let dir = dir().join("search");
+pub async fn search(item: &str, titles: Vec<String>, query: String, tools: &Tools) -> Found {
+    let dir = tools.dir().join("search");
     let file = dir.join(item);
     if let Ok(meta) = tokio::fs::metadata(&file).await {
         let key = tokio::fs::read_to_string(&file).await.unwrap_or_default();
@@ -205,10 +228,11 @@ pub async fn search(item: &str, titles: Vec<String>, query: String) -> Found {
         return Found::Missing;
     }
     let running = format!("youtube-search:{item}");
-    if super::RUNNING.lock().unwrap().insert(running.clone()) {
+    if RUNNING.lock().unwrap().insert(running.clone()) {
+        let tools = tools.clone();
         laravel::task::spawn(async move {
-            let _running = super::Running(running);
-            let found = find(&titles, &query).await;
+            let _running = Running(running);
+            let found = find(&tools, &titles, &query).await;
             drop(tokio::fs::create_dir_all(&dir).await);
             match found {
                 Ok(key) => drop(tokio::fs::write(&file, key.unwrap_or_default()).await),
@@ -222,7 +246,7 @@ pub async fn search(item: &str, titles: Vec<String>, query: String) -> Found {
     Found::Coming
 }
 
-async fn find(titles: &[String], query: &str) -> Result<Option<String>, String> {
+async fn find(tools: &Tools, titles: &[String], query: &str) -> Result<Option<String>, String> {
     // Plain words: a leading `-` would exclude the word from the search.
     let search = format!("{} {query}", plain(titles.first().map_or("", String::as_str)));
     match super::innertube::search(&search).await {
@@ -230,7 +254,7 @@ async fn find(titles: &[String], query: &str) -> Result<Option<String>, String> 
         Err(error) => tracing::info!(%error, "YouTube's search API failed, yt-dlp"),
     }
     let search = format!("ytsearch5:{search}");
-    let results = yt_dlp(|command| {
+    let results = yt_dlp(tools, |command| {
         command.args(["--no-config", "--no-warnings", "--flat-playlist", "--print", "%(id)s\t%(duration)s\t%(title)s"]).arg(&search);
     })
     .await?;
@@ -288,5 +312,65 @@ mod tests {
         assert_eq!(super::pick(results, &["Sacrée galère".into()]).as_deref(), Some("bbbbbbbbbbb"));
         assert_eq!(super::pick("aaaaaaaaaaa\t2117\tHot Ones trailer\n", &["Hot Ones".into()]), None);
         assert_eq!(super::plain("TSUKIMICHI -Moonlit Fantasy-"), "tsukimichi moonlit fantasy");
+    }
+
+    #[test]
+    fn a_key_of_eleven_dashes_and_underscores_is_valid() {
+        assert!(super::valid("-_-_-_-_-_-"));
+    }
+
+    #[test]
+    fn an_empty_key_is_not_a_video() {
+        assert!(!super::valid(""));
+    }
+
+    #[test]
+    fn a_key_of_twelve_characters_is_not_a_video() {
+        assert!(!super::valid("nt072CQk-FUx"));
+    }
+
+    #[test]
+    fn a_key_with_a_space_is_not_a_video() {
+        assert!(!super::valid("nt072CQk FU"));
+    }
+
+    #[test]
+    fn a_removed_video_message_makes_the_video_gone() {
+        assert!(super::gone("ERROR: This video has been removed by the uploader"));
+    }
+
+    #[test]
+    fn a_rate_limit_is_limited() {
+        assert!(super::limited("ERROR: [youtube] abc: HTTP Error 429: Too Many Requests"));
+    }
+
+    #[test]
+    fn a_rate_limit_is_not_taken_for_a_removed_video() {
+        assert!(!super::gone("ERROR: [youtube] abc: HTTP Error 429: Too Many Requests"));
+    }
+
+    #[test]
+    fn an_empty_title_has_no_words() {
+        assert_eq!(super::plain(""), "");
+    }
+
+    #[test]
+    fn no_search_result_picks_no_key() {
+        assert_eq!(super::pick("", &["Any".into()]), None);
+    }
+
+    #[test]
+    fn a_result_shorter_than_fifteen_seconds_is_left() {
+        assert_eq!(super::pick("aaaaaaaaaaa\t14.9\tTrailer of Any\n", &["Any".into()]), None);
+    }
+
+    #[test]
+    fn a_result_longer_than_five_minutes_is_left() {
+        assert_eq!(super::pick("aaaaaaaaaaa\t300.5\tTrailer of Any\n", &["Any".into()]), None);
+    }
+
+    #[test]
+    fn a_result_with_an_invalid_key_is_left() {
+        assert_eq!(super::pick("short\t60\tTrailer of Any\n", &["Any".into()]), None);
     }
 }
