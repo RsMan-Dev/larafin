@@ -14,7 +14,7 @@ use crate::jellyfin::api::items::find_visible;
 use crate::jellyfin::api::remote;
 use crate::jellyfin::api::listing;
 use crate::jellyfin::resources::{self, UserDataResource, key_parent, parse_id};
-use crate::jellyfin::socket;
+use larafin_sockets::Sockets;
 use crate::models::{Channel, ChannelRating, Genre, Item, NameFavorite, Person, SeriesProgress, User, UserItem};
 use crate::policies::AdminPolicy;
 
@@ -71,18 +71,20 @@ struct UserDataChanged {
 }
 
 /// Answers a change, and tells the user's other open clients about it.
-fn announce(user: &User, data: UserDataResource) -> Json<UserDataResource> {
+fn announce(sockets: &Sockets, user: &User, data: UserDataResource) -> Json<UserDataResource> {
     let list = vec![data.clone()];
-    socket::send_to_user(user.id, "UserDataChanged", UserDataChanged { user_id: user.id.simple().to_string(), user_data_list: list });
+    sockets.send_to_user(user.id, "UserDataChanged", UserDataChanged { user_id: user.id.simple().to_string(), user_data_list: list });
     Json(data)
 }
 
 async fn changed(user: &User, row: &UserItem, item: &Item) -> laravel::Result<Json<UserDataResource>> {
-    Ok(announce(user, UserDataResource::new(Some(row), item, key_parent(item).await?.as_ref())))
+    let sockets = laravel::resolve::<Sockets>().await?;
+    Ok(announce(&sockets, user, UserDataResource::new(Some(row), item, key_parent(item).await?.as_ref())))
 }
 
 /// Marks or unmarks a person, genre or studio: their favorite is a `name_favorites` row, not one of `user_item`.
 async fn set_name_favorite(user: &User, id: &str, on: bool) -> laravel::Result<Json<UserDataResource>> {
+    let sockets = laravel::resolve::<Sockets>().await?;
     let (kind, name) = named(id).await?.or_abort(404)?;
     let name_id = parse_id(id).or_abort(404)?.simple().to_string();
     if on {
@@ -92,11 +94,12 @@ async fn set_name_favorite(user: &User, id: &str, on: bool) -> laravel::Result<J
         db::table("name_favorites").filter(col("user_id").eq(user.id) & col("name_id").eq(name_id.clone())).delete().await?;
     }
     calls::dispatch(EventKind::UserDataSaved, Some(user.id), parse_id(id), "UpdateUserData");
-    Ok(announce(user, name_user_data(kind, &name, &name_id, on)))
+    Ok(announce(&sockets, user, name_user_data(kind, &name, &name_id, on)))
 }
 
 /// Likes, dislikes or clears (`None`) a channel: its rating is a `channel_ratings` row, not one of `user_item`.
 async fn set_channel_rating(user: &User, id: &str, likes: Option<bool>) -> laravel::Result<Json<UserDataResource>> {
+    let sockets = laravel::resolve::<Sockets>().await?;
     let channel = Channel::find(parse_id(id).or_abort(404)?).await?.or_abort(404)?;
     let channel_id = channel.id.simple().to_string();
     db::table("channel_ratings").filter(col("user_id").eq(user.id) & col("channel_id").eq(channel_id.clone())).delete().await?;
@@ -105,7 +108,7 @@ async fn set_channel_rating(user: &User, id: &str, likes: Option<bool>) -> larav
     }
     calls::dispatch(EventKind::UserDataSaved, Some(user.id), Some(channel.id), "UpdateUserRating");
     let is_favorite = NameFavorite::query().filter(NameFavorite::user_id.eq(user.id) & NameFavorite::name_id.eq(channel_id.clone())).exists().await?;
-    Ok(announce(user, UserDataResource { likes, is_favorite, ..UserDataResource::untouched(channel_id, channel.id) }))
+    Ok(announce(&sockets, user, UserDataResource { likes, is_favorite, ..UserDataResource::untouched(channel_id, channel.id) }))
 }
 
 async fn set_favorite(user: &User, id: &str, on: bool) -> laravel::Result<Json<UserDataResource>> {

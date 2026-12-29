@@ -2500,6 +2500,7 @@ dependencies = [
  "larafin-openapi",
  "larafin-search-index",
  "larafin-settings",
+ "larafin-sockets",
  "larafin-stream-decision",
  "larafin-subtitles",
  "larafin-syncplay",
@@ -2672,6 +2673,18 @@ name = "larafin-settings"
 version = "0.2.0"
 dependencies = [
  "laravel-rust",
+]
+
+[[package]]
+name = "larafin-sockets"
+version = "0.2.0"
+dependencies = [
+ "larafin-syncplay",
+ "laravel-rust",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]

@@ -17,7 +17,7 @@ use crate::jellyfin::item_attributes::ItemView;
 use crate::jellyfin::shape::Shape;
 use crate::jellyfin::{auth, defaults};
 use crate::jellyfin::resources::{self, csv_ids, parse_id};
-use crate::jellyfin::socket;
+use larafin_sockets::Sockets;
 use crate::models::{Device, Item, User};
 use crate::policies::AdminPolicy;
 
@@ -81,8 +81,9 @@ fn known(list: &[&str], name: &str) -> laravel::Result<()> {
 }
 
 async fn command(me: &User, session: &str, kind: &str, args: impl Serialize) -> laravel::Result<NoContent> {
+    let sockets = laravel::resolve::<Sockets>().await?;
     let session = target(me, session).await?;
-    socket::send(session, kind, Sent { args, controlling_user_id: me.id.simple().to_string() });
+    sockets.send(session, kind, Sent { args, controlling_user_id: me.id.simple().to_string() });
     Ok(NoContent)
 }
 
@@ -92,9 +93,10 @@ fn ids(list: &str) -> Vec<String> {
 
 /// Has the session play `item` again from `position_ticks`, on the server's own initiative (`network::Verdict::restart`):
 /// the player asks PlaybackInfo again and gets the stream at its cap. Native clients keep no track choice through it.
-pub fn restart(session: i64, user: Uuid, item: String, position_ticks: Option<i64>, media_source_id: Option<String>, audio_stream_index: Option<i32>, subtitle_stream_index: Option<i32>) -> bool {
+pub async fn restart(session: i64, user: Uuid, item: String, position_ticks: Option<i64>, media_source_id: Option<String>, audio_stream_index: Option<i32>, subtitle_stream_index: Option<i32>) -> laravel::Result<bool> {
+    let sockets = laravel::resolve::<Sockets>().await?;
     let args = Play { play_command: "PlayNow".to_owned(), item_ids: vec![item], start_position_ticks: position_ticks, media_source_id, audio_stream_index, subtitle_stream_index, start_index: None };
-    socket::send(session, "Play", Sent { args, controlling_user_id: user.simple().to_string() })
+    Ok(sockets.send(session, "Play", Sent { args, controlling_user_id: user.simple().to_string() }))
 }
 
 #[laravel::query]
@@ -220,9 +222,10 @@ pub struct Playing {
 
 /// Jellyfin's `InactiveSessionThreshold`: a session paused longer than that many minutes is told to stop.
 pub async fn stop_inactive() -> laravel::Result<()> {
+    let sockets = laravel::resolve::<Sockets>().await?;
     let system = super::dashboard::section("system", laravel::config().section::<Server>()).await?;
     let minutes = system["InactiveSessionThreshold"].as_i64().unwrap_or(0);
-    let open = socket::sessions();
+    let open = sockets.sessions();
     if minutes <= 0 || open.is_empty() {
         return Ok(());
     }
@@ -232,7 +235,7 @@ pub async fn stop_inactive() -> laravel::Result<()> {
     for ((session, user), playing) in open.into_iter().zip(playing) {
         if let Some(p) = playing.filter(|p| p.paused_at.is_some_and(|at| now - at > minutes * 60)) {
             let args = Playstate { command: "Stop".into(), seek_position_ticks: p.state.position_ticks };
-            socket::send(session, "Playstate", Sent { args, controlling_user_id: user.simple().to_string() });
+            sockets.send(session, "Playstate", Sent { args, controlling_user_id: user.simple().to_string() });
         }
     }
     Ok(())

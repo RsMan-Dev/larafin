@@ -15,8 +15,9 @@ use laravel::storage::{self, Disk};
 use laravel::stream::TryStreamExt;
 use serde::Serialize;
 
-use crate::jellyfin::{media, socket};
+use crate::jellyfin::media;
 use crate::models::User;
+use larafin_sockets::Sockets;
 use crate::policies::AdminPolicy;
 
 /// Set by `POST /System/Restart`: `main` starts the binary again once the server has stopped.
@@ -89,18 +90,18 @@ pub async fn show(Authenticated(me): Authenticated<User>, Query(q): Query<Name>)
 }
 
 /// `POST /System/Restart`
-pub async fn restart(Authenticated(me): Authenticated<User>) -> laravel::Result<NoContent> {
+pub async fn restart(Authenticated(me): Authenticated<User>, sockets: Inject<Sockets>) -> laravel::Result<NoContent> {
     me.authorize(AdminPolicy::manage, ()).await?;
-    socket::send_all("ServerRestarting", ());
+    sockets.send_all("ServerRestarting", ());
     RESTART.store(true, Ordering::SeqCst);
     stop()?;
     Ok(NoContent)
 }
 
 /// `POST /System/Shutdown`
-pub async fn shutdown(Authenticated(me): Authenticated<User>) -> laravel::Result<NoContent> {
+pub async fn shutdown(Authenticated(me): Authenticated<User>, sockets: Inject<Sockets>) -> laravel::Result<NoContent> {
     me.authorize(AdminPolicy::manage, ()).await?;
-    socket::send_all("ServerShuttingDown", ());
+    sockets.send_all("ServerShuttingDown", ());
     stop()?;
     Ok(NoContent)
 }

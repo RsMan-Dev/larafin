@@ -658,13 +658,13 @@ pub async fn progress(Authenticated(user): Authenticated<User>, input: ValidRequ
             if let Some(session) = &report.play_session_id {
                 network::end(session);
             }
-            let sent = remote::restart(device.id, user.id, item.id.simple().to_string(), report.position_ticks, report.media_source_id.clone(), report.audio_stream_index, report.subtitle_stream_index);
+            let sent = remote::restart(device.id, user.id, item.id.simple().to_string(), report.position_ticks, report.media_source_id.clone(), report.audio_stream_index, report.subtitle_stream_index).await?;
             tracing::warn!(device = %device.device_id, sent, "stream restarted at its cap");
         } else if network::back_to_direct(&device.device_id) {
             if let Some(session) = &report.play_session_id {
                 network::end(session);
             }
-            let sent = remote::restart(device.id, user.id, item.id.simple().to_string(), report.position_ticks, report.media_source_id.clone(), report.audio_stream_index, report.subtitle_stream_index);
+            let sent = remote::restart(device.id, user.id, item.id.simple().to_string(), report.position_ticks, report.media_source_id.clone(), report.audio_stream_index, report.subtitle_stream_index).await?;
             tracing::warn!(device = %device.device_id, sent, "stream restarted as stored");
         }
     }

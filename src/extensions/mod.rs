@@ -11,6 +11,7 @@ use std::sync::{Arc, LazyLock, Mutex, RwLock};
 use std::time::{Duration, UNIX_EPOCH};
 
 use laravel::config::app::App;
+use larafin_sockets::Sockets;
 use notify::{Event, RecursiveMode, Watcher};
 use serde::{Deserialize, Serialize};
 
@@ -235,6 +236,7 @@ pub async fn start() -> laravel::Result<()> {
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<PathBuf>();
     let root = dir();
     tokio::fs::create_dir_all(&root).await?;
+    let sockets = laravel::resolve::<Sockets>().await?;
     let mut watcher = notify::recommended_watcher(move |event: notify::Result<Event>| {
         // Loading an extension opens its files: reacting to those reads would reload it forever.
         if let Ok(event) = event && !event.kind.is_access() {
@@ -261,7 +263,7 @@ pub async fn start() -> laravel::Result<()> {
                 }
             }
             match clients(None).await {
-                Ok(clients) => crate::jellyfin::socket::send_web(None, "ExtensionsChanged", clients),
+                Ok(clients) => sockets.send_web(None, "ExtensionsChanged", clients),
                 Err(error) => tracing::error!(%error, "extensions not sent"),
             }
         }
@@ -524,9 +526,10 @@ pub async fn schedule() -> laravel::Result<()> {
 }
 
 pub async fn set_enabled(id: &str, enabled: bool) -> laravel::Result<()> {
+    let sockets = laravel::resolve::<Sockets>().await?;
     put(id, ENABLED, if enabled { b"1".to_vec() } else { b"0".to_vec() }).await?;
     reload(id).await?;
-    crate::jellyfin::socket::send_web(None, "ExtensionsChanged", clients(None).await?);
+    sockets.send_web(None, "ExtensionsChanged", clients(None).await?);
     Ok(())
 }
 

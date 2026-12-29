@@ -14,6 +14,7 @@ use laravel::model::create;
 use laravel::http::client;
 use laravel::prelude::*;
 use laravel::str::Uuid;
+use larafin_sockets::Sockets;
 use wasmtime::component::{Component, ComponentExportIndex, ComponentNamedList, HasSelf, Instance, Lift, Linker, Lower, ResourceTable};
 use wasmtime::{Config, Engine, InstanceAllocationStrategy, PoolingAllocationConfig, Store, StoreLimits, StoreLimitsBuilder};
 use wasmtime_wasi::{WasiCtx, WasiCtxView, WasiView};
@@ -794,7 +795,14 @@ impl larafin::extension::host::Host for State {
 
     async fn notify(&mut self, user: Option<String>, data: String) {
         let message = Message { extension: &self.id, data };
-        crate::jellyfin::socket::send_web(user.and_then(|u| Uuid::parse_str(&u).ok()), "ExtensionMessage", message);
+        let sockets = match laravel::resolve::<Sockets>().await {
+            Ok(sockets) => sockets,
+            Err(error) => {
+                tracing::error!(%error, extension = &*self.id, "message not sent");
+                return;
+            }
+        };
+        sockets.send_web(user.and_then(|u| Uuid::parse_str(&u).ok()), "ExtensionMessage", message);
     }
 
     async fn send_mail(&mut self, mail: Mail) -> Result<(), String> {

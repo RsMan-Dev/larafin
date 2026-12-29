@@ -1,10 +1,11 @@
 //! The sessions hear of a timer booked or cancelled: RecordingNotifier.cs.
 
+use laravel::container::Inject;
 use laravel::event::{Event, listener};
 use laravel::str::Uuid;
+use larafin_sockets::Sockets;
 use serde::Serialize;
 
-use crate::jellyfin::socket::send_to_user;
 use crate::models::{TimerChanged, User, policy};
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -17,14 +18,14 @@ struct TimerEvent {
 
 /// Runs inside the dispatch, as the timer's write does, so a failed read stops the write as before.
 #[listener(at_dispatch)]
-pub async fn notify_timer_sessions(event: Event<TimerChanged>) -> laravel::Result<()> {
-    notify(&event.kind, event.id, event.program_id).await
+pub async fn notify_timer_sessions(event: Event<TimerChanged>, sockets: Inject<Sockets>) -> laravel::Result<()> {
+    notify(&sockets, &event.kind, event.id, event.program_id).await
 }
 
-async fn notify(kind: &str, id: Uuid, program_id: Option<Uuid>) -> laravel::Result<()> {
+async fn notify(sockets: &Sockets, kind: &str, id: Uuid, program_id: Option<Uuid>) -> laravel::Result<()> {
     let program_id = program_id.map(|p| p.simple().to_string());
     for user in User::query().get().await?.iter().filter(|u| policy(u).enable_live_tv_access) {
-        send_to_user(user.id, kind, TimerEvent { id: id.simple().to_string(), program_id: program_id.clone() });
+        sockets.send_to_user(user.id, kind, TimerEvent { id: id.simple().to_string(), program_id: program_id.clone() });
     }
     Ok(())
 }

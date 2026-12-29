@@ -23,7 +23,7 @@ use crate::jellyfin::scoped::{Scope, Scoped};
 use larafin_settings::{Server, server_id};
 use crate::jellyfin::{auth, resources};
 use crate::jellyfin::item_attributes::{ItemResource, ItemView};
-use crate::jellyfin::socket;
+use larafin_sockets::Sockets;
 use crate::jellyfin::api::remote::SessionUser;
 use crate::jellyfin::api::listing::Page;
 use crate::models::{Activity, Device, Library, User};
@@ -394,6 +394,7 @@ pub async fn session_list(me: &User, active_within_seconds: Option<i64>) -> lara
 
 /// Every session active since the server started (or within the given seconds), whoever the user is.
 async fn all_sessions(me: &User, active_within_seconds: Option<i64>) -> laravel::Result<(ItemView, Vec<Session>)> {
+    let sockets = laravel::resolve::<Sockets>().await?;
     let now = laravel::now().timestamp().as_second();
     let users = user_names().await?;
     let since = laravel::time::Timestamp::from_second(active_within_seconds.map_or(*BOOTED, |s| (now - s).max(*BOOTED)))?;
@@ -412,8 +413,8 @@ async fn all_sessions(me: &User, active_within_seconds: Option<i64>) -> laravel:
         id: d.id.to_string(), user_id: d.user_id.simple().to_string(), user_name: user, client: d.app_name, device_name: d.device_name,
         device_id: d.device_id, application_version: d.app_version, last_activity_date: date(d.last_activity_at), last_playback_check_in, server_id: server_id().to_owned(),
         // As Jellyfin: controllable when the client says so and its socket can carry the commands.
-        is_active: true, supports_media_control: capabilities.supports_media_control && socket::connected(d.id),
-        supports_remote_control: capabilities.supports_media_control && socket::connected(d.id), has_custom_device_name: false,
+        is_active: true, supports_media_control: capabilities.supports_media_control && sockets.connected(d.id),
+        supports_remote_control: capabilities.supports_media_control && sockets.connected(d.id), has_custom_device_name: false,
         play_state, now_playing_item: now_playing_item.map(ItemResource),
         playable_media_types: capabilities.playable_media_types.clone(), supported_commands: capabilities.supported_commands.clone(),
         capabilities, now_viewing_item: now_viewing_item.map(ItemResource), additional_users, now_playing_queue, playlist_item_id,

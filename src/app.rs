@@ -2,6 +2,7 @@ use laravel::foundation::ApplicationBuilder;
 use laravel::prelude::*;
 use laravel::{Application, inertia, model};
 // The linker drops a crate's service registrations unless the application refers to the crate.
+use larafin_sockets as _;
 use larafin_syncplay as _;
 use tower_http::compression::predicate::{Predicate, SizeAbove};
 use tower_http::compression::CompressionLayer;
@@ -22,6 +23,7 @@ pub fn configure() -> ApplicationBuilder {
         })
         .with_services(|app| {
             // The framework looks for `#[singleton]` in this library alone: a crate that registers a service is named here.
+            app.discover("larafin_sockets");
             app.discover("larafin_syncplay");
             app.search().extend("embedded", crate::search::engine);
             app.mail().extend("smtp", async |_, _| crate::mail::smtp::SmtpTransport::new(laravel::config().section::<crate::mail::smtp::Smtp>().clone()));

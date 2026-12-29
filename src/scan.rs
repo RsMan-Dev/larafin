@@ -12,9 +12,9 @@ use serde::Serialize;
 use serde_json::Value;
 
 use larafin_settings::Transcoding;
+use larafin_sockets::Sockets;
 use crate::jellyfin::api::edit::sync_genres;
 use crate::jellyfin::name_id::name_id;
-use crate::jellyfin::socket;
 use crate::jellyfin::strings;
 use crate::models::{Image, Item, ItemPerson, LazyJson, Library, LibraryNotice, Media, Person, SeriesProgress, Trailer, media_file};
 
@@ -71,7 +71,7 @@ struct LibraryScanned<'a> {
 }
 
 /// Sends the changes to every open session; the web client reads only the first 12 added items.
-fn announce(library: Uuid, counts: &Counts) {
+fn announce(sockets: &Sockets, library: Uuid, counts: &Counts) {
     let ids = |list: &[Uuid]| list.iter().map(|id| id.simple().to_string()).collect::<Vec<_>>();
     let change = LibraryChanged {
         items_added: ids(&counts.added_ids[..counts.added_ids.len().min(12)]),
@@ -85,7 +85,7 @@ fn announce(library: Uuid, counts: &Counts) {
     if change.items_added.is_empty() && change.items_updated.is_empty() && change.items_removed.is_empty() {
         return;
     }
-    socket::send_all("LibraryChanged", change);
+    sockets.send_all("LibraryChanged", change);
 }
 
 /// Adds the video files of a library that have no item yet, then removes the items whose files are gone.
@@ -114,9 +114,10 @@ async fn vacuum_items() -> laravel::Result<()> {
 
 /// Tells the open sessions and the extensions what the scans changed, then forgets it; ticks on the server only.
 pub async fn relay() -> laravel::Result<()> {
+    let sockets = laravel::resolve::<Sockets>().await?;
     for notice in LibraryNotice::query().order_by(LibraryNotice::id).get().await? {
         let counts = Counts { added_ids: notice.added.0.clone(), updated_ids: notice.updated.0.clone(), removed_ids: notice.removed.0.clone(), ..Default::default() };
-        announce(notice.library_id, &counts);
+        announce(&sockets, notice.library_id, &counts);
         // The worker that scanned forgot its own memory cache, not the server's.
         crate::jellyfin::api::items::forget_library_children().await?;
         let changed = LibraryScanned { library: notice.library_id, added: &counts.added_ids, updated: &counts.updated_ids, removed: &counts.removed_ids };
@@ -353,6 +354,7 @@ pub async fn refresh_stack(ffprobe: &str, id: Uuid, files: &[&str]) -> laravel::
 /// Adds a recording being written as an item of its recordings library: with `series_root` (the folder holding its
 /// series folder) an episode under its series and season, else a movie named after its folder.
 pub async fn add_recording(library: &Library, ffprobe: &str, file: &str, series_root: Option<&str>, nfos: &[String]) -> laravel::Result<Uuid> {
+    let sockets = laravel::resolve::<Sockets>().await?;
     let mut items = Item::query().with(Item::media).filter(Item::library_id.eq(library.id)).get().await?;
     let mut shaped = library.clone();
     shaped.kind = if series_root.is_some() { "tvshows" } else { "movies" }.to_owned();
@@ -361,7 +363,7 @@ pub async fn add_recording(library: &Library, ffprobe: &str, file: &str, series_
     if series_root.is_some() {
         crate::jellyfin::episode_order::rebuild(Item::id.eq(id)).await?;
     }
-    announce(library.id, &Counts { added_ids: vec![id], ..Default::default() });
+    announce(&sockets, library.id, &Counts { added_ids: vec![id], ..Default::default() });
     Ok(id)
 }
 

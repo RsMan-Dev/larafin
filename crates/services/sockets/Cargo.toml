@@ -1,0 +1,15 @@
+[package]
+name = "larafin-sockets"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+# The open WebSocket sessions: the registry that sends a message to a session, a user's devices, everyone or the web clients.
+[dependencies]
+laravel-rust = { version = "0.7.0", features = ["database-sqlite", "database-postgres", "search"] }
+larafin-syncplay = { path = "../syncplay" }
+schemars = { version = "1.2", default-features = false, features = ["std", "derive", "preserve_order", "raw_value", "uuid1"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value"] }
+tokio = { version = "1", features = ["sync"] }

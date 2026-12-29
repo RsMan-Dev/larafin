@@ -40,6 +40,7 @@ larafin-nfo = { path = "crates/formats/nfo" }
 larafin-openapi = { path = "crates/core/openapi" }
 larafin-search-index = { path = "crates/library/search-index" }
 larafin-settings = { path = "crates/core/settings" }
+larafin-sockets = { path = "crates/services/sockets" }
 larafin-stream-decision = { path = "crates/services/stream-decision" }
 larafin-subtitles = { path = "crates/formats/subtitles" }
 larafin-syncplay = { path = "crates/services/syncplay" }
