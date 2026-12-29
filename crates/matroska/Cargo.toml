@@ -1,0 +1,8 @@
+[package]
+name = "larafin-matroska"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+# The Cues of a Matroska file, read without its packets: no dependency, no framework and no program, so that it builds and tests in seconds.

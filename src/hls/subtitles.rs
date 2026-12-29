@@ -8,7 +8,6 @@ use laravel::process::Process;
 use laravel::storage::{self, Disk};
 use laravel::str::Uuid;
 
-use super::cues;
 
 /// ffmpeg's muxer for a subtitle format of the URL; as Jellyfin, "subrip" is "srt".
 pub(super) fn muxer_of(format: &str) -> Option<&str> {
@@ -163,7 +162,7 @@ pub(super) async fn drawn(ffmpeg: &str, file: &Path, item: Uuid, index: u32) -> 
     let _gone = Gone(dir.clone());
     let (excerpt, out) = (dir.join("excerpt.mkv"), dir.join("track.mkv"));
     let (source, to) = (file.to_path_buf(), excerpt.clone());
-    let picked = laravel::task::spawn_blocking(move || cues::excerpt(&source, &[index], &to, Some(index), true)).await?;
+    let picked = laravel::task::spawn_blocking(move || larafin_matroska::excerpt(&source, &[index], &to, Some(index), true)).await?;
     // A track without a line makes a Matroska file nothing opens.
     if picked.is_some_and(|picked| picked.blocks > 0) {
         let track = format!("0:{index}");
@@ -236,7 +235,7 @@ async fn fill(
     let _gone = Gone(dir.clone());
     let excerpt = dir.join("excerpt.mkv");
     let (source, out, list) = (file.to_path_buf(), excerpt.clone(), wanted.to_vec());
-    let picked = laravel::task::spawn_blocking(move || cues::excerpt(&source, &list, &out, required, false)).await?;
+    let picked = laravel::task::spawn_blocking(move || larafin_matroska::excerpt(&source, &list, &out, required, false)).await?;
     match picked {
         Some(picked) => {
             // The excerpt keeps every stream index of the file, so the streams map as they are.

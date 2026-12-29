@@ -878,7 +878,7 @@ async fn span(ffprobe: &str, file: &Path) -> laravel::Result<(f64, f64, f64)> {
 async fn index(file: &Path) -> laravel::Result<Option<Vec<f64>>> {
     let key = format!("hls:keys:{}:{}", file.display(), stamp(file).await);
     let file = file.to_owned();
-    let read = || async move { Ok(laravel::task::spawn_blocking(move || cues::keyframes(&file)).await?) };
+    let read = || async move { Ok(laravel::task::spawn_blocking(move || larafin_matroska::keyframes(&file)).await?) };
     cache::store("memory")?.remember(&key, 1.days(), read).await
 }
 
