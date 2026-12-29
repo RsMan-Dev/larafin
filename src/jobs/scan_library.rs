@@ -5,7 +5,7 @@ use laravel::queue::{Attempt, IntoMiddleware, Next, Queueable, job, middleware};
 use laravel::str::Uuid;
 use laravel::time::{Timestamp, ToSpan};
 
-use crate::config::transcoding::Transcoding;
+use larafin_settings::Transcoding;
 use crate::jobs::{ExtractChapterImages, ExtractPrimary, GenerateTrickplay, IdentifyItem, RefreshItem};
 use crate::models::{Item, Library};
 use crate::scan;

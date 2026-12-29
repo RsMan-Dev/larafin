@@ -38,6 +38,7 @@ larafin-naming = { path = "crates/library/naming" }
 larafin-nfo = { path = "crates/formats/nfo" }
 larafin-openapi = { path = "crates/core/openapi" }
 larafin-search-index = { path = "crates/library/search-index" }
+larafin-settings = { path = "crates/core/settings" }
 larafin-subtitles = { path = "crates/formats/subtitles" }
 larafin-syncplay = { path = "crates/services/syncplay" }
 larafin-xml = { path = "crates/formats/xml" }
@@ -45,7 +46,7 @@ larafin-youtube = { path = "crates/services/youtube" }
 laravel-rust = { version = "0.7.0", features = ["database-sqlite", "database-postgres", "search"] }
 laravel_core = { package = "laravel-rust-core", version = "0.7.0" }
 schemars = { version = "1.2", default-features = false, features = ["std", "derive", "preserve_order", "raw_value", "uuid1"] }
-# remove with src/openapi when laravel-rust describes its routes itself.
+# remove with crates/core/openapi when laravel-rust describes its routes itself.
 aide = { version = "=0.16.0-alpha.4", default-features = false, features = ["axum-json", "axum-query"] }
 larafin-macros = { path = "macros" }
 serde = { version = "1", features = ["derive"] }

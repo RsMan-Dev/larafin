@@ -18,7 +18,7 @@ use serde::Serialize;
 
 use crate::jellyfin::scoped::Scoped;
 use crate::jellyfin::item_attributes::ItemView;
-use crate::config::server::server_id;
+use larafin_settings::server_id;
 use crate::jellyfin::api::listing::Page;
 use crate::jellyfin::api::items;
 use crate::jellyfin::api::live_tv::{ProgramView, logo_tag};

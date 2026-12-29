@@ -12,7 +12,7 @@ use laravel::time::civil::Date;
 use self::data::ItemData;
 use self::extras::{Extra, extras};
 use self::libraries::{Library, libraries};
-use crate::config::services::Jellyfin;
+use larafin_settings::Jellyfin;
 use crate::models::{LazyJson, Media, SeriesProgress};
 
 mod accounts;
@@ -183,10 +183,10 @@ async fn import(
     let counts = run(Path::new(&jellyfin.config_dir), &settings).await?;
     console.line(format!("{counts:?}"));
     // The clients know the server by Jellyfin's ServerId: a new one makes them sign in again.
-    if let Some(id) = crate::config::server::jellyfin_id(Path::new(&jellyfin.config_dir))
-        && id != crate::config::server::server_id()
+    if let Some(id) = larafin_settings::jellyfin_id(Path::new(&jellyfin.config_dir))
+        && id != larafin_settings::server_id()
     {
-        crate::config::server::keep_id(&id)?;
+        larafin_settings::keep_id(&id)?;
         console.line(format!("ServerId kept from Jellyfin: {id}. If SERVER_ID is set in the environment or .env, set it to this value."));
     }
     Ok(0)

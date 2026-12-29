@@ -6,7 +6,7 @@ use std::process::ExitCode;
 static GLOBAL: tikv_jemallocator::Jemalloc = tikv_jemallocator::Jemalloc;
 
 fn main() -> ExitCode {
-    app::config::server::server_id();
+    larafin_settings::server_id();
     let code = match app::configure().try_create() {
         Ok(application) => {
             app::extensions::route_in_process(application.clone().into_router());

@@ -11,3 +11,19 @@ fn cache(env: &Env) -> Cache {
     }
     cache
 }
+
+#[cfg(test)]
+mod tests {
+    use super::cache;
+    use crate::env_of;
+
+    #[test]
+    fn the_cache_is_kept_in_the_database_when_no_store_is_named() {
+        assert_eq!(cache(&env_of(&[])).default, "database");
+    }
+
+    #[test]
+    fn a_named_cache_store_is_kept() {
+        assert_eq!(cache(&env_of(&[("CACHE_STORE", "memory")])).default, "memory");
+    }
+}

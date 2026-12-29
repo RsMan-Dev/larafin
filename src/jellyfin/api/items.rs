@@ -10,8 +10,8 @@ use larafin_json::Json;
 use laravel::str::Uuid;
 use serde::{Deserialize, Serialize};
 
-use crate::config::server::server_id;
-use crate::config::services::Tmdb;
+use larafin_settings::server_id;
+use larafin_settings::Tmdb;
 use crate::jellyfin::api::browse::{PersonView, favorite_names};
 use crate::jellyfin::api::search::engine_driver;
 use crate::jellyfin::defaults;

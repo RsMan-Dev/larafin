@@ -12,10 +12,10 @@ use laravel::process::Process;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use crate::config::server::Server;
+use larafin_settings::Server;
 use crate::jobs::chapter_images::{self, VIDEO_KINDS};
-use crate::config::services::Tmdb;
-use crate::config::transcoding::Transcoding;
+use larafin_settings::Tmdb;
+use larafin_settings::Transcoding;
 use crate::jellyfin::api::dashboard::section;
 use crate::jellyfin::api::{maintenance, metadata};
 use crate::jellyfin::resources;

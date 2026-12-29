@@ -495,7 +495,7 @@ async fn embedded_deferred_writes_are_searchable(app: Application) -> laravel::R
 /// deleted or built again.
 #[laravel::test(app = embedded_app)]
 async fn embedded_index_is_shared_between_processes(app: Application) -> laravel::Result<()> {
-    let folder = app.scope(|| async { laravel::config().section::<app::config::search::EmbeddedSearch>().path.clone() }).await;
+    let folder = app.scope(|| async { laravel::config().section::<larafin_settings::EmbeddedSearch>().path.clone() }).await;
     let worker = app_with("embedded", vec![("SEARCH_EMBEDDED_PATH", folder)]);
     let add = async |n: u128, name: &'static str| create!(Item { id: uid(n), library_id: uid(1), kind: "Movie", name: name, sort_name: Item::sort_key(name) }).await.map(|_| ());
     let found = async || Item::search("").order_by(Item::sort_name.asc()).keys().await;

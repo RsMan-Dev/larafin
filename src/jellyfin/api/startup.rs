@@ -9,7 +9,7 @@ use larafin_json::Json;
 use laravel::validation::{Valid, ValidatesRequest};
 use serde::Serialize;
 
-use crate::config::server::Server;
+use larafin_settings::Server;
 use crate::jellyfin::api::dashboard;
 use crate::models::{User, UserPolicy};
 

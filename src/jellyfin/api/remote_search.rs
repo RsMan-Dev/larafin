@@ -11,8 +11,8 @@ use larafin_json::Json;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::config::server::Server;
-use crate::config::services::Tmdb;
+use larafin_settings::Server;
+use larafin_settings::Tmdb;
 use crate::jellyfin::api::providers::enabled;
 use crate::jellyfin::api::{metadata, music_providers};
 use crate::jellyfin::defaults;

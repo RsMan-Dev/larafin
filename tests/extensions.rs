@@ -256,7 +256,7 @@ async fn an_empty_tmdb_key_takes_the_servers_and_is_neither_shown_nor_saved(app:
     extensions::route_in_process(app.clone().into_router());
     extensions::load_all().await?;
     let root = token(&app, "root").await;
-    let server_key = laravel::config().section::<app::config::services::Tmdb>().key.clone();
+    let server_key = laravel::config().section::<larafin_settings::Tmdb>().key.clone();
     assert_eq!(extensions::host_settings("watch").await?["tmdb_key"], json!(server_key));
     let listed = app.get("/extensions").header("authorization", &root).await;
     let watch = listed.json().as_array().unwrap().iter().find(|e| e["id"] == "watch").unwrap().clone();

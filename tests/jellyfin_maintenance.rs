@@ -1,4 +1,4 @@
-use app::config::server::Server;
+use larafin_settings::Server;
 use app::jellyfin::api::dashboard::section;
 use app::jellyfin::api::tasks::{Trigger, due};
 use app::models::{Item, Library, User, UserPolicy};

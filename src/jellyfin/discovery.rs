@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use serde::Serialize;
 use tokio::net::UdpSocket;
 
-use crate::config::server::Server;
+use larafin_settings::Server;
 use crate::jellyfin::api::system::public_info_of;
 
 const PORT: u16 = 7359;

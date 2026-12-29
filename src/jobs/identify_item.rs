@@ -4,8 +4,8 @@ use laravel::config::Section;
 use laravel::queue::{Queueable, job};
 use laravel::str::Uuid;
 
-use crate::config::server::Server;
-use crate::config::services::Tmdb;
+use larafin_settings::Server;
+use larafin_settings::Tmdb;
 use crate::jellyfin::api::providers::enabled;
 use crate::jellyfin::api::{metadata, remote_search};
 use crate::models::{Item, Library};

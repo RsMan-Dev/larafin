@@ -10,7 +10,7 @@ use laravel::str::Uuid;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::config::server::{Server, server_id};
+use larafin_settings::{Server, server_id};
 use crate::jellyfin::api::dashboard::{Capabilities, PlayState, QueueItem};
 use crate::jellyfin::api::listing;
 use crate::jellyfin::item_attributes::ItemView;

@@ -10,7 +10,7 @@ use serde::Serialize;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
-use crate::config::server::Server;
+use larafin_settings::Server;
 use crate::extensions;
 use crate::jellyfin::api::dashboard;
 use crate::jellyfin::shape::Shape;

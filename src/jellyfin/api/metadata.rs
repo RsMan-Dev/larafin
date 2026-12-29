@@ -14,8 +14,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use crate::config::server::Server;
-use crate::config::services::Tmdb;
+use larafin_settings::Server;
+use larafin_settings::Tmdb;
 use crate::extensions;
 use crate::jellyfin::name_id::name_id;
 use crate::jellyfin::api::{dashboard, edit, music_providers};

@@ -18,8 +18,8 @@ use laravel::time::Timestamp;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 
-use crate::config::server::{Server, server_id};
-use crate::config::transcoding::Transcoding;
+use larafin_settings::{Server, server_id};
+use larafin_settings::Transcoding;
 use crate::jellyfin::api::browse::Paging;
 use crate::jellyfin::api::users::UserChoice;
 use crate::jellyfin::api::listing::Page;

@@ -9,7 +9,7 @@ use laravel::time::{Dates, Timestamp, ToSpan};
 use crate::jellyfin::defaults;
 use crate::jellyfin::scoped::Scoped;
 use crate::jellyfin::item_attributes::ItemView;
-use crate::config::server::server_id;
+use larafin_settings::server_id;
 use crate::jellyfin::api::items;
 use crate::jellyfin::api::listing::{self, Page};
 use crate::jellyfin::shape::Shape;

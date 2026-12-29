@@ -13,7 +13,7 @@ use laravel::validation::ValidRequest;
 use serde::Serialize;
 use larafin_subtitles::{TrackEvent, cut_events, cut_text, track_events, vtt_time_map};
 
-use crate::config::transcoding::Transcoding;
+use larafin_settings::Transcoding;
 use crate::hls;
 use crate::hls::job;
 use crate::hls::network;
@@ -29,7 +29,7 @@ use crate::jellyfin::{resources, strings};
 use crate::jobs::task_work;
 use crate::models::UserConfiguration;
 use crate::models::{Activity, Channel, Event, Item, Playback, Resume, User, UserItem};
-use crate::config::server::Server;
+use larafin_settings::Server;
 
 #[laravel::input]
 #[derive(schemars::JsonSchema)]

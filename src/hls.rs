@@ -951,7 +951,7 @@ pub async fn playlist(
     let plan = plan_view(item, output, &hardware::options().await?);
     // The drawn subtitle is read while the player loads the playlist: it is ready for the first segments, most often.
     if plan.burn.is_some() {
-        let ffmpeg = laravel::config().section::<crate::config::transcoding::Transcoding>().ffmpeg.clone();
+        let ffmpeg = laravel::config().section::<larafin_settings::Transcoding>().ffmpeg.clone();
         segment::drawn_track(&ffmpeg, &item.local_path()?, item.id, &plan).await;
     }
     let cuts = cuts(ffprobe, item, &plan).await?;

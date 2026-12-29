@@ -16,7 +16,7 @@ use laravel::str::Uuid;
 use laravel::time::civil::Date;
 use serde::{Deserialize, Serialize};
 
-use crate::config::server::Server;
+use larafin_settings::Server;
 use crate::jellyfin::api::images;
 use crate::jellyfin::api::localization;
 use larafin_localization::{Country, Culture, ParentalRating};

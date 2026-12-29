@@ -10,7 +10,7 @@ use laravel::storage;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
 
-use crate::config::transcoding::Transcoding;
+use larafin_settings::Transcoding;
 use crate::jellyfin::api::edit;
 use crate::jellyfin::live_tv::{hls, input};
 use crate::jellyfin::live_tv::metadata::{self, Facts};

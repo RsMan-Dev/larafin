@@ -6,7 +6,7 @@ use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
 
-use crate::config::server::server_id;
+use larafin_settings::server_id;
 use crate::jellyfin::api::items::{self, ItemQuery, conditions, conditions_and_engine, library_allowed, parent_of, restricted, visible};
 use crate::jellyfin::api::listing::{self, Page};
 use crate::jellyfin::api::search::engine_driver;

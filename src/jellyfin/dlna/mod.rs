@@ -12,9 +12,9 @@ use laravel::config::Section;
 use laravel::http::middleware::Timeout;
 use laravel::str::Uuid;
 
-use crate::config::dlna::Dlna;
-use crate::config::server::{Server, server_id};
-use crate::config::transcoding::Transcoding;
+use larafin_settings::Dlna;
+use larafin_settings::{Server, server_id};
+use larafin_settings::Transcoding;
 use crate::hls;
 use crate::jellyfin::{access, resources};
 use crate::models::{Item, User};

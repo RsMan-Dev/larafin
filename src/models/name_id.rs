@@ -50,7 +50,7 @@ pub fn jellyfin_path(path: &str) -> String {
 
 /// `JELLYFIN_MEDIA_ROOT` without its trailing slash.
 pub fn media_root() -> String {
-    laravel::config().section::<crate::config::services::Jellyfin>().media_root.trim_end_matches('/').to_owned()
+    laravel::config().section::<larafin_settings::Jellyfin>().media_root.trim_end_matches('/').to_owned()
 }
 
 /// Jellyfin's `Etag`: its `GetMD5` of the item's last save, here its update time as text.

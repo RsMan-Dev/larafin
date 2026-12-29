@@ -2488,13 +2488,16 @@ dependencies = [
  "larafin-configuration",
  "larafin-disc",
  "larafin-ebook",
+ "larafin-json",
  "larafin-localization",
  "larafin-m3u",
  "larafin-macros",
  "larafin-matroska",
  "larafin-naming",
  "larafin-nfo",
+ "larafin-openapi",
  "larafin-search-index",
+ "larafin-settings",
  "larafin-subtitles",
  "larafin-syncplay",
  "larafin-xml",
@@ -2572,6 +2575,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "larafin-json"
+version = "0.2.0"
+dependencies = [
+ "http",
+ "laravel-rust",
+ "rmp-serde",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "larafin-localization"
 version = "0.2.0"
 dependencies = [
@@ -2613,6 +2628,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "larafin-openapi"
+version = "0.2.0"
+dependencies = [
+ "aide",
+ "larafin-json",
+ "laravel-rust",
+ "schemars",
+ "serde_json",
+]
+
+[[package]]
 name = "larafin-search-index"
 version = "0.2.0"
 dependencies = [
@@ -2623,6 +2649,13 @@ dependencies = [
  "tantivy-fst",
  "tokio",
  "tracing",
+]
+
+[[package]]
+name = "larafin-settings"
+version = "0.2.0"
+dependencies = [
+ "laravel-rust",
 ]
 
 [[package]]

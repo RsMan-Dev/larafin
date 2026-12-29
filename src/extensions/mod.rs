@@ -463,7 +463,7 @@ pub async fn host_settings(id: &str) -> laravel::Result<BTreeMap<String, serde_j
     let mut merged = settings(id).await?;
     for s in get(id).map(|e| e.manifest.settings.clone()).unwrap_or_default() {
         if s.default_from == "tmdb_key" && merged.get(&s.key).and_then(|v| v.as_str()).is_none_or(|v| v.trim().is_empty()) {
-            merged.insert(s.key, serde_json::Value::String(laravel::config().section::<crate::config::services::Tmdb>().key.clone()));
+            merged.insert(s.key, serde_json::Value::String(laravel::config().section::<larafin_settings::Tmdb>().key.clone()));
         }
     }
     Ok(merged)

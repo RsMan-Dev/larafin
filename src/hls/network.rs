@@ -6,7 +6,7 @@
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::{LazyLock, Mutex};
-use crate::config::transcoding::Transcoding;
+use larafin_settings::Transcoding;
 use std::time::{Duration, Instant};
 
 use super::abr;

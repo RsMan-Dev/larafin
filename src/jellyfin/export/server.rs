@@ -113,7 +113,7 @@ async fn settings(jf: &Jellyfin) -> laravel::Result<()> {
     let disk = laravel::storage::disk("local")?;
     let files: Vec<String> = disk.files("jellyfin/configuration").try_collect().await.unwrap_or_default();
     let config = laravel::config();
-    let server = config.section::<crate::config::server::Server>();
+    let server = config.section::<larafin_settings::Server>();
     for file in files {
         let Some(key) = file.rsplit('/').next().and_then(|f| f.strip_suffix(".json")) else { continue };
         let body = crate::jellyfin::api::dashboard::section(key, server).await?;

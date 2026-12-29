@@ -5,7 +5,7 @@ use laravel::process::Process;
 use laravel::queue::{Queueable, job};
 use laravel::str::Uuid;
 
-use crate::config::transcoding::Transcoding;
+use larafin_settings::Transcoding;
 use crate::jellyfin::api::images::store_bytes;
 use crate::models::{Item, LazyJson};
 

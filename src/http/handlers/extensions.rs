@@ -18,7 +18,7 @@ use serde_json::Value;
 use crate::extensions::{self, Caller, HostRequest, Manifest, calls};
 use laravel::config::Section;
 use larafin_youtube::YouTube;
-use crate::config::server::Server;
+use larafin_settings::Server;
 use crate::models::User;
 use crate::policies::AdminPolicy;
 

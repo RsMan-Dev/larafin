@@ -129,7 +129,7 @@ async fn held(user: &User, id: &str) -> laravel::Result<Option<Held>> {
 /// The folder an object of the server's own is in, and its title.
 async fn own(user: &User, id: &str) -> laravel::Result<Option<(String, String)>> {
     if id == "0" {
-        let name = laravel::config().section::<crate::config::server::Server>().name.clone();
+        let name = laravel::config().section::<larafin_settings::Server>().name.clone();
         return Ok(Some(("-1".to_owned(), name)));
     }
     let libraries = libraries(user).await?;

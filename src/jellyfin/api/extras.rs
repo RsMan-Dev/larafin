@@ -14,7 +14,7 @@ use serde::Serialize;
 
 use crate::jellyfin::scoped::Scoped;
 use crate::jellyfin::item_attributes::ItemView;
-use crate::config::server::server_id;
+use larafin_settings::server_id;
 use crate::jellyfin::api::browse::{self, Named, Paging, name_user_data};
 use crate::jellyfin::api::items::{self, ItemQuery, View, conditions, engine_facets, restricted};
 use crate::jellyfin::api::listing::{self, Page};
@@ -354,7 +354,7 @@ pub struct ClientLog {
 
 /// `POST /client_log/document`: the client's log goes to ours.
 pub async fn client_log(Authenticated(user): Authenticated<User>, UseApi(body, _): UseApi<Bytes, media::Text>) -> laravel::Result<Json<ClientLog>> {
-    let system = super::dashboard::section("system", laravel::config().section::<crate::config::server::Server>()).await?;
+    let system = super::dashboard::section("system", laravel::config().section::<larafin_settings::Server>()).await?;
     if system["AllowClientLogUpload"].as_bool() == Some(false) {
         return Err(laravel::abort(403));
     }

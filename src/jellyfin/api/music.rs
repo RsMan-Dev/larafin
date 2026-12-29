@@ -14,7 +14,7 @@ use laravel::str::Uuid;
 use laravel::storage;
 use serde::Serialize;
 
-use crate::config::server::server_id;
+use larafin_settings::server_id;
 use crate::jellyfin::api::listing::{self, Page};
 use crate::jellyfin::item_attributes::ItemView;
 use crate::jellyfin::scoped::Scoped;

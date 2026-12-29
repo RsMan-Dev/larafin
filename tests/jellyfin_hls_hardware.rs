@@ -28,7 +28,7 @@ fn fake_app() -> Application {
 }
 
 fn calls(file: &str) -> Vec<String> {
-    let ffmpeg = laravel::config().section::<app::config::transcoding::Transcoding>().ffmpeg.clone();
+    let ffmpeg = laravel::config().section::<larafin_settings::Transcoding>().ffmpeg.clone();
     let log = std::fs::read_to_string(std::path::Path::new(&ffmpeg).with_file_name("calls")).unwrap_or_default();
     log.lines().filter(|l| l.contains(file) && l.contains("mpegts")).map(str::to_owned).collect()
 }

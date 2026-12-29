@@ -5,7 +5,7 @@ use larafin_openapi::UseApi;
 use laravel::prelude::*;
 use laravel::storage;
 
-use crate::config::transcoding::Transcoding;
+use larafin_settings::Transcoding;
 use crate::hls;
 use crate::jellyfin::api::playback::{direct_playable, shaped};
 use crate::jellyfin::auth;

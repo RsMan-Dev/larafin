@@ -11,7 +11,7 @@ use laravel::process::Process;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::config::server::Server;
+use larafin_settings::Server;
 use crate::jellyfin::api::dashboard;
 use crate::models::MediaStream;
 use crate::models::video_color_range;

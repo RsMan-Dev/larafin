@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 
 use larafin_casing::snake;
 
-use crate::config::server::{Server, server_id};
+use larafin_settings::{Server, server_id};
 use larafin_configuration::{ScrollDirection, SortOrder};
 use crate::jellyfin::VERSION;
 use crate::jellyfin::media;

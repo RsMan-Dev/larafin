@@ -14,7 +14,7 @@ use serde::Serialize;
 
 use crate::jellyfin::scoped::Scoped;
 use crate::jellyfin::item_attributes::ItemView;
-use crate::config::server::server_id;
+use larafin_settings::server_id;
 use crate::jellyfin::api::items::{ItemQuery, conditions, engine_facets, find_visible, library_of, restricted, searched, visible};
 use crate::jellyfin::api::listing::{self, Page};
 use crate::jellyfin::api::search::Hit;

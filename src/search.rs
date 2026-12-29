@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use laravel::container::Container;
 use laravel::search::EngineDefinition;
 
-use crate::config::search::EmbeddedSearch;
+use larafin_settings::EmbeddedSearch;
 
 pub mod facets;
 

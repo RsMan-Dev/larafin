@@ -6,7 +6,7 @@ use laravel::time::Timestamp;
 use laravel::time::tz::TimeZone;
 use serde::Deserialize;
 
-use crate::config::server::Server;
+use larafin_settings::Server;
 use crate::jellyfin::api::{dashboard, libraries};
 use crate::models::Library;
 

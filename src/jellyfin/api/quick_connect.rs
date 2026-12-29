@@ -12,7 +12,7 @@ use laravel::str::Uuid;
 use laravel::validation::ValidRequest;
 use serde::{Deserialize, Serialize};
 
-use crate::config::server::Server;
+use larafin_settings::Server;
 use crate::jellyfin::api::users::{sign_in, SignIn, UserView};
 use crate::jellyfin::auth;
 use crate::jellyfin::scoped::Scoped;

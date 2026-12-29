@@ -51,7 +51,7 @@ case "$*" in *'-f hls'*) hls "$@";; *'-f segment'*) seg "$@";; *'-f mp4'*) print
 /// The test's own directory: its media root, transcodes and journal, the folder the fake tools sit in.
 fn dir() -> std::path::PathBuf {
     let config = laravel::config();
-    let ffmpeg = &config.section::<app::config::transcoding::Transcoding>().ffmpeg.clone();
+    let ffmpeg = &config.section::<larafin_settings::Transcoding>().ffmpeg.clone();
     std::path::Path::new(ffmpeg).parent().unwrap().to_owned()
 }
 

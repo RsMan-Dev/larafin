@@ -21,7 +21,7 @@ use super::{
     CACHED_SEGMENT_LIMIT, Cut, HARDWARE_FAILED, MAKING, Output, Plan, args, ceiling, cuts, hardware, live, network, plan, planned,
     runtime_of, speed, stamp, uncapped, width_at,
 };
-use crate::config::transcoding::Transcoding;
+use larafin_settings::Transcoding;
 use crate::jellyfin::client;
 use crate::models::Item;
 

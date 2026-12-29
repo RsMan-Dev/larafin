@@ -9,7 +9,7 @@ use laravel::process::Process;
 use laravel::storage;
 use laravel::stream::TryStreamExt;
 
-use crate::config::transcoding::Transcoding;
+use larafin_settings::Transcoding;
 use crate::jellyfin::{media, resources};
 use crate::models::User;
 

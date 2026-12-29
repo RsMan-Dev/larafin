@@ -33,3 +33,27 @@ fn database(env: &Env) -> Database {
 
     database
 }
+
+#[cfg(test)]
+mod tests {
+    use super::database;
+    use crate::env_of;
+    use laravel::config::database::Source;
+
+    #[test]
+    fn the_postgres_connection_is_always_there() {
+        assert!(database(&env_of(&[])).connections.contains_key("postgres"));
+    }
+
+    #[test]
+    fn the_jellyfin_connection_is_added_when_its_url_is_set() {
+        let url = "sqlite://jellyfin-under-test.db?mode=ro";
+        let database = database(&env_of(&[("JELLYFIN_DATABASE_URL", url)]));
+        assert!(matches!(&database.connections["jellyfin"].source, Source::Url(found) if found == url));
+    }
+
+    #[test]
+    fn an_empty_jellyfin_url_adds_no_connection() {
+        assert!(!database(&env_of(&[("JELLYFIN_DATABASE_URL", "")])).connections.contains_key("jellyfin"));
+    }
+}

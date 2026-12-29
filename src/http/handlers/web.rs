@@ -13,8 +13,8 @@ use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::validation::{ValidRequest, invalid};
 
-use crate::config::server::Server;
-use crate::config::transcoding::Transcoding;
+use larafin_settings::Server;
+use larafin_settings::Transcoding;
 use crate::hls;
 use crate::http::middleware::api_token;
 use crate::jellyfin::api::{browse, items, system, users};

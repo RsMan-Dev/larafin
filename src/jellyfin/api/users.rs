@@ -7,7 +7,7 @@ use laravel::prelude::*;
 use serde::Serialize;
 
 use crate::jellyfin::scoped::Scoped;
-use crate::config::server::{Server, server_id};
+use larafin_settings::{Server, server_id};
 use crate::jellyfin::resources;
 use crate::jellyfin::api::system::RECEIVERS;
 use crate::jellyfin::auth;

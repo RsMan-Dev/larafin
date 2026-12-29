@@ -9,7 +9,7 @@ use laravel::OrAbort;
 use laravel::process::{Process, RunningProcess};
 use laravel::str::Uuid;
 
-use crate::config::transcoding::Transcoding;
+use larafin_settings::Transcoding;
 use crate::jellyfin::live_tv::{input, recorder};
 use crate::models::{Channel, TunerHost, disk_file};
 

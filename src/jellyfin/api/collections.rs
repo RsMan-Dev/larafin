@@ -9,7 +9,7 @@ use serde::Serialize;
 
 use crate::jellyfin::scoped::Scoped;
 use crate::jellyfin::item_attributes::ItemView;
-use crate::config::server::server_id;
+use larafin_settings::server_id;
 use crate::jellyfin::api::{items, listing::{self, Page}};
 use crate::jellyfin::resources::{csv_ids, parse_id};
 use crate::jellyfin::shape::Shape;

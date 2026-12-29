@@ -11,7 +11,7 @@ use laravel::stream::TryStreamExt;
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::config::transcoding::Transcoding;
+use larafin_settings::Transcoding;
 use crate::jellyfin::api::edit::sync_genres;
 use crate::jellyfin::name_id::name_id;
 use crate::jellyfin::socket;

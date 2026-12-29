@@ -46,6 +46,9 @@ pub fn keep_id(id: &str) -> std::io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    use super::Server;
+    use crate::env_of;
+
     #[test]
     fn reads_the_jellyfin_server_id() {
         let dir = std::env::temp_dir().join(format!("server-id-{}", std::process::id()));
@@ -55,5 +58,23 @@ mod tests {
         std::fs::write(dir.join("data/device.txt"), "short").unwrap();
         assert_eq!(super::jellyfin_id(&dir), None);
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn the_server_is_called_larafin_without_a_name() {
+        let server = Server::from_env(&env_of(&[]));
+        assert_eq!(server.name, "Larafin");
+        assert!(server.id.is_empty());
+    }
+
+    #[test]
+    fn the_server_takes_its_name_from_the_environment() {
+        assert_eq!(Server::from_env(&env_of(&[("SERVER_NAME", "Salon")])).name, "Salon");
+    }
+
+    #[test]
+    fn a_device_file_that_is_missing_gives_no_jellyfin_id() {
+        let dir = std::env::temp_dir().join(format!("larafin-settings-missing-{}", std::process::id()));
+        assert_eq!(super::jellyfin_id(&dir), None);
     }
 }

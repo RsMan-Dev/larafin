@@ -13,7 +13,7 @@ use crate::jellyfin::api::access;
 use crate::jellyfin::base_item::extends;
 use crate::jellyfin::scoped::Scoped;
 use crate::jellyfin::item_attributes::ItemView;
-use crate::config::server::server_id;
+use larafin_settings::server_id;
 use crate::jellyfin::api::collections::Created;
 use crate::jellyfin::api::edit::descendants;
 use crate::jellyfin::api::users::target;

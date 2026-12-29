@@ -4,7 +4,7 @@ use laravel::config::Section;
 use laravel::container::singleton;
 use larafin_youtube::YouTube;
 
-use crate::config::transcoding::Transcoding;
+use larafin_settings::Transcoding;
 
 #[singleton]
 async fn youtube(transcoding: Section<Transcoding>) -> laravel::Result<YouTube> {

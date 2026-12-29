@@ -14,7 +14,7 @@ use laravel::stream::{StreamExt, TryStreamExt};
 use serde::{Deserialize, Serialize};
 
 use super::dashboard::{save, section};
-use crate::config::server::Server;
+use larafin_settings::Server;
 use crate::extensions::{self, Extension, TaskSpec};
 use crate::jellyfin::defaults;
 use crate::jellyfin::resources;

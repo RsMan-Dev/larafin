@@ -21,7 +21,7 @@ use std::path::Path;
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use tokio::sync::Semaphore;
 
-use crate::config::server::Server;
+use larafin_settings::Server;
 use crate::jellyfin::api::dashboard;
 
 use crate::jellyfin::{media, resources};

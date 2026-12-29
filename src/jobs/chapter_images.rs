@@ -6,7 +6,7 @@ use laravel::process::Process;
 use laravel::queue::{Queueable, job};
 use laravel::str::Uuid;
 
-use crate::config::transcoding::Transcoding;
+use larafin_settings::Transcoding;
 use crate::models::{Item, Library};
 
 /// Jellyfin's `VideoKinds`: the items whose chapters get images.

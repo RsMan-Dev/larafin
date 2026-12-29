@@ -4,9 +4,9 @@ use laravel::queue::{Queueable, job};
 use laravel::str::Uuid;
 use serde_json::{Map, Value};
 
-use crate::config::server::Server;
-use crate::config::services::Tmdb;
-use crate::config::transcoding::Transcoding;
+use larafin_settings::Server;
+use larafin_settings::Tmdb;
+use larafin_settings::Transcoding;
 use crate::extensions::calls;
 use crate::jellyfin::api::edit::sync_genres;
 use crate::jellyfin::api::{metadata, music_providers};

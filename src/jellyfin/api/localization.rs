@@ -4,7 +4,7 @@ use laravel::prelude::*;
 use larafin_json::Json;
 use larafin_localization::{Country, Culture, LocalizationOption, ParentalRating};
 
-use crate::config::server::Server;
+use larafin_settings::Server;
 use crate::jellyfin::api::dashboard;
 use crate::models::User;
 

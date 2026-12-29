@@ -9,7 +9,7 @@ use socket2::{Domain, Protocol, Socket, Type};
 use tokio::net::UdpSocket;
 
 use super::{CONNECTIONS, DEVICE, DIRECTORY, REGISTRAR, udn};
-use crate::config::dlna::Dlna;
+use larafin_settings::Dlna;
 use crate::jellyfin::access;
 
 const GROUP: Ipv4Addr = Ipv4Addr::new(239, 255, 255, 250);

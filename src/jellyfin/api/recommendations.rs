@@ -7,7 +7,7 @@ use laravel::str::Uuid;
 use serde::Serialize;
 use std::collections::HashSet;
 
-use crate::config::server::server_id;
+use larafin_settings::server_id;
 use crate::jellyfin::api::browse::ranked;
 use crate::jellyfin::api::items::{restricted, visible};
 use crate::jellyfin::api::listing;

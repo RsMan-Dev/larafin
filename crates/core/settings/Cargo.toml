@@ -1,0 +1,10 @@
+[package]
+name = "larafin-settings"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+# The sections larafin reads from the environment: each one's variables, defaults and problems. Discovered by `discover`, as the framework does for the application's own.
+[dependencies]
+laravel-rust = { version = "0.7.0", features = ["database-sqlite", "database-postgres", "search"] }

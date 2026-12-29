@@ -8,7 +8,7 @@ use laravel::queue::{Queueable, job};
 use laravel::str::Uuid;
 use serde_json::Value;
 
-use crate::config::transcoding::Transcoding;
+use larafin_settings::Transcoding;
 use crate::models::{Item, Trickplay};
 
 /// Defaults of Jellyfin's `TrickplayOptions`; the models read them for rows made before the grid was kept.
@@ -85,7 +85,7 @@ impl GenerateTrickplay {
         let video = media.streams.iter().find(|s| s.kind == "Video").cloned();
         let (Some(video), Some(runtime)) = (video, item.runtime_seconds.filter(|r| *r > 0)) else { return Ok(()) };
         let (w, h) = (video.width.unwrap_or(16).max(1), video.height.unwrap_or(9));
-        let system = crate::jellyfin::api::dashboard::section("system", laravel::config().section::<crate::config::server::Server>()).await?;
+        let system = crate::jellyfin::api::dashboard::section("system", laravel::config().section::<larafin_settings::Server>()).await?;
         let s = settings(&system);
         let widths = widths(&s.widths, w);
         if widths.is_empty() { return Ok(()) }

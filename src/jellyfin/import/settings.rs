@@ -16,7 +16,7 @@ use larafin_xml::{Node, tree};
 /// Each `*.xml` of Jellyfin's settings folder as the dashboard section of the same name.
 pub(super) async fn sections(dir: &Path) -> laravel::Result<Vec<(String, Value)>> {
     let config = laravel::config();
-    let server = config.section::<crate::config::server::Server>();
+    let server = config.section::<larafin_settings::Server>();
     let mut out = Vec::new();
     let Ok(mut entries) = tokio::fs::read_dir(dir).await else { return Ok(out) };
     while let Some(entry) = entries.next_entry().await? {

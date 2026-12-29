@@ -18,7 +18,7 @@ use wasmtime::component::{Component, ComponentExportIndex, ComponentNamedList, H
 use wasmtime::{Config, Engine, InstanceAllocationStrategy, PoolingAllocationConfig, Store, StoreLimits, StoreLimitsBuilder};
 use wasmtime_wasi::{WasiCtx, WasiCtxView, WasiView};
 
-use crate::config::transcoding::Transcoding;
+use larafin_settings::Transcoding;
 use crate::jellyfin::media_stream::video_color_range;
 use crate::models::{Device, Item, MediaSegment, User, media_file};
 
