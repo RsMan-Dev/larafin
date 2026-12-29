@@ -690,6 +690,13 @@ impl Pools {
         }
     }
 
+    /// Whether plain reads may go through the lanes: a test switches its connection to a database and a transaction of its
+    /// own after the connection is made, which the lanes would read outside of.
+    #[cfg(feature = "database-postgres")]
+    pub(super) const fn shares_reads(&self) -> bool {
+        self.reader.is_none() && matches!(self.mode(), Mode::Configured)
+    }
+
     pub(super) const fn mode(&self) -> &Mode {
         &self.writer.mode
     }

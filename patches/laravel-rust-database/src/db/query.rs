@@ -1204,7 +1204,7 @@ async fn run_query(mut ready: ReadyQuery<'_>, op: QueryOp) -> Result<QueryOutput
     if let Some(lanes) = entry.lanes.as_ref()
         && matches!(op, QueryOp::Select | QueryOp::SelectOne)
         && matches!(ready.source, Source::Connection(_))
-        && entry.pools().reader.is_none()
+        && entry.pools().shares_reads()
     {
         return run_on_lane(
             lanes,
