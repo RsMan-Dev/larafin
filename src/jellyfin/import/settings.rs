@@ -238,9 +238,9 @@ mod tests {
     #[test]
     fn a_single_item_named_after_its_list_is_a_list() {
         let xml = "<LibraryOptions><TypeOptions><TypeOptions><Type>Movie</Type><MetadataFetchers><string>TheMovieDb</string></MetadataFetchers></TypeOptions></TypeOptions></LibraryOptions>";
-        let defaults = serde_json::to_value(crate::jellyfin::configuration::LibraryOptions::default()).unwrap();
+        let defaults = serde_json::to_value(larafin_configuration::LibraryOptions::default()).unwrap();
         let value = xml_value(&tree(xml).unwrap(), Some(&defaults));
         assert_eq!(value["TypeOptions"][0]["Type"], "Movie");
-        serde_json::from_value::<crate::jellyfin::configuration::LibraryOptions>(value).unwrap();
+        serde_json::from_value::<larafin_configuration::LibraryOptions>(value).unwrap();
     }
 }

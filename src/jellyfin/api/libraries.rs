@@ -12,7 +12,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 
 use crate::jellyfin::api::startup::open;
-use crate::jellyfin::configuration::LibraryOptions;
+use larafin_configuration::LibraryOptions;
 use crate::jellyfin::resources;
 use crate::jobs::scan_library;
 use crate::models::{Library, User};

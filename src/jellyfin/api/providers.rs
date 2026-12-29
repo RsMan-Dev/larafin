@@ -3,7 +3,7 @@
 use crate::prelude::*;
 use serde::Serialize;
 
-use crate::jellyfin::configuration::{ImageOption, ImageType};
+use larafin_configuration::{ImageOption, ImageType};
 use crate::models::User;
 
 const OMDB: &str = "The Open Movie Database";

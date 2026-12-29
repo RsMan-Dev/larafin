@@ -1,6 +1,6 @@
 //! jellyfin-web's first-run wizard, open without a token until the first account exists.
 
-use crate::jellyfin::configuration::ServerConfiguration;
+use larafin_configuration::ServerConfiguration;
 use laravel::config::Section;
 use laravel::http::NoContent;
 use laravel::model::{create, update};

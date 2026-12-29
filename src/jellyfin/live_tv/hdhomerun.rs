@@ -6,7 +6,7 @@ use serde::Deserialize;
 
 use super::guide::fetch;
 use larafin_m3u::TunerChannel;
-use crate::jellyfin::configuration::TunerHostInfo;
+use larafin_configuration::TunerHostInfo;
 
 /// Jellyfin's discovery packet: type 2 (discover request), any device type, any device id, then its CRC32.
 const DISCOVER: [u8; 20] = [0, 2, 0, 12, 1, 4, 255, 255, 255, 255, 2, 4, 255, 255, 255, 255, 115, 204, 125, 143];

@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 use larafin_casing::snake;
 
 use crate::config::server::{Server, server_id};
-use crate::jellyfin::configuration::{ScrollDirection, SortOrder};
+use larafin_configuration::{ScrollDirection, SortOrder};
 use crate::jellyfin::VERSION;
 use crate::jellyfin::media;
 use crate::jobs::scan_library;
@@ -159,7 +159,7 @@ pub async fn endpoint(Authenticated(_): Authenticated<User>) -> Json<Endpoint> {
 }
 
 /// `GET /Branding/Configuration`: what the dashboard's branding page stored.
-pub async fn branding(server: Section<Server>) -> laravel::Result<Json<crate::jellyfin::configuration::BrandingOptionsDto>> {
+pub async fn branding(server: Section<Server>) -> laravel::Result<Json<larafin_configuration::BrandingOptionsDto>> {
     Ok(Json(serde_json::from_value(super::dashboard::section("branding", &server).await?)?))
 }
 
@@ -275,7 +275,7 @@ fn custom_defaults(prefs: &mut BTreeMap<String, Option<String>>, saved: bool) {
 }
 
 /// `POST /DisplayPreferences/{id}`: stores the body with its top-level keys in snake_case (upsert).
-pub async fn update_display_preferences(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(filters): Query<ClientFilter>, Valid(body): Valid<crate::jellyfin::configuration::DisplayPreferencesDto>) -> laravel::Result<NoContent> {
+pub async fn update_display_preferences(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Query(filters): Query<ClientFilter>, Valid(body): Valid<larafin_configuration::DisplayPreferencesDto>) -> laravel::Result<NoContent> {
     let Value::Object(sent) = super::dashboard::sent(body)? else { unreachable!("a struct serializes to an object") };
     let value = Value::Object(sent.into_iter().map(|(k, v)| (snake(&k), v)).collect());
     let client = filters.client.or_abort(400)?;

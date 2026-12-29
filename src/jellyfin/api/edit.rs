@@ -20,7 +20,7 @@ use crate::jellyfin::api::images;
 use crate::jellyfin::api::localization::{self, Country, Culture, ParentalRating};
 use crate::jellyfin::resources::{self, parse_id};
 use crate::jellyfin::name_id::name_id;
-use crate::jellyfin::configuration::NameValuePair;
+use larafin_configuration::NameValuePair;
 use crate::models::{Genre, Image, Item, ItemGenre, LazyJson, Library, User};
 use crate::policies::AdminPolicy;
 
@@ -52,7 +52,7 @@ pub struct ItemInput {
     #[serde(default)]
     tags: Vec<String>,
     #[serde(default)]
-    studios: Vec<crate::jellyfin::configuration::NameGuidPair>,
+    studios: Vec<larafin_configuration::NameGuidPair>,
     provider_ids: Option<BTreeMap<String, String>>,
     lock_data: Option<bool>,
     locked_fields: Option<Vec<String>>,

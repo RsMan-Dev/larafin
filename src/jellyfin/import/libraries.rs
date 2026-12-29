@@ -6,7 +6,7 @@ use laravel::db::{self, Values, values};
 use laravel::str::Uuid;
 
 use super::{Base, media_rel, now, settings};
-use crate::jellyfin::configuration::LibraryOptions;
+use larafin_configuration::LibraryOptions;
 
 pub(super) struct Library {
     pub(super) id: Uuid,

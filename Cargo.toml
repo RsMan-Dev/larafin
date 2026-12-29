@@ -15,7 +15,7 @@ path = "tests/main.rs"
 name = "app"
 
 [workspace]
-members = ["crates/abr", "crates/casing", "crates/disc", "crates/m3u", "crates/matroska", "crates/naming", "crates/subtitles", "crates/xml", "crates/youtube"]
+members = ["crates/abr", "crates/casing", "crates/configuration", "crates/disc", "crates/m3u", "crates/matroska", "crates/naming", "crates/subtitles", "crates/xml", "crates/youtube"]
 
 [workspace.package]
 version = "0.2.0"
@@ -25,6 +25,7 @@ rust-version = "1.99"
 [dependencies]
 larafin-abr = { path = "crates/abr" }
 larafin-casing = { path = "crates/casing" }
+larafin-configuration = { path = "crates/configuration" }
 larafin-disc = { path = "crates/disc" }
 larafin-m3u = { path = "crates/m3u" }
 larafin-matroska = { path = "crates/matroska" }

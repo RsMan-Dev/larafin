@@ -38,7 +38,7 @@ struct Playlist {
 #[derive(Serialize)]
 #[serde(rename_all = "PascalCase")]
 struct AddLibrary {
-    library_options: crate::jellyfin::configuration::LibraryOptions,
+    library_options: larafin_configuration::LibraryOptions,
 }
 
 struct Jellyfin {

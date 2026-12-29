@@ -25,7 +25,7 @@ use crate::jellyfin::api::listing::Page;
 use crate::jellyfin::defaults;
 use crate::jellyfin::api::{dashboard, items, playback};
 use crate::jellyfin::auth;
-use crate::jellyfin::configuration::{ListingsProviderInfo, TunerHostInfo};
+use larafin_configuration::{ListingsProviderInfo, TunerHostInfo};
 use crate::jellyfin::item_attributes::ticks_time;
 use crate::jellyfin::live_tv::{guide, hdhomerun, hls, schedules_direct};
 use crate::jellyfin::media;

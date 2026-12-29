@@ -17,7 +17,6 @@ pub mod live_tv;
 pub mod local_metadata;
 pub use crate::models::name_id;
 pub mod password;
-pub mod configuration;
 pub mod defaults;
 pub mod media;
 pub mod media_stream;

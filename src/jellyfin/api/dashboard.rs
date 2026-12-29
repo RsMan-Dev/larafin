@@ -17,7 +17,7 @@ use larafin_macros::serialize_extension;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::jellyfin::configuration::{BrandingOptions, BrandingOptionsDto, EncodingOptions, LiveTvOptions, MetadataConfiguration, MetadataOptions, NetworkConfiguration, ServerConfiguration, XbmcMetadataOptions};
+use larafin_configuration::{BrandingOptions, BrandingOptionsDto, EncodingOptions, LiveTvOptions, MetadataConfiguration, MetadataOptions, NetworkConfiguration, ServerConfiguration, XbmcMetadataOptions};
 use crate::jellyfin::scoped::Scoped;
 use crate::config::server::{Server, server_id};
 use crate::jellyfin::{auth, resources};
