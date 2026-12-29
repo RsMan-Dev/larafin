@@ -5,7 +5,7 @@
 use laravel::prelude::*;
 use laravel::cache;
 
-use super::device_profile::{self, DeviceProfile};
+use larafin_stream_decision::DeviceProfile;
 use crate::hls::network;
 
 fn key(device: &str) -> String {
@@ -35,7 +35,7 @@ pub async fn load(device: &str) -> laravel::Result<Option<DeviceProfile>> {
 }
 
 /// Whether the device's stored profile direct plays `codec` in the video profile and range given
-/// (`device_profile::supports`); false when no profile is stored for it.
+/// (`larafin_stream_decision::supports`); false when no profile is stored for it.
 pub async fn supports(device: &str, codec: &str, video_profile: &str, range: &str) -> laravel::Result<bool> {
-    Ok(load(device).await?.is_some_and(|profile| device_profile::supports(&profile, codec, video_profile, range)))
+    Ok(load(device).await?.is_some_and(|profile| larafin_stream_decision::supports(&profile, codec, video_profile, range)))
 }

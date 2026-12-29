@@ -2499,6 +2499,7 @@ dependencies = [
  "larafin-openapi",
  "larafin-search-index",
  "larafin-settings",
+ "larafin-stream-decision",
  "larafin-subtitles",
  "larafin-syncplay",
  "larafin-xml",
@@ -2666,6 +2667,18 @@ name = "larafin-settings"
 version = "0.2.0"
 dependencies = [
  "laravel-rust",
+]
+
+[[package]]
+name = "larafin-stream-decision"
+version = "0.2.0"
+dependencies = [
+ "larafin-media-source",
+ "laravel-rust",
+ "percent-encoding",
+ "schemars",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

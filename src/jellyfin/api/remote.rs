@@ -297,7 +297,7 @@ pub async fn capabilities(Authenticated(me): Authenticated<User>, Query(q): Quer
 pub async fn full_capabilities(Authenticated(me): Authenticated<User>, Query(id): Query<IdQuery>, input: ValidRequest<Capabilities>) -> laravel::Result<NoContent> {
     let (reported, request) = input.into_parts();
     // The profile a device registers is kept for it too, as a PlaybackInfo's is (`client`).
-    if let Some(profile) = reported.device_profile.clone().and_then(|p| serde_json::from_value::<crate::jellyfin::device_profile::DeviceProfile>(p).ok())
+    if let Some(profile) = reported.device_profile.clone().and_then(|p| serde_json::from_value::<larafin_stream_decision::DeviceProfile>(p).ok())
         && let Ok(signed_in) = crate::jellyfin::auth::device(&request).await
     {
         crate::jellyfin::client::store(&signed_in.device_id, &profile).await?;

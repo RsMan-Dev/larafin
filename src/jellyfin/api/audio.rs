@@ -9,8 +9,8 @@ use larafin_settings::Transcoding;
 use crate::hls;
 use crate::jellyfin::api::playback::{direct_playable, shaped};
 use crate::jellyfin::auth;
-use crate::jellyfin::device_profile::{self as dp, DeviceProfile, DirectPlayProfile};
-use crate::jellyfin::stream_decision::{HLS_AUDIO_MP4, HLS_AUDIO_TS};
+use larafin_stream_decision::{DeviceProfile, DirectPlayProfile};
+use larafin_stream_decision::{HLS_AUDIO_MP4, HLS_AUDIO_TS};
 use crate::jellyfin::{media, resources};
 use crate::jellyfin::access::playable;
 use crate::models::{Item, User};
@@ -135,7 +135,7 @@ fn as_stored(item: &Item, q: &Universal) -> Option<String> {
     if direct_playable(Some(&profile), item) {
         // The limits are codec conditions, which Jellyfin applies only to a file whose container the query names whole.
         let over = |limit: Option<i64>, value: Option<i64>| matches!((limit, value), (Some(m), Some(v)) if v > m);
-        let limited = dp::contains_container(Some(&q.container), Some(container)) && audio.is_some_and(|a| {
+        let limited = larafin_stream_decision::contains_container(Some(&q.container), Some(container)) && audio.is_some_and(|a| {
             over(q.max_audio_channels, a.channels) || over(q.max_audio_sample_rate, a.sample_rate) || over(q.max_audio_bit_depth, a.bit_depth)
         });
         return (!limited).then(|| container.to_owned());

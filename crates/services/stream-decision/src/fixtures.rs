@@ -1,0 +1,142 @@
+//! The tracks, sources and conditions the tests of this crate describe: a field a test does not name is unset.
+
+use larafin_media_source::{MediaSourceJson, MediaStreamJson};
+use crate::plan::Choice;
+use crate::profile::{DeviceProfile, ProfileCondition};
+
+pub(crate) fn stream(kind: &str, level: Option<f64>, interlaced: bool, range: &'static str) -> MediaStreamJson {
+    MediaStreamJson {
+        index: None,
+        kind: kind.into(),
+        codec: Some("h264".into()),
+        language: None,
+        title: None,
+        file_name: None,
+        mime_type: None,
+        is_default: false,
+        is_forced: false,
+        is_external: false,
+        is_hearing_impaired: false,
+        uploaded: false,
+        channels: None,
+        channel_layout: None,
+        bit_rate: None,
+        bit_depth: None,
+        sample_rate: None,
+        width: None,
+        height: None,
+        average_frame_rate: None,
+        real_frame_rate: None,
+        profile: None,
+        level,
+        pixel_format: None,
+        color_primaries: None,
+        color_space: None,
+        color_transfer: None,
+        aspect_ratio: None,
+        ref_frames: None,
+        time_base: None,
+        is_interlaced: interlaced,
+        path: None,
+        is_avc: Some(true),
+        display_title: String::new(),
+        is_text_subtitle_stream: false,
+        supports_external_stream: false,
+        video_range: "",
+        video_range_type: range,
+        audio_spatial_format: "",
+        is_anamorphic: None,
+        reference_frame_rate: None,
+        localized_default: None,
+        localized_external: None,
+        localized_hearing_impaired: None,
+        localized_forced: None,
+        localized_undefined: None,
+        is_original: false,
+        localized_language: None,
+        localized_original: None,
+        delivery_method: None,
+        delivery_url: None,
+        is_external_url: None,
+        codec_tag: None,
+        dv_version_major: None,
+        dv_version_minor: None,
+        dv_profile: None,
+        dv_level: None,
+        rpu_present_flag: None,
+        el_present_flag: None,
+        bl_present_flag: None,
+        dv_bl_signal_compatibility_id: None,
+        hdr10_plus_present_flag: None,
+        score: None,
+    }
+}
+
+pub(crate) fn source(media_streams: Vec<MediaStreamJson>) -> MediaSourceJson {
+    MediaSourceJson {
+        protocol: "File",
+        id: "1".into(),
+        kind: "Default",
+        container: Some("mkv".into()),
+        size: None,
+        name: String::new(),
+        is_remote: false,
+        path: None,
+        run_time_ticks: None,
+        supports_direct_play: true,
+        supports_direct_stream: true,
+        supports_transcoding: true,
+        video_type: "VideoFile",
+        transcoding_sub_protocol: "http".into(),
+        bitrate: None,
+        e_tag: String::new(),
+        gen_pts_input: false,
+        has_segments: false,
+        ignore_dts: false,
+        ignore_index: false,
+        is_infinite_stream: false,
+        read_at_native_framerate: false,
+        requires_closing: false,
+        requires_looping: false,
+        requires_opening: false,
+        supports_probing: false,
+        use_most_compatible_transcoding_profile: false,
+        default_audio_stream_index: 0,
+        default_subtitle_stream_index: Some(-1),
+        media_streams,
+        media_attachments: vec![],
+        required_http_headers: None,
+        formats: None,
+        transcoding_url: None,
+        transcoding_container: None,
+    }
+}
+
+pub(crate) fn cond(property: &str, op: &str, value: &str) -> ProfileCondition {
+    ProfileCondition {
+        condition: op.into(),
+        property: property.into(),
+        value: Some(value.into()),
+        is_required: true,
+    }
+}
+
+
+/// A request that allows every method, asking for no particular track.
+pub(crate) fn choice(profile: &DeviceProfile) -> Choice<'_> {
+    Choice {
+        profile,
+        audio_stream_index: None,
+        subtitle_stream_index: None,
+        max_bitrate: None,
+        asked_bitrate: None,
+        max_audio_channels: None,
+        enable_direct_play: true,
+        enable_direct_stream: true,
+        allow_video_stream_copy: true,
+        allow_audio_stream_copy: true,
+        always_burn: false,
+        by_language: false,
+        by_default: false,
+    }
+}

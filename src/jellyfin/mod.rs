@@ -5,7 +5,6 @@ pub mod auth;
 pub mod base_item;
 pub mod base_url;
 pub mod client;
-pub mod device_profile;
 pub mod discovery;
 pub mod dlna;
 pub mod episode_order;
@@ -28,7 +27,6 @@ pub mod shape;
 pub mod scoped;
 pub mod sorting;
 pub mod socket;
-pub mod stream_decision;
 pub mod strings;
 
 /// Version reported to clients; they gate features on it.

@@ -22,9 +22,9 @@ use crate::jellyfin::api::static_stream;
 use crate::jellyfin::api::remote::{self, Playing};
 use crate::jellyfin::auth;
 use crate::jellyfin::client;
-use crate::jellyfin::device_profile::DeviceProfile;
+use larafin_stream_decision::DeviceProfile;
 use crate::jellyfin::media;
-use crate::jellyfin::stream_decision::{self, Choice, Method};
+use larafin_stream_decision::{Choice, Method};
 use crate::jellyfin::{resources, strings};
 use crate::jobs::task_work;
 use crate::models::UserConfiguration;
@@ -195,7 +195,7 @@ pub async fn info_for(item: Option<Item>, user: User, choice: StreamChoice, inpu
     }
     let profile = body.device_profile.clone().or(registered);
     if let Some(profile) = &profile {
-        tracing::info!(device = %device_id, capabilities = %crate::jellyfin::device_profile::capabilities(profile), "client capabilities");
+        tracing::info!(device = %device_id, capabilities = %larafin_stream_decision::capabilities(profile), "client capabilities");
     }
     // A device whose playback stalled gets the bitrate its link carried (`network`): the file plays as stored only if it fits.
     let asked_max = body.max_streaming_bitrate.or(choice.max_streaming_bitrate).or(profile.as_ref().and_then(|p| p.max_streaming_bitrate));
@@ -365,7 +365,7 @@ fn decided(mut source: larafin_media_source::MediaSourceJson, profile: &DevicePr
         by_language: config.audio_language_preference.as_deref().is_some_and(|l| !l.is_empty()),
         by_default: config.play_default_audio_track,
     };
-    let mut plan = stream_decision::decide(&mut source, &c);
+    let mut plan = larafin_stream_decision::decide(&mut source, &c);
     let direct = plan.method == Method::DirectPlay;
     source.supports_direct_play = direct;
     source.supports_direct_stream = direct;
@@ -390,13 +390,13 @@ fn decided(mut source: larafin_media_source::MediaSourceJson, profile: &DevicePr
         item = %ids.item,
         source = %source.id,
         transcode = plan.method == Method::Transcode,
-        reasons = %crate::jellyfin::device_profile::reason_names(plan.reasons).join(","),
+        reasons = %larafin_stream_decision::reason_names(plan.reasons).join(","),
         "media source decision"
     );
     let ticks = body.start_time_ticks.unwrap_or(0);
     let snapshot = source.clone();
     for stream in source.media_streams.iter_mut().filter(|s| s.kind == "Subtitle") {
-        let sp = stream_decision::subtitle_profile(&snapshot, stream, &profile.subtitle_profiles, plan.method, plan.container.as_deref(), plan.protocol.as_deref());
+        let sp = larafin_stream_decision::subtitle_profile(&snapshot, stream, &profile.subtitle_profiles, plan.method, plan.container.as_deref(), plan.protocol.as_deref());
         if sp.method == "External" {
             let format = sp.format.as_deref().unwrap_or_default();
             stream.delivery_url = Some(format!("/Videos/{}/{}/Subtitles/{}/{ticks}/Stream.{format}?ApiKey={}", ids.item, snapshot.id, stream.index.unwrap_or_default(), ids.token));
