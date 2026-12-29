@@ -46,11 +46,11 @@ pub async fn playlist(channel: &Channel, query: &str) -> laravel::Result<String>
             return Err(laravel::abort(500));
         }
         let host = TunerHost::find(channel.tuner_host_id).await?.or_abort(404)?;
-        start(channel, &host)?;
+        start(channel, &host).await?;
     }
     // The first segment takes a few seconds: the tuner has to send a key frame and ffmpeg a whole segment.
     for _ in 0..100 {
-        if let Ok(text) = std::fs::read_to_string(&index)
+        if let Ok(text) = tokio::fs::read_to_string(&index).await
             && text.contains(".ts") {
                 return Ok(rewrite(&text, query));
             }
@@ -63,25 +63,27 @@ pub async fn playlist(channel: &Channel, query: &str) -> laravel::Result<String>
 }
 
 /// Segment `n` of the channel's encode, while it is still in the playlist.
-pub fn segment(channel: Uuid, n: u32) -> laravel::Result<Vec<u8>> {
+pub async fn segment(channel: Uuid, n: u32) -> laravel::Result<Vec<u8>> {
     if let Some(session) = SESSIONS.lock().unwrap_or_else(PoisonError::into_inner).get_mut(&channel) {
         session.seen = Instant::now();
     }
-    std::fs::read(dir(channel)?.join(format!("{n}.ts"))).map_err(|_| laravel::abort(404))
+    tokio::fs::read(dir(channel)?.join(format!("{n}.ts"))).await.map_err(|_| laravel::abort(404))
 }
 
 /// Stops the channel's encode and drops its segments.
-pub fn stop(channel: Uuid) {
+pub async fn stop(channel: Uuid) {
     SESSIONS.lock().unwrap_or_else(PoisonError::into_inner).remove(&channel);
     if let Ok(dir) = dir(channel) {
-        let _ = std::fs::remove_dir_all(dir);
+        let _ = tokio::fs::remove_dir_all(dir).await;
     }
 }
 
 /// Stops the encodes nobody asked for lately, and those whose ffmpeg exited; run every 10 seconds.
 pub async fn reap() -> laravel::Result<()> {
     let stale: Vec<Uuid> = SESSIONS.lock().unwrap_or_else(PoisonError::into_inner).iter().filter(|(_, s)| s.seen.elapsed() > IDLE || !s.process.running()).map(|(id, _)| *id).collect();
-    stale.into_iter().for_each(stop);
+    for channel in stale {
+        stop(channel).await;
+    }
     Ok(())
 }
 
@@ -89,16 +91,16 @@ fn alive(channel: Uuid) -> bool {
     SESSIONS.lock().unwrap_or_else(PoisonError::into_inner).get(&channel).is_some_and(|s| s.process.running())
 }
 
-/// Starts ffmpeg on the tuner stream unless it already runs; H.264 and stereo AAC, as Jellyfin's live transcode.
-fn start(channel: &Channel, host: &TunerHost) -> laravel::Result<()> {
-    let mut sessions = SESSIONS.lock().unwrap_or_else(PoisonError::into_inner);
-    if let Some(session) = sessions.get_mut(&channel.id).filter(|s| s.process.running()) {
+/// Starts ffmpeg on the tuner stream unless it already runs; H.264 and stereo AAC, as Jellyfin's live transcode. One at a time
+/// (`STARTING`): the folder is made between the look at the sessions and the new one.
+async fn start(channel: &Channel, host: &TunerHost) -> laravel::Result<()> {
+    if let Some(session) = SESSIONS.lock().unwrap_or_else(PoisonError::into_inner).get_mut(&channel.id).filter(|s| s.process.running()) {
         session.seen = Instant::now();
         return Ok(());
     }
     let dir = dir(channel.id)?;
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir)?;
+    let _ = tokio::fs::remove_dir_all(&dir).await;
+    tokio::fs::create_dir_all(&dir).await?;
     let ffmpeg = laravel::config().section::<Transcoding>().ffmpeg.clone();
     let (segments, index) = (dir.join("%d.ts").display().to_string(), dir.join("index.m3u8").display().to_string());
     let keys = format!("expr:gte(t,n_forced*{SEGMENT_SECONDS})");
@@ -113,7 +115,7 @@ fn start(channel: &Channel, host: &TunerHost) -> laravel::Result<()> {
         "-hls_flags", "delete_segments", "-hls_segment_filename", segments.as_str(), index.as_str(),
     ]);
     let process = Process::new(args).forever().start().map_err(|_| laravel::abort(500))?;
-    sessions.insert(channel.id, Session { process, seen: Instant::now() });
+    SESSIONS.lock().unwrap_or_else(PoisonError::into_inner).insert(channel.id, Session { process, seen: Instant::now() });
     Ok(())
 }
 

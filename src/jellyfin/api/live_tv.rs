@@ -897,7 +897,7 @@ pub async fn open_stream(Authenticated(me): Authenticated<User>, Query(who): Que
 /// `POST /live_streams/close`: stops the channel's live encode; its next viewer starts a new one.
 pub async fn close_stream(Authenticated(_): Authenticated<User>, Query(close): Query<CloseStream>) -> laravel::Result<NoContent> {
     if let Some(id) = resources::parse_id(&close.live_stream_id) {
-        hls::stop(id);
+        hls::stop(id).await;
     }
     Ok(NoContent)
 }
@@ -931,7 +931,7 @@ pub async fn segment(Authenticated(me): Authenticated<User>, Params((id, playlis
         && let Some(channel) = find_channel(&id).await? {
             me.authorize(AdminPolicy::live_tv_access, ()).await?;
             let n: u32 = segment.trim_end_matches(".ts").parse().ok().or_abort(404)?;
-            return Ok(hls::segment(channel.id, n)?.with_header("content-type", "video/mp2t").into());
+            return Ok(hls::segment(channel.id, n).await?.with_header("content-type", "video/mp2t").into());
         }
     playback::segment(Authenticated(me), Params((id, playlist, segment)), output, transcoding, request).await}
 

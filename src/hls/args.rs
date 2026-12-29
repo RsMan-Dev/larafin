@@ -278,6 +278,9 @@ pub(super) fn continuous(
     ]);
     if plan.fmp4 {
         add(&[
+            // As the encoder's own fMP4: one second later.
+            "-output_ts_offset",
+            "1",
             "-hls_fmp4_init_filename",
             "-1.mp4",
             "-hls_segment_options",

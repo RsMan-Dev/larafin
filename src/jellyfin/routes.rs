@@ -40,8 +40,8 @@ pub fn routes(route: &mut Router) {
     route.post("/QuickConnect/Initiate", api(quick_connect::initiate)).middleware(Throttle::per_minute(10).bucket("quick-connect"));
     route.get("/QuickConnect/Connect", api(quick_connect::connect));
     route.get("/QuickConnect/Socket", quick_connect::socket);
-    route.post("/Users/ForgotPassword", api(password_reset::start));
-    route.post("/Users/ForgotPassword/Pin", api(password_reset::redeem));
+    route.post("/Users/ForgotPassword", api(password_reset::start)).middleware(Throttle::per_minute(10).bucket("password-reset"));
+    route.post("/Users/ForgotPassword/Pin", api(password_reset::redeem)).middleware(Throttle::per_minute(10).bucket("password-reset"));
     route.get("/Items/{itemId}/Images/{imageType}/{imageIndex?}", api(images::item));
     route.get("/Persons/{name}/Images/{imageType}/{imageIndex?}", api(images::person));
     route.get("/Artists/{name}/Images/{imageType}/{imageIndex}", api(images::artist));

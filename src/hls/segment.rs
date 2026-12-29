@@ -7,7 +7,7 @@ use std::process::Stdio;
 use std::sync::{LazyLock, Mutex};
 
 use laravel::cache;
-use laravel::http::{IntoResponse, Response, Streamed};
+use laravel::http::{Response, Streamed};
 use crate::prelude::*;
 use laravel::storage::{self, Disk};
 use laravel::stream::TryStreamExt;
@@ -52,6 +52,9 @@ pub async fn segment(
         // A switch restarts the stream unless the plan's segments take the cap in place (`in_place`).
         let owner = job::Owner { device: Some(device.to_owned()), session: output.play_session_id.clone() };
         network::asked(device, n, top, !super::in_place(item, &base), live::settling(&owner, n), &width);
+    } else if let Some(device) = device {
+        // A stream that cannot be lightened where it plays is measured all the same: it starts again before it stalls.
+        network::measure(device, n);
     }
     let mut plan = plan(item, output, &options);
     // The client's stored profile is read as a stream starts (once per stream: `client::load` keeps the memory copy).
@@ -62,14 +65,15 @@ pub async fn segment(
     let source = item
         .media_data()
         .and_then(|m| m.streams.iter().find(|s| s.kind == "Video"));
-    if !plan.copy_video {
+    // A copy that may turn into an encoding is told how: the two are one stream (`live`).
+    if !plan.copy_video || (super::in_place(item, &plan) && !transcoding.live_encoder.is_empty()) {
         let caps = hardware::caps(&transcoding.ffmpeg).await?;
         timing.mark("caps");
         let failed = memory.has(HARDWARE_FAILED).await?;
         timing.mark("hw_failed");
         plan.video = hardware::Video::choose(&options, &caps, source, plan.hevc, plan.burn.is_some(), failed);
         // An encoder that cannot place its key frames cannot take over a copy's playlist: the copy goes on.
-        if plan.keyed && plan.video.gop_only() {
+        if plan.keyed && !plan.copy_video && plan.video.gop_only() && transcoding.live_encoder.is_empty() {
             plan = uncapped(item, output, &options);
         }
     }
@@ -161,11 +165,17 @@ pub async fn segment(
             Made::Failed(error) => return Err(laravel::Error::msg(error)),
             Made::Stopped | Made::Relevel => return Err(laravel::abort(503)),
         };
+        // Ours come behind their own header, ffmpeg's apart from it.
+        let (header, bytes) = split(plan.fmp4, bytes);
+        let mut files = vec![(key(&dir, n), if n < 0 { header.clone().unwrap_or_else(|| bytes.clone()) } else { bytes.clone() })];
+        if let (Some(header), true) = (&header, n >= 0) {
+            files.push((key(&dir, -1), header.clone()));
+        }
         // The bytes are in memory: the cache write and its purge go on behind the answer, in the request's application
         // context. The segment's turn moves into that task, so a second request for it waits, then finds the cache.
-        store_behind(vec![(key(&dir, n), bytes.clone())], _making, n);
+        store_behind(files, _making, n);
         timing.mark("write_background");
-        return Ok((bytes, mime));
+        return Ok((if n < 0 { header.unwrap_or(bytes) } else { bytes }, mime));
     }
     // A copied video is cut by a run of the whole file too: the fMP4 header is the head of the run's first segment, so
     // a request for it joins the running run (`job::segment`) instead of starting one at segment 0.
@@ -243,14 +253,26 @@ pub fn response(bytes: Vec<u8>, mime: &'static str, n: i64, output: &Output, req
         if let Some(device) = &device {
             network::delivered(device, n, std::time::Instant::now(), bytes.len());
         }
+        let mut cut = false;
         for chunk in bytes.chunks(CHUNK) {
+            // Its stream is to start again: what is left of a heavy segment would keep the link from the lighter one.
+            cut = log.play_session.as_deref().is_some_and(network::ended);
+            if cut {
+                yield Err(std::io::Error::new(std::io::ErrorKind::ConnectionAborted, "play session ended"));
+                break;
+            }
             log.first_byte.get_or_insert_with(|| requested.elapsed());
-            yield chunk.to_vec();
+            yield Ok(chunk.to_vec());
             log.sent += chunk.len();
+            if let Some(device) = &device {
+                network::sending(device, n, log.sent, bytes.len());
+            }
         }
-        log.completed = true;
+        log.completed = !cut;
     };
-    Streamed::new(chunks).content_type(mime).into_response()
+    let mut response = Response::new(laravel::axum::body::Body::from_stream(chunks));
+    response.headers_mut().insert(http::header::CONTENT_TYPE, http::HeaderValue::from_static(mime));
+    response
 }
 
 /// What a segment's body delivered, logged when the body ends (`response`).
@@ -431,8 +453,14 @@ async fn transcode(
         None => Path::new(&transcoding.transcode_dir).to_path_buf(),
     };
     let drawable = plan.burn.as_ref().is_none_or(|(track, rank)| !super::text(track) || args::drawn(&file, track, *rank).is_ok());
-    let setting = live::Setting::of(plan).filter(|_| drawable && n >= 0 && output.device_id.is_some() && !transcoding.live_encoder.is_empty() && live::takes(item.id));
-    if let (Some((setting, stable)), Some(cut)) = (setting, usize::try_from(n).ok().and_then(|n| cuts.get(n))) {
+    let media = item.media_data();
+    let source = media.and_then(|m| m.streams.iter().find(|s| s.kind == "Video"));
+    let whole = media.and_then(|m| crate::jellyfin::resources::container_bitrate(item, m));
+    let known = output.device_id.is_some() || output.play_session_id.is_some();
+    let setting = live::Setting::of(plan, source, whole).filter(|_| drawable && known && !transcoding.live_encoder.is_empty() && live::takes(item.id));
+    // The fMP4 header (-1) is the head of the first segment.
+    let made = n.max(0);
+    if let (Some((setting, stable)), Some(cut)) = (setting, cuts.get(made as usize)) {
         let reserve = output.device_id.as_deref().and_then(network::reserve);
         let spec = live::Spec {
             program: transcoding.live_encoder.clone(),
@@ -445,18 +473,18 @@ async fn transcode(
             dir: dir.to_owned(),
             start: cut.start,
             steps: super::translate::ladder(item, output, &options).into_iter().map(|(_, size)| size).collect(),
-            cuts: plan.keyed.then(|| cuts.iter().skip(n as usize).map(|cut| cut.start).collect()),
+            cuts: plan.keyed.then(|| cuts.iter().skip(made as usize).map(|cut| cut.start).collect()),
             length,
             burst: burst(length, reserve, output.device_id.as_deref().and_then(network::fills_to)),
             read_rate: READ_RATE,
             payable: output.device_id.as_deref().and_then(network::payable),
             plan: plan.clone(),
         };
-        if let Some((bytes, dir)) = live::segment(&root, owner.clone(), spec, n).await? {
+        if let Some((bytes, dir)) = live::segment(&root, owner.clone(), spec, made).await? {
             timing.mark("live");
             return Ok(Made::Stored(bytes, dir));
         }
-        if plan.video.hardware() {
+        if plan.video.hardware() && !plan.copy_video {
             return Ok(job::Made::Failed("the encoder failed on the graphics card".to_owned()));
         }
     }
@@ -487,13 +515,24 @@ async fn transcode(
 }
 
 /// What ffmpeg writes for a plan: bumped when its arguments change the segments, so that a cache made before is not served.
-/// 2: no chapter track. 3: picture subtitles stretched to the video. 4: a copied video cut by one run. 5: copy cuts and fMP4 headers fixed. 6: copy cuts counted from the first packet's real pts.  7: fMP4 copy runs one second later, no negative tfdt. 8: keyed transcodes. 9: a segment's audio starts at the key frame's dts, encoded audio on its frame grid. 10: a run from 0:00 is not shifted. 11: the cuts of a film whose picture starts late. 12: a copy run's sound starts where an encoded one's ends, and keyed frames keep their own times. 13: the index behind a second seek head is read, and so are its key frames. 14: frames keep their own times.
-const SEGMENT_FORMAT: u32 = 14;
+/// 2: no chapter track. 3: picture subtitles stretched to the video. 4: a copied video cut by one run. 5: copy cuts and fMP4 headers fixed. 6: copy cuts counted from the first packet's real pts.  7: fMP4 copy runs one second later, no negative tfdt. 8: keyed transcodes. 9: a segment's audio starts at the key frame's dts, encoded audio on its frame grid. 10: a run from 0:00 is not shifted. 11: the cuts of a film whose picture starts late. 12: a copy run's sound starts where an encoded one's ends, and keyed frames keep their own times. 13: the index behind a second seek head is read, and so are its key frames. 14: frames keep their own times. 15: copies made by the encoder; every fMP4 one second later.
+const SEGMENT_FORMAT: u32 = 15;
 
 /// The cache directory of the segments of `item` made with `plan`: hashed from the plan, the segment format and the file's size and date.
 async fn shape(item: &Item, plan: &Plan, file: &Path) -> String {
     let digest = Sha256::digest(format!("{SEGMENT_FORMAT}{plan:?}{}", stamp(file).await));
     format!("hls-cache/{}/{}", item.id.simple(), hex::encode(&digest[..8]))
+}
+
+/// The fMP4 header of a segment that comes behind its own, and the rest.
+fn split(mp4: bool, mut bytes: Vec<u8>) -> (Option<Vec<u8>>, Vec<u8>) {
+    match moof(&bytes).filter(|at| mp4 && *at > 0) {
+        Some(at) => {
+            let body = bytes.split_off(at);
+            (Some(bytes), body)
+        }
+        None => (None, bytes),
+    }
 }
 
 /// Where the first `moof` box starts: what comes before is the fMP4 header.

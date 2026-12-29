@@ -1,6 +1,7 @@
 //! The encoder without restarts (`crates/encoder`): one process per playback, whose rate, picture size and audio change at a
-//! segment boundary on a command, where `job` restarts ffmpeg. It takes the H.264 streams it can make, in software or on a card
-//! (`Setting::of`); anything else, and any failure, goes to `job`. Off when the program is not configured.
+//! segment boundary on a command, where `job` restarts ffmpeg. It takes every copied video, in MPEG-TS or fMP4, and the H.264
+//! streams it can make, in software or on a card (`Setting::of`); a copied H.264 one in MPEG-TS turns into an encoding, and back,
+//! in the same process; anything else, and any failure, goes to `job`. Off when the program is not configured.
 //!
 //! A higher rate is a command: the segments already made are served as they are, and the ABR waits for the new rate to be
 //! served before it decides again (`settling`). A lower rate is a command too: the few segments already made at the higher one
@@ -32,11 +33,15 @@ const ANSWER: Duration = Duration::from_secs(3);
 const AHEAD: f64 = 6.0;
 /// Where a copied film's timestamps start in MPEG-TS, seconds: the muxer's own delay (`master` tells it to the subtitles).
 const COPY_CLOCK: f64 = 1.4;
+/// And any film's in fMP4: more than a decode time lies before the first picture, as Safari drops a video that starts below 0.
+const MP4_CLOCK: f64 = 1.0;
 const TOO_SLOW: &str = "slower than real time";
 
 /// What a command may change: the picture's box, the video's rate, and the audio, copied (None) or encoded at a rate.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Setting {
+    /// The video as it is in the file; its size and rate are then the file's.
+    copy: bool,
     size: (i64, i64),
     rate: i64,
     audio: Option<Option<i64>>,
@@ -54,9 +59,11 @@ fn pictures(track: &MediaStream) -> Option<i64> {
 
 impl Setting {
     /// The setting of `plan` with what never changes in its stream; None when the encoder does not make such a stream.
-    pub fn of(plan: &Plan) -> Option<(Self, String)> {
-        let fixed = plan.copy_video || plan.fmp4 || plan.m2ts || plan.hevc || plan.exact || plan.burn.as_ref().is_some_and(|(track, _)| !super::text(track) && pictures(track).is_none());
-        if fixed || !plan.video.live() || plan.fps.is_none_or(|fps| fps <= 0.0) {
+    /// `source`: the file's video, and the rate of its copy in all.
+    pub fn of(plan: &Plan, source: Option<&MediaStream>, whole: Option<i64>) -> Option<(Self, String)> {
+        let copy = plan.copy_video;
+        let fixed = plan.hevc || plan.exact || !plan.video.live() || plan.burn.as_ref().is_some_and(|(track, _)| !super::text(track) && pictures(track).is_none());
+        if (fixed && !copy) || plan.fps.is_none_or(|fps| fps <= 0.0) {
             return None;
         }
         let audio = match &plan.audio {
@@ -70,20 +77,30 @@ impl Setting {
                 match (codec, plan.audio_codec) {
                     ("ac3" | "eac3" | "aac", None) if !super::translate::is_he_aac(Some(track)) => Some(None),
                     ("ac3" | "eac3" | "aac", Some(to)) if to == codec && same && !super::translate::is_he_aac(Some(track)) => Some(Some(plan.audio_bitrate?)),
+                    // Of a codec this server does not make: as it is, all along.
+                    (_, None) if copy => Some(None),
                     // Decoded, then encoded all along: with fewer channels when the player takes fewer.
                     (from, Some(to @ ("ac3" | "eac3" | "aac"))) if from != to => Some(Some(plan.audio_bitrate?)),
                     _ => return None,
                 }
             }
         };
-        let rate = plan.video_bitrate?;
         let heard = audio.map_or(0, |encoded| encoded.unwrap_or_else(|| super::translate::full_audio_rate(plan)));
-        let setting = Setting { size: (plan.width?, plan.height?), rate, audio, total: rate + heard, filter: String::new() };
+        let (size, rate) = if copy {
+            let v = source?;
+            ((v.width?, v.height?), whole.map(|whole| whole - heard).or(v.bit_rate).filter(|rate| *rate > 0).unwrap_or(i64::MAX / 4))
+        } else {
+            ((plan.width?, plan.height?), plan.video_bitrate?)
+        };
+        let setting = Setting { copy, size, rate, audio, total: rate + heard, filter: String::new() };
         // What an encoder of another codec makes is fixed for the run; a copied track's own codec is its own.
         let made = plan.audio.as_ref().filter(|a| plan.audio_codec.is_some_and(|to| a.codec.as_deref() != Some(to))).map(|_| (plan.audio_codec, plan.channels));
         // A text subtitle joins a run that goes on (`filter`); a picture one is read by the encoder from its start.
         let burnt = plan.burn.as_ref().and_then(|(track, _)| pictures(track));
-        let stable = format!("{:?}|{}|{:?}|{made:?}|{:?}|{burnt:?}|{}", plan.video, plan.segment_ms, plan.audio.as_ref().and_then(|a| a.index), plan.fps, plan.keyed);
+        // A track that is only ever copied, or an fMP4 stream, whose header is written once, cannot join what the other way makes.
+        let kept = plan.audio.as_ref().is_some_and(|a| plan.audio_codec.is_none() && !matches!(a.codec.as_deref(), Some("ac3" | "eac3" | "aac")));
+        let alone = (kept, plan.fmp4.then_some((copy, audio)), plan.m2ts);
+        let stable = format!("{:?}|{}|{:?}|{made:?}|{:?}|{burnt:?}|{}|{alone:?}", plan.video, plan.segment_ms, plan.audio.as_ref().and_then(|a| a.index), plan.fps, plan.keyed);
         Some((setting, stable))
     }
 
@@ -93,20 +110,27 @@ impl Setting {
 
     /// The command that turns `from` into this setting at segment `n`, and the number of its answers.
     fn command(&self, from: &Setting, n: i64) -> (String, usize) {
-        let mut command = json!({ "from": n, "video": self.video() });
-        // The size opens a new encoder: named only when it changes.
-        if self.filter != from.filter {
-            command["video"]["filter"] = json!(self.filter);
-        } else if self.size == from.size {
-            command["video"] = json!({ "maxrate": self.rate, "bufsize": self.rate * 2 });
-        }
-        let answers = match (&self.audio, self.audio == from.audio) {
-            (Some(audio), false) => {
-                command["audio"] = audio.map_or(json!({ "copy": true }), |rate| json!({ "bitrate": rate }));
-                2
+        let mut command = json!({ "from": n });
+        if self.copy {
+            if !from.copy {
+                command["video"] = json!({ "copy": true });
             }
-            _ => 1,
-        };
+        } else {
+            command["video"] = self.video();
+            // The size opens a new encoder: named only when it changes.
+            if self.filter != from.filter {
+                command["video"]["filter"] = json!(self.filter);
+            } else if self.size == from.size && !from.copy {
+                command["video"] = json!({ "maxrate": self.rate, "bufsize": self.rate * 2 });
+            }
+            if from.copy {
+                command["video"]["copy"] = json!(false);
+            }
+        }
+        if let (Some(audio), false) = (&self.audio, self.audio == from.audio) {
+            command["audio"] = audio.map_or(json!({ "copy": true }), |rate| json!({ "bitrate": rate }));
+        }
+        let answers = ["video", "audio"].iter().filter(|kind| !command[**kind].is_null()).count();
         (command.to_string(), answers)
     }
 }
@@ -149,6 +173,9 @@ impl Spec {
     /// An item made too slowly goes down to the stream's next step. False when it has none: decoding is what is slow, and
     /// ffmpeg's streams are lightened further (`speed`).
     fn fit(&mut self) -> bool {
+        if self.setting.copy {
+            return false;
+        }
         let Some(slow) = SLOWED.lock().unwrap().get(&self.item).copied().filter(|slow| *slow <= self.setting.size.0) else { return false };
         let Some(&size) = self.steps.iter().filter(|step| step.0 < slow).max_by_key(|step| step.0) else { return false };
         self.setting.size = size;
@@ -184,6 +211,12 @@ impl Spec {
             job["cuts"] = json!(cuts);
             job["base"] = json!(COPY_CLOCK);
         }
+        if self.plan.fmp4 {
+            job["container"] = json!("mp4");
+            job["base"] = json!(MP4_CLOCK);
+        }
+        job["copy"] = json!(self.setting.copy);
+        job["m2ts"] = json!(self.plan.m2ts);
         if let Some(stream) = self.plan.burn.as_ref().and_then(|(track, _)| pictures(track)) {
             job["pictures"] = json!(stream);
         }
@@ -215,6 +248,7 @@ struct Run {
     start: i64,
     length: f64,
     dir: PathBuf,
+    ext: &'static str,
     pid: Option<Pid>,
     stdin: tokio::sync::Mutex<ChildStdin>,
     state: Mutex<State>,
@@ -245,11 +279,15 @@ impl Run {
     /// The last whole segment: the encoder names one once it is whole.
     fn written(&self) -> i64 {
         let mut n = self.written.load(Relaxed);
-        while self.dir.join(format!("{}.ts", n + 1)).exists() {
+        while self.file(n + 1).exists() {
             n += 1;
         }
         self.written.store(n, Relaxed);
         n
+    }
+
+    fn file(&self, n: i64) -> PathBuf {
+        self.dir.join(format!("{n}.{}", self.ext))
     }
 
     fn signal(&self, signal: Signal) {
@@ -285,7 +323,7 @@ impl Run {
 
     /// Whether segment `n` is made already, and small enough for `payable` bits.
     async fn payable(&self, n: i64, payable: Option<f64>) -> bool {
-        let made = tokio::fs::metadata(self.dir.join(format!("{n}.ts"))).await;
+        let made = tokio::fs::metadata(self.file(n)).await;
         made.ok().zip(payable).is_some_and(|(file, bits)| (file.len() * 8) as f64 <= bits)
     }
 
@@ -405,7 +443,7 @@ pub async fn segment(root: &Path, owner: Owner, mut spec: Spec, n: i64) -> larav
             Ok(run) => run,
             Err(error) => {
                 tracing::warn!(%error, "live encoder not started");
-                if !spec.plan.video.hardware() {
+                if spec.setting.copy || !spec.plan.video.hardware() {
                     REFUSED.lock().unwrap().insert(spec.item);
                 }
                 return Ok(None);
@@ -413,7 +451,7 @@ pub async fn segment(root: &Path, owner: Owner, mut spec: Spec, n: i64) -> larav
         },
     };
     drop(deciding);
-    let (mut path, mut since) = (run.dir.join(format!("{n}.ts")), Instant::now());
+    let (mut path, mut since) = (run.file(n), Instant::now());
     loop {
         if let Ok(bytes) = tokio::fs::read(&path).await {
             let dir = run.at(n).map_or(spec.dir, |(dir, _)| dir);
@@ -422,7 +460,7 @@ pub async fn segment(root: &Path, owner: Owner, mut spec: Spec, n: i64) -> larav
         // Too slow at this size: made again from here at one the machine can make, before ffmpeg is called.
         if run.ended().is_some_and(|why| why == TOO_SLOW) && spec.fit() {
             run = start(root, owner.clone(), &spec, n, &player).await?;
-            (path, since) = (run.dir.join(format!("{n}.ts")), Instant::now());
+            (path, since) = (run.file(n), Instant::now());
             continue;
         }
         // Stopped by a seek or by the player leaving: nothing failed.
@@ -442,7 +480,7 @@ pub async fn segment(root: &Path, owner: Owner, mut spec: Spec, n: i64) -> larav
 fn refuse(run: &Arc<Run>, player: &str, spec: &Spec) -> Option<(Vec<u8>, String)> {
     run.end("no answer in time");
     tracing::warn!(item = %run.item, encoder = %spec.plan.video.encoder, why = run.ended(), "live encoder failed");
-    if !spec.plan.video.hardware() {
+    if spec.setting.copy || !spec.plan.video.hardware() {
         REFUSED.lock().unwrap().insert(run.item);
     }
     forget(player, run);
@@ -469,6 +507,7 @@ async fn start(root: &Path, owner: Owner, spec: &Spec, n: i64, player: &str) -> 
         start: n,
         length: spec.length,
         dir,
+        ext: if spec.plan.fmp4 { "mp4" } else { "ts" },
         pid: child.id().and_then(|id| Pid::from_raw(id as i32)),
         stdin: tokio::sync::Mutex::new(stdin),
         state: Mutex::new(State { timeline: vec![(n, spec.dir.clone(), spec.setting.clone())], ..Default::default() }),
@@ -529,7 +568,8 @@ async fn watch(player: String, run: Arc<Run>, mut child: Child, stderr: tokio::p
         // Under real time while the player waits for it. What is lost on the clock comes out of the player's reserve: half of it
         // may go before the size is given up, and nothing when there is none.
         let mut speed = run.speed.lock().unwrap();
-        if run.paused.load(Relaxed) || ahead > 0.0 {
+        let copied = run.at(asked).is_some_and(|(_, setting)| setting.copy);
+        if run.paused.load(Relaxed) || ahead > 0.0 || copied {
             *speed = None;
         } else if let Some(Speed { since, from, seen, at }) = &*speed {
             let (watched, made) = (seen.duration_since(*since).as_secs_f64(), at - from);

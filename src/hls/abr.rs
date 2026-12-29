@@ -4,7 +4,7 @@
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::{LazyLock, Mutex};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
@@ -55,7 +55,7 @@ type SavedLink = (Link, Option<Instant>);
 static LINKS: LazyLock<Mutex<HashMap<String, SavedLink>>> = LazyLock::new(Default::default);
 
 fn now_unix() -> i64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
+    laravel::now().timestamp().as_second()
 }
 
 fn key(device: &str) -> String {

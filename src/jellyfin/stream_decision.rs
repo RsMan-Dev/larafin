@@ -501,7 +501,9 @@ fn direct_play_profile<'p>(
     (None, None, None, if why == 0 { dp::DIRECT_PLAY_ERROR } else { why })
 }
 
-/// Jellyfin's `GetVideoTranscodeProfile`: the first streaming profile that copies the most.
+/// Jellyfin's `GetVideoTranscodeProfile`: the first streaming profile that copies the most. An H.264 video, or one to encode, goes
+/// in MPEG-TS when the client takes it: that stream alone goes from the copy to an encoding, and from a size to another, as the
+/// link asks, without starting again. fMP4 is left for what MPEG-TS cannot carry to a browser: HEVC, AV1 and VP9 as they are.
 fn transcode_profile<'p>(c: &Choice<'p>, source: &MediaSourceJson, video: Option<&MediaStreamJson>, audio: Option<&MediaStreamJson>) -> Option<&'p TranscodingProfile> {
     if !(source.supports_transcoding || source.supports_direct_stream) {
         return None;
@@ -514,17 +516,22 @@ fn transcode_profile<'p>(c: &Choice<'p>, source: &MediaSourceJson, video: Option
     };
     p.transcoding_profiles.iter().filter(streaming).min_by_key(|t| {
         let container = t.container.as_deref();
-        let mut rank = (3, 3);
-        let copied = video.filter(|v| c.allow_video_stream_copy && dp::contains_container(t.video_codec.as_deref(), v.codec.as_deref()));
+        let mut rank = (3, true, 3);
+        let over = c.max_bitrate.zip(source.bitrate).is_some_and(|(max, rate)| rate > max);
+        let copied = video.filter(|v| c.allow_video_stream_copy && !over && dp::contains_container(t.video_codec.as_deref(), v.codec.as_deref()));
         if let Some(v) = copied {
             rank.0 = if dp::video_codec_failures(p, container, v, source) == 0 { 1 } else { 2 };
         }
+        if video.is_some() && rank.0 > 1 {
+            rank.0 = 2;
+        }
+        rank.1 = !(eq(container, Some("ts")) && eq(t.protocol.as_deref(), Some("hls")) && dp::contains_container(t.video_codec.as_deref(), Some("h264")));
         if let Some(a) = audio.filter(|_| c.allow_audio_stream_copy) {
             for codec in resources::csv(t.audio_codec.as_deref().unwrap_or_default()).iter().map(String::as_str) {
                 let same = eq(a.codec.as_deref(), Some(codec));
                 let r = if dp::video_audio_failures(p, container, Some(codec), a, Some(false)) != 0 { 3 } else if same { 1 } else { 2 };
-                rank.1 = rank.1.min(r);
-                if rank.1 == 1 {
+                rank.2 = rank.2.min(r);
+                if rank.2 == 1 {
                     break;
                 }
             }

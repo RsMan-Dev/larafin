@@ -82,12 +82,13 @@ async fn android_tv_transcodes_hdr_hevc_down_to_its_resolution(app: Application)
 }
 
 #[laravel::test]
-async fn web_client_gets_mp4_hls_with_a_stereo_down_mix(app: Application) -> laravel::Result<()> {
+async fn web_client_gets_an_encoded_film_in_ts_with_a_stereo_down_mix(app: Application) -> laravel::Result<()> {
     let item = movie("mkv", [vec![hevc_hdr(), aac_51()], subtitles()].concat()).await?;
     let source = play(&app, &item, WEB, json!({})).await;
-    assert_eq!(source["TranscodingContainer"], "mp4");
+    // Not as Jellyfin, which takes the first profile, in fMP4: only MPEG-TS follows the link without starting again.
+    assert_eq!(source["TranscodingContainer"], "ts");
     let url = transcoding_url(&source);
-    for part in ["&VideoCodec=h264,vp9,av1&AudioCodec=aac,mp3,opus,flac&AudioStreamIndex=1&", "&SegmentContainer=mp4&MinSegments=1&PlaySessionId=",
+    for part in ["&VideoCodec=h264&AudioCodec=aac,mp3&AudioStreamIndex=1&", "&SegmentContainer=ts&MinSegments=1&PlaySessionId=",
         "&TranscodingMaxAudioChannels=2&RequireAvc=false&EnableAudioVbrEncoding=true&", "&h264-rangetype=SDR&h264-level=52&h264-deinterlace=true&"] {
         assert!(url.contains(part), "{part} missing in {url}");
     }
@@ -130,6 +131,29 @@ async fn the_bitrate_limit_is_shared_between_video_and_audio(app: Application) -
     Ok(())
 }
 
+/// As it is first: HEVC goes to a browser in fMP4, the only container it takes it in, and H.264 in MPEG-TS. On a link too slow for
+/// it, HEVC starts again in H.264, in MPEG-TS.
+#[laravel::test]
+async fn a_browser_gets_the_file_s_own_video_in_what_can_carry_it(app: Application) -> laravel::Result<()> {
+    let profile = json!({ "MaxStreamingBitrate": 120_000_000, "DirectPlayProfiles": [], "CodecProfiles": [], "SubtitleProfiles": [], "TranscodingProfiles": [
+        { "Container": "mp4", "Type": "Video", "Protocol": "hls", "Context": "Streaming", "VideoCodec": "av1,hevc,h264", "AudioCodec": "aac,opus" },
+        { "Container": "ts", "Type": "Video", "Protocol": "hls", "Context": "Streaming", "VideoCodec": "h264", "AudioCodec": "aac,mp3" },
+    ] }).to_string();
+    let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
+    let aac = json!({ "index": 1, "type": "Audio", "codec": "aac", "profile": "LC", "channels": 2, "bit_rate": 192_000, "sample_rate": 48_000, "is_default": true });
+    let film = async |name: &'static str, video: Value| -> laravel::Result<Item> {
+        let mut item = create!(Item { library_id: library.id, kind: "Movie", name: name, sort_name: name, runtime_seconds: 100 }).await?;
+        item.save_media(serde_json::from_value::<Stored>(json!({ "container": "mkv", "bitrate": 12_000_000, "streams": [video, aac.clone()] })).unwrap()).await?;
+        Ok(item)
+    };
+    let (hevc, h264) = (film("Hevc", hevc_hdr()).await?, film("H264", h264_high()).await?);
+    let container = async |item: &Item, max: i64| play(&app, item, &profile, json!({ "MaxStreamingBitrate": max })).await["TranscodingContainer"].clone();
+    assert_eq!(container(&hevc, 120_000_000).await, "mp4");
+    assert_eq!(container(&h264, 120_000_000).await, "ts");
+    assert_eq!(container(&hevc, 5_000_000).await, "ts");
+    Ok(())
+}
+
 #[laravel::test]
 async fn a_container_bitrate_over_the_limit_transcodes(app: Application) -> laravel::Result<()> {
     let aac = json!({ "index": 1, "type": "Audio", "codec": "aac", "profile": "LC", "channels": 2, "bit_rate": 192_000, "sample_rate": 48_000, "is_default": true });
@@ -145,7 +169,8 @@ async fn a_container_bitrate_over_the_limit_transcodes(app: Application) -> lara
     Ok(())
 }
 
-/// Jellyfin 12.4's TranscodingUrl for a forced transcode of the second AAC track, ids and session keys removed.
+/// Jellyfin 12.4's TranscodingUrl for a forced transcode of the second AAC track, ids and session keys removed; but for the web
+/// client's container, MPEG-TS here (`web_client_gets_an_encoded_film_in_ts_with_a_stereo_down_mix`).
 #[laravel::test]
 async fn a_forced_second_aac_track_asks_what_jellyfin_asks(app: Application) -> laravel::Result<()> {
     let video = json!({ "index": 0, "type": "Video", "codec": "h264", "profile": "Constrained Baseline", "level": 31.0, "bit_depth": 8, "width": 1280, "height": 720,
@@ -159,7 +184,7 @@ async fn a_forced_second_aac_track_asks_what_jellyfin_asks(app: Application) -> 
     let strip = |url: String| url.split('&').filter(|p| !["PlaySessionId=", "ApiKey=", "Tag="].iter().any(|k| p.starts_with(k))).collect::<Vec<_>>().join("&");
     for (profile, expected) in [
         (ANDROID_TV, "VideoCodec=hevc,h264&AudioCodec=aac&AudioStreamIndex=2&VideoBitrate=19808000&AudioBitrate=192000&AudioSampleRate=48000&MaxFramerate=24&MaxWidth=1920&MaxHeight=1080&SegmentContainer=ts&EnableSubtitlesInManifest=True&RequireAvc=false&EnableAudioVbrEncoding=true&h264-level=31&h264-videobitdepth=8&h264-profile=constrainedbaseline&h264-audiochannels=2&aac-profile=lc&hevc-profile=main,main10&hevc-rangetype=SDR,HDR10,HLG&h264-maxrefframes=12&aac-audiochannels=6&TranscodeReasons=DirectPlayError&ClientMaxBitrate=20000000"),
-        (WEB, "VideoCodec=h264,vp9,av1&AudioCodec=aac&AudioStreamIndex=2&VideoBitrate=119808000&AudioBitrate=192000&AudioSampleRate=48000&MaxFramerate=24&SegmentContainer=mp4&MinSegments=1&TranscodingMaxAudioChannels=2&RequireAvc=false&EnableAudioVbrEncoding=true&h264-level=31&h264-videobitdepth=8&h264-profile=constrainedbaseline&h264-audiochannels=2&aac-profile=lc&av1-profile=main&av1-rangetype=SDR,HDR10,HLG&av1-level=19&h264-rangetype=SDR&h264-deinterlace=true&TranscodeReasons=SecondaryAudioNotSupported&ClientMaxBitrate=120000000"),
+        (WEB, "VideoCodec=h264&AudioCodec=aac&AudioStreamIndex=2&VideoBitrate=119808000&AudioBitrate=192000&AudioSampleRate=48000&MaxFramerate=24&SegmentContainer=ts&MinSegments=1&TranscodingMaxAudioChannels=2&RequireAvc=false&EnableAudioVbrEncoding=true&h264-level=31&h264-videobitdepth=8&h264-profile=constrainedbaseline&h264-audiochannels=2&aac-profile=lc&h264-rangetype=SDR&h264-deinterlace=true&TranscodeReasons=SecondaryAudioNotSupported&ClientMaxBitrate=120000000"),
     ] {
         let max = serde_json::from_str::<Value>(profile).unwrap()["MaxStreamingBitrate"].clone();
         let source = play(&app, &item, profile, json!({ "EnableDirectPlay": false, "EnableDirectStream": false, "AudioStreamIndex": 2, "MaxStreamingBitrate": max, "MediaSourceId": item.id.simple().to_string() })).await;

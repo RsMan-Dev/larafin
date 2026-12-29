@@ -98,7 +98,10 @@ impl Audio {
         let src_codec = params.id().name().to_string();
         let ctx = Context::from_parameters(params.clone()).map_err(|e| format!("audio decoder: {e}"))?;
         let dec = ctx.decoder().audio().map_err(|e| format!("audio decoder: {e}"))?;
-        let (frame, priming) = grid(codec).ok_or(format!("audio codec {codec} is not handled: AAC, AC-3 and E-AC-3 are; the server keeps the ffmpeg command"))?;
+        // A copy is of any codec: it only needs to know how long a packet lasts.
+        let own = unsafe { (*params.as_ptr()).frame_size } as i64;
+        let copied = (codec == src_codec).then_some((if own > 0 { own } else { 1024 }, 0));
+        let (frame, priming) = grid(codec).or(copied).ok_or(format!("audio codec {codec} is not handled: AAC, AC-3 and E-AC-3 are"))?;
         let rate = unsafe { (*params.as_ptr()).sample_rate } as i64;
         // The decoder knows its layout only after its first frame, and an encoder opened now needs it: take the channel
         // count from the stream parameters and use that count's default layout.

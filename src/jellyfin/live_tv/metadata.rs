@@ -87,7 +87,7 @@ fn strip_html(text: &str) -> String {
 
 /// Writes the NFO files of a recording at `path` (relative to the media disk) that do not exist yet; returns every
 /// NFO of it on disk, for the scan to read. A series NFO goes in `series_root`.
-pub fn save_nfo(facts: &Facts, path: &str, series_root: Option<&str>) -> laravel::Result<Vec<String>> {
+pub async fn save_nfo(facts: &Facts<'_>, path: &str, series_root: Option<&str>) -> laravel::Result<Vec<String>> {
     let show = facts.show;
     let video = format!("{}.nfo", path.rsplit_once('.').map_or(path, |(stem, _)| stem));
     let mut files = vec![(video, facts.video_nfo(!show.series && (!show.movie || show.sports || facts.program.is_some_and(|p| p.is_news))))];
@@ -96,8 +96,8 @@ pub fn save_nfo(facts: &Facts, path: &str, series_root: Option<&str>) -> laravel
     }
     for (file, text) in &files {
         let on_disk = disk_file("media", file)?;
-        if !on_disk.exists() {
-            std::fs::write(on_disk, text)?;
+        if !tokio::fs::try_exists(&on_disk).await? {
+            tokio::fs::write(on_disk, text).await?;
         }
     }
     Ok(files.into_iter().map(|(file, _)| file).collect())
@@ -111,14 +111,14 @@ pub async fn save_image(facts: &Facts<'_>, path: &str) -> Option<Image> {
         let response = client::get(url).await.ok().filter(|r| r.successful())?;
         response.bytes().to_vec()
     } else {
-        std::fs::read(disk_file(crate::jellyfin::api::images::guide_disk(url), url.trim_start_matches('/')).ok()?).ok()?
+        tokio::fs::read(disk_file(crate::jellyfin::api::images::guide_disk(url), url.trim_start_matches('/')).ok()?).await.ok()?
     };
     let format = image::guess_format(&bytes).ok()?;
     let (width, height) = image::ImageReader::with_format(std::io::Cursor::new(&bytes), format).into_dimensions().ok()?;
     let (dir, file) = path.rsplit_once('/')?;
     let name = if facts.show.series { format!("{}-thumb", file.rsplit_once('.').map_or(file, |(stem, _)| stem)) } else { "poster".to_owned() };
     let saved = format!("{dir}/{name}.{}", format.extensions_str()[0]);
-    std::fs::write(disk_file("media", &saved).ok()?, bytes).ok()?;
+    tokio::fs::write(disk_file("media", &saved).ok()?, bytes).await.ok()?;
     let modified = laravel::now().timestamp().as_second();
     let mut image = Image { kind: "Primary".into(), disk: "media".into(), path: saved, blurhash: None, width: Some(width.into()), height: Some(height.into()), modified: Some(modified), tag: None, extracted: false };
     image.stamp();

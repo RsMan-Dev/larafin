@@ -47,7 +47,7 @@ pub struct LogFile {
 async fn file_entry(disk: &Disk, rel: &str, root: &Path) -> Option<LogFile> {
     let date = |t: Option<std::time::SystemTime>| t.and_then(|t| laravel::time::Timestamp::try_from(t).ok()).map(|t| t.to_string());
     // Disk does not expose the creation time, which Jellyfin lists.
-    let created = std::fs::metadata(root.join(rel)).and_then(|m| m.created()).ok();
+    let created = tokio::fs::metadata(root.join(rel)).await.and_then(|m| m.created()).ok();
     let size = disk.size(rel).await.ok()?;
     let modified = disk.last_modified(rel).await.ok().flatten();
     let name = Path::new(rel).file_name()?.to_string_lossy().into_owned();

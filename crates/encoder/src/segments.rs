@@ -1,4 +1,4 @@
-//! Segment stage: one MPEG-TS muxer per segment, written as `<n>.ts.tmp` and renamed to `<n>.ts` when whole.
+//! Segment stage: one muxer per segment, MPEG-TS or fragmented MP4, written as `<n>.ts.tmp` and renamed to `<n>.ts` when whole.
 //! A segment closes once its video is complete (the encoder has emitted a packet of a later segment) and the
 //! audio has been read past its end, so audio packets of the old segment are never lost to a closed file.
 use ffmpeg_next as ff;
@@ -31,6 +31,8 @@ struct Mux {
 
 pub struct Segments {
     dir: PathBuf,
+    mp4: bool,
+    m2ts: bool,
     open: BTreeMap<i64, Mux>,
     /// Encoder parameters for the video stream of a new segment.
     pub video_params: Option<codec::Parameters>,
@@ -42,20 +44,25 @@ pub struct Segments {
 }
 
 impl Segments {
-    pub fn new(dir: PathBuf, base: Option<f64>) -> Self {
+    pub fn new(dir: PathBuf, base: Option<f64>, mp4: bool, m2ts: bool) -> Self {
         // Temporary files left by a run that was killed: they are not whole, and no run writes them any more.
         if let Ok(entries) = std::fs::read_dir(&dir) {
             for e in entries.flatten() {
-                if e.file_name().to_string_lossy().ends_with(".ts.tmp") {
+                if e.file_name().to_string_lossy().ends_with(".tmp") {
                     let _ = std::fs::remove_file(e.path());
                 }
             }
         }
-        Segments { dir, open: BTreeMap::new(), video_params: None, audio: None, cc: Default::default(), base: base.unwrap_or(BASE_SECS) }
+        Segments { dir, mp4, m2ts, open: BTreeMap::new(), video_params: None, audio: None, cc: Default::default(), base: base.unwrap_or(BASE_SECS) }
     }
 
     pub fn set_audio(&mut self, params: codec::Parameters) {
         self.audio = Some((params, Rational::new(1, 1)));
+    }
+
+    /// Whether the segment is being written: its video has come, which settles its codec's parameters.
+    pub fn has(&self, seg: i64) -> bool {
+        self.open.contains_key(&seg)
     }
 
     pub fn write_video(&mut self, seg: i64, mut pkt: Packet) -> Result<(), String> {
@@ -109,9 +116,11 @@ impl Segments {
         m.out.write_trailer().map_err(|e| format!("trailer {seg}: {e}"))?;
         drop(m);
         let tmp = self.tmp(seg);
-        let mut bytes = std::fs::read(&tmp).map_err(|e| format!("read {seg}: {e}"))?;
-        continue_counters(&mut bytes, &mut self.cc);
-        std::fs::write(&tmp, &bytes).map_err(|e| format!("write {seg}: {e}"))?;
+        if !self.mp4 {
+            let mut bytes = std::fs::read(&tmp).map_err(|e| format!("read {seg}: {e}"))?;
+            continue_counters(&mut bytes, if self.m2ts { 192 } else { 188 }, &mut self.cc);
+            std::fs::write(&tmp, &bytes).map_err(|e| format!("write {seg}: {e}"))?;
+        }
         std::fs::rename(&tmp, self.path(seg)).map_err(|e| format!("rename {seg}: {e}"))
     }
 
@@ -124,18 +133,23 @@ impl Segments {
     }
 
     fn open_mux(&self, seg: i64) -> Result<Mux, String> {
-        let mut out = format::output_as(&self.tmp(seg), "mpegts").map_err(|e| format!("open {seg}: {e}"))?;
+        let mut out = format::output_as(&self.tmp(seg), if self.mp4 { "mp4" } else { "mpegts" }).map_err(|e| format!("open {seg}: {e}"))?;
         let vparams = self.video_params.clone().ok_or("no video parameters")?;
-        let vcodec = codec::encoder::find_by_name("libx264").ok_or("no libx264")?;
-        {
-            let mut st = out.add_stream(vcodec).map_err(|e| format!("add video: {e}"))?;
-            st.set_parameters(vparams);
-            st.set_time_base(ENC_TB);
-        }
-        if let Some((aparams, _)) = self.audio.as_ref() {
-            let acodec = codec::encoder::find(aparams.id()).ok_or("no encoder for audio codec")?;
-            let mut st = out.add_stream(acodec).map_err(|e| format!("add audio: {e}"))?;
-            st.set_parameters(aparams.clone());
+        for (params, kind) in [Some((vparams, "video")), self.audio.as_ref().map(|a| (a.0.clone(), "audio"))].into_iter().flatten() {
+            // SAFETY: a stream of the context we own; no codec is needed, as nothing is encoded through it.
+            if unsafe { ff::ffi::avformat_new_stream(out.as_mut_ptr(), std::ptr::null()) }.is_null() {
+                return Err(format!("add {kind}: out of memory"));
+            }
+            let last = out.nb_streams() as usize - 1;
+            let mut st = out.stream_mut(last).ok_or("no stream")?;
+            let hevc = params.id() == codec::Id::HEVC;
+            st.set_parameters(params);
+            // SAFETY: a plain field of the stream's own parameters. The tag is the source container's: the muxer finds its own,
+            // but Apple's players take HEVC under `hvc1` alone.
+            unsafe { (*(*st.as_mut_ptr()).codecpar).codec_tag = if hevc && self.mp4 { u32::from_le_bytes(*b"hvc1") } else { 0 } };
+            if last == 0 {
+                st.set_time_base(ENC_TB);
+            }
         }
         // max_delay 0 on the format context: the muxer's own delay offset would otherwise be added to some streams and not others. The output base is added by `with_base`, to every packet alike.
         // SAFETY: plain fields of the format context we own, set before its header is written.
@@ -143,18 +157,31 @@ impl Segments {
             (*out.as_mut_ptr()).max_delay = 0;
             (*out.as_mut_ptr()).avoid_negative_ts = ff::ffi::AVFMT_AVOID_NEG_TS_DISABLED;
         }
-        out.write_header().map_err(|e| format!("header {seg}: {e}"))?;
+        let mut options = ff::Dictionary::new();
+        if self.mp4 {
+            // The header waits for the first packets, as AC-3's needs them. Each segment is whole by itself, with no edit list to
+            // move the picture against the sound.
+            options.set("movflags", "+frag_keyframe+empty_moov+default_base_moof+frag_discont+skip_sidx+delay_moov");
+            options.set("use_editlist", "0");
+        } else if self.m2ts {
+            options.set("mpegts_m2ts_mode", "1");
+        }
+        out.write_header_with(options).map_err(|e| format!("header {seg}: {e}"))?;
         let video_tb = out.stream(0).unwrap().time_base();
         let audio_tb = out.stream(1).map(|s| s.time_base());
         Ok(Mux { out, audio_tb, video_tb })
     }
 
     fn tmp(&self, seg: i64) -> PathBuf {
-        self.dir.join(format!("{seg}.ts.tmp"))
+        self.dir.join(format!("{seg}.{}.tmp", self.ext()))
     }
 
     fn path(&self, seg: i64) -> PathBuf {
-        self.dir.join(format!("{seg}.ts"))
+        self.dir.join(format!("{seg}.{}", self.ext()))
+    }
+
+    fn ext(&self) -> &'static str {
+        if self.mp4 { "mp4" } else { "ts" }
     }
 }
 
@@ -169,8 +196,10 @@ impl Segments {
 
 /// Sets the continuity counter of every packet that carries a payload to one more than the previous such packet's on its
 /// PID (`last` holds those counters across segments). Packets without a payload do not count, as in the TS standard.
-fn continue_counters(bytes: &mut [u8], last: &mut std::collections::HashMap<u16, u8>) {
-    for pkt in bytes.chunks_exact_mut(188) {
+fn continue_counters(bytes: &mut [u8], size: usize, last: &mut std::collections::HashMap<u16, u8>) {
+    for pkt in bytes.chunks_exact_mut(size) {
+        // A Blu-ray's packets have four bytes of their own first.
+        let pkt = &mut pkt[size - 188..];
         if pkt[0] != 0x47 || (pkt[3] >> 4) & 1 == 0 {
             continue;
         }

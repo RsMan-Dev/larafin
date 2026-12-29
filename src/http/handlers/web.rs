@@ -346,7 +346,7 @@ pub async fn live_playlist(Authenticated(user): Authenticated<User>, Params(id):
 pub async fn live_segment(Authenticated(user): Authenticated<User>, Params((id, n)): Params<(Uuid, String)>) -> laravel::Result<Response> {
     user.authorize(AdminPolicy::live_tv_access, ()).await?;
     let n: u32 = n.trim_end_matches(".ts").parse().ok().or_abort(404)?;
-    Ok(live_tv::hls::segment(id, n)?.with_header("content-type", "video/mp2t"))
+    Ok(live_tv::hls::segment(id, n).await?.with_header("content-type", "video/mp2t"))
 }
 
 pub async fn stream(Authenticated(user): Authenticated<User>, Params(id): Params<Uuid>) -> laravel::Result<Response> {

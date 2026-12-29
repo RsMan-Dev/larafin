@@ -61,6 +61,15 @@ struct Run {
     vidx: usize,
     tb_v: Rational,
     vpipe: Pipe,
+    /// The video goes out as it is in the file.
+    copying: bool,
+    pend_copy: BTreeMap<i64, bool>,
+    /// The first segment of the encoding under way: a frame shown before the key frame it starts on is the copy's.
+    encoded_from: i64,
+    /// The dts of the last copied packet, in ticks.
+    copied: Option<i64>,
+    /// The file's own video parameters.
+    source: codec::Parameters,
     audio: Option<Audio>,
     /// The last audio packet read, kept until the next one is (`dated`).
     last_audio: Option<Packet>,
@@ -260,7 +269,7 @@ impl Run {
         let vstream = ictx.streams().best(media::Type::Video).ok_or("no video stream")?;
         let (vidx, tb_v, fps) = (vstream.index(), vstream.time_base(), vstream.avg_frame_rate());
         let vparams = vstream.parameters();
-        if job.video.software() {
+        if job.video.software() && !job.copy {
             video::check_reorder(&job.video, job.width & !1, job.height & !1, fps)?;
         }
         let length = job.segment_length;
@@ -272,12 +281,12 @@ impl Run {
         let ts = ((job.start + file_start - SEEK_PREROLL).max(0.0) * 1e6) as i64;
         let first_audio = cuts.audio_cut(from).max(0.0);
         let (width, height) = unsafe { ((*vparams.as_ptr()).width, (*vparams.as_ptr()).height) };
-        let mut vpipe = Pipe::new(vparams, tb_v, fps, job.filter.clone(), job.video.clone(), job.width, job.height, job.hardware.as_ref())?;
+        let mut vpipe = Pipe::new(vparams.clone(), tb_v, fps, job.filter.clone(), job.video.clone(), job.width, job.height, job.hardware.as_ref(), job.mp4());
         if let Some(stream) = job.pictures {
             let params = ictx.stream(stream).ok_or("no such subtitle stream")?.parameters();
             vpipe.pictures = Some(pictures::Pictures::new(&params, (width, height))?);
         }
-        let mut seg = Segments::new(job.output_dir.clone().into(), job.base);
+        let mut seg = Segments::new(job.output_dir.clone().into(), job.base, job.mp4(), job.m2ts);
         let (mut audio, mut aidx, mut tb_a) = (None, None, tb_v);
         let (mut initial, mut grid) = (None, None);
         if let Some(aj) = job.audio.as_ref() {
@@ -289,7 +298,7 @@ impl Run {
                 return Err("audio: bitrate needed to encode".into());
             }
             // MP3 timestamps are not contiguous within 0.1 ms (steps up to 0.86 ms), so no MP3 audio is taken here.
-            if src == "mp3" && target == "mp3" {
+            if src == "mp3" && target == "mp3" && !aj.copy {
                 return Err("audio: MP3 audio is not handled here (its timestamps are not contiguous); the server keeps the ffmpeg command".into());
             }
             let a = Audio::new(params.clone(), tb, &target, aj.channels.filter(|_| !aj.copy))?;
@@ -333,6 +342,11 @@ impl Run {
             vidx,
             tb_v,
             vpipe,
+            copying: job.copy,
+            pend_copy: BTreeMap::new(),
+            encoded_from: from,
+            copied: None,
+            source: vparams,
             audio,
             last_audio: None,
             initial,
@@ -390,6 +404,13 @@ impl Run {
         if let Err(e) = check_rate(v.maxrate, v.bufsize) {
             say!("{{\"ok\":false,\"error\":{:?}}}", e);
             return;
+        }
+        if let Some(copy) = v.copy {
+            if self.job.cuts.is_none() || self.job.mp4() {
+                say!("{{\"ok\":false,\"error\":\"a copy and an encoding share a stream in MPEG-TS, cut at the file's key frames\"}}");
+                return;
+            }
+            self.pend_copy.insert(apply, copy);
         }
         let size = match (v.width, v.height) {
             (None, None) => None,
@@ -494,13 +515,82 @@ impl Run {
         say!("{{\"ok\":true,\"applies_from\":{apply},\"audio_grid\":{g}}}");
     }
 
-    /// One video packet: decode, and hand each frame on.
+    /// One video packet: written as it is, or decoded and each frame handed on.
     fn video_packet(&mut self, pkt: Packet) -> Result<(), String> {
-        let frames = self.vpipe.decode(Some(pkt));
-        for f in frames {
+        let at = secs(pkt.pts().or(pkt.dts()), self.tb_v);
+        if let (true, Some(t)) = (pkt.is_key(), at) {
+            self.change_way(self.cuts.frame_seg(tick(t) + self.cuts.rounding as i64))?;
+        }
+        if self.copying {
+            return self.copy_packet(pkt);
+        }
+        for f in self.vpipe.decode(Some(pkt))? {
             self.on_frame(&f)?;
         }
         Ok(())
+    }
+
+    /// Goes from a copy to an encoding, or back, at the key frame of the file that starts segment `s`.
+    fn change_way(&mut self, s: i64) -> Result<(), String> {
+        while let Some((&apply, &copy)) = self.pend_copy.first_key_value() {
+            if s < apply {
+                break;
+            }
+            self.pend_copy.pop_first();
+            if copy == self.copying {
+                continue;
+            }
+            if copy {
+                // What the decoder and the encoder still hold is of the segments before.
+                for f in self.vpipe.decode(None)? {
+                    self.on_frame(&f)?;
+                }
+                let pkts = self.vpipe.finish()?;
+                self.route_video(pkts)?;
+                self.copied = None;
+            } else {
+                self.encoded_from = s;
+            }
+            self.copying = copy;
+        }
+        Ok(())
+    }
+
+    /// A copied packet: it is of the segment its key frame starts, whatever its own time (a frame shown before the key frame
+    /// but coded after it goes with it).
+    fn copy_packet(&mut self, mut pkt: Packet) -> Result<(), String> {
+        let ticks = |t: Option<i64>| secs(t, self.tb_v).map(tick);
+        let Some(pts) = ticks(pkt.pts().or(pkt.dts())) else { return Ok(()) };
+        let near = pts + self.cuts.rounding as i64;
+        if self.copied.is_none() && (!pkt.is_key() || near < self.cuts.anchor) {
+            return Ok(());
+        }
+        if pkt.is_key() {
+            self.cur_seg = self.cur_seg.max(self.cuts.frame_seg(near));
+        }
+        if self.past_until(pts as f64 / TICKS) {
+            return Ok(());
+        }
+        let frame = TICKS / self.cuts.fps;
+        // SAFETY: a plain field of parameters we own.
+        let held = unsafe { (*self.source.as_ptr()).video_delay } as f64;
+        // A container that keeps the times shown only (Matroska) may leave the first decode times out.
+        let dts = ticks(pkt.dts()).unwrap_or_else(|| self.copied.map_or(pts - (held * frame) as i64, |last| last + 1));
+        let dts = dts.min(pts).max(self.copied.map_or(i64::MIN, |last| last + 1));
+        self.copied = Some(dts);
+        let lasts = secs(Some(pkt.duration()).filter(|d| *d > 0), self.tb_v).map_or(frame, |d| d * TICKS);
+        pkt.set_pts(Some(pts.max(dts)));
+        pkt.set_dts(Some(dts));
+        pkt.set_duration(lasts.round() as i64);
+        self.seg.video_params = Some(self.source.clone());
+        self.video_done = self.video_done.max(self.cur_seg);
+        self.seg.write_video(self.cur_seg, pkt)?;
+        self.flush_queue(false)?;
+        if self.told.elapsed() >= TELL_EVERY {
+            self.told = Instant::now();
+            say!("{{\"at\":{:.3}}}", dts as f64 / TICKS);
+        }
+        self.close_ready()
     }
 
     fn on_frame(&mut self, f: &ff::frame::Video) -> Result<(), String> {
@@ -522,6 +612,9 @@ impl Run {
         }
         self.last_frame = Some(j);
         let s = self.cuts.frame_seg(j);
+        if s < self.encoded_from {
+            return Ok(());
+        }
         while let Some((&apply, &(w, h))) = self.pend_size.first_key_value() {
             if s < apply {
                 break;
@@ -554,7 +647,6 @@ impl Run {
         // A filter may keep the first frame back (a deinterlacer): the encoder opens on the first that comes out.
         if let Some(encoder) = self.vpipe.encoder() {
             self.seg.video_params = Some(codec::Parameters::from(&**encoder));
-            self.flush_queue()?;
         }
         self.route_video(pkts)
     }
@@ -571,6 +663,7 @@ impl Run {
             let d = self.cuts.frame_seg(dts);
             self.video_done = self.video_done.max(d);
             self.seg.write_video(s, p)?;
+            self.flush_queue(false)?;
             // The film's time reached: the server knows the speed from it, well before a segment is whole.
             if self.told.elapsed() >= TELL_EVERY {
                 self.told = Instant::now();
@@ -702,7 +795,8 @@ impl Run {
     }
 
     fn emit_audio(&mut self, seg: i64, pkt: Packet, tb: Rational) -> Result<(), String> {
-        if self.seg.video_params.is_none() {
+        // The segment opens with its video, whose parameters it needs: a copy's or the encoder's.
+        if !self.seg.has(seg) {
             self.queue.push_back(Queued { seg, pkt, tb });
             return Ok(());
         }
@@ -731,8 +825,10 @@ impl Run {
         self.seg.write_audio(seg, pkt, tb)
     }
 
-    fn flush_queue(&mut self) -> Result<(), String> {
-        while let Some(q) = self.queue.pop_front() {
+    /// Writes the audio that waited for its segment's video; at the end (`all`), what has none.
+    fn flush_queue(&mut self, all: bool) -> Result<(), String> {
+        while self.queue.front().is_some_and(|q| all || self.seg.has(q.seg) || q.seg < self.video_done) {
+            let Some(q) = self.queue.pop_front() else { break };
             self.write_audio(q.seg, q.pkt, q.tb)?;
         }
         Ok(())
@@ -758,7 +854,7 @@ impl Run {
 
     /// End of the input: flush decoders, encoders and muxers.
     fn finish(&mut self) -> Result<(), String> {
-        for f in self.vpipe.decode(None) {
+        for f in self.vpipe.decode(None)? {
             self.on_frame(&f)?;
         }
         let pkts = self.vpipe.finish()?;
@@ -777,7 +873,7 @@ impl Run {
         }
         self.release_held()?;
         self.video_done = i64::MAX;
-        self.flush_queue()?;
+        self.flush_queue(self.seg.video_params.is_some())?;
         for s in self.seg.close_all()? {
             self.report(s);
         }

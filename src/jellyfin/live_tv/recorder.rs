@@ -113,17 +113,17 @@ async fn start(mut timer: Timer, now: Timestamp) -> laravel::Result<()> {
     let first = options.recording_path(&show);
     let mut path = first.clone();
     for n in 1.. {
-        if !disk_file("media", &path)?.exists() {
+        if !tokio::fs::try_exists(disk_file("media", &path)?).await? {
             break;
         }
         path = format!("{} - {n}.ts", first.trim_end_matches(".ts"));
     }
     let file = disk_file("media", &path)?;
     if let Some(dir) = file.parent() {
-        std::fs::create_dir_all(dir)?;
+        tokio::fs::create_dir_all(dir).await?;
     }
     // An empty file first, so the item exists while ffmpeg writes over it.
-    std::fs::File::create(&file)?;
+    tokio::fs::write(&file, "").await?;
     let file = file.display().to_string();
     let ffmpeg = laravel::config().section::<Transcoding>().ffmpeg.clone();
     let seconds = seconds.to_string();
@@ -158,7 +158,7 @@ async fn add_item(options: &Options, path: &str, facts: &Facts<'_>) -> laravel::
         parent(&if show.season.is_some() { parent(&dir) } else { dir })
     });
     let ffprobe = laravel::config().section::<Transcoding>().ffprobe.clone();
-    let nfos = if options.save_recording_nfo != Some(false) { metadata::save_nfo(facts, path, series_root.as_deref())? } else { Vec::new() };
+    let nfos = if options.save_recording_nfo != Some(false) { metadata::save_nfo(facts, path, series_root.as_deref()).await? } else { Vec::new() };
     let id = scan::add_recording(library, &ffprobe, path, series_root.as_deref(), &nfos).await?;
     let mut item = Item::find(id).await?.or_abort(500)?;
     let name = if show.series { show.episode_title.unwrap_or(show.name).to_owned() } else { item.name.clone() };

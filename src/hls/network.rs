@@ -6,6 +6,7 @@
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::{LazyLock, Mutex};
+use crate::config::transcoding::Transcoding;
 use std::time::{Duration, Instant};
 
 use super::abr;
@@ -39,15 +40,6 @@ const BUFFERING_MAX: f64 = 30.0;
 /// Two rebuffers in the kept reports: the link does not carry the stream, whatever share played — a player holding tens of
 /// seconds of buffer rebuffers only when its link is short.
 const REBUFFERS: usize = 2;
-/// How long a link must carry a stream's source rate before a stalled device is sent back to direct play.
-const DIRECT_AGAIN_DEFAULT: Duration = Duration::from_secs(180);
-
-/// `DIRECT_AGAIN_DEFAULT`, or the seconds in `LARAFIN_DIRECT_AGAIN_SECONDS`: a test bench shortens it to see the switch in
-/// a short run.
-static DIRECT_AGAIN: LazyLock<Duration> = LazyLock::new(|| {
-    std::env::var("LARAFIN_DIRECT_AGAIN_SECONDS").ok().and_then(|s| s.parse().ok()).map_or(DIRECT_AGAIN_DEFAULT, Duration::from_secs)
-});
-
 struct Watch {
     /// The bitrate the device's stream runs at, as last decided for it.
     rate: Option<i64>,
@@ -65,6 +57,10 @@ struct Watch {
     quiet: Duration,
     /// Whether the stream can take a cap on its next segment; else the player must start it again (`Verdict::restart`).
     in_place: bool,
+    /// The seconds of its segments.
+    segment: f64,
+    /// The rate of the last segment sent, bits per second: a film's scenes weigh several times its average.
+    weight: Option<i64>,
     /// The last verdict made the player start the stream again: the playback that follows settles like a cap does, from
     /// its first report or segment (`awaiting`), not from the cap, whatever the device's history.
     restart: bool,
@@ -87,6 +83,8 @@ impl Watch {
             started,
             quiet,
             in_place: true,
+            segment: super::SEGMENT_SECONDS as f64,
+            weight: None,
             restart: false,
             awaiting: false,
             moved: false,
@@ -315,14 +313,11 @@ fn video_rate_at(device: &str, cap: i64, size: (i64, i64), settle: bool) -> i64 
 /// The reserve, seconds, over which a decision waits for the last one to be served.
 const SETTLING_RESERVE: f64 = 20.0;
 
-/// Segment `n` is asked from the device: its throughput is sampled and its rung decided under `ceiling` bits per second
-/// (`abr::decide`), starting from the stall cap when none is held; the stream's measured rate follows the rung.
-/// `settling`: the rate decided last is not served yet, so nothing is decided while the player's
-/// reserve is safe and its segments come through.
-pub fn asked(device: &str, n: i64, ceiling: i64, restart: bool, settling: bool, width: &dyn Fn(i64) -> Option<i64>) {
+/// Segment `n` is asked from the device: the delivery before it is measured, and returned in bits per second when nothing paced it.
+pub fn measure(device: &str, n: i64) -> Option<f64> {
     let device = &key(device);
-    let now = Instant::now();
-    let sample = abr::asked(device, now, n, segment_length(device, n));
+    SENDING.lock().unwrap().remove(device);
+    let sample = abr::asked(device, Instant::now(), n, segment_length(device, n));
     if let Some(bps) = sample {
         // The delivery before this request, measured by it: kept in the device's live window, persisted when due. The
         // task runs in the request's application context, which the cache needs.
@@ -334,6 +329,60 @@ pub fn asked(device: &str, n: i64, ceiling: i64, restart: bool, settling: bool, 
             tracing::warn!(%error, device, "adaptive bitrate: the sample was not recorded");
         }
     }
+    sample
+}
+
+/// A segment on its way to a device, until the next one is asked: what has left the server may still wait in a proxy.
+#[derive(Clone, Copy)]
+struct Sending {
+    segment: i64,
+    total: usize,
+    since: Instant,
+    sent: usize,
+    /// Where it was at the report before, or at its start: what left since is what the link takes. The first bytes go at once
+    /// into the buffers on the way.
+    before: (Instant, usize),
+}
+
+static SENDING: LazyLock<Mutex<HashMap<String, Sending>>> = LazyLock::new(Default::default);
+
+/// `sent` of the `total` bytes of segment `segment` have left for the device.
+pub fn sending(device: &str, segment: i64, sent: usize, total: usize) {
+    let mut all = SENDING.lock().unwrap();
+    let now = Instant::now();
+    let on_its_way = all.entry(key(device)).or_insert(Sending { segment, total, since: now, sent, before: (now, sent) });
+    if on_its_way.segment != segment {
+        *on_its_way = Sending { segment, total, since: now, sent, before: (now, sent) };
+    }
+    on_its_way.sent = sent;
+}
+
+/// The seconds the segment on its way still takes, at least, and the most the link carries as it shows, bits per second.
+fn arrival(device: &str, now: Instant) -> Option<(f64, f64)> {
+    let mut all = SENDING.lock().unwrap();
+    let s = all.get_mut(device)?;
+    let (at, sent) = std::mem::replace(&mut s.before, (now, s.sent));
+    let whole = s.total as f64 * 8.0 / now.duration_since(s.since).as_secs_f64().max(f64::EPSILON);
+    let link = (s.sent - sent.min(s.sent)) as f64 * 8.0 / now.duration_since(at).as_secs_f64().max(f64::EPSILON);
+    let left = if s.sent < s.total { (s.total - s.sent) as f64 * 8.0 / link.max(1.0) } else { 0.0 };
+    Some((left, whole))
+}
+
+/// Whether a stream that cannot be lightened where it plays must start again now: on the link as measured, the reserve left
+/// once the next segment has come would no longer cover a restart.
+fn runs_dry(rate: i64, link: f64, reserve: f64, segment: f64) -> bool {
+    let lost = segment * (rate as f64 / link - 1.0);
+    lost > 0.0 && reserve - lost < abr::COPY_RESTART_S
+}
+
+/// Segment `n` is asked from the device: its throughput is sampled and its rung decided under `ceiling` bits per second
+/// (`abr::decide`), starting from the stall cap when none is held; the stream's measured rate follows the rung.
+/// `settling`: the rate decided last is not served yet, so nothing is decided while the player's
+/// reserve is safe and its segments come through.
+pub fn asked(device: &str, n: i64, ceiling: i64, restart: bool, settling: bool, width: &dyn Fn(i64) -> Option<i64>) {
+    let sample = measure(device, n);
+    let device = &key(device);
+    let now = Instant::now();
     // A segment that came slower than the rate held is news of the link: decided on at once.
     let slow = sample.zip(abr::limit(device)).is_some_and(|(bps, rate)| (bps as i64) < rate);
     if settling && !slow && abr::held(device).is_some_and(|reserve| reserve >= SETTLING_RESERVE) {
@@ -352,7 +401,7 @@ pub fn asked(device: &str, n: i64, ceiling: i64, restart: bool, settling: bool, 
     let estimate = abr::link_carries(device);
     if let Some(watch) = WATCHES.lock().unwrap().get_mut(device)
         && !watch.back_direct
-        && check_direct(watch, estimate, now)
+        && check_direct(watch, estimate, now, *laravel::config().section::<Transcoding>().direct_again)
     {
         watch.back_direct = true;
         tracing::info!(device, "link holds the source rate: back to direct play");
@@ -360,9 +409,9 @@ pub fn asked(device: &str, n: i64, ceiling: i64, restart: bool, settling: bool, 
 }
 
 /// Whether a transcoded stream should go back to direct play: the link's `estimate` has carried the source's rate for
-/// `DIRECT_AGAIN`. The source rate is the file's 30 s peak when `started` was given it, else its average. Always false for
+/// `again` (`Transcoding::direct_again`). The source rate is the file's 30 s peak when `started` was given it, else its average. Always false for
 /// a direct stream, or one whose source rate is not known. A dip below resets the time.
-fn check_direct(watch: &mut Watch, estimate: Option<f64>, now: Instant) -> bool {
+fn check_direct(watch: &mut Watch, estimate: Option<f64>, now: Instant, again: Duration) -> bool {
     let Some(source) = watch.source else {
         return false;
     };
@@ -372,7 +421,7 @@ fn check_direct(watch: &mut Watch, estimate: Option<f64>, now: Instant) -> bool 
     match estimate {
         Some(link) if link >= source as f64 => {
             let since = *watch.above_since.get_or_insert(now);
-            now.duration_since(since) >= *DIRECT_AGAIN
+            now.duration_since(since) >= again
         }
         Some(_) => {
             watch.above_since = None;
@@ -456,7 +505,12 @@ pub async fn prepare(device: &str) {
 /// device's next request (`asked`), so a body dropped before its end is not reported.
 pub fn delivered(device: &str, index: i64, body_at: Instant, bytes: usize) {
     let device = key(device);
-    let end = cut_of(&device, index).map_or_else(|| abr::segment_end(&device, index), |(_, end)| end);
+    let cut = cut_of(&device, index);
+    if let (Some((start, end)), Some(watch)) = (cut.filter(|(start, end)| end > start), WATCHES.lock().unwrap().get_mut(&device)) {
+        // Told as it leaves: it is the one on its way.
+        (watch.weight, watch.segment) = (Some((bytes as f64 * 8.0 / (end - start)) as i64), end - start);
+    }
+    let end = cut.map_or_else(|| abr::segment_end(&device, index), |(_, end)| end);
     abr::delivered_to(&device, index, end, body_at, bytes);
 }
 
@@ -476,10 +530,11 @@ pub fn rate_changed(device: &str, rate: i64) {
 /// `in_place`: the stream can take a cap on its next segment (`hls::plan`).
 pub fn serving(device: &str, rate: i64, in_place: bool) {
     let device = &key(device);
+    let segment = segment_length(device, i64::MAX);
     let mut watches = WATCHES.lock().unwrap();
     let watch = watches.entry(device.to_owned()).or_insert_with(|| Watch::new(None, Instant::now(), STARTUP));
     watch.heard(Instant::now());
-    watch.in_place = in_place;
+    (watch.in_place, watch.segment) = (in_place, segment);
     match watch.rate {
         None => watch.rate = Some(rate),
         Some(known) if (known - rate).abs() * 10 > known => {
@@ -517,6 +572,7 @@ pub fn stopped(device: &str) {
     HELD.lock().unwrap().remove(device);
     SIZES.lock().unwrap().remove(device);
     CUTS.lock().unwrap().remove(device);
+    SENDING.lock().unwrap().remove(device);
     let mut watches = WATCHES.lock().unwrap();
     // A player restarting a stream a cap ended may stop the old one before it asks PlaybackInfo again: the restart is
     // kept for the playback that follows.
@@ -582,6 +638,33 @@ fn report_at(device: &str, now: Instant, position_ticks: Option<i64>, paused: bo
         return None;
     }
     let rate = watch.rate?;
+    // Before the stall: the player starts again while it still has something to play.
+    let weight = watch.weight.map_or(rate, |weight| weight.max(rate));
+    // What the next report may find gone, as this is only looked at when one comes.
+    let until_next = watch.reports.iter().rev().nth(1).map_or(0.0, |(at, ..)| now.duration_since(*at).as_secs_f64());
+    let dry = || {
+        let reserve = abr::held(device)?;
+        if let Some((left, link)) = arrival(device, now) {
+            // The reserve counts the segment asked, which is not there yet: the next one would be asked.
+            let there = reserve - watch.segment;
+            if link < weight as f64 {
+                return (there - left - until_next < abr::COPY_RESTART_S).then_some((link, there));
+            }
+        }
+        let link = abr::link_carries(device)?;
+        runs_dry(weight, link, reserve, watch.segment).then_some((link, reserve))
+    };
+    if !watch.in_place
+        && !paused
+        && let Some((link, reserve)) = dry()
+    {
+        let cap = ((link / MARGIN) as i64).max(FLOOR);
+        CAPS.lock().unwrap().insert(device.to_owned(), (cap, now));
+        watch.reports.clear();
+        (watch.started, watch.quiet, watch.restart) = (now, SETTLE, true);
+        tracing::warn!(device, rate, link, reserve, cap, "the link does not carry the stream: started again before it stalls");
+        return Some(Verdict { cap, restart: true });
+    }
     let reports: Vec<(f64, f64, bool)> = watch.reports.iter().map(|&(at, pos, paused)| (now.duration_since(at).as_secs_f64(), pos, paused)).collect();
     let (share, rebuffers) = share_played(&reports)?;
     if share >= STALLING && rebuffers < REBUFFERS {
@@ -666,10 +749,20 @@ fn cap_for(rate: i64, share: f64) -> i64 {
 mod tests {
     use super::*;
 
+    const AGAIN: Duration = Duration::from_secs(180);
+
     /// Reports every `step` seconds over `span` seconds, the position moving `speed` seconds per second.
     fn reports(span: f64, step: f64, speed: f64) -> Vec<(f64, f64, bool)> {
         let n = (span / step) as usize;
         (0..=n).map(|i| (span - i as f64 * step, 100.0 + i as f64 * step * speed, false)).collect()
+    }
+
+    #[test]
+    fn a_stream_starts_again_while_it_still_has_something_to_play() {
+        // 6 s segments of 8 Mbit/s on a link of 2: each takes 24 s, and 18 s of the reserve.
+        assert!(!runs_dry(8_000_000, 2e6, 50.0, 6.0) && !runs_dry(8_000_000, 2e6, 24.0, 6.0));
+        assert!(runs_dry(8_000_000, 2e6, 23.9, 6.0));
+        assert!(!runs_dry(8_000_000, 8e6, 1.0, 6.0), "a link that carries it is left alone, whatever the reserve");
     }
 
     #[test]
@@ -1015,11 +1108,11 @@ mod tests {
     fn a_link_below_the_source_rate_resets_the_direct_timer() {
         let t0 = Instant::now();
         let mut watch = transcoded(8_000_000, t0);
-        assert!(!check_direct(&mut watch, Some(9_000_000.0), t0));
+        assert!(!check_direct(&mut watch, Some(9_000_000.0), t0, AGAIN));
         assert!(watch.above_since.is_some());
-        assert!(!check_direct(&mut watch, Some(7_999_999.0), t0 + Duration::from_secs(10)));
+        assert!(!check_direct(&mut watch, Some(7_999_999.0), t0 + Duration::from_secs(10), AGAIN));
         assert_eq!(watch.above_since, None);
-        assert!(!check_direct(&mut watch, None, t0));
+        assert!(!check_direct(&mut watch, None, t0, AGAIN));
         assert_eq!(watch.above_since, None);
     }
 
@@ -1028,9 +1121,9 @@ mod tests {
         let t0 = Instant::now();
         let mut watch = transcoded(8_000_000, t0);
         let above = Some(9_000_000.0);
-        assert!(!check_direct(&mut watch, above, t0));
-        assert!(!check_direct(&mut watch, above, t0 + Duration::from_secs(179)));
-        assert!(check_direct(&mut watch, above, t0 + Duration::from_secs(180)));
+        assert!(!check_direct(&mut watch, above, t0, AGAIN));
+        assert!(!check_direct(&mut watch, above, t0 + Duration::from_secs(179), AGAIN));
+        assert!(check_direct(&mut watch, above, t0 + Duration::from_secs(180), AGAIN));
     }
 
     #[test]
@@ -1039,11 +1132,11 @@ mod tests {
         let at = |secs: u64| t0 + Duration::from_secs(secs);
         let mut watch = transcoded(8_000_000, t0);
         let above = Some(9_000_000.0);
-        assert!(!check_direct(&mut watch, above, at(0)));
-        assert!(!check_direct(&mut watch, Some(1_000_000.0), at(100)));
-        assert!(!check_direct(&mut watch, above, at(120)));
-        assert!(!check_direct(&mut watch, above, at(299)), "179 s since the link came back");
-        assert!(check_direct(&mut watch, above, at(300)));
+        assert!(!check_direct(&mut watch, above, at(0), AGAIN));
+        assert!(!check_direct(&mut watch, Some(1_000_000.0), at(100), AGAIN));
+        assert!(!check_direct(&mut watch, above, at(120), AGAIN));
+        assert!(!check_direct(&mut watch, above, at(299), AGAIN), "179 s since the link came back");
+        assert!(check_direct(&mut watch, above, at(300), AGAIN));
     }
 
     #[test]
@@ -1051,8 +1144,8 @@ mod tests {
         let t0 = Instant::now();
         let mut watch = transcoded(8_000_000, t0);
         watch.direct = true;
-        assert!(!check_direct(&mut watch, Some(9_000_000.0), t0));
-        assert!(!check_direct(&mut watch, Some(9_000_000.0), t0 + Duration::from_secs(600)));
+        assert!(!check_direct(&mut watch, Some(9_000_000.0), t0, AGAIN));
+        assert!(!check_direct(&mut watch, Some(9_000_000.0), t0 + Duration::from_secs(600), AGAIN));
     }
 
     #[test]

@@ -22,6 +22,8 @@ pub struct VideoChange {
     pub height: Option<i64>,
     /// Another video chain, such as one that draws a subtitle; with the size it is made at.
     pub filter: Option<String>,
+    /// Encoded, or as it is in the file.
+    pub copy: Option<bool>,
 }
 
 #[derive(Deserialize, Debug)]

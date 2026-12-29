@@ -426,7 +426,7 @@ pub async fn playing_stopped(Authenticated(user): Authenticated<User>, Params(id
         crate::hls::job::stop(&crate::hls::job::Owner { device: None, session: Some(session) }).await;
     }
     if let Some(id) = query.live_stream_id.as_deref().and_then(resources::parse_id) {
-        crate::jellyfin::live_tv::hls::stop(id);
+        crate::jellyfin::live_tv::hls::stop(id).await;
     }
     super::playback::forget_playing(&request).await?;
     super::playback::log(&user, &item, &request, true).await?;

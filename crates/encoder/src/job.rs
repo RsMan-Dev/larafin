@@ -22,9 +22,15 @@ pub struct Job {
     /// The card that decodes, scales or encodes; absent: all in memory.
     #[serde(default)]
     pub hardware: Option<crate::gpu::Hardware>,
-    /// Container: only MPEG-TS is made here; fMP4 falls back to the ffmpeg command.
+    /// `mpegts` when absent, or `mp4`: each segment then comes behind its own header, as fragments.
     #[serde(default)]
     pub container: Option<String>,
+    /// MPEG-TS packets of 192 bytes, as a Blu-ray's.
+    #[serde(default)]
+    pub m2ts: bool,
+    /// The video goes out as it is in the file, cut at `cuts`, until a command has it encoded.
+    #[serde(default)]
+    pub copy: bool,
     /// The audio track; absent for no audio.
     #[serde(default)]
     pub audio: Option<AudioJob>,
@@ -82,6 +88,12 @@ pub struct Encoder {
     pub options: std::collections::BTreeMap<String, String>,
 }
 
+impl Job {
+    pub fn mp4(&self) -> bool {
+        self.container.as_deref() == Some("mp4")
+    }
+}
+
 impl Encoder {
     pub fn name(&self) -> &str {
         self.encoder.as_deref().unwrap_or("libx264")
@@ -126,8 +138,11 @@ pub fn check(job: &Job) -> Result<(), String> {
     if job.cuts.as_ref().is_some_and(|c| c.first() != Some(&job.start) || c.windows(2).any(|w| w[1] <= w[0])) {
         return Err("cuts must rise from the job's start".into());
     }
-    if job.container.as_deref().is_some_and(|c| c != "mpegts") {
-        return Err("unsupported container: only mpegts".into());
+    if job.container.as_deref().is_some_and(|c| c != "mpegts" && c != "mp4") {
+        return Err("unsupported container: mpegts or mp4".into());
+    }
+    if job.copy && job.cuts.is_none() {
+        return Err("a copy needs its cuts: it only starts a segment on a key frame of the file".into());
     }
     if !matches!(job.video.name(), "libx264" | "h264_nvenc" | "h264_vaapi" | "h264_qsv" | "h264_amf") || !crate::gpu::known(job.video.name()) {
         return Err(format!("unsupported video encoder {}", job.video.name()));
