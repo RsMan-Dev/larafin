@@ -481,7 +481,7 @@ async fn embedded_request_writes_show_in_the_next_request(app: Application) -> l
 async fn embedded_deferred_writes_are_searchable(app: Application) -> laravel::Result<()> {
     app.scope(|| async {
         create!(Library { id: uid(1), name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
-        app::search::embedded::deferring(async {
+        larafin_search_index::deferring(async {
             create!(Item { id: uid(202), library_id: uid(1), kind: "Movie", name: "Deferred", sort_name: Item::sort_key("Deferred"), year: 2001 }).await?;
             assert_eq!(Item::search("deferred").keys().await?, [uid(202)]);
             Ok(())

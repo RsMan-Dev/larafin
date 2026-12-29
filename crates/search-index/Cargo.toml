@@ -1,0 +1,16 @@
+[package]
+name = "larafin-search-index"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+# The embedded search engine: one tantivy index per search index, in a folder. It needs the framework's search traits, not the application.
+[dependencies]
+laravel-rust = { version = "0.7.0", features = ["database-sqlite", "database-postgres", "search"] }
+levenshtein_automata = "0.2.1"
+serde_json = { version = "1", features = ["raw_value"] }
+tantivy = "0.27.0"
+tantivy-fst = "0.5.0"
+tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "sync", "time"] }
+tracing = "0.1"

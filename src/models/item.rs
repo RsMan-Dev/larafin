@@ -11,7 +11,7 @@ use laravel::model::{BelongsTo, BelongsToMany, HasMany, HasOne, Changes, Draft, 
 use laravel::search::__Declared;
 use crate::prelude::*;
 use laravel::storage;
-use laravel::str::{Str, Uuid};
+use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use laravel::time::civil::Date;
 use serde::{Deserialize, Serialize};
@@ -649,28 +649,7 @@ impl Item {
     /// Jellyfin's `GetCleanValue`, which `CleanName` holds: no Latin diacritics, lowercase, anything but letters and digits a
     /// space, spaces collapsed.
     pub fn search_key(text: &str) -> String {
-        // One pass, allocating only for non-ASCII characters: searches clean every genre and studio name.
-        fn push(key: &mut String, c: char) {
-            for l in c.to_lowercase() {
-                if l.is_alphanumeric() {
-                    key.push(l);
-                } else if !key.is_empty() && !key.ends_with(' ') {
-                    key.push(' ');
-                }
-            }
-        }
-        let mut key = String::with_capacity(text.len());
-        for c in text.chars() {
-            if c.is_ascii() {
-                push(&mut key, c);
-            } else {
-                Self::remove_diacritics(c.encode_utf8(&mut [0; 4])).chars().for_each(|d| push(&mut key, d));
-            }
-        }
-        if key.ends_with(' ') {
-            key.pop();
-        }
-        key
+        larafin_search_index::search_key(text)
     }
 
     /// Jellyfin's `CreateSortName`: lowercase, the dashboard's `SortRemoveWords` dropped, then [`Item::sort_filter`].
@@ -726,8 +705,7 @@ impl Item {
 
     /// Latin diacritics removed, case kept: Jellyfin's `RemoveDiacritics()`.
     pub fn remove_diacritics(text: &str) -> String {
-        let latin = |c: &char| ('\u{c0}'..='\u{24f}').contains(c) || ('\u{1e00}'..='\u{1eff}').contains(c);
-        text.chars().map(|c| if latin(&c) { c.to_string().ascii() } else { c.to_string() }).collect()
+        larafin_search_index::remove_diacritics(text)
     }
 
 

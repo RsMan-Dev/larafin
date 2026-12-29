@@ -18,7 +18,7 @@ pub fn configure() -> ApplicationBuilder {
             config.mail.add_mailer("smtp", laravel::config::mail::MailerConfig::custom("smtp"));
         })
         .with_services(|app| {
-            app.search().extend("embedded", crate::search::embedded::engine);
+            app.search().extend("embedded", crate::search::engine);
             app.mail().extend("smtp", async |_, _| crate::mail::smtp::SmtpTransport::new(laravel::config().section::<crate::mail::smtp::Smtp>().clone()));
         })
         .with_auth(|auth, _| {

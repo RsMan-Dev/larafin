@@ -29,9 +29,9 @@ pub async fn search_commits(request: Request, next: Next) -> Response {
     struct Commit;
     impl Drop for Commit {
         fn drop(&mut self) {
-            tokio::spawn(crate::search::embedded::commit_all());
+            tokio::spawn(larafin_search_index::commit_all());
         }
     }
     let _commit = Commit;
-    crate::search::embedded::deferring(next.run(request)).await
+    larafin_search_index::deferring(next.run(request)).await
 }
