@@ -196,7 +196,7 @@ impl Job {
 
 static JOBS: LazyLock<Mutex<HashMap<String, Arc<Job>>>> = LazyLock::new(Default::default);
 /// One request at a time decides whether the job of a stream goes on or restarts.
-static DECIDING: LazyLock<super::turn::Turns> = LazyLock::new(Default::default);
+static DECIDING: LazyLock<larafin_turns::Turns> = LazyLock::new(Default::default);
 
 /// Segment `n` of the stream `key`, written under `root` by a run that `command(files, from)` starts unless the
 /// running one gets there.
@@ -223,7 +223,7 @@ pub async fn segment(
     // One run per player: two players of one film (two tabs, two devices) restarted each other's run at every segment.
     let player = owner.session.as_deref().or(owner.device.as_deref()).unwrap_or_default();
     let key = &format!("{key}#{player}");
-    let decided = super::turn::turn(&DECIDING, key.to_owned()).await;
+    let decided = larafin_turns::turn(&DECIDING, key.to_owned()).await;
     timing.mark("deciding");
     // The fMP4 header comes from a run started at the first segment.
     let from = n.max(0);

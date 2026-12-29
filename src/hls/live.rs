@@ -269,7 +269,7 @@ struct Speed {
 }
 
 static RUNS: LazyLock<Mutex<HashMap<String, Arc<Run>>>> = LazyLock::new(Default::default);
-static DECIDING: LazyLock<super::turn::Turns> = LazyLock::new(Default::default);
+static DECIDING: LazyLock<larafin_turns::Turns> = LazyLock::new(Default::default);
 /// The width an item was made too slowly at, until its playback ends: it is made at a smaller step.
 static SLOWED: LazyLock<Mutex<HashMap<Uuid, i64>>> = LazyLock::new(Default::default);
 /// The items the encoder refused, failed on or made too slowly, until the server restarts: ffmpeg makes them.
@@ -420,7 +420,7 @@ pub async fn segment(root: &Path, owner: Owner, mut spec: Spec, n: i64) -> larav
     spec.fit();
     spec.setting.filter = spec.filter();
     let player = player(&owner);
-    let deciding = super::turn::turn(&DECIDING, player.clone()).await;
+    let deciding = larafin_turns::turn(&DECIDING, player.clone()).await;
     let gap = (24.0 / spec.length).floor().max(1.0) as i64;
     let current = RUNS.lock().unwrap().get(&player).cloned();
     let mut kept = None;

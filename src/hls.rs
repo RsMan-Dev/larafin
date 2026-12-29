@@ -30,7 +30,6 @@ pub mod timing;
 mod translate;
 use translate::{ladder, width_at};
 use translate::{capped_share, lowered_output, normalize, resize, rung_size};
-mod turn;
 
 pub use audio::{Options as AudioOptions, audio_segment, encode_audio};
 pub use master::master_playlist;
@@ -910,7 +909,7 @@ pub(crate) async fn keyframes(ffprobe: &str, item: &Item) -> laravel::Result<Str
     // the request the timeout dropped leaves it cached for the player's next try.
     let cached = key.clone();
     laravel::task::spawn(async move {
-        let _probing = turn::turn(&MAKING, cached.clone()).await;
+        let _probing = larafin_turns::turn(&MAKING, cached.clone()).await;
         let cache = storage::disk("local")?;
         if !cache.exists(&cached).await? {
             let probe = Process::new(args).timeout(10.minutes()).run().await?;
@@ -925,7 +924,7 @@ pub(crate) async fn keyframes(ffprobe: &str, item: &Item) -> laravel::Result<Str
 }
 
 /// The keys of the files being made: one asking for a file under way waits for it instead of running ffmpeg again.
-static MAKING: LazyLock<turn::Turns> = LazyLock::new(Default::default);
+static MAKING: LazyLock<larafin_turns::Turns> = LazyLock::new(Default::default);
 
 async fn stamp(file: &Path) -> String {
     let meta = tokio::fs::metadata(file).await.ok();

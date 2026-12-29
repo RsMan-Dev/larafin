@@ -45,6 +45,7 @@ larafin-sockets = { path = "crates/services/sockets" }
 larafin-stream-decision = { path = "crates/services/stream-decision" }
 larafin-subtitles = { path = "crates/formats/subtitles" }
 larafin-syncplay = { path = "crates/services/syncplay" }
+larafin-turns = { path = "crates/streaming/turns" }
 larafin-xml = { path = "crates/formats/xml" }
 larafin-youtube = { path = "crates/services/youtube" }
 laravel-rust = { version = "0.7.0", features = ["database-sqlite", "database-postgres", "search"] }

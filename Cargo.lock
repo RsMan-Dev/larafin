@@ -2504,6 +2504,7 @@ dependencies = [
  "larafin-stream-decision",
  "larafin-subtitles",
  "larafin-syncplay",
+ "larafin-turns",
  "larafin-xml",
  "larafin-youtube",
  "laravel-rust",
@@ -2714,6 +2715,13 @@ dependencies = [
  "schemars",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "larafin-turns"
+version = "0.2.0"
+dependencies = [
+ "tokio",
 ]
 
 [[package]]
