@@ -108,7 +108,8 @@ impl Run {
     }
 
     /// Whether segment `n`, made or begun heavier than asked now, is served as it is: the reserve pays for it, or a new run
-    /// would bring its lighter one later. A new run takes the time this one took to its first segment.
+    /// would bring its lighter one later. A new run takes at least the time this one took to its first segment, by the pixels to
+    /// make: a 4K start is no measure of a 720p one.
     pub(crate) async fn worth_serving(&self, n: i64, spec: &Spec) -> bool {
         let bits = match (tokio::fs::metadata(self.file(n)).await, self.at(n)) {
             (Ok(file), _) => (file.len() * 8) as f64,
@@ -120,7 +121,9 @@ impl Run {
             return true;
         }
         let Some((link, opened)) = spec.link.zip(self.opened.get()) else { return false };
-        bits / link <= opened.as_secs_f64() + spec.setting.total as f64 * self.length / link
+        let area = |(w, h): (i64, i64)| (w * h) as f64;
+        let smaller = self.at(self.start).map_or(1.0, |(_, first)| (area(spec.setting.size) / area(first.size)).min(1.0));
+        bits / link <= opened.as_secs_f64() * smaller + spec.setting.total as f64 * self.length / link
     }
 
     /// The width its picture is made too slowly at: the size of its last setting, None before any.
