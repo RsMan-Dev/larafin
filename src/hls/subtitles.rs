@@ -8,7 +8,7 @@ use laravel::process::Process;
 use laravel::storage::{self, Disk};
 use laravel::str::Uuid;
 
-use super::{cues, vtt};
+use super::cues;
 
 /// ffmpeg's muxer for a subtitle format of the URL; as Jellyfin, "subrip" is "srt".
 pub(super) fn muxer_of(format: &str) -> Option<&str> {
@@ -34,7 +34,7 @@ pub async fn subtitles(
 ) -> laravel::Result<Vec<u8>> {
     if format == "vtt" {
         let srt = Box::pin(subtitles(ffmpeg, file, item, index, texts, "srt")).await?;
-        return Ok(vtt::from_srt(&String::from_utf8_lossy(&srt)).into_bytes());
+        return Ok(larafin_subtitles::from_srt(&String::from_utf8_lossy(&srt)).into_bytes());
     }
     let muxer = muxer_of(format).or_abort(404)?;
     let Some(index) = index else {

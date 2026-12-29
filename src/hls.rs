@@ -31,7 +31,6 @@ mod translate;
 use translate::{ladder, width_at};
 use translate::{capped_share, lowered_output, normalize, resize, rung_size};
 mod turn;
-mod vtt;
 
 pub use audio::{Options as AudioOptions, audio_segment, encode_audio};
 pub use master::master_playlist;

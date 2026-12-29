@@ -1,0 +1,10 @@
+[package]
+name = "larafin-subtitles"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+# Text subtitles: SubRip cues read, cut to a start and an end, written as WebVTT or back as SRT or ASS. Pure, no database and no framework.
+[dependencies]
+serde = { version = "1", features = ["derive"] }
