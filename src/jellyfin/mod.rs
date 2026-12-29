@@ -8,6 +8,7 @@ pub mod case;
 pub mod client;
 pub mod device_profile;
 pub mod discovery;
+pub mod dlna;
 pub mod episode_order;
 pub mod errors;
 pub mod export;

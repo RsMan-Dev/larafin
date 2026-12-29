@@ -54,6 +54,7 @@ pub fn routes(route: &mut Router) {
     route.get("/GetUtcTime", api(extras::utc_time));
     route.get("/extensions/{id}/{stamp}/{file}", extensions::file);
     route.get("/Videos/{itemId}/hls/{playlistId}/{segment}", api(playback::legacy_segment));
+    crate::jellyfin::dlna::routes(route);
     route.middleware(Authenticate::via::<DeviceTokens>()).group(|route| {
         route.get("/LiveTv/LiveStreamFiles/{streamId}/{file}", api(live_tv::stream_file));
         route.get("/LiveTv/LiveRecordings/{recordingId}/stream", api(recordings::stream));

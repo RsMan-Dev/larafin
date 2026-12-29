@@ -390,9 +390,11 @@ async fn recommended_airing_programmes_score_the_favorite_channel_first(app: App
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
     let host = create!(TunerHost { kind: "m3u".to_owned(), url: "https://tuner.test/lineup.m3u".to_owned(), friendly_name: None, tuner_count: 1 }).await?;
     let now = laravel::now().timestamp().as_second();
-    // Both on air now; the plain one starts first, so only the score puts the favorite channel on top.
+    // Both on air now; the plain one starts first, so only the score puts the favorite channel on top. Of the same day, as the
+    // days are listed one after the other: this failed in the minutes after midnight.
+    let midnight = now - now.rem_euclid(86_400);
     let mut channels = Vec::new();
-    for (name, start) in [("Plain", now - 1200), ("Fav", now - 600)] {
+    for (name, start) in [("Plain", midnight.max(now - 1200)), ("Fav", midnight.max(now - 600))] {
         let channel = create!(Channel { tuner_host_id: host.id, stream_url: format!("https://tuner.test/stream/{name}"), tvg_id: None, guide_id: None, name: name.to_owned(), number: None, logo: None, group_title: None }).await?;
         create!(Program { channel_id: channel.id, title: name.to_owned(), episode_title: None, overview: None, start_date: Timestamp::from_second(start)?, end_date: Timestamp::from_second(now + 1800)?, categories: db::Json(Vec::new()), is_movie: false, is_series: false, is_news: true, is_sports: false, is_kids: false, production_year: None }).await?;
         channels.push(channel);

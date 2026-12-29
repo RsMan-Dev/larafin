@@ -15,7 +15,7 @@
 
 Larafin speaks the [Jellyfin](https://github.com/jellyfin/jellyfin) 12.4 API, so the existing apps connect unchanged: web, Android, Android TV, Findroid, Swiftfin, Kodi, webOS. Rust on [Laravel for Rust](https://github.com/laravel/rust-framework) ([`laravel-rust`](https://crates.io/crates/laravel-rust) 0.3.0), SolidJS web interface. Independent project, not affiliated with Jellyfin, and built on its team's work: thank you.
 
-[Docker Compose](#running-with-docker-compose) · [Import from Jellyfin](#importing-a-jellyfin-installation) · [Results](#results) · [Extensions](#extensions) · [Feature status](#feature-status) · [Build](#building-from-source) · [Contributing](#contributing)
+[Docker Compose](#running-with-docker-compose) · [Import from Jellyfin](#importing-a-jellyfin-installation) · [Results](#results) · [Extensions](#extensions) · [DLNA](#dlna) · [Feature status](#feature-status) · [Build](#building-from-source) · [Contributing](#contributing)
 
 ## Why Larafin
 
@@ -675,6 +675,20 @@ Measured against Jellyfin and [Ferrofin](https://github.com/mangoleaf/ferrofin),
 
 **Jellyfin fidelity.** [`tools/fidelity`](tools/fidelity) replays requests against Jellyfin 12.4 and Larafin and diffs them: 327 reads, 44 streams and 55 actions identical (4 Dec 2026). A Jellyfin 12.4 round trip (import then export) keeps 53 of 54 checks; 10.11 imports are not tested yet.
 
+## DLNA
+
+Televisions, consoles and players of the local network can browse and play the libraries without an app or an account. It is off by default, as DLNA has no password: whoever is on the network sees what the account you name may see.
+
+| Variable | Meaning |
+| --- | --- |
+| `DLNA_USER` | The account whose libraries are shown. Its rights apply: make one for the television to leave libraries or ratings out. Empty: no DLNA |
+| `DLNA_PORT` | The port of Larafin on the local network (`8096`) |
+| `DLNA_ADDRESS` | The address of this machine on the televisions' network, when it has several |
+
+The devices find the server by multicast, which does not reach a container on Docker's own network: give the `larafin` service `network_mode: host`, and remove its `ports` and `sysctls` (set BBR on the host instead). Only the local network is answered, never a request a reverse proxy passed on.
+
+A device is offered the file as it is, then the film converted to H.264 and AAC, which every device plays, with one text subtitle beside it.
+
 ## Feature status
 
 <details>
@@ -716,7 +730,8 @@ Measured against Jellyfin and [Ferrofin](https://github.com/mangoleaf/ferrofin),
 | Extensions (WebAssembly) | Done | `src/extensions/`, `wit/extension.wit`, `extensions/` |
 | Jellyfin .NET plugins | Not yet | `/Plugins` answers an empty list; extensions take their place |
 | LDAP and OpenID Connect sign-in | Done | Extensions `ldap`, `oidc` |
-| DLNA and SSDP discovery | Not yet | UDP auto-discovery on port 7359 is done (`src/jellyfin/discovery.rs`) |
+| DLNA media server | Done | `src/jellyfin/dlna/`, off until `DLNA_USER` is set ([DLNA](#dlna)). Sending a film to a television from Larafin (PlayTo) is not done |
+| Auto-discovery on port 7359 | Done | `src/jellyfin/discovery.rs` |
 
 </details>
 

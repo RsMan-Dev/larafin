@@ -1,5 +1,6 @@
 mod cache;
 mod cors;
+pub mod dlna;
 mod database;
 mod filesystems;
 pub mod search;

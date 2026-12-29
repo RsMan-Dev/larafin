@@ -301,7 +301,9 @@ pub(super) fn progressive(ffmpeg: &str, file: &Path, plan: &Plan, start: f64, co
     }
     input(&mut args, file);
     video_out(&mut args, file, plan)?;
-    audio(&mut args, plan, start, None, false);
+    // The seek made `start` the zero of the timestamps: nothing is left to cut. Cut at `start` again, the sound was missing for
+    // as long, and the picture waited for it.
+    audio(&mut args, plan, 0.0, None, false);
     let muxer: &[&str] = match container {
         "mp4" => &["-f", "mp4", "-movflags", "frag_keyframe+empty_moov"],
         "ts" => &["-f", "mpegts"],

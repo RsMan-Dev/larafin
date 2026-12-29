@@ -16,6 +16,11 @@ static TREE: LazyLock<Tree> = LazyLock::new(|| Tree::new(include_str!("../../res
 pub struct ClientQuery(pub String);
 
 pub fn rewrite<B>(mut request: Request<B>) -> Request<B> {
+    // UPnP's own methods, which the router knows none of (`dlna::events`).
+    if matches!(request.method().as_str(), "SUBSCRIBE" | "UNSUBSCRIBE") && request.uri().path().starts_with("/dlna/") {
+        *request.method_mut() = Method::POST;
+        return request;
+    }
     if request.uri().path().ends_with(".m3u8") {
         let sent = ClientQuery(request.uri().query().unwrap_or_default().to_owned());
         request.extensions_mut().insert(sent);

@@ -18,6 +18,7 @@ mod jellyfin_backup;
 mod jellyfin_browse;
 mod jellyfin_collections;
 mod jellyfin_discovery;
+mod jellyfin_dlna;
 mod jellyfin_extras;
 mod jellyfin_hls_fmp4_time;
 mod jellyfin_hls_hardware;

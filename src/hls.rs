@@ -688,7 +688,7 @@ fn shift(codecs: &mut [String], moved: impl Fn(&str) -> bool) {
     }
 }
 
-fn text(stream: &MediaStream) -> bool {
+pub(crate) fn text(stream: &MediaStream) -> bool {
     TEXT_SUBTITLE_CODECS.contains(&stream.codec.as_deref().unwrap_or_default())
 }
 
@@ -1411,6 +1411,14 @@ mod tests {
             ..Default::default()
         };
         super::planned_media(Some(&media), &asked, &super::hardware::Options::default())
+    }
+
+    /// ffmpeg counts from the seek point: a stream started an hour in lost its first hour of sound to a second cut.
+    #[test]
+    fn a_stream_started_further_in_keeps_its_sound() {
+        let args = super::args::progressive("ffmpeg", std::path::Path::new("film.mkv"), &truehd_plan("aac", None), 3600.0, "ts").unwrap();
+        let args: Vec<&str> = args.iter().filter_map(|a| a.to_str()).collect();
+        assert!(args.contains(&"3600.000000") && args.contains(&"atrim=start=0.000000"), "{args:?}");
     }
 
     /// A TrueHD source is never copied when transcoded: encoded from the first segment in E-AC-3 when the client lists it.
