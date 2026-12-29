@@ -16,7 +16,8 @@ use laravel::time::Timestamp;
 use laravel::time::civil::Date;
 use serde::{Deserialize, Serialize};
 
-use crate::jellyfin::api::localization::{rating_country, rating_score};
+use crate::jellyfin::api::localization::rating_country;
+use larafin_localization::rating_score;
 use crate::models::search_document::ItemDocument;
 use crate::models::{Document, Genre, Image, LazyJson, Library, Media, Person, PlaylistEntry, Stored, UserItem};
 

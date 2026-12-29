@@ -17,7 +17,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::config::server::Server;
 use crate::jellyfin::api::images;
-use crate::jellyfin::api::localization::{self, Country, Culture, ParentalRating};
+use crate::jellyfin::api::localization;
+use larafin_localization::{Country, Culture, ParentalRating};
 use crate::jellyfin::resources::{self, parse_id};
 use crate::jellyfin::name_id::name_id;
 use larafin_configuration::NameValuePair;

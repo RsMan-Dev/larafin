@@ -6,7 +6,7 @@ use laravel::time::Timestamp;
 
 use serde::{Serialize, Serializer};
 
-use crate::jellyfin::api::localization::two_letter;
+use larafin_localization::two_letter;
 use crate::jellyfin::api::recordings::Live;
 use crate::jellyfin::api::trickplay;
 use crate::jellyfin::resources::{self, ArtistRef, ChapterJson, ExternalUrl, MediaSourceJson, MediaStreamJson, PersonRef, UserDataResource};

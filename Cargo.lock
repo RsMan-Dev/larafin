@@ -2487,6 +2487,7 @@ dependencies = [
  "larafin-casing",
  "larafin-configuration",
  "larafin-disc",
+ "larafin-localization",
  "larafin-m3u",
  "larafin-macros",
  "larafin-matroska",
@@ -2556,6 +2557,15 @@ version = "0.2.0"
 dependencies = [
  "hex",
  "sha2 0.11.3",
+]
+
+[[package]]
+name = "larafin-localization"
+version = "0.2.0"
+dependencies = [
+ "schemars",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
