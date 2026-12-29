@@ -1,5 +1,5 @@
-//! The metadata a book file holds: its sidecar or EPUB package document (OPF), the ComicInfo.xml of a comic archive,
-//! and the tags of an audiobook. A file that cannot be read gives none, never an error.
+//! The metadata a book file holds: its sidecar or EPUB package document (OPF), and the ComicInfo.xml of a comic archive.
+//! A file that cannot be read gives none, never an error.
 
 use std::collections::BTreeMap;
 use std::fs::File;
@@ -8,14 +8,12 @@ use std::path::Path;
 use laravel::time::civil::Date;
 use zip::ZipArchive;
 
-use super::covers::{member, package_path};
-use super::music::split_names;
-use super::probe::Probe;
+use crate::covers::{member, package_path};
 use larafin_xml::tree;
 
-/// What a book file says about its book: the fields an Item keeps, and the people, genres and identifiers it links.
+/// What a book file says about its book: its fields, and the people, genres and identifiers it links.
 #[derive(Debug, Default, PartialEq)]
-pub(super) struct BookMeta {
+pub struct Book {
     pub name: Option<String>,
     pub sort_name: Option<String>,
     pub overview: Option<String>,
@@ -33,15 +31,15 @@ pub(super) struct BookMeta {
 
 /// The metadata of a book file: its sidecar `.opf` when the folder lists one, else the package of an EPUB or the
 /// ComicInfo.xml of a `.cbz`; empty for any other file or one that cannot be read.
-pub(super) fn book_meta(path: &Path, listed_sidecar: Option<&Path>) -> BookMeta {
+pub fn book_meta(path: &Path, listed_sidecar: Option<&Path>) -> Book {
     if let Some(xml) = listed_sidecar.and_then(|p| std::fs::read_to_string(p).ok()) {
         return read_opf(&xml);
     }
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or_default().to_ascii_lowercase();
     if !matches!(ext.as_str(), "epub" | "cbz") {
-        return BookMeta::default();
+        return Book::default();
     }
-    let Some(mut zip) = File::open(path).ok().and_then(|f| ZipArchive::new(f).ok()) else { return BookMeta::default() };
+    let Some(mut zip) = File::open(path).ok().and_then(|f| ZipArchive::new(f).ok()) else { return Book::default() };
     let meta = if ext == "epub" { package_path(&mut zip).and_then(|p| text(&mut zip, &p)).map(|xml| read_opf(&xml)) } else { text(&mut zip, "ComicInfo.xml").map(|xml| read_comic_info(&xml)) };
     meta.unwrap_or_default()
 }
@@ -52,8 +50,8 @@ fn text(zip: &mut ZipArchive<File>, name: &str) -> Option<String> {
 }
 
 /// The metadata of an OPF package document, as Jellyfin's `OpfReader` reads it.
-pub(super) fn read_opf(xml: &str) -> BookMeta {
-    let Some(root) = tree(xml) else { return BookMeta::default() };
+fn read_opf(xml: &str) -> Book {
+    let Some(root) = tree(xml) else { return Book::default() };
     let titles = root.all("dc:title");
     let metas = root.all("meta");
     let title_by_id = |id: &str| titles.iter().find(|t| t.attr("id") == Some(id)).map(|t| t.text.as_str());
@@ -93,7 +91,7 @@ pub(super) fn read_opf(xml: &str) -> BookMeta {
         })
         .collect();
 
-    BookMeta {
+    Book {
         name,
         sort_name,
         overview: first("dc:description").map(|d| strip_html(&d)).filter(|d| !d.is_empty()),
@@ -111,8 +109,8 @@ pub(super) fn read_opf(xml: &str) -> BookMeta {
 }
 
 /// The metadata of a ComicInfo.xml, as Jellyfin's `ComicInfoReader` reads it.
-pub(super) fn read_comic_info(xml: &str) -> BookMeta {
-    let Some(root) = tree(xml) else { return BookMeta::default() };
+fn read_comic_info(xml: &str) -> Book {
+    let Some(root) = tree(xml) else { return Book::default() };
     let text = |name: &str| root.kids.iter().find(|k| k.name == name).map(|k| k.text.as_str()).filter(|t| !t.is_empty());
     let number = |name: &str| text(name).and_then(|t| t.parse::<i32>().ok());
     let list = |name: &str| text(name).map(|t| t.split(',').map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned).collect::<Vec<_>>()).unwrap_or_default();
@@ -128,7 +126,7 @@ pub(super) fn read_comic_info(xml: &str) -> BookMeta {
         .collect();
     let manga = text("Manga").is_some_and(|m| m.eq_ignore_ascii_case("Yes"));
 
-    BookMeta {
+    Book {
         name: text("Title").map(str::to_owned),
         overview: text("Summary").map(strip_html).filter(|s| !s.is_empty()),
         year,
@@ -139,39 +137,12 @@ pub(super) fn read_comic_info(xml: &str) -> BookMeta {
         studios: text("Publisher").map(str::to_owned).into_iter().collect(),
         genres: list("Genre"),
         people,
-        ..BookMeta::default()
-    }
-}
-
-/// The metadata of an audiobook's tags, as Jellyfin's `AudioFileProber` reads them: authors from the album artist (else
-/// the artist), the narrator (else the composer), the illustrator, and the other performers as actors.
-pub(super) fn audio_meta(probe: &Probe) -> BookMeta {
-    let tag = |key: &str| probe.format.tag(key);
-    let names = |key: &str| tag(key).map(|v| split_names(&v, &[";".into(), "/".into()], &[])).unwrap_or_default();
-    let performers = names("artist");
-    let album_artists = names("album_artist");
-    let authors = if album_artists.is_empty() { performers.clone() } else { album_artists };
-    let narrators = if names("narrator").is_empty() { names("composer") } else { names("narrator") };
-    let mut people: Vec<(String, &'static str)> = authors.iter().map(|a| (a.clone(), "Author")).collect();
-    people.extend(narrators.into_iter().map(|n| (n, "Narrator")));
-    people.extend(names("illustrator").into_iter().map(|n| (n, "Illustrator")));
-    people.extend(performers.iter().filter(|p| !authors.contains(p)).map(|p| (p.clone(), "Actor")));
-    let (year, premiere) = tag("date").map(|d| date_of(&d)).unwrap_or_default();
-
-    BookMeta {
-        name: tag("title"),
-        overview: tag("description").or_else(|| tag("comment")),
-        year,
-        premiere,
-        studios: tag("publisher").into_iter().collect(),
-        genres: names("genre"),
-        people,
-        ..BookMeta::default()
+        ..Book::default()
     }
 }
 
 /// The year and the date of a date: `YYYY-MM-DD`, or only the year, which is taken as the first of January.
-fn date_of(date: &str) -> (Option<i32>, Option<Date>) {
+pub fn date_of(date: &str) -> (Option<i32>, Option<Date>) {
     let year = date.get(..4).and_then(|y| y.parse::<i32>().ok());
     let full: Option<Date> = date.get(..10).and_then(|d| d.parse().ok());
     (year, full.or_else(|| format!("{:04}-01-01", year?).parse().ok()))
@@ -231,6 +202,8 @@ fn strip_html(html: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use crate::archives::{write, zip};
+
     use super::*;
 
     #[test]
@@ -272,7 +245,51 @@ mod tests {
 
     #[test]
     fn broken_xml_gives_no_metadata() {
-        assert_eq!(read_opf("<package><dc:title>x"), BookMeta::default());
-        assert_eq!(read_comic_info("<ComicInfo"), BookMeta::default());
+        assert_eq!(read_opf("<package><dc:title>x"), Book::default());
+        assert_eq!(read_comic_info("<ComicInfo"), Book::default());
+    }
+
+    #[test]
+    fn epub_package_is_read_from_its_archive() {
+        let container: &[u8] = br#"<container><rootfiles><rootfile full-path="OEBPS/content.opf"/></rootfiles></container>"#;
+        let opf: &[u8] = b"<package><metadata><dc:title>Sample Book</dc:title></metadata></package>";
+        let archive = zip(&[("META-INF/container.xml", container), ("OEBPS/content.opf", opf)]);
+        assert_eq!(book_meta(&write("package.epub", &archive), None).name.as_deref(), Some("Sample Book"));
+    }
+
+    #[test]
+    fn listed_sidecar_replaces_the_package_of_the_book() {
+        let sidecar = write("sidecar.opf", b"<package><metadata><dc:title>Sample Sidecar</dc:title></metadata></package>");
+        assert_eq!(book_meta(Path::new("sample-listed.epub"), Some(&*sidecar)).name.as_deref(), Some("Sample Sidecar"));
+    }
+
+    #[test]
+    fn pdf_has_no_metadata() {
+        assert_eq!(book_meta(&write("sample.pdf", b"%PDF-1.4"), None), Book::default());
+    }
+
+    #[test]
+    fn comic_without_comic_info_has_no_metadata() {
+        assert_eq!(book_meta(&write("no-info.cbz", &zip(&[("a.jpg", b"JPGA")])), None), Book::default());
+    }
+
+    #[test]
+    fn unreadable_epub_has_no_metadata() {
+        assert_eq!(book_meta(&write("broken.epub", b"not a zip at all"), None), Book::default());
+    }
+
+    #[test]
+    fn full_date_is_read_with_its_year() {
+        assert_eq!(date_of("2001-03-12"), (Some(2001), "2001-03-12".parse().ok()));
+    }
+
+    #[test]
+    fn year_alone_is_the_first_of_january() {
+        assert_eq!(date_of("1999"), (Some(1999), "1999-01-01".parse().ok()));
+    }
+
+    #[test]
+    fn malformed_date_gives_nothing() {
+        assert_eq!(date_of("abc"), (None, None));
     }
 }

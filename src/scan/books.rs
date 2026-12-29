@@ -6,8 +6,9 @@ use laravel::model::{create, update};
 use laravel::storage;
 use laravel::str::Uuid;
 
-use super::opf::{self, BookMeta};
-use super::{Counts, attach_people, covers, media_from_probe, music, probe};
+use larafin_ebook::Book;
+
+use super::{Counts, Probe, attach_people, media_from_probe, music, probe};
 use crate::jellyfin::api::edit::sync_genres;
 use crate::jellyfin::api::images::store_bytes;
 use crate::models::{Item, Library, LazyJson, media_file};
@@ -56,7 +57,7 @@ async fn add_book(library: &Library, listed: &HashSet<&str>, file: &str) -> lara
     let sidecar = sidecar_of(file, listed).map(|p| media_file(&p)).transpose()?;
     let path = media_file(file)?;
     // Reading a zip is blocking; a book that cannot be read keeps its file name and no metadata.
-    let meta = tokio::task::spawn_blocking(move || opf::book_meta(&path, sidecar.as_deref())).await.unwrap_or_default();
+    let meta = tokio::task::spawn_blocking(move || larafin_ebook::book_meta(&path, sidecar.as_deref())).await.unwrap_or_default();
     let name = super::stem_of(file).to_owned();
     let item = create!(Item { library_id: library.id, kind: "Book", name: name.clone(), sort_name: Item::sort_key(&name), path: file.to_owned(), size: size, created_at: created }).await?;
     let mut book = apply(item, &meta).await?;
@@ -80,7 +81,7 @@ async fn add_audiobook(library: &Library, ffprobe: &str, root: &str, file: &str,
     let ext = file.rsplit_once('.').map_or(String::new(), |(_, e)| e.to_lowercase());
     let info = probe(ffprobe, &media_file(file)?, false).await.unwrap_or_default();
     let (media, runtime) = media_from_probe(&info, &ext);
-    let meta = opf::audio_meta(&info);
+    let meta = audio_meta(&info);
     let name = audio_name(root, file, alone).to_owned();
     let item = create!(Item { library_id: library.id, kind: "AudioBook", name: name.clone(), sort_name: Item::sort_key(&name), path: file.to_owned(), size: size, created_at: created, runtime_seconds: runtime }).await?;
     let mut item = apply(item, &meta).await?;
@@ -91,7 +92,7 @@ async fn add_audiobook(library: &Library, ffprobe: &str, root: &str, file: &str,
 }
 
 /// Writes the fields the metadata fills; the name and sort name the metadata lacks keep the file's.
-async fn apply(mut item: Item, meta: &BookMeta) -> laravel::Result<Item> {
+async fn apply(mut item: Item, meta: &Book) -> laravel::Result<Item> {
     let name = meta.name.clone().unwrap_or_else(|| item.name.clone());
     let sort_name = meta.sort_name.clone().unwrap_or_else(|| Item::sort_key(&name));
     let studios = (!meta.studios.is_empty()).then(|| LazyJson::from(meta.studios.clone()));
@@ -100,14 +101,41 @@ async fn apply(mut item: Item, meta: &BookMeta) -> laravel::Result<Item> {
     Ok(item)
 }
 
-fn people(meta: &BookMeta) -> Vec<(String, &'static str, Option<String>)> {
+fn people(meta: &Book) -> Vec<(String, &'static str, Option<String>)> {
     meta.people.iter().map(|(name, kind)| (name.clone(), *kind, None)).collect()
+}
+
+/// The metadata of an audiobook's tags, as Jellyfin's `AudioFileProber` reads them: authors from the album artist (else
+/// the artist), the narrator (else the composer), the illustrator, and the other performers as actors.
+fn audio_meta(info: &Probe) -> Book {
+    let tag = |key: &str| info.format.tag(key);
+    let names = |key: &str| tag(key).map(|v| music::split_names(&v, &[";".into(), "/".into()], &[])).unwrap_or_default();
+    let performers = names("artist");
+    let album_artists = names("album_artist");
+    let authors = if album_artists.is_empty() { performers.clone() } else { album_artists };
+    let narrators = if names("narrator").is_empty() { names("composer") } else { names("narrator") };
+    let mut people: Vec<(String, &'static str)> = authors.iter().map(|a| (a.clone(), "Author")).collect();
+    people.extend(narrators.into_iter().map(|n| (n, "Narrator")));
+    people.extend(names("illustrator").into_iter().map(|n| (n, "Illustrator")));
+    people.extend(performers.iter().filter(|p| !authors.contains(p)).map(|p| (p.clone(), "Actor")));
+    let (year, premiere) = tag("date").map(|d| larafin_ebook::date_of(&d)).unwrap_or_default();
+
+    Book {
+        name: tag("title"),
+        overview: tag("description").or_else(|| tag("comment")),
+        year,
+        premiere,
+        studios: tag("publisher").into_iter().collect(),
+        genres: names("genre"),
+        people,
+        ..Book::default()
+    }
 }
 
 /// The cover of a book file, read off the async threads; None when the file has none.
 async fn cover_of(file: &str) -> Option<Vec<u8>> {
     let path = media_file(file).ok()?;
-    tokio::task::spawn_blocking(move || covers::cover(&path)).await.ok().flatten()
+    tokio::task::spawn_blocking(move || larafin_ebook::cover(&path)).await.ok().flatten()
 }
 
 /// The sidecar package document of a book the library lists, in Jellyfin's order: `<name>.opf`, `content.opf`, `metadata.opf`.

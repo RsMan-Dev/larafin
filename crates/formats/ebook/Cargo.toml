@@ -1,0 +1,12 @@
+[package]
+name = "larafin-ebook"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+# The cover and the metadata of a book file, read from its archive or beside it. No database, no HTTP.
+[dependencies]
+laravel-rust = { version = "0.7.0", features = ["database-sqlite", "database-postgres", "search"] }
+larafin-xml = { path = "../xml" }
+zip = { version = "9.9.0", default-features = false, features = ["deflate"] }

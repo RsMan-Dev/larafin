@@ -45,7 +45,7 @@ fn epub_cover(zip: &mut ZipArchive<File>) -> Option<Vec<u8>> {
 }
 
 /// The path of the package document of an EPUB, as its container names it.
-pub(super) fn package_path(zip: &mut ZipArchive<File>) -> Option<String> {
+pub(crate) fn package_path(zip: &mut ZipArchive<File>) -> Option<String> {
     let container = document(zip, "META-INF/container.xml")?;
     Some(container.all("rootfile").first()?.attr("full-path")?.to_owned())
 }
@@ -62,12 +62,12 @@ fn cover_href(opf: &Node) -> Option<&str> {
 }
 
 /// The XML document of the archive member `name`, None when it is missing or not read.
-pub(super) fn document(zip: &mut ZipArchive<File>, name: &str) -> Option<Node> {
+fn document(zip: &mut ZipArchive<File>, name: &str) -> Option<Node> {
     tree(&String::from_utf8_lossy(&member(zip, name)?))
 }
 
 /// The bytes of the archive member `name`, None when there is no such member or it is over 64 MiB.
-pub(super) fn member(zip: &mut ZipArchive<File>, name: &str) -> Option<Vec<u8>> {
+pub(crate) fn member(zip: &mut ZipArchive<File>, name: &str) -> Option<Vec<u8>> {
     let entry = zip.by_name(name).ok()?;
     if entry.size().max(entry.compressed_size()) > MAX_ENTRY {
         return None;
@@ -79,31 +79,9 @@ pub(super) fn member(zip: &mut ZipArchive<File>, name: &str) -> Option<Vec<u8>> 
 
 #[cfg(test)]
 mod tests {
-    use std::io::{Cursor, Write};
-    use std::path::PathBuf;
-
-    use zip::write::SimpleFileOptions;
-    use zip::{CompressionMethod, ZipWriter};
+    use crate::archives::{write, zip};
 
     use super::*;
-
-    /// A ZIP archive of deflated entries, written by the `zip` crate.
-    fn zip(entries: &[(&str, &[u8])]) -> Vec<u8> {
-        let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
-        let options = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
-        for (name, data) in entries {
-            writer.start_file(*name, options).unwrap();
-            writer.write_all(data).unwrap();
-        }
-        writer.finish().unwrap().into_inner()
-    }
-
-    /// Writes `bytes` to a file named `name` in the temp folder.
-    fn write(name: &str, bytes: &[u8]) -> PathBuf {
-        let path = std::env::temp_dir().join(format!("larafin-cover-{name}"));
-        std::fs::write(&path, bytes).unwrap();
-        path
-    }
 
     #[test]
     fn comic_cover_is_the_first_picture_by_name() {
@@ -123,5 +101,49 @@ mod tests {
     fn other_files_have_no_cover() {
         assert_eq!(cover(&write("book.pdf", &zip(&[("a.jpg", b"JPGA")]))), None);
         assert_eq!(cover(&write("broken.cbz", b"not a zip at all")), None);
+    }
+
+    #[test]
+    fn comic_without_pictures_has_no_cover() {
+        assert_eq!(cover(&write("no-pictures.cbz", &zip(&[("ComicInfo.xml", b"<ComicInfo/>")]))), None);
+    }
+
+    #[test]
+    fn truncated_comic_has_no_cover() {
+        let archive = zip(&[("a.jpg", b"JPGA")]);
+        assert_eq!(cover(&write("truncated.cbz", &archive[..archive.len() / 2])), None);
+    }
+
+    #[test]
+    fn epub_without_container_has_no_cover() {
+        let opf: &[u8] = br#"<package><manifest><item id="c" href="img/c.jpg" properties="cover-image"/></manifest></package>"#;
+        assert_eq!(cover(&write("no-container.epub", &zip(&[("OEBPS/content.opf", opf), ("OEBPS/img/c.jpg", b"JPGC")]))), None);
+    }
+
+    #[test]
+    fn container_without_rootfile_has_no_cover() {
+        let container: &[u8] = b"<container><rootfiles/></container>";
+        assert_eq!(cover(&write("no-rootfile.epub", &zip(&[("META-INF/container.xml", container)]))), None);
+    }
+
+    #[test]
+    fn package_missing_from_the_archive_has_no_cover() {
+        let container: &[u8] = br#"<container><rootfiles><rootfile full-path="OEBPS/content.opf"/></rootfiles></container>"#;
+        assert_eq!(cover(&write("no-package.epub", &zip(&[("META-INF/container.xml", container)]))), None);
+    }
+
+    #[test]
+    fn declared_cover_missing_from_the_archive_has_no_cover() {
+        let container: &[u8] = br#"<container><rootfiles><rootfile full-path="OEBPS/content.opf"/></rootfiles></container>"#;
+        let opf: &[u8] = br#"<package><manifest><item id="c" href="img/missing.jpg" properties="cover-image"/></manifest></package>"#;
+        assert_eq!(cover(&write("missing-cover.epub", &zip(&[("META-INF/container.xml", container), ("OEBPS/content.opf", opf)]))), None);
+    }
+
+    #[test]
+    fn cover_path_climbing_out_of_the_package_folder_is_not_read() {
+        let container: &[u8] = br#"<container><rootfiles><rootfile full-path="OEBPS/content.opf"/></rootfiles></container>"#;
+        let opf: &[u8] = br#"<package><manifest><item id="c" href="../secret.jpg" properties="cover-image"/></manifest></package>"#;
+        let archive = zip(&[("META-INF/container.xml", container), ("OEBPS/content.opf", opf), ("secret.jpg", b"JPGS")]);
+        assert_eq!(cover(&write("climbing.epub", &archive)), None);
     }
 }

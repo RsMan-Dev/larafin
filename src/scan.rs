@@ -20,7 +20,6 @@ use crate::models::{Image, Item, ItemPerson, LazyJson, Library, LibraryNotice, M
 
 mod artwork;
 pub mod books;
-mod covers;
 mod disc_media;
 mod embedded;
 mod exif;
@@ -28,7 +27,6 @@ pub mod extras;
 pub mod music;
 mod moved;
 mod music_videos;
-mod opf;
 pub mod peaks;
 pub mod photos;
 pub mod probe;
