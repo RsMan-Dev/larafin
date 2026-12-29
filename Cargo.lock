@@ -2496,6 +2496,7 @@ dependencies = [
  "larafin-nfo",
  "larafin-search-index",
  "larafin-subtitles",
+ "larafin-syncplay",
  "larafin-xml",
  "larafin-youtube",
  "laravel-rust",
@@ -2629,6 +2630,16 @@ name = "larafin-subtitles"
 version = "0.2.0"
 dependencies = [
  "serde",
+]
+
+[[package]]
+name = "larafin-syncplay"
+version = "0.2.0"
+dependencies = [
+ "laravel-rust",
+ "schemars",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

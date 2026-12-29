@@ -1,0 +1,13 @@
+[package]
+name = "larafin-syncplay"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+# SyncPlay groups: their queue and states, and the messages they send through a sender the application installs.
+[dependencies]
+laravel-rust = { version = "0.7.0", features = ["database-sqlite", "database-postgres", "search"] }
+schemars = { version = "1.2", default-features = false, features = ["std", "derive", "preserve_order", "raw_value", "uuid1"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value"] }

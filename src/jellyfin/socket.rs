@@ -71,6 +71,19 @@ pub fn connected(session: i64) -> bool {
     OPEN.lock().unwrap_or_else(PoisonError::into_inner).contains_key(&session)
 }
 
+/// SyncPlay's group messages go out over these sockets.
+pub struct SyncplaySender;
+
+impl larafin_syncplay::Sender for SyncplaySender {
+    fn send(&self, session: i64, kind: &str, body: &serde_json::value::RawValue) {
+        send(session, kind, body);
+    }
+
+    fn connected(&self, session: i64) -> bool {
+        connected(session)
+    }
+}
+
 /// `GET /socket?ApiKey=`: the token may also come in the `Authorization` header (see `auth::token`).
 pub async fn open(upgrade: WebSocketUpgrade, request: Request) -> laravel::Result<Response> {
     let device = match crate::jellyfin::auth::device(&request).await {
@@ -126,7 +139,7 @@ async fn serve(mut socket: WebSocket, device: Device, web: bool) {
     if open.get(&device.id).is_some_and(|known| known.out.same_channel(&out)) {
         open.remove(&device.id);
         drop(open);
-        crate::jellyfin::syncplay::leave(device.id);
+        larafin_syncplay::leave(device.id);
     }
 }
 

@@ -711,7 +711,7 @@ A device is offered the file as it is, then the film converted to H.264 and AAC,
 | Live TV: M3U, XMLTV, HDHomeRun | Done | `src/jellyfin/live_tv/` |
 | DVR: timers, series timers, recordings | Done | `src/jellyfin/live_tv/recorder.rs`, `src/jellyfin/api/recordings.rs` |
 | Sessions, playstate, remote control | Done | `src/jellyfin/api/remote.rs`, `GET /socket` in `src/jellyfin/socket.rs` |
-| SyncPlay | Done | `src/jellyfin/syncplay.rs`; groups live in memory, as in Jellyfin |
+| SyncPlay | Done | `crates/services/syncplay`; groups live in memory, as in Jellyfin |
 | Trickplay | Done | `src/jellyfin/api/trickplay.rs`, `src/jobs/trickplay.rs` |
 | Subtitles: external, uploaded, downloaded | Done | `src/jellyfin/api/subtitles.rs`; remote search through `opensubtitles` |
 | Lyrics | Done | `.lrc` or `.txt` beside the track, uploaded, or from `lrclib` |

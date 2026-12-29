@@ -37,6 +37,7 @@ larafin-naming = { path = "crates/library/naming" }
 larafin-nfo = { path = "crates/formats/nfo" }
 larafin-search-index = { path = "crates/library/search-index" }
 larafin-subtitles = { path = "crates/formats/subtitles" }
+larafin-syncplay = { path = "crates/services/syncplay" }
 larafin-xml = { path = "crates/formats/xml" }
 larafin-youtube = { path = "crates/services/youtube" }
 laravel-rust = { version = "0.7.0", features = ["database-sqlite", "database-postgres", "search"] }

@@ -6,7 +6,7 @@ use laravel::validation::ValidRequest;
 
 use crate::jellyfin::auth;
 use crate::jellyfin::resources::{self, parse_id};
-use crate::jellyfin::syncplay::{self, Entry, Group, GroupInfo};
+use larafin_syncplay::{self as syncplay, Entry, Group, GroupInfo};
 use crate::models::User;
 
 /// The caller's session, if its policy lets it use SyncPlay; `create` asks for the right to make groups.

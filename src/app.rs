@@ -11,6 +11,8 @@ use crate::routes;
 laravel::db::migrations!(fn migrations = "database/migrations");
 
 pub fn configure() -> ApplicationBuilder {
+    // SyncPlay's group messages go out over the sockets, so the sender is installed before any request.
+    larafin_syncplay::install(crate::jellyfin::socket::SyncplaySender);
     Application::configure()
         .with_migrations(migrations())
         .with_schema(laravel::db::schema!("database/schema"))

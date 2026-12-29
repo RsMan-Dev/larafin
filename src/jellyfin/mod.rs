@@ -30,7 +30,6 @@ pub mod sorting;
 pub mod socket;
 pub mod stream_decision;
 pub mod strings;
-pub mod syncplay;
 
 /// Version reported to clients; they gate features on it.
 pub const VERSION: &str = "12.4.0";
