@@ -11,7 +11,7 @@ use laravel::axum::http::request::Parts;
 use laravel::config::Section;
 use laravel::container::Inject;
 use laravel::http::sse::EventStream;
-use crate::http::Json;
+use larafin_json::Json;
 use laravel::http::{Created, Download, File, IntoResponse, JsonStream, NoContent, Query, QueryInput, Redirect, Request, RequestId, Streamed};
 use laravel::routing::{Bound, Params};
 use laravel::session::Session;

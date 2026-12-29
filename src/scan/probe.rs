@@ -4,7 +4,7 @@ use std::ffi::OsStr;
 use std::path::Path;
 use std::str::FromStr;
 
-use crate::prelude::*;
+use laravel::prelude::*;
 use laravel::process::Process;
 use serde::Deserialize;
 use std::collections::HashMap;

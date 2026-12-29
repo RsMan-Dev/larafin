@@ -60,3 +60,78 @@ impl<S: Send + Sync, T: FromInput> FromRequest<S> for Json<T> {
         Framework::<T>::from_request(request, state).await.map(|Framework(value)| Self(value))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::{Value, json};
+
+    async fn body(response: Response) -> Vec<u8> {
+        laravel::axum::body::to_bytes(response.into_http().into_body(), usize::MAX).await.unwrap().to_vec()
+    }
+
+    #[derive(Serialize)]
+    struct Named {
+        #[serde(rename = "Name")]
+        name: &'static str,
+    }
+
+    #[test]
+    fn binary_is_off_outside_any_scope() {
+        assert!(!binary());
+    }
+
+    #[test]
+    fn msgpack_answers_nothing_outside_a_scope() {
+        assert!(msgpack(&json!({"Name": "x"})).is_none());
+    }
+
+    #[test]
+    fn msgpack_answers_nothing_inside_a_scope_that_is_not_binary() {
+        assert!(BINARY.sync_scope(false, || msgpack(&json!({"Name": "x"}))).is_none());
+    }
+
+    #[tokio::test]
+    async fn msgpack_answers_with_its_own_content_type_when_binary_was_asked() {
+        let response = BINARY.scope(true, async { msgpack(&json!({"Name": "x"})) }).await.unwrap();
+        assert_eq!(response.headers()["content-type"], "application/msgpack");
+    }
+
+    #[tokio::test]
+    async fn msgpack_keeps_the_field_names_as_map_keys() {
+        let response = BINARY.scope(true, async { msgpack(&Named { name: "x" }) }).await.unwrap();
+        assert_eq!(rmp_serde::from_slice::<Value>(&body(response).await).unwrap(), json!({"Name": "x"}));
+    }
+
+    #[tokio::test]
+    async fn msgpack_of_an_empty_list_is_the_empty_array() {
+        let response = BINARY.scope(true, async { msgpack(&Vec::<u8>::new()) }).await.unwrap();
+        assert_eq!(body(response).await, [0x90]);
+    }
+
+    #[tokio::test]
+    async fn msgpack_of_no_value_is_nil() {
+        let response = BINARY.scope(true, async { msgpack(&Option::<u8>::None) }).await.unwrap();
+        assert_eq!(body(response).await, [0xc0]);
+    }
+
+    #[tokio::test]
+    async fn json_answers_json_outside_any_scope() {
+        let response = Json(json!({"Name": "x"})).into_response();
+        assert_eq!(response.headers()["content-type"], "application/json");
+        assert_eq!(serde_json::from_slice::<Value>(&body(response).await).unwrap(), json!({"Name": "x"}));
+    }
+
+    #[tokio::test]
+    async fn json_answers_messagepack_inside_a_binary_scope() {
+        let response = BINARY.scope(true, async { Json(json!({"Name": "x"})).into_response() }).await;
+        assert_eq!(response.headers()["content-type"], "application/msgpack");
+        assert_eq!(rmp_serde::from_slice::<Value>(&body(response).await).unwrap(), json!({"Name": "x"}));
+    }
+
+    #[tokio::test]
+    async fn binary_is_off_again_after_its_scope_ends() {
+        BINARY.scope(true, async {}).await;
+        assert!(!binary());
+    }
+}

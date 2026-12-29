@@ -6,7 +6,7 @@ use http::header::{CONTENT_LENGTH, CONTENT_TYPE};
 use laravel::config::Config;
 use laravel::errors::Errors;
 use laravel::http::{Request, Response};
-use crate::http::Json;
+use larafin_json::Json;
 use laravel::validation::InvalidInput;
 use serde::Serialize;
 

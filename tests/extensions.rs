@@ -301,12 +301,12 @@ async fn json_answers_messagepack_only_in_process() {
     use laravel::http::IntoResponse;
 
     let value = json!({"Name": "x"});
-    let answer = app::http::BINARY.scope(true, async { app::http::Json(value.clone()).into_response() }).await.into_http();
+    let answer = larafin_json::BINARY.scope(true, async { larafin_json::Json(value.clone()).into_response() }).await.into_http();
     assert_eq!(answer.headers()["content-type"], "application/msgpack");
     let bytes = laravel::axum::body::to_bytes(answer.into_body(), usize::MAX).await.unwrap();
     assert_eq!(rmp_serde::from_slice::<serde_json::Value>(&bytes).unwrap(), value);
 
-    let answer = app::http::Json(value).into_response().into_http();
+    let answer = larafin_json::Json(value).into_response().into_http();
     assert_eq!(answer.headers()["content-type"], "application/json");
 
     // The same shape as the JSON the spec describes: ids as text, a stored JSON column transcoded as it reads.
@@ -316,7 +316,7 @@ async fn json_answers_messagepack_only_in_process() {
         stored: app::models::LazyJson<serde_json::Value>,
     }
     let shaped = || Shaped { id: laravel::str::Uuid::nil(), stored: serde_json::from_str(r#"{"a":[1,2.5,"t",null,true]}"#).unwrap() };
-    let answer = app::http::BINARY.scope(true, async { app::http::Json(shaped()).into_response() }).await.into_http();
+    let answer = larafin_json::BINARY.scope(true, async { larafin_json::Json(shaped()).into_response() }).await.into_http();
     let bytes = laravel::axum::body::to_bytes(answer.into_body(), usize::MAX).await.unwrap();
     assert_eq!(rmp_serde::from_slice::<serde_json::Value>(&bytes).unwrap(), serde_json::to_value(shaped()).unwrap());
 }

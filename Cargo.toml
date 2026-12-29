@@ -30,6 +30,7 @@ larafin-casing = { path = "crates/core/casing" }
 larafin-configuration = { path = "crates/core/configuration" }
 larafin-disc = { path = "crates/formats/disc" }
 larafin-ebook = { path = "crates/formats/ebook" }
+larafin-json = { path = "crates/core/json" }
 larafin-localization = { path = "crates/core/localization" }
 larafin-m3u = { path = "crates/formats/m3u" }
 larafin-matroska = { path = "crates/formats/matroska" }

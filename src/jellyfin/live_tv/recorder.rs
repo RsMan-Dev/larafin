@@ -5,7 +5,7 @@ use std::sync::{LazyLock, Mutex, PoisonError};
 
 use laravel::model::{create, update};
 use laravel::process::{Process, RunningProcess};
-use crate::prelude::*;
+use laravel::prelude::*;
 use laravel::storage;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;

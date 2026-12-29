@@ -2,7 +2,7 @@
 
 use laravel::auth::Authenticated;
 use laravel::inertia::{self, Page, props};
-use crate::prelude::*;
+use laravel::prelude::*;
 
 use crate::models::User;
 use crate::policies::AdminPolicy;

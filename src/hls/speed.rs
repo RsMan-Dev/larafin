@@ -5,7 +5,7 @@ use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
 use laravel::cache;
-use crate::prelude::*;
+use laravel::prelude::*;
 use laravel::str::Uuid;
 
 use super::Plan;

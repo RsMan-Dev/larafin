@@ -1,5 +1,5 @@
 use laravel::config::Section;
-use crate::prelude::*;
+use laravel::prelude::*;
 use laravel::model::update;
 use laravel::process::Process;
 use laravel::queue::{Queueable, job};

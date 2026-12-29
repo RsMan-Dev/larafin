@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use laravel::db;
 use laravel::model::create;
 use laravel::http::client;
-use crate::prelude::*;
+use laravel::prelude::*;
 use laravel::str::Uuid;
 use wasmtime::component::{Component, ComponentExportIndex, ComponentNamedList, HasSelf, Instance, Lift, Linker, Lower, ResourceTable};
 use wasmtime::{Config, Engine, InstanceAllocationStrategy, PoolingAllocationConfig, Store, StoreLimits, StoreLimitsBuilder};

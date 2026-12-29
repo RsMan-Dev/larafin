@@ -12,7 +12,7 @@ use sha2::{Digest, Sha256};
 use laravel::config::Section;
 use laravel::http::NoContent;
 use crate::openapi::UseApi;
-use crate::prelude::*;
+use laravel::prelude::*;
 use laravel::storage::{self, Disk};
 use laravel::stream::TryStreamExt;
 use laravel::str::Uuid;

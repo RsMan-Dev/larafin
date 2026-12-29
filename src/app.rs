@@ -1,5 +1,5 @@
 use laravel::foundation::ApplicationBuilder;
-use crate::prelude::*;
+use laravel::prelude::*;
 use laravel::{Application, inertia, model};
 // The linker drops a crate's service registrations unless the application refers to the crate.
 use larafin_syncplay as _;
@@ -62,7 +62,7 @@ pub fn configure() -> ApplicationBuilder {
             middleware.append(crate::jellyfin::resources::content_language);
             middleware.append(crate::jellyfin::resources::page_numbers);
             middleware.append(framed_cookies);
-            middleware.append(crate::http::negotiate);
+            middleware.append(larafin_json::negotiate);
             middleware.web(|web| {
                 web.append(framed_token)
                     .append(inertia::middleware(HandleInertiaRequests));

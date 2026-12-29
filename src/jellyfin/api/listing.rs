@@ -1,5 +1,5 @@
 use laravel::model::ModelList;
-use crate::prelude::*;
+use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::db;
 use serde::Serialize;

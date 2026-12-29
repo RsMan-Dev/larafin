@@ -1,6 +1,7 @@
 //! Localization endpoints of Jellyfin 12.4: the tables are in `larafin-localization`, the rating country comes from the server's settings and the caller's sign-in.
 
-use crate::prelude::*;
+use laravel::prelude::*;
+use larafin_json::Json;
 use larafin_localization::{Country, Culture, LocalizationOption, ParentalRating};
 
 use crate::config::server::Server;

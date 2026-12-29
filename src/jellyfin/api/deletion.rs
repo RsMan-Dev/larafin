@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use laravel::http::NoContent;
-use crate::prelude::*;
+use laravel::prelude::*;
 use laravel::str::Uuid;
 
 use crate::jellyfin::resources;

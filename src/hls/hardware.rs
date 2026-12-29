@@ -6,7 +6,7 @@ use std::ffi::OsString;
 use std::collections::BTreeMap;
 
 use laravel::cache;
-use crate::prelude::*;
+use laravel::prelude::*;
 use laravel::process::Process;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};

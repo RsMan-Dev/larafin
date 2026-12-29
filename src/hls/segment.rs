@@ -8,7 +8,7 @@ use std::sync::{LazyLock, Mutex};
 
 use laravel::cache;
 use laravel::http::{Response, Streamed};
-use crate::prelude::*;
+use laravel::prelude::*;
 use laravel::storage::{self, Disk};
 use laravel::stream::TryStreamExt;
 use sha2::{Digest, Sha256};

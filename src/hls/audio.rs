@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use crate::prelude::*;
+use laravel::prelude::*;
 use laravel::process::Process;
 use laravel::storage;
 use laravel::str::Uuid;

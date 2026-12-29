@@ -2,7 +2,7 @@
 
 use laravel::auth::Authenticate;
 use laravel::http::Next;
-use crate::prelude::*;
+use laravel::prelude::*;
 
 use crate::jellyfin::auth::DeviceTokens;
 

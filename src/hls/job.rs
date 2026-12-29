@@ -10,7 +10,7 @@ use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
 use laravel::console::Signal;
-use crate::prelude::*;
+use laravel::prelude::*;
 use laravel::process::{Process, RunningProcess};
 
 use super::speed::{self, Climb, Rate};

@@ -2,7 +2,7 @@ use std::ffi::OsStr;
 use std::path::Path;
 
 use laravel::config::Section;
-use crate::prelude::*;
+use laravel::prelude::*;
 use laravel::process::Process;
 use laravel::queue::{Queueable, job};
 use laravel::str::Uuid;

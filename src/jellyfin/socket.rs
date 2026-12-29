@@ -5,7 +5,7 @@ use std::sync::{LazyLock, Mutex, PoisonError};
 use std::time::Duration;
 
 use laravel::axum::extract::ws::{Message as Frame, WebSocket, WebSocketUpgrade};
-use crate::prelude::*;
+use laravel::prelude::*;
 use laravel::container::{Inject, singleton};
 use laravel::str::Uuid;
 use larafin_syncplay::{Sender, SyncPlay};

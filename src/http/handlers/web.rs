@@ -9,7 +9,7 @@ use laravel::auth::{Auth, Authenticated};
 use laravel::config::Section;
 use laravel::hash::Password;
 use laravel::inertia::{self, Inertia, Page, props};
-use crate::prelude::*;
+use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::validation::{ValidRequest, invalid};
 

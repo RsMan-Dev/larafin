@@ -3,7 +3,7 @@
 use std::ffi::OsString;
 use std::path::Path;
 
-use crate::prelude::*;
+use laravel::prelude::*;
 use laravel::process::Process;
 
 /// ffprobe's `start_time` and `duration` of `file`, and the pts of its first video packet.

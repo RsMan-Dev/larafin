@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use laravel::auth::RequestGuard;
 use laravel::container::singleton;
-use crate::prelude::*;
+use laravel::prelude::*;
 use sha2::{Digest, Sha256};
 
 use crate::jellyfin::api::dashboard;

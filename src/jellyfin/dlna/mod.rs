@@ -18,7 +18,7 @@ use crate::config::transcoding::Transcoding;
 use crate::hls;
 use crate::jellyfin::{access, resources};
 use crate::models::{Item, User};
-use crate::prelude::*;
+use laravel::prelude::*;
 use larafin_xml::escape;
 
 const DEVICE: &str = "urn:schemas-upnp-org:device:MediaServer:1";

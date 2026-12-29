@@ -9,7 +9,7 @@ use laravel::db::{self, values};
 use laravel::event::{Event, listener};
 use laravel::model::{BelongsTo, BelongsToMany, HasMany, HasOne, Changes, Draft, Hooks, Model, Updated, create, join_row, model, update};
 use laravel::search::__Declared;
-use crate::prelude::*;
+use laravel::prelude::*;
 use laravel::storage;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;

@@ -3,7 +3,7 @@
 use aide::generate::GenContext;
 use aide::openapi::{Operation, Response as Answer, StatusCode};
 use laravel::http::{IntoResponse, Response};
-use crate::http::Json;
+use larafin_json::Json;
 use schemars::JsonSchema;
 use serde::Serialize;
 
@@ -27,7 +27,7 @@ pub struct Scoped<V, T>(pub V, pub T);
 impl<V: Scope, T: Serialize> IntoResponse for Scoped<V, T> {
     fn into_response(self) -> Response {
         let Self(view, value) = self;
-        if let Some(binary) = view.scope(|| crate::http::msgpack(&value)) {
+        if let Some(binary) = view.scope(|| larafin_json::msgpack(&value)) {
             return binary;
         }
         view.scope(|| Json(value).into_response())

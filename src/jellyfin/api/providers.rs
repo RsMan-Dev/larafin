@@ -1,6 +1,7 @@
 //! The metadata and image providers a library can turn on, per item type, as Jellyfin's built-in plugins offer them.
 
-use crate::prelude::*;
+use laravel::prelude::*;
+use larafin_json::Json;
 use serde::Serialize;
 
 use larafin_configuration::{ImageOption, ImageType};

@@ -2,7 +2,7 @@
 
 use crate::jellyfin::api::users::UserChoice;
 use laravel::db::{self, col};
-use crate::prelude::*;
+use laravel::prelude::*;
 use laravel::str::Uuid;
 use serde::Serialize;
 use std::collections::HashSet;

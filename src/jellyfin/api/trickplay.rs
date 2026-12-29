@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use crate::openapi::UseApi;
-use crate::prelude::*;
+use laravel::prelude::*;
 use laravel::str::Uuid;
 use serde::Serialize;
 

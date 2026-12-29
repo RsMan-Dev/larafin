@@ -2,7 +2,7 @@
 //! PlaybackInfo that carries one (refreshing it), and read where a stream is planned without one in hand. The memory
 //! store keeps the copy read, so a stream reads the cache once, not per segment.
 
-use crate::prelude::*;
+use laravel::prelude::*;
 use laravel::cache;
 
 use super::device_profile::{self, DeviceProfile};
