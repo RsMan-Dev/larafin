@@ -29,6 +29,8 @@ pub(crate) struct Spec {
     pub read_rate: f64,
     /// The bits the player's reserve pays for on the link as measured; None when either is not known.
     pub payable: Option<f64>,
+    /// The bits per second the link carries as measured.
+    pub link: Option<f64>,
     pub plan: Plan,
 }
 

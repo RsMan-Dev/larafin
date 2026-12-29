@@ -14,9 +14,12 @@ impl Links {
     /// The bits the device's reserve pays for on its link as measured now, `PAYABLE_KEEP` seconds kept; None when the link has no
     /// fresh measure.
     pub fn payable(&self, device: &str) -> Option<f64> {
-        let device = &self.key(device);
-        let link = self.devices.link_carries(device)?;
-        Some((self.devices.held(device)? - PAYABLE_KEEP).max(0.0) * link)
+        Some((self.reserve(device)? - PAYABLE_KEEP).max(0.0) * self.carries(device)?)
+    }
+
+    /// The bits per second the device's link carries as measured now; None without a fresh measure.
+    pub fn carries(&self, device: &str) -> Option<f64> {
+        self.devices.link_carries(&self.key(device))
     }
 
     /// The seconds the device's player fills to, once this stream has shown it.

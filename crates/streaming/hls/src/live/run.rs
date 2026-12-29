@@ -1,15 +1,16 @@
 use std::collections::VecDeque;
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 use std::sync::atomic::Ordering::Relaxed;
 use std::sync::atomic::{AtomicBool, AtomicI64};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use laravel::str::Uuid;
 use rustix::process::{Pid, Signal, kill_process};
 use tokio::process::ChildStdin;
 
 use super::setting::Setting;
+use super::spec::Spec;
 use super::timing::AHEAD;
 use crate::job::Owner;
 
@@ -46,6 +47,9 @@ pub(crate) struct Run {
     pub(crate) touched: Mutex<Instant>,
     pub(crate) paused: AtomicBool,
     pub(crate) speed: Mutex<Option<Speed>>,
+    pub(crate) began: Instant,
+    /// How long its first segment took.
+    pub(crate) opened: OnceLock<Duration>,
 }
 
 /// The film's time the encoder reached, `at` when last `seen`, and where it was as the measure began: its speed, from its first
@@ -103,10 +107,20 @@ impl Run {
         state.timeline.iter().rev().find(|(from, ..)| *from <= n).map(|(_, dir, setting)| (dir.clone(), setting.clone()))
     }
 
-    /// Whether segment `n` is made already, and small enough for `payable` bits.
-    pub(crate) async fn payable(&self, n: i64, payable: Option<f64>) -> bool {
-        let made = tokio::fs::metadata(self.file(n)).await;
-        made.ok().zip(payable).is_some_and(|(file, bits)| (file.len() * 8) as f64 <= bits)
+    /// Whether segment `n`, made or begun heavier than asked now, is served as it is: the reserve pays for it, or a new run
+    /// would bring its lighter one later. A new run takes the time this one took to its first segment.
+    pub(crate) async fn worth_serving(&self, n: i64, spec: &Spec) -> bool {
+        let bits = match (tokio::fs::metadata(self.file(n)).await, self.at(n)) {
+            (Ok(file), _) => (file.len() * 8) as f64,
+            // Begun: the most its rate lets it weigh.
+            (_, Some((_, setting))) => setting.total as f64 * self.length,
+            _ => return false,
+        };
+        if spec.payable.is_some_and(|payable| bits <= payable) {
+            return true;
+        }
+        let Some((link, opened)) = spec.link.zip(self.opened.get()) else { return false };
+        bits / link <= opened.as_secs_f64() + spec.setting.total as f64 * self.length / link
     }
 
     /// The width its picture is made too slowly at: the size of its last setting, None before any.

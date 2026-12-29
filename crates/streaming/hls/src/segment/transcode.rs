@@ -105,6 +105,7 @@ pub(crate) async fn transcode(
             burst: burst(length, reserve, output.device_id.as_deref().and_then(|device| links.fills_to(device))),
             read_rate: READ_RATE,
             payable: output.device_id.as_deref().and_then(|device| links.payable(device)),
+            link: output.device_id.as_deref().and_then(|device| links.carries(device)),
             plan: plan.clone(),
         };
         if let Some((bytes, dir)) = crate::live::segment(&root, owner.clone(), spec, made, links.clone()).await? {

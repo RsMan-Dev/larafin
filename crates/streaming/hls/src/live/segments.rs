@@ -30,9 +30,10 @@ pub(crate) async fn segment(root: &Path, owner: Owner, mut spec: Spec, n: i64, l
         if !run.change(n, &spec.setting, &spec.dir).await {
             return Ok(refuse(&runs, &run, &player, &spec));
         }
-        // Made at a higher rate than asked now: served if the reserve pays for it, else made again by a run that starts at it.
+        // Made at a higher rate than asked now: served if the reserve pays for it, or if it still comes sooner than made again
+        // by a run that starts at it.
         let lighter = run.at(n).is_some_and(|(_, setting)| setting.total <= spec.setting.total);
-        if lighter || run.payable(n, spec.payable).await {
+        if lighter || run.worth_serving(n, &spec).await {
             kept = Some(run);
         }
     }
@@ -53,6 +54,9 @@ pub(crate) async fn segment(root: &Path, owner: Owner, mut spec: Spec, n: i64, l
     let (mut path, mut since) = (run.file(n), Instant::now());
     loop {
         if let Ok(bytes) = tokio::fs::read(&path).await {
+            if n == run.start {
+                run.opened.get_or_init(|| run.began.elapsed());
+            }
             let dir = run.at(n).map_or(spec.dir, |(dir, _)| dir);
             return Ok(Some((bytes, dir)));
         }

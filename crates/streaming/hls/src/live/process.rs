@@ -2,7 +2,7 @@ use std::path::Path;
 use std::process::Stdio;
 use std::sync::atomic::Ordering::Relaxed;
 use std::sync::atomic::{AtomicBool, AtomicI64};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use laravel::container::Inject;
@@ -22,6 +22,7 @@ pub(crate) async fn start(root: &Path, owner: Owner, spec: &Spec, n: i64, player
     let jobs = laravel::resolve::<Jobs>().await?;
     let dir = root.join(laravel::str::uuid().simple().to_string());
     tokio::fs::create_dir_all(&dir).await?;
+    let began = Instant::now();
     let mut child = Command::new(&spec.program)
         .arg(spec.job(n, &dir).to_string())
         .env("LD_LIBRARY_PATH", &spec.libraries)
@@ -48,6 +49,8 @@ pub(crate) async fn start(root: &Path, owner: Owner, spec: &Spec, n: i64, player
         touched: Mutex::new(Instant::now()),
         paused: AtomicBool::new(false),
         speed: Mutex::default(),
+        began,
+        opened: OnceLock::new(),
     });
     let stale = runs.runs.lock().unwrap().insert(player.to_owned(), run.clone());
     tracing::info!(segment = n, running = stale.is_some(), "live encoder started for a stream");
