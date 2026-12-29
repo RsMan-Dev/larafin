@@ -12,7 +12,8 @@ use serde::{Deserialize, Serialize};
 
 use larafin_settings::server_id;
 use larafin_settings::Tmdb;
-use crate::jellyfin::api::browse::{PersonView, favorite_names};
+use crate::jellyfin::api::browse::{PersonResource, PersonView, favorite_names};
+use crate::jellyfin::item_attributes::ItemResource;
 use crate::jellyfin::api::search::engine_driver;
 use crate::jellyfin::defaults;
 use crate::jellyfin::api::listing::{self, Page};
@@ -136,8 +137,8 @@ pub struct MediaDetail {
 #[serde(rename_all = "PascalCase")]
 pub struct ItemDetail {
     #[serde(flatten)]
-    #[schemars(schema_with = "extends::<Item>")]
-    item: Item,
+    #[schemars(schema_with = "extends::<ItemResource>")]
+    item: ItemResource,
     #[serde(flatten)]
     media: Option<MediaDetail>,
 }
@@ -146,8 +147,8 @@ pub struct ItemDetail {
 #[serde(rename_all = "PascalCase")]
 pub struct PersonDetail {
     #[serde(flatten)]
-    #[schemars(schema_with = "extends::<Person>")]
-    person: Person,
+    #[schemars(schema_with = "extends::<PersonResource>")]
+    person: PersonResource,
     movie_count: u64,
     series_count: u64,
     episode_count: u64,
@@ -168,7 +169,7 @@ pub enum Detail {
 #[serde(untagged)]
 pub enum Listing {
     Roots(Page<View>),
-    Items(Page),
+    Items(Page<ItemResource>),
     Found(Page<super::search::Found>),
 }
 
@@ -756,7 +757,7 @@ async fn split_conditions(user: &User, query: &ItemQuery, parent: Option<Parent>
             let folder = Item::id.is_in(passing().filter(Item::parent_id.is_not_null()).select_column(Item::parent_id))
                 | Item::id.is_in(passing().filter(Item::series_id.is_not_null()).select_column(Item::series_id))
                 | Item::id.is_in(db::table("collection_item").select(["collection_id"]).filter(col("item_id").is_in(passing().select_column(Item::id))));
-            conds.push((Item::kind.is_in(listing::LEAF_KINDS) & bucket.clone()) | (!Item::kind.is_in(listing::LEAF_KINDS) & folder));
+            conds.push((Item::kind.is_in(Item::LEAF_KINDS) & bucket.clone()) | (!Item::kind.is_in(Item::LEAF_KINDS) & folder));
         }
         // As Jellyfin, a resolution filter with no bucket asked for (`is4K=false` alone) matches nothing.
         None if query.is_hd.is_some() || query.is_4k.is_some() => conds.push(Item::id.is_in(Vec::<Uuid>::new())),
@@ -806,8 +807,8 @@ async fn split_conditions(user: &User, query: &ItemQuery, parent: Option<Parent>
     for flag in flags {
         // The likes have no document field the engine reads: they stay in SQL.
         let (sql, document) = match flag.as_str() {
-            "IsFolder" => (!Item::kind.is_in(listing::LEAF_KINDS), None),
-            "IsNotFolder" => (Item::kind.is_in(listing::LEAF_KINDS), None),
+            "IsFolder" => (!Item::kind.is_in(Item::LEAF_KINDS), None),
+            "IsNotFolder" => (Item::kind.is_in(Item::LEAF_KINDS), None),
             "Dislikes" => (user_item(user, UserItem::likes.eq(false)), None),
             "IsFavorite" => (user_item(user, UserItem::is_favorite.eq(true)), Some(col("favorite_of").is_in(vec![user.id]))),
             "IsPlayed" => (user_item(user, UserItem::played.eq(true)), Some(col("played_by").is_in(vec![user.id]))),
@@ -941,8 +942,10 @@ pub async fn index(Authenticated(me): Authenticated<User>, Query(choice): Query<
     if let Some((mut items, order, total_record_count)) = engine_page(&user, &query, &shape).await? {
         let start_index = query.start_index;
         let view = listing::view(&mut items, &user, server_id(), shape).await?;
-        let ordered: Vec<&Item> = order.iter().map(|&i| &items[i]).collect();
-        // `Listing` is untagged, so `Page<&Item>` is the same JSON as its `Items` variant.
+        // `order` holds each index once, so every item is taken once, in the engine's order.
+        let mut slots: Vec<Option<Item>> = items.into_iter().map(Some).collect();
+        let ordered: Vec<ItemResource> = order.iter().filter_map(|&i| slots[i].take().map(ItemResource)).collect();
+        // `Listing` is untagged, so `Page<ItemResource>` is the same JSON as its `Items` variant.
         return Ok(view.scope(|| Json(Page { items: ordered, total_record_count, start_index, owner_id: None }).into_response()).into());
     }
     let base = conditions(&user, &query).await?.into_iter().fold(Item::query(), |q, c| q.filter(c));
@@ -960,6 +963,7 @@ pub async fn index(Authenticated(me): Authenticated<User>, Query(choice): Query<
     .await?;
     let total_record_count = listing::total_for(&shape, &counted, start_index, query.limit, items.len()).await?;
     let view = listing::view(&mut items, &user, server_id(), shape).await?;
+    let items = items.into_iter().map(ItemResource).collect();
     Ok(view.scope(|| Json(Listing::Items(Page { items, total_record_count, start_index, owner_id: None })).into_response()).into())
 }
 
@@ -1156,11 +1160,11 @@ pub async fn show(Authenticated(me): Authenticated<User>, Query(choice): Query<U
                 return Ok(Json(Detail::Library(live)).into_response().into());
             }
             if let Some(channel) = Channel::find(id).await? {
-                return Ok(super::live_tv::one(&channel, &user, server_id()).await?.into_response().into());
+                return Ok(super::live_tv::one(channel, &user, server_id()).await?.into_response().into());
             }
             // Same answer and same live TV access as `/LiveTv/Programs/{id}`.
             if let Some(program) = Program::find(id).await? {
-                return Ok(super::live_tv::one_program(&program, &user, server_id()).await?.into_response().into());
+                return Ok(super::live_tv::one_program(program, &user, server_id()).await?.into_response().into());
             }
             if let Some(mut person) = Person::find(id).await? {
                 // Jellyfin refreshes a person's detail on demand; a failed TMDB call must not fail the detail.
@@ -1171,7 +1175,7 @@ pub async fn show(Authenticated(me): Authenticated<User>, Query(choice): Query<U
                 let visible = super::access::visible(&user).await?;
                 let of_kind = |kind: &str| Item::query().filter(Item::kind.eq(kind) & Item::people.exists_where(Person::id.eq(id)) & visible.clone());
                 let view = PersonView { server_id: server_id().to_owned(), favorites: favorite_names(&user).await?, user_data: true, tally: None };
-                let detail = PersonDetail { person, movie_count: of_kind("Movie").count().await?, series_count: of_kind("Series").count().await?, episode_count: of_kind("Episode").count().await? };
+                let detail = PersonDetail { person: PersonResource(person), movie_count: of_kind("Movie").count().await?, series_count: of_kind("Series").count().await?, episode_count: of_kind("Episode").count().await? };
                 return Ok(view.scope(|| Json(Detail::Person(detail)).into_response()).into());
             }
             let year = super::extras::visible_year(&user, id).await?.or_abort(404)?;
@@ -1196,7 +1200,7 @@ pub async fn show(Authenticated(me): Authenticated<User>, Query(choice): Query<U
     } else {
         None
     };
-    Ok(view.scope(|| Json(Detail::Item(Box::new(ItemDetail { item, media }))).into_response()).into())
+    Ok(view.scope(|| Json(Detail::Item(Box::new(ItemDetail { item: ItemResource(item), media }))).into_response()).into())
 }
 
 /// `GET /users/{user_id}/items/{id}`: the user comes from the token, not the path.

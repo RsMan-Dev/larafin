@@ -1,5 +1,6 @@
-//! `#[extend_serialize]` on a model and `#[serialize_extension]` on one of its `impl` blocks: the model serializes as its
-//! columns, then the accessors marked `#[append]`, as Laravel's `$appends` and a `JsonResource`'s `when`.
+//! `#[extend_serialize]` on a model and `#[serialize_extension]` on its resource's `impl` block: the resource wraps the model,
+//! and it serializes as the model's columns, then the accessors marked `#[append]`, as Laravel's `$appends` and a
+//! `JsonResource`'s `when`.
 use proc_macro::TokenStream;
 use proc_macro2::TokenStream as Tokens;
 use quote::{ToTokens, quote};
@@ -8,8 +9,9 @@ use syn::visit_mut::{self, VisitMut};
 use syn::{Ident, ImplItem, ItemImpl, ItemStruct, Lifetime, LitStr, Meta, Path, ReturnType, Token, Type, TypeReference, parse_macro_input, parse_quote};
 
 /// `#[extend_serialize]` above `#[model]`: the model's derived `Serialize` (and `Deserialize`, when it derives it) become
-/// the functions `Model::serialize` and `Model::deserialize`, which its `#[serialize_extension]` serializes through.
-/// Reading the model back ignores the keys the extension added.
+/// the functions `Model::serialize` and `Model::deserialize`, which its resource serializes through. The model itself
+/// implements no `Serialize` trait: a response serializes its resource, so the compiler finds every place that would not.
+/// Reading the model back ignores the keys the resource added.
 #[proc_macro_attribute]
 pub fn extend_serialize(_: TokenStream, item: TokenStream) -> TokenStream {
     let mut model = parse_macro_input!(item as ItemStruct);
@@ -35,7 +37,7 @@ pub fn extend_serialize(_: TokenStream, item: TokenStream) -> TokenStream {
 
 /// `ModelColumns`: the model's fields with their serde and schemars attributes, for the schema of what
 /// `Model::serialize` writes, read through `Model::columns_schema`. Dates are written as strings and
-/// `db::Json<T>` as its `T`. The model derives no schema itself: its `#[serialize_extension]` gives it.
+/// `db::Json<T>` as its `T`. The model derives no schema itself: its resource's `#[serialize_extension]` gives it.
 fn columns(model: &mut ItemStruct) -> Tokens {
     let mut shadow = model.clone();
     shadow.ident = quote::format_ident!("{}Columns", model.ident);
@@ -98,14 +100,25 @@ impl VisitMut for AsWritten {
     }
 }
 
-/// `#[serialize_extension(view = ItemView, rename_all = "PascalCase")]` on `impl Model`, with `#[append]`,
-/// `#[append(when)]`, `#[append(when = "Key", rename = "Key")]`, `#[append(flatten)]`, `#[append(extends)]` (a flattened base its
-/// schema extends, see `base_item::extends`) or `#[append(null)]` (a `None` written as `null`) on its accessors.
+/// `#[serialize_extension(view = ItemView, model = Item, rename_all = "PascalCase", clone)]` on `impl ItemResource`, where
+/// `ItemResource` is the resource a response serializes in place of the model `Item`.
 ///
-/// Generates `ModelJson<'json>` (the model's columns, then one field per accessor; `when` shows it only if the view's
-/// `visible("Key")`, `Option`s are omitted when `None`), `ModelJson::new(&model, &view)`, the model's `Serialize`
-/// through it, and `view.scope(|| ...)`, which gives that `Serialize` the view (else the view's `Default`). An accessor
-/// takes `&self`, or `&self` and the view; the methods left unmarked are untouched.
+/// Generates the resource itself, `pub struct ItemResource(pub Item)`, with `Deref<Target = Item>`, `From<Item>` and, with
+/// `clone`, `Clone`: the macro cannot see whether the model derives `Clone`, so the resource asks for it. It generates
+/// `ItemJson<'json>` (the model's columns, then one field per accessor; `when` shows it only if the view's
+/// `visible("Key")`, `Option`s are omitted when `None`), `ItemJson::new(&resource, &view)`, the resource's `Serialize` and
+/// `JsonSchema` through it, and `view.scope(|| ...)`, which gives that `Serialize` the view (else the view's `Default`).
+/// The schema is named after the model. The columns are written through `Model::serialize`, which `#[extend_serialize]`
+/// gives the model, so the model is referred to by the `model` path, as the caller has it in scope.
+///
+/// The generated code names `Scope`, the trait `view` implements, so the caller imports it beside the view. A
+/// `transform` expression and a `#[append(extends)]` accessor's `extends` are written by the caller too, and so are
+/// the `extends` function's import.
+///
+/// An accessor takes `&self` (through the resource's `Deref`, the model's fields and methods), or `&self` and the view; the
+/// methods left unmarked are untouched. `#[append]`, `#[append(when)]`, `#[append(when = "Key", rename = "Key")]`,
+/// `#[append(flatten)]`, `#[append(extends)]` (a flattened base its schema extends, see `base_item::extends`) or
+/// `#[append(null)]` (a `None` written as `null`) mark the accessors that are written.
 #[proc_macro_attribute]
 pub fn serialize_extension(args: TokenStream, item: TokenStream) -> TokenStream {
     let options = parse_macro_input!(args as Options);
@@ -115,32 +128,41 @@ pub fn serialize_extension(args: TokenStream, item: TokenStream) -> TokenStream 
 
 struct Options {
     view: Path,
+    model: Path,
     rename_all: Option<LitStr>,
     /// `schema = "Name"` on a `#[laravel::input]` model, whose derive already gives its schema: the answer is described under that name.
     schema: Option<LitStr>,
     /// `transform = expr`: a `schemars::transform::Transform` run on the generated schema.
     transform: Option<syn::Expr>,
+    /// `clone`: the model is `Clone`, so the resource is too.
+    clone: bool,
 }
 
 impl Parse for Options {
     fn parse(input: ParseStream) -> syn::Result<Self> {
-        let (mut view, mut rename_all, mut schema, mut transform) = (None, None, None, None);
+        let (mut view, mut model, mut rename_all, mut schema, mut transform, mut clone) = (None, None, None, None, None, false);
         while !input.is_empty() {
             let key: Ident = input.parse()?;
-            input.parse::<Token![=]>()?;
-            match key.to_string().as_str() {
-                "view" => view = Some(input.parse()?),
-                "rename_all" => rename_all = Some(input.parse()?),
-                "schema" => schema = Some(input.parse()?),
-                "transform" => transform = Some(input.parse()?),
-                _ => return Err(syn::Error::new(key.span(), "expected `view`, `rename_all`, `schema` or `transform`")),
+            if key == "clone" {
+                clone = true;
+            } else {
+                input.parse::<Token![=]>()?;
+                match key.to_string().as_str() {
+                    "view" => view = Some(input.parse()?),
+                    "model" => model = Some(input.parse()?),
+                    "rename_all" => rename_all = Some(input.parse()?),
+                    "schema" => schema = Some(input.parse()?),
+                    "transform" => transform = Some(input.parse()?),
+                    _ => return Err(syn::Error::new(key.span(), "expected `view`, `model`, `rename_all`, `schema`, `transform` or `clone`")),
+                }
             }
             if input.parse::<Option<Token![,]>>()?.is_none() {
                 break;
             }
         }
         let view = view.ok_or_else(|| input.error("expected `view = ViewType`"))?;
-        Ok(Options { view, rename_all, schema, transform })
+        let model = model.ok_or_else(|| input.error("expected `model = ModelType`"))?;
+        Ok(Options { view, model, rename_all, schema, transform, clone })
     }
 }
 
@@ -201,7 +223,7 @@ fn expand(options: Options, mut block: ItemImpl) -> syn::Result<Tokens> {
             })?;
         }
         let name = method.sig.ident.clone();
-        let call = if method.sig.inputs.len() > 1 { quote!(item.#name(view)) } else { quote!(item.#name()) };
+        let call = if method.sig.inputs.len() > 1 { quote!(resource.#name(view)) } else { quote!(resource.#name()) };
         let mut ty: Type = match &method.sig.output {
             ReturnType::Default => parse_quote!(()),
             ReturnType::Type(_, ty) => (**ty).clone(),
@@ -216,7 +238,7 @@ fn expand(options: Options, mut block: ItemImpl) -> syn::Result<Tokens> {
         };
         let mut attrs = Vec::new();
         if extends {
-            let schema = format!("crate::jellyfin::base_item::extends::<{}>", quote!(#ty)).replace(' ', "");
+            let schema = format!("extends::<{}>", quote!(#ty)).replace(' ', "");
             attrs.push(quote!(#[serde(flatten)] #[schemars(schema_with = #schema)]));
         } else if flatten {
             attrs.push(quote!(#[serde(flatten)]));
@@ -229,14 +251,16 @@ fn expand(options: Options, mut block: ItemImpl) -> syn::Result<Tokens> {
         fields.push(quote!(#(#attrs)* #name: #ty));
         inits.push(quote!(#name: #value));
     }
-    let (view, model) = (&options.view, &block.self_ty);
-    let Type::Path(path) = &**model else { return Err(syn::Error::new_spanned(model, "expected a model's name")) };
-    let name = &path.path.segments.last().expect("a path has a segment").ident;
+    let (view, model) = (&options.view, &options.model);
+    let resource = &*block.self_ty;
+    let Type::Path(_) = resource else { return Err(syn::Error::new_spanned(resource, "expected a resource's name")) };
+    let name = &model.segments.last().ok_or_else(|| syn::Error::new_spanned(model, "expected a model's name"))?.ident;
+    let model_path = quote!(#model).to_string().replace(' ', "");
     let json = quote::format_ident!("{name}Json");
-    let columns = format!("{name}::serialize");
+    let columns = format!("{model_path}::serialize");
     let schema_impl = options.schema.is_none().then(|| {
         quote! {
-            impl ::schemars::JsonSchema for #model {
+            impl ::schemars::JsonSchema for #resource {
                 fn schema_name() -> ::std::borrow::Cow<'static, str> {
                     <#json<'static> as ::schemars::JsonSchema>::schema_name()
                 }
@@ -247,11 +271,39 @@ fn expand(options: Options, mut block: ItemImpl) -> syn::Result<Tokens> {
             }
         }
     });
-    let (schema, shadow) = (options.schema.as_ref().map_or_else(|| name.to_string(), LitStr::value), format!("{}::columns_schema", quote!(#model).to_string().replace(' ', "")));
+    let (schema, shadow) = (options.schema.as_ref().map_or_else(|| name.to_string(), LitStr::value), format!("{model_path}::columns_schema"));
     let rename_all = options.rename_all.map(|rule| quote!(#[serde(rename_all = #rule)]));
     let transform = options.transform.map(|t| quote!(#[schemars(transform = #t)]));
+    let clone = options.clone.then(|| {
+        quote! {
+            impl ::core::clone::Clone for #resource {
+                fn clone(&self) -> Self {
+                    Self(::core::clone::Clone::clone(&self.0))
+                }
+            }
+        }
+    });
     Ok(quote! {
         #block
+
+        /// A resource wraps its model: what a response serializes in place of the model, which it reaches through `Deref`.
+        pub struct #resource(pub #model);
+
+        #clone
+
+        impl ::core::ops::Deref for #resource {
+            type Target = #model;
+
+            fn deref(&self) -> &#model {
+                &self.0
+            }
+        }
+
+        impl ::core::convert::From<#model> for #resource {
+            fn from(model: #model) -> Self {
+                Self(model)
+            }
+        }
 
         /// A model's columns, then its accessors marked `#[append]` that the view shows.
         #[derive(::serde::Serialize, ::schemars::JsonSchema)]
@@ -266,14 +318,14 @@ fn expand(options: Options, mut block: ItemImpl) -> syn::Result<Tokens> {
         }
 
         impl<'json> #json<'json> {
-            pub fn new(item: &'json #model, view: &'json #view) -> Self {
+            pub fn new(resource: &'json #resource, view: &'json #view) -> Self {
                 let show = |key: &str| view.visible(key);
                 let _ = &show;
-                Self { item, #(#inits,)* }
+                Self { item: &resource.0, #(#inits,)* }
             }
         }
 
-        impl crate::jellyfin::scoped::Scope for #view {
+        impl Scope for #view {
             fn scope<R>(&self, f: impl FnOnce() -> R) -> R {
                 #view::scope(self, f)
             }
@@ -286,7 +338,7 @@ fn expand(options: Options, mut block: ItemImpl) -> syn::Result<Tokens> {
             }
 
             impl #view {
-                /// Runs `f` with this view given to the models it serializes, as `Json` does in `into_response`.
+                /// Runs `f` with this view given to the resources it serializes, as `Json` does in `into_response`.
                 pub fn scope<R>(&self, f: impl FnOnce() -> R) -> R {
                     VIEW.set(self, f)
                 }
@@ -294,7 +346,7 @@ fn expand(options: Options, mut block: ItemImpl) -> syn::Result<Tokens> {
 
             #schema_impl
 
-            impl ::serde::Serialize for #model {
+            impl ::serde::Serialize for #resource {
                 fn serialize<S: ::serde::Serializer>(&self, serializer: S) -> ::core::result::Result<S::Ok, S::Error> {
                     if !VIEW.is_set() {
                         return DEFAULT.with(|view| #json::new(self, view).serialize(serializer));
@@ -304,4 +356,38 @@ fn expand(options: Options, mut block: ItemImpl) -> syn::Result<Tokens> {
             }
         };
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Options;
+    use quote::quote;
+
+    fn parse(tokens: proc_macro2::TokenStream) -> Result<Options, String> {
+        syn::parse2::<Options>(tokens).map_err(|error| error.to_string())
+    }
+
+    #[test]
+    fn the_model_is_required_and_named_in_the_error() {
+        assert!(parse(quote!(view = ThingView)).err().is_some_and(|error| error.contains("expected `model = ModelType`")));
+    }
+
+    #[test]
+    fn the_view_is_required_and_named_in_the_error() {
+        assert!(parse(quote!(model = Thing)).err().is_some_and(|error| error.contains("expected `view = ViewType`")));
+    }
+
+    #[test]
+    fn clone_is_a_bare_flag_that_is_off_unless_written() {
+        let with = parse(quote!(view = ThingView, model = Thing, clone)).expect("a resource with clone");
+        let without = parse(quote!(view = ThingView, model = Thing)).expect("a resource without clone");
+        assert!(with.clone);
+        assert!(!without.clone);
+    }
+
+    #[test]
+    fn an_unknown_key_is_listed_in_the_error() {
+        let error = parse(quote!(view = ThingView, model = Thing, colour = red)).err();
+        assert_eq!(error.as_deref(), Some("expected `view`, `model`, `rename_all`, `schema`, `transform` or `clone`"));
+    }
 }

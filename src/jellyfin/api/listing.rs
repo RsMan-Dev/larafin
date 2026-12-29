@@ -4,7 +4,7 @@ use laravel::str::Uuid;
 use laravel::db;
 use serde::Serialize;
 
-use crate::jellyfin::item_attributes::ItemView;
+use crate::jellyfin::item_attributes::{ItemView, episode_progress};
 use crate::jellyfin::resources::{self, UserDataResource};
 use crate::jellyfin::shape::Shape;
 use crate::models::{Item, Library, User, UserItem};
@@ -22,12 +22,11 @@ pub struct Page<T = Item> {
     pub owner_id: Option<String>,
 }
 
-/// The kinds played rather than browsed; every other kind is a folder.
-pub(crate) const LEAF_KINDS: [&str; 9] = ["Movie", "Episode", "Audio", "AudioBook", "Video", "MusicVideo", "Trailer", "Photo", "Book"];
-
-/// Whether an item is played rather than browsed: it never has children to count.
-pub fn leaf(item: &Item) -> bool {
-    LEAF_KINDS.contains(&item.kind.as_str())
+impl<T> Page<T> {
+    /// The same page with each item turned into another type, as a response wraps its models in their resources.
+    pub fn map<U>(self, f: impl FnMut(T) -> U) -> Page<U> {
+        Page { items: self.items.into_iter().map(f).collect(), total_record_count: self.total_record_count, start_index: self.start_index, owner_id: self.owner_id }
+    }
 }
 
 /// Loads on `items` the relations and counts that `shape` shows, in one query each for the page, and returns the view
@@ -127,7 +126,7 @@ async fn load(items: &mut [Item], user: &User, server_id: &str, shape: Shape) ->
     // The counts read their rows, not the relations above, so they share one round with the latest media date.
     let uid = user.id;
     let mut counts = Item::query();
-    if shape.has("ChildCount") && items.iter().any(|i| !leaf(i)) {
+    if shape.has("ChildCount") && items.iter().any(|i| !i.leaf()) {
         counts = counts.with_count(Item::children);
         if any("BoxSet") {
             counts = counts.with_count(Item::members);
@@ -192,7 +191,7 @@ pub async fn folder_data(ud: &mut UserDataResource, item: &Item, user: &User) ->
     let mut items = [item.clone()];
     let view = view(&mut items, user, "", Shape::default()).await?;
     let [item] = &items;
-    if let Some((total, played)) = item.episode_progress(&view) {
+    if let Some((total, played)) = episode_progress(item, &view) {
         fill_progress(ud, total, total - played);
     }
     Ok(())

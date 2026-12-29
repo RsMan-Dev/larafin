@@ -37,7 +37,7 @@ use crate::models::{Channel, ChannelRating, Item, ListingProvider, NameFavorite,
 use crate::policies::AdminPolicy;
 
 mod views;
-pub use views::{ChannelView, ProgramView};
+pub use views::{ChannelResource, ChannelView, ProgramResource, ProgramView};
 
 /// The `id` of a delete, or the `providerId` of a mapping list.
 #[laravel::query]
@@ -586,13 +586,13 @@ pub async fn guide_info(Authenticated(me): Authenticated<User>) -> laravel::Resu
 }
 
 /// `GET /live_tv/channels`: the channels a page at a time, in Jellyfin's order.
-pub async fn channels(Authenticated(me): Authenticated<User>, Query(who): Query<UserChoice>, Query(page): Query<Paging>, Query(q): Query<ChannelQuery>) -> laravel::Result<Scoped<(ProgramView, ChannelView), Page<Channel>>> {
+pub async fn channels(Authenticated(me): Authenticated<User>, Query(who): Query<UserChoice>, Query(page): Query<Paging>, Query(q): Query<ChannelQuery>) -> laravel::Result<Scoped<(ProgramView, ChannelView), Page<ChannelResource>>> {
     let user = who.user(me).await?;
     channel_page(&user, page.start_index, page.limit, &q, q.add_current_program, server_id()).await
 }
 
 /// The channels as `/live_tv/channels` and `/items?IncludeItemTypes=TvChannel` list them, after the live TV access check.
-pub(crate) async fn channel_page(me: &User, start_index: u64, limit: Option<u64>, q: &ChannelQuery, airing: bool, server_id: &str) -> laravel::Result<Scoped<(ProgramView, ChannelView), Page<Channel>>> {
+pub(crate) async fn channel_page(me: &User, start_index: u64, limit: Option<u64>, q: &ChannelQuery, airing: bool, server_id: &str) -> laravel::Result<Scoped<(ProgramView, ChannelView), Page<ChannelResource>>> {
     let favorites = favorites(me).await?;
     let mut channels = Channel::query().get().await?;
     if let Some(wanted) = q.is_favorite {
@@ -635,14 +635,14 @@ fn channel_field(field: &str, a: &Channel, b: &Channel) -> Ordering {
 }
 
 /// A page of channels with their programmes on air when `airing`, as `/live_tv/channels` and a query of items by ids answer it.
-pub async fn paged(page: Vec<Channel>, total_record_count: u64, start_index: u64, me: &User, server_id: &str, airing: bool) -> laravel::Result<Scoped<(ProgramView, ChannelView), Page<Channel>>> {
+pub async fn paged(page: Vec<Channel>, total_record_count: u64, start_index: u64, me: &User, server_id: &str, airing: bool) -> laravel::Result<Scoped<(ProgramView, ChannelView), Page<ChannelResource>>> {
     me.authorize(AdminPolicy::live_tv_access, ()).await?;
     let mut view = channel_view(&page, server_id, Some(me)).await?;
     if !airing {
         view.airing.clear();
     }
     let programs = ProgramView::of(server_id, view.airing.values(), true).await?;
-    Ok(Scoped((programs, view), Page { items: page, total_record_count, start_index, owner_id: None }))
+    Ok(Scoped((programs, view), Page { items: page.into_iter().map(ChannelResource).collect(), total_record_count, start_index, owner_id: None }))
 }
 
 /// LiveTvChannel.cs:108-116: channels without a number first, then by number, then by name.
@@ -681,32 +681,32 @@ pub async fn not_a_channel(Authenticated(me): Authenticated<User>, Query(who): Q
 }
 
 /// `GET /live_tv/channels/{id}`: a channel, else the library item of that id as Jellyfin's `GetItemById` finds it.
-pub async fn channel(Authenticated(me): Authenticated<User>, Query(who): Query<UserChoice>, Params(id): Params<String>, request: Request) -> laravel::Result<UseApi<Response, Json<Channel>>> {
+pub async fn channel(Authenticated(me): Authenticated<User>, Query(who): Query<UserChoice>, Params(id): Params<String>, request: Request) -> laravel::Result<UseApi<Response, Json<ChannelResource>>> {
     let user = who.user(me.clone()).await?;
     me.authorize(AdminPolicy::live_tv_access, ()).await?;
     let Some(channel) = Channel::find(uuid(Some(&id))?).await? else {
         return Ok(Response::new(items::show(Authenticated(user), Query(UserChoice::default()), Params(id), request).await?.into_inner()).into());
     };
-    Ok(one(&channel, &user, server_id()).await?.into_response().into())
+    Ok(one(channel, &user, server_id()).await?.into_response().into())
 }
 
 /// One channel with its programme on air, as `/live_tv/channels/{id}` and `/items/{id}` answer it.
-pub async fn one<'a>(channel: &'a Channel, me: &User, server_id: &str) -> laravel::Result<Scoped<(ProgramView, ChannelView), &'a Channel>> {
+pub async fn one(channel: Channel, me: &User, server_id: &str) -> laravel::Result<Scoped<(ProgramView, ChannelView), ChannelResource>> {
     me.authorize(AdminPolicy::live_tv_access, ()).await?;
-    let view = ChannelView { detail: true, ..channel_view(std::slice::from_ref(channel), server_id, Some(me)).await? };
+    let view = ChannelView { detail: true, ..channel_view(std::slice::from_ref(&channel), server_id, Some(me)).await? };
     let programs = ProgramView::of(server_id, view.airing.values(), true).await?;
-    Ok(Scoped((programs, view), channel))
+    Ok(Scoped((programs, view), ChannelResource(channel)))
 }
 
 /// `GET /live_tv/programs`: the programmes matching the filters, by start.
-pub async fn programs(Authenticated(me): Authenticated<User>, Query(who): Query<UserChoice>, Query(q): Query<ProgramQuery>) -> laravel::Result<Scoped<ProgramView, Page<Program>>> {
+pub async fn programs(Authenticated(me): Authenticated<User>, Query(who): Query<UserChoice>, Query(q): Query<ProgramQuery>) -> laravel::Result<Scoped<ProgramView, Page<ProgramResource>>> {
     who.user(me.clone()).await?;
     me.authorize(AdminPolicy::live_tv_access, ()).await?;
     list(q, server_id()).await
 }
 
 /// `POST /live_tv/programs`: the same filters as the body, in Jellyfin's PascalCase; a list is read as a comma-separated one.
-pub async fn search_programs(Authenticated(me): Authenticated<User>, Valid(body): Valid<ProgramSearch>) -> laravel::Result<Scoped<ProgramView, Page<Program>>> {
+pub async fn search_programs(Authenticated(me): Authenticated<User>, Valid(body): Valid<ProgramSearch>) -> laravel::Result<Scoped<ProgramView, Page<ProgramResource>>> {
     me.authorize(AdminPolicy::live_tv_access, ()).await?;
     list(body.into(), server_id()).await
 }
@@ -766,7 +766,7 @@ fn matching(q: &ProgramQuery) -> laravel::Result<db::Builder<Program>> {
     Ok(base)
 }
 
-async fn list(q: ProgramQuery, server_id: &str) -> laravel::Result<Scoped<ProgramView, Page<Program>>> {
+async fn list(q: ProgramQuery, server_id: &str) -> laravel::Result<Scoped<ProgramView, Page<ProgramResource>>> {
     let base = matching(&q)?;
     let counted = base.clone();
     let start_index = q.start_index;
@@ -807,7 +807,7 @@ async fn list(q: ProgramQuery, server_id: &str) -> laravel::Result<Scoped<Progra
     let total_record_count = if !q.enable_total_record_count { start_index + programs.len() as u64 } else { super::listing::total(&counted, start_index, q.limit, programs.len()).await? };
     let hide_genres = !larafin_media_source::csv(&q.fields).iter().any(|f| f.eq_ignore_ascii_case("Genres"));
     let view = ProgramView::of(server_id, &programs, hide_genres).await?;
-    Ok(Scoped(view, Page { items: programs, total_record_count, start_index, owner_id: None }))
+    Ok(Scoped(view, Page { items: programs.into_iter().map(ProgramResource).collect(), total_record_count, start_index, owner_id: None }))
 }
 
 /// Two programmes in the order of one sort field, as the ones the database sorts; a field with no value here keeps them equal.
@@ -824,7 +824,7 @@ fn compare_programs(field: &str, a: &Program, b: &Program) -> Ordering {
 }
 
 /// `GET /live_tv/programs/recommended`: the programmes on now or coming up, by start.
-pub async fn recommended(Authenticated(me): Authenticated<User>, Query(who): Query<UserChoice>, Query(q): Query<ProgramQuery>) -> laravel::Result<Scoped<ProgramView, Page<Program>>> {
+pub async fn recommended(Authenticated(me): Authenticated<User>, Query(who): Query<UserChoice>, Query(q): Query<ProgramQuery>) -> laravel::Result<Scoped<ProgramView, Page<ProgramResource>>> {
     let user = who.user(me.clone()).await?;
     me.authorize(AdminPolicy::live_tv_access, ()).await?;
     if q.is_airing != Some(true) {
@@ -852,29 +852,29 @@ pub async fn recommended(Authenticated(me): Authenticated<User>, Query(who): Que
     }
     let hide_genres = !larafin_media_source::csv(&q.fields).iter().any(|f| f.eq_ignore_ascii_case("Genres"));
     let view = ProgramView::of(server_id(), &programs, hide_genres).await?;
-    Ok(Scoped(view, Page { items: programs, total_record_count, start_index: q.start_index, owner_id: None }))
+    Ok(Scoped(view, Page { items: programs.into_iter().map(ProgramResource).collect(), total_record_count, start_index: q.start_index, owner_id: None }))
 }
 
 /// `GET /live_tv/programs/{id}`: a programme, else the library item of that id as Jellyfin's `GetItemById` finds it.
-pub async fn program(Authenticated(me): Authenticated<User>, Query(who): Query<UserChoice>, Params(id): Params<String>, request: Request) -> laravel::Result<UseApi<Response, Json<Program>>> {
+pub async fn program(Authenticated(me): Authenticated<User>, Query(who): Query<UserChoice>, Params(id): Params<String>, request: Request) -> laravel::Result<UseApi<Response, Json<ProgramResource>>> {
     let user = who.user(me.clone()).await?;
     me.authorize(AdminPolicy::live_tv_access, ()).await?;
     let Some(program) = Program::find(uuid(Some(&id))?).await? else {
         return Ok(Response::new(items::show(Authenticated(user), Query(UserChoice::default()), Params(id), request).await?.into_inner()).into());
     };
-    Ok(one_program(&program, &user, server_id()).await?.into_response().into())
+    Ok(one_program(program, &user, server_id()).await?.into_response().into())
 }
 
 /// One programme with its channel's name, as `/live_tv/programs/{id}` and `/items/{id}` answer it.
-pub(crate) async fn one_program<'a>(program: &'a Program, me: &User, server_id: &str) -> laravel::Result<Scoped<ProgramView, &'a Program>> {
+pub(crate) async fn one_program(program: Program, me: &User, server_id: &str) -> laravel::Result<Scoped<ProgramView, ProgramResource>> {
     me.authorize(AdminPolicy::live_tv_access, ()).await?;
-    let mut view = ProgramView::of(server_id, [program], false).await?;
+    let mut view = ProgramView::of(server_id, [&program], false).await?;
     view.channel_names = Some(Channel::find(program.channel_id).await?.map(|c| (c.id, c.name)).into_iter().collect());
-    Ok(Scoped(view, program))
+    Ok(Scoped(view, ProgramResource(program)))
 }
 
 /// The programmes of `ids` as `/items?ids=` lists them; none for a user without Live TV.
-pub(crate) async fn program_page(ids: &[Uuid], me: &User, server_id: &str) -> laravel::Result<Option<Scoped<ProgramView, Page<Program>>>> {
+pub(crate) async fn program_page(ids: &[Uuid], me: &User, server_id: &str) -> laravel::Result<Option<Scoped<ProgramView, Page<ProgramResource>>>> {
     if !AdminPolicy::live_tv_access(me) {
         return Ok(None);
     }
@@ -884,7 +884,7 @@ pub(crate) async fn program_page(ids: &[Uuid], me: &User, server_id: &str) -> la
     }
     let total_record_count = programs.len() as u64;
     let view = ProgramView::of(server_id, &programs, true).await?;
-    Ok(Some(Scoped(view, Page { items: programs, total_record_count, start_index: 0, owner_id: None })))
+    Ok(Some(Scoped(view, Page { items: programs.into_iter().map(ProgramResource).collect(), total_record_count, start_index: 0, owner_id: None })))
 }
 
 /// `POST /live_streams/open`: the channel named by `ItemId` as a media source that plays through its stream file.

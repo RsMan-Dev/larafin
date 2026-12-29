@@ -12,7 +12,7 @@ use serde::Serialize;
 use crate::jellyfin::api::access;
 use crate::jellyfin::base_item::extends;
 use crate::jellyfin::scoped::Scoped;
-use crate::jellyfin::item_attributes::ItemView;
+use crate::jellyfin::item_attributes::{ItemResource, ItemView};
 use larafin_settings::server_id;
 use crate::jellyfin::api::collections::Created;
 use crate::jellyfin::api::edit::descendants;
@@ -96,8 +96,8 @@ pub struct PlaylistDetail {
 #[serde(rename_all = "PascalCase")]
 pub struct EntryResource {
     #[serde(flatten)]
-    #[schemars(schema_with = "extends::<Item>")]
-    item: Item,
+    #[schemars(schema_with = "extends::<ItemResource>")]
+    item: ItemResource,
     playlist_item_id: String,
 }
 
@@ -270,7 +270,7 @@ pub async fn entries(Authenticated(me): Authenticated<User>, Params(id): Params<
     let values: HashMap<Uuid, Item> = found.into_iter().map(|v| (v.id, v)).collect();
     let items: Vec<EntryResource> = entries
         .iter()
-        .filter_map(|e| Some(EntryResource { item: values.get(&e.item_id)?.clone(), playlist_item_id: e.id.simple().to_string() }))
+        .filter_map(|e| Some(EntryResource { item: ItemResource(values.get(&e.item_id)?.clone()), playlist_item_id: e.id.simple().to_string() }))
         .collect();
     Ok(Scoped(view, Page { items, total_record_count, start_index, owner_id: None }))
 }
@@ -319,7 +319,7 @@ pub async fn playable_contents(user: &User, ids: Vec<Uuid>) -> laravel::Result<V
     let mut out = Vec::new();
     for id in ids {
         let Some(item) = items.iter().find(|i| i.id == id) else { continue };
-        if crate::jellyfin::api::listing::leaf(item) {
+        if item.leaf() {
             out.push(id);
         } else {
             out.extend(folder_contents(user, item).await?.iter().map(|i| i.id));
@@ -447,7 +447,7 @@ pub async fn of_item(Authenticated(me): Authenticated<User>, Params(id): Params<
     let view = listing::view(&mut found, &user, server_id(), shape).await?;
     let items: Vec<EntryResource> = found
         .iter()
-        .flat_map(|list| entries.iter().filter(move |e| e.playlist_id == list.id).map(move |e| EntryResource { item: list.clone(), playlist_item_id: e.id.simple().to_string() }))
+        .flat_map(|list| entries.iter().filter(move |e| e.playlist_id == list.id).map(move |e| EntryResource { item: ItemResource(list.clone()), playlist_item_id: e.id.simple().to_string() }))
         .collect();
     let total_record_count = items.len() as u64;
     Ok(Scoped(view, Page { items, total_record_count, start_index: 0, owner_id: None }))

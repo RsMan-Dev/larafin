@@ -8,7 +8,7 @@ use laravel::str::Uuid;
 use serde::Serialize;
 
 use crate::jellyfin::scoped::Scoped;
-use crate::jellyfin::item_attributes::ItemView;
+use crate::jellyfin::item_attributes::{ItemResource, ItemView};
 use larafin_settings::server_id;
 use crate::jellyfin::api::{items, listing::{self, Page}};
 use crate::jellyfin::resources::{csv_ids, parse_id};
@@ -108,7 +108,7 @@ pub struct Holding {
 }
 
 /// `GET /items/{id}/collections?startIndex=&limit=`: the BoxSets that list the item; 404 when the user cannot see it.
-pub async fn of_item(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Params(id): Params<String>, Query(query): Query<Holding>, Query(shape): Query<Shape>) -> laravel::Result<Scoped<ItemView, Page<Item>>> {
+pub async fn of_item(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Params(id): Params<String>, Query(query): Query<Holding>, Query(shape): Query<Shape>) -> laravel::Result<Scoped<ItemView, Page<ItemResource>>> {
     let user = choice.user(me).await?;
     let id = parse_id(&id).or_abort(404)?;
     if !Item::query().filter(items::visible(&user).await? & Item::id.eq(id)).exists().await? {
@@ -125,5 +125,5 @@ pub async fn of_item(Authenticated(me): Authenticated<User>, Query(choice): Quer
     .get()
     .await?;
     let view = listing::view(&mut sets, &user, server_id(), shape).await?;
-    Ok(Scoped(view, Page { items: sets, total_record_count, start_index: query.start_index, owner_id: None }))
+    Ok(Scoped(view, Page { items: sets.into_iter().map(ItemResource).collect(), total_record_count, start_index: query.start_index, owner_id: None }))
 }

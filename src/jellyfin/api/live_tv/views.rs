@@ -6,13 +6,13 @@ use laravel::str::Uuid;
 use larafin_macros::serialize_extension;
 use serde::Serialize;
 
+use crate::jellyfin::scoped::Scope;
 use crate::jellyfin::api::browse::name_user_data;
 use crate::jellyfin::api::live_tv::logo_tag;
 use crate::jellyfin::item_attributes::ticks_text;
-use crate::jellyfin::base_item::BaseItem;
-use larafin_media_source::MediaStreamJson;
+use crate::jellyfin::base_item::{BaseItem, extends};
+use larafin_media_source::{MediaAttachmentJson, MediaStreamJson};
 use crate::jellyfin::resources::{ChapterJson, UserDataResource};
-use larafin_media_source::MediaAttachmentJson;
 use crate::models::{Channel, Program, SeriesTimer, Text, Timer};
 
 /// What a channel response knows beyond the channels: the server, the favorites of the user (`None` without one), the programmes on air.
@@ -131,8 +131,8 @@ struct PlaceholderSource {
     has_segments: bool,
 }
 
-#[serialize_extension(view = ChannelView, rename_all = "PascalCase", transform = crate::jellyfin::base_item::Kinds("Channel"))]
-impl Channel {
+#[serialize_extension(view = ChannelView, model = Channel, rename_all = "PascalCase", transform = crate::jellyfin::base_item::Kinds("Channel"), clone)]
+impl ChannelResource {
     /// A channel is remote and has only its logo, as Jellyfin's `LiveTvChannel`; the user's data only with a user.
     #[append(extends)]
     fn base(&self, view: &ChannelView) -> BaseItem<'_> {
@@ -160,8 +160,8 @@ impl Channel {
     }
 
     #[append(null)]
-    fn current_program(&self, view: &ChannelView) -> Option<Program> {
-        view.airing.get(&self.id).cloned()
+    fn current_program(&self, view: &ChannelView) -> Option<ProgramResource> {
+        view.airing.get(&self.id).cloned().map(ProgramResource)
     }
 
     #[append(when = "Detail", flatten)]
@@ -196,8 +196,8 @@ impl Channel {
     }
 }
 
-#[serialize_extension(view = ProgramView, rename_all = "PascalCase", transform = crate::jellyfin::base_item::Kinds("Program"))]
-impl Program {
+#[serialize_extension(view = ProgramView, model = Program, rename_all = "PascalCase", transform = crate::jellyfin::base_item::Kinds("Program"), clone)]
+impl ProgramResource {
     /// The key Jellyfin gives a programme's placeholder user data: its title and episode title, with no separator.
     #[append(extends)]
     fn base(&self, view: &ProgramView) -> BaseItem<'_> {

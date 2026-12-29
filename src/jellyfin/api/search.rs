@@ -3,10 +3,10 @@ use laravel::db::{self, Condition};
 use laravel::str::Uuid;
 use serde::Serialize;
 
-use crate::jellyfin::api::browse::{Named, PersonView, all_genres, all_studio_names, favorite_names, name_user_data};
+use crate::jellyfin::api::browse::{Named, PersonResource, PersonView, all_genres, all_studio_names, favorite_names, name_user_data};
 use crate::jellyfin::api::items::{ItemQuery, by_score, conditions, engine_conditions};
 use crate::jellyfin::api::listing::{self, Page};
-use crate::jellyfin::item_attributes::ItemView;
+use crate::jellyfin::item_attributes::{ItemResource, ItemView};
 use crate::jellyfin::resources;
 use crate::jellyfin::shape::Shape;
 use crate::models::{Item, Person, PlaylistUser, User};
@@ -147,8 +147,8 @@ fn collation_key(text: &str) -> String {
 #[derive(Serialize, schemars::JsonSchema)]
 #[serde(untagged)]
 pub enum Found {
-    Item(Box<Item>),
-    Person(Person),
+    Item(Box<ItemResource>),
+    Person(PersonResource),
     Genre(Named),
     Studio(Named),
 }
@@ -179,8 +179,8 @@ pub(crate) async fn items(user: &User, query: &ItemQuery, term: &str, shape: Sha
     let favorites = if only_items || !user_data { Default::default() } else { favorite_names(user).await? };
     let data = |kind: &str, name: &str, id: &str| user_data.then(|| name_user_data(kind, name, id, favorites.contains(id)));
     let items = order.into_iter().filter_map(|hit| match hit {
-        None | Some(Hit::Item(_)) => rendered.next().map(|r| Found::Item(Box::new(r))),
-        Some(Hit::Person(p)) => Some(Found::Person(p)),
+        None | Some(Hit::Item(_)) => rendered.next().map(|r| Found::Item(Box::new(ItemResource(r)))),
+        Some(Hit::Person(p)) => Some(Found::Person(PersonResource(p))),
         Some(Hit::Genre(id, name)) => {
             let key = id.simple().to_string();
             Some(Found::Genre(Named::new("Genre", key.clone(), &name, server_id, data("Genre", &name, &key))))

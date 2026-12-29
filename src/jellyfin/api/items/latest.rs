@@ -10,7 +10,7 @@ use larafin_settings::server_id;
 use crate::jellyfin::api::items::{self, ItemQuery, conditions, conditions_and_engine, library_allowed, parent_of, restricted, visible};
 use crate::jellyfin::api::listing::{self, Page};
 use crate::jellyfin::api::search::engine_driver;
-use crate::jellyfin::item_attributes::ItemView;
+use crate::jellyfin::item_attributes::{ItemResource, ItemView};
 use crate::jellyfin::resources::parse_id;
 use crate::jellyfin::scoped::Scoped;
 use crate::jellyfin::shape::Shape;
@@ -19,7 +19,7 @@ use crate::models::{Device, Item, Library, SeriesProgress, User};
 /// `GET /items/latest`, as Jellyfin 12.4: the newest videos under the parent, else under the user's first library not
 /// excluded from Latest, which picks the rule: a TV library gives one entry per series (`latest_shows`), a movie library
 /// the newest versions, no library both. Episodes of one series then show as the series, counted in ChildCount.
-pub async fn latest(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Query(mut query): Query<ItemQuery>, Query(shape): Query<Shape>) -> laravel::Result<Scoped<ItemView, Vec<Item>>> {
+pub async fn latest(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Query(mut query): Query<ItemQuery>, Query(shape): Query<Shape>) -> laravel::Result<Scoped<ItemView, Vec<ItemResource>>> {
     let user = choice.user(me).await?;
     let config = user.configuration.as_ref().map(|c| c.value().clone()).unwrap_or_default();
     if config.hide_played_in_latest {
@@ -101,7 +101,7 @@ pub async fn latest(Authenticated(me): Authenticated<User>, Query(choice): Query
     }
     let mut view = listing::view(&mut items, &user, server_id(), shape).await?;
     view.grouped = counts;
-    Ok(Scoped(view, items))
+    Ok(Scoped(view, items.into_iter().map(ItemResource).collect()))
 }
 
 /// The first `n` items of the engine conditions and `extra` in `sorts`, `None` when it can't run them (SQL then).
@@ -217,12 +217,12 @@ async fn latest_shows(user: &User, conds: &[Condition], limit: usize) -> laravel
 }
 
 /// `GET /user_items/resume`: the shows in progress, at their cursor, and the other videos with a saved position, most recent first; like Jellyfin, played ones count too.
-pub async fn resume(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Query(query): Query<ItemQuery>, Query(shape): Query<Shape>) -> laravel::Result<Scoped<ItemView, Page<Item>>> {
+pub async fn resume(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Query(query): Query<ItemQuery>, Query(shape): Query<Shape>) -> laravel::Result<Scoped<ItemView, Page<ItemResource>>> {
     let user = choice.user(me).await?;
     // Every playable item here is a video: an audio or book row is empty.
     let videos = query.media_types.as_deref().is_none_or(|types| types.is_empty() || larafin_media_source::csv(types).iter().any(|t| t.eq_ignore_ascii_case("Video")));
     if !videos {
-        return Ok(Scoped(listing::view(&mut [], &user, server_id(), shape).await?, Page { items: Vec::<Item>::new(), total_record_count: 0, start_index: 0, owner_id: None }));
+        return Ok(Scoped(listing::view(&mut [], &user, server_id(), shape).await?, Page { items: Vec::<ItemResource>::new(), total_record_count: 0, start_index: 0, owner_id: None }));
     }
     let types = |list: Option<&str>| larafin_media_source::csv(list.unwrap_or_default());
     let (include, exclude) = (types(query.include_item_types.as_deref()), types(query.exclude_item_types.as_deref()));
@@ -281,7 +281,7 @@ pub async fn resume(Authenticated(me): Authenticated<User>, Query(choice): Query
     let mut items = listing::eager(Item::query().filter(Item::id.is_in(&page)), &shape, &user).get().await?;
     items.sort_by_key(|e| place[&e.id]);
     let view = listing::view(&mut items, &user, server_id(), shape).await?;
-    Ok(Scoped(view, Page { items, total_record_count, start_index: start as u64, owner_id: None }))
+    Ok(Scoped(view, Page { items: items.into_iter().map(ItemResource).collect(), total_record_count, start_index: start as u64, owner_id: None }))
 }
 
 /// The types of the libraries' kinds, joined: a movies library gives Movie, a shows library Episode, and others the

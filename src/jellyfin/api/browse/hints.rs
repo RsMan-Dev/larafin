@@ -66,7 +66,7 @@ impl SearchHint {
             "Movie" | "Episode" | "Video" | "Trailer" => "Video",
             _ => "Unknown",
         };
-        hint.is_folder = (!super::listing::leaf(item)).then_some(true);
+        hint.is_folder = (!item.leaf()).then_some(true);
         hint.thumb_image_tag = tag("Thumb");
         hint.artists = item.artists.as_ref().map(|a| a.value().clone()).unwrap_or_default();
         hint.backdrop_image_tag = tag("Backdrop");

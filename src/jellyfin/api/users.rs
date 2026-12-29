@@ -6,7 +6,7 @@ use laravel::model::{create, update};
 use laravel::prelude::*;
 use serde::Serialize;
 
-use crate::jellyfin::scoped::Scoped;
+use crate::jellyfin::scoped::{Scope, Scoped};
 use larafin_settings::{Server, server_id};
 use crate::jellyfin::resources;
 use crate::jellyfin::api::system::RECEIVERS;
@@ -27,8 +27,8 @@ impl UserView {
     }
 }
 
-#[larafin_macros::serialize_extension(view = UserView, rename_all = "PascalCase")]
-impl User {
+#[larafin_macros::serialize_extension(view = UserView, model = User, rename_all = "PascalCase", clone)]
+impl UserResource {
     #[append]
     fn server_id(&self, view: &UserView) -> String {
         view.server_id.clone()
@@ -201,7 +201,7 @@ pub(crate) async fn sign_in(user: &User, request: &Request) -> laravel::Result<S
 
     let view = UserView { server_id: server_id().to_owned() };
     Ok(Scoped(view, SignIn {
-        user: user.clone(),
+        user: UserResource(user.clone()),
         session_info: SessionInfo {
             id: device.id.to_string(),
             user_id: user.id.simple().to_string(),
@@ -255,7 +255,7 @@ pub(crate) async fn log_sign_in(user: &User, device_name: &str, ip: &str) -> lar
 #[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct SignIn {
-    user: User,
+    user: UserResource,
     session_info: SessionInfo,
     access_token: String,
     server_id: String,
@@ -282,31 +282,31 @@ pub struct SessionInfo {
     server_id: String,
 }
 
-pub async fn me(Authenticated(user): Authenticated<User>) -> laravel::Result<Scoped<UserView, User>> {
+pub async fn me(Authenticated(user): Authenticated<User>) -> laravel::Result<Scoped<UserView, UserResource>> {
     let view = UserView { server_id: server_id().to_owned() };
-    Ok(Scoped(view, user))
+    Ok(Scoped(view, UserResource(user)))
 }
 
 /// `GET /Users/{id}`: any signed-in caller reads any user, as Jellyfin.
-pub async fn show(Authenticated(me): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Scoped<UserView, User>> {
+pub async fn show(Authenticated(me): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Scoped<UserView, UserResource>> {
     let id = resources::parse_id(&id).or_abort(404)?;
     let user = if id == me.id { me } else { User::find(id).await?.or_abort(404)? };
     let view = UserView { server_id: server_id().to_owned() };
-    Ok(Scoped(view, user))
+    Ok(Scoped(view, UserResource(user)))
 }
 
 /// `GET /Users/Public`: the login screen's users, as Jellyfin: all of them while the wizard runs, then neither hidden nor
 /// disabled, allowed on the caller's device, and allowed remote access when the caller is not local.
-pub async fn public(server: Section<Server>, request: Request) -> laravel::Result<Scoped<UserView, Vec<User>>> {
+pub async fn public(server: Section<Server>, request: Request) -> laravel::Result<Scoped<UserView, Vec<UserResource>>> {
     let legacy = super::dashboard::legacy_authorization().await?;
     let device = crate::jellyfin::auth::auth_header(&request, legacy).and_then(|h| crate::jellyfin::auth::field(h, "deviceid")).filter(|d| !d.trim().is_empty());
     let local = crate::jellyfin::access::local(request.ip()).await?;
     let wizard = super::startup::pending(&server).await?;
-    let users = User::query().order_by(User::name).get().await?.into_iter().filter(|u| {
+    let users: Vec<User> = User::query().order_by(User::name).get().await?.into_iter().filter(|u| {
         let p = resources::policy(u);
         wizard || (!u.is_disabled && !p.is_hidden && (local || p.enable_remote_access) && device.as_ref().is_none_or(|d| p.enable_all_devices || p.enabled_devices.contains(d)))
     }).collect();
-    Ok(Scoped(UserView { server_id: server_id().to_owned() }, users))
+    Ok(Scoped(UserView { server_id: server_id().to_owned() }, users.into_iter().map(UserResource).collect()))
 }
 
 #[laravel::input]
@@ -413,12 +413,12 @@ pub struct UserFilter {
 }
 
 /// `GET /Users`: every user to any signed-in caller, filtered by `isHidden` and `isDisabled`, sorted by name.
-pub async fn index(Authenticated(_): Authenticated<User>, Query(f): Query<UserFilter>) -> laravel::Result<Scoped<UserView, Vec<User>>> {
-    let users = User::query().order_by(User::name).get().await?.into_iter().filter(|u| {
+pub async fn index(Authenticated(_): Authenticated<User>, Query(f): Query<UserFilter>) -> laravel::Result<Scoped<UserView, Vec<UserResource>>> {
+    let users: Vec<User> = User::query().order_by(User::name).get().await?.into_iter().filter(|u| {
         f.is_disabled.is_none_or(|d| d == u.is_disabled) && f.is_hidden.is_none_or(|h| h == resources::policy(u).is_hidden)
     }).collect();
     let view = UserView { server_id: server_id().to_owned() };
-    Ok(Scoped(view, users))
+    Ok(Scoped(view, users.into_iter().map(UserResource).collect()))
 }
 
 #[laravel::input]
@@ -446,7 +446,7 @@ fn username(rules: Rules) -> laravel::Result<Rules> {
 }
 
 /// `POST /Users/New`
-pub async fn store(Authenticated(me): Authenticated<User>, Valid(new): Valid<NewUser>) -> laravel::Result<Scoped<UserView, User>> {
+pub async fn store(Authenticated(me): Authenticated<User>, Valid(new): Valid<NewUser>) -> laravel::Result<Scoped<UserView, UserResource>> {
     me.authorize(AdminPolicy::manage, ()).await?;
     let name = new.name.as_str();
     if User::named(name).await?.is_some() {
@@ -463,7 +463,7 @@ pub async fn store(Authenticated(me): Authenticated<User>, Valid(new): Valid<New
     crate::extensions::calls::dispatch(crate::extensions::EventKind::UserCreated, Some(user.id), None, ());
     Activity::log("UserCreated", strings::server("UserCreatedWithName", &[&user.name]).await?, None, Some(user.id), None).await?;
     let view = UserView { server_id: server_id().to_owned() };
-    Ok(Scoped(view, user))
+    Ok(Scoped(view, UserResource(user)))
 }
 
 /// `DELETE /Users/{id}`: an admin removes anyone but themselves.

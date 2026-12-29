@@ -363,7 +363,7 @@ fn ancestors(folder: &str) -> impl Iterator<Item = &str> {
 /// Jellyfin's `ContainingFolderPath`: a folder is its own, a file's is its parent.
 fn containing_folder(item: &Item) -> Option<String> {
     let path = item.path.as_deref()?.trim_end_matches('/');
-    Some(if item.is_folder() { path.to_owned() } else { path.rsplit_once('/').map_or(String::new(), |(dir, _)| dir.to_owned()) })
+    Some(if !item.leaf() { path.to_owned() } else { path.rsplit_once('/').map_or(String::new(), |(dir, _)| dir.to_owned()) })
 }
 
 /// `POST /items/{id}/content_type?contentType=`: kept by containing folder, as Jellyfin; an empty type clears it.

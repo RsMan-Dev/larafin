@@ -12,7 +12,8 @@ use crate::jellyfin::api::trickplay;
 use crate::jellyfin::resources::{self, ArtistRef, ChapterJson, ExternalUrl, PersonRef, UserDataResource};
 use larafin_media_source::{MediaSourceJson, MediaStreamJson};
 use crate::jellyfin::shape::Shape;
-use crate::jellyfin::base_item::{BaseItem, Id};
+use crate::jellyfin::base_item::{BaseItem, Id, extends};
+use crate::jellyfin::scoped::Scope;
 use crate::models::{ImageRef, Item, PhotoInfo, Text, UserConfiguration, UserItem};
 use larafin_macros::serialize_extension;
 
@@ -104,8 +105,17 @@ pub struct ParentImages<'a> {
     parent_thumb_image_tag: Option<String>,
 }
 
-#[serialize_extension(view = ItemView, rename_all = "PascalCase", transform = crate::jellyfin::base_item::Kinds("Item"))]
-impl Item {
+/// The episodes of a series or a season, and how many of them the user played.
+pub(crate) fn episode_progress(item: &Item, view: &ItemView) -> Option<(u64, u64)> {
+    match item.kind.as_str() {
+        "Series" if view.counted => Some((item.episodes.count(), item.played_episodes.count())),
+        "Season" if view.counted => Some((item.season_episodes.count(), item.played_children.count())),
+        _ => None,
+    }
+}
+
+#[serialize_extension(view = ItemView, model = Item, rename_all = "PascalCase", transform = crate::jellyfin::base_item::Kinds("Item"), clone)]
+impl ItemResource {
     /// A file still being recorded is a `Recording`, named after its series, as Jellyfin's `BaseItemDto` shows it.
     fn json_type(&self, view: &ItemView) -> &str {
         if view.live.contains_key(&self.id) { "Recording" } else { &self.kind }
@@ -188,10 +198,6 @@ impl Item {
         trailers
     }
 
-    fn leaf(&self) -> bool {
-        crate::jellyfin::api::listing::leaf(self)
-    }
-
     fn series_row(&self) -> Option<&Item> {
         self.series.try_loaded().and_then(Option::as_ref)
     }
@@ -216,15 +222,6 @@ impl Item {
     /// A season's or an episode's series, a track's album: what its user data key and track choices are built from.
     fn key_parent(&self) -> Option<&Item> {
         self.series_row().or_else(|| self.album_row())
-    }
-
-    /// The episodes of a series or a season, and how many of them the user played.
-    pub(crate) fn episode_progress(&self, view: &ItemView) -> Option<(u64, u64)> {
-        match self.kind.as_str() {
-            "Series" if view.counted => Some((self.episodes.count(), self.played_episodes.count())),
-            "Season" if view.counted => Some((self.season_episodes.count(), self.played_children.count())),
-            _ => None,
-        }
     }
 
     fn user_row(&self) -> Option<&UserItem> {
@@ -410,7 +407,7 @@ impl Item {
     #[append(when)]
     pub fn trickplay(&self) -> Option<HashMap<String, HashMap<String, trickplay::TrickplayInfo>>> {
         // Keyed by media source, as Jellyfin does: one entry for each version that has thumbnails.
-        let all: HashMap<_, _> = std::iter::once(self).chain(self.versions.try_loaded().into_iter().flatten())
+        let all: HashMap<_, _> = std::iter::once(&self.0).chain(self.versions.try_loaded().into_iter().flatten())
             .filter_map(|i| trickplay::info(i.id, i.media_data())).flatten().collect();
         (!all.is_empty() || (self.leaf() && self.media_type() != "Audio")).then_some(all)
     }
@@ -428,19 +425,9 @@ impl Item {
         resources::image(self, "Primary", 0).and_then(|p| Some(p.width? as f64 / p.height? as f64))
     }
 
-    pub fn media_type(&self) -> &'static str {
-        match self.kind.as_str() {
-            "Audio" | "AudioBook" => "Audio",
-            "Movie" | "Episode" | "Video" | "Trailer" | "MusicVideo" => "Video",
-            "Photo" => "Photo",
-            "Book" => "Book",
-            _ => "Unknown",
-        }
-    }
-
     pub fn user_data_resource(&self, view: &ItemView) -> UserDataResource {
         let mut data = UserDataResource::new(self.user_row(), self, self.key_parent());
-        if let Some((total, played)) = self.episode_progress(view) {
+        if let Some((total, played)) = episode_progress(self, view) {
             crate::jellyfin::api::listing::fill_progress(&mut data, total, total - played);
         }
         data
@@ -529,10 +516,10 @@ impl Item {
     pub fn media_sources(&self, view: &ItemView) -> Option<Vec<MediaSourceJson>> {
         self.media_id?;
         let versions = self.versions.try_loaded().into_iter().flatten();
-        let mut sources: Vec<_> = std::iter::once(self).chain(versions).map(|i| resources::listed_media_source(i, &view.culture)).collect();
+        let mut sources: Vec<_> = std::iter::once(&self.0).chain(versions).map(|i| resources::listed_media_source(i, &view.culture)).collect();
         crate::jellyfin::tracks::with(self, &view.config, self.user_row(), self.series_row().or_else(|| self.owner_row()), &mut sources);
         if view.admin {
-            for (source, version) in sources.iter_mut().zip(std::iter::once(self).chain(self.versions.try_loaded().into_iter().flatten())) {
+            for (source, version) in sources.iter_mut().zip(std::iter::once(&self.0).chain(self.versions.try_loaded().into_iter().flatten())) {
                 source.path = resources::server_path(version);
             }
         }
@@ -626,7 +613,7 @@ impl Item {
 
     #[append(when)]
     pub fn recursive_item_count(&self, view: &ItemView) -> Option<u64> {
-        self.episode_progress(view).map(|(total, _)| total)
+        episode_progress(self, view).map(|(total, _)| total)
     }
 
     /// Jellyfin dates only a series' newest episode; its other folders keep the never-set date.

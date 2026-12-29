@@ -13,7 +13,7 @@ use larafin_json::Json;
 use serde::Serialize;
 
 use crate::jellyfin::scoped::Scoped;
-use crate::jellyfin::item_attributes::ItemView;
+use crate::jellyfin::item_attributes::{ItemResource, ItemView};
 use larafin_settings::server_id;
 use crate::jellyfin::api::browse::{self, Named, Paging, name_user_data};
 use crate::jellyfin::api::items::{self, ItemQuery, View, conditions, engine_facets, restricted};
@@ -91,7 +91,7 @@ pub struct SuggestionQuery {
 }
 
 /// `GET /items/suggestions`: items of any kind the filters allow, played or not, at random, as `SuggestionsController`.
-pub async fn suggestions(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Query(query): Query<SuggestionQuery>) -> laravel::Result<Scoped<ItemView, Page<Item>>> {
+pub async fn suggestions(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Query(query): Query<SuggestionQuery>) -> laravel::Result<Scoped<ItemView, Page<ItemResource>>> {
     let user = choice.user(me).await?;
     let filters = ItemQuery::of_kinds(query.r#type.clone().filter(|t| !t.is_empty()), query.media_type.clone());
     let matching = conditions(&user, &filters).await?.into_iter().fold(Item::query(), |q, c| q.filter(c));
@@ -106,7 +106,7 @@ pub async fn suggestions(Authenticated(me): Authenticated<User>, Query(choice): 
     .await?;
     let total_record_count = if query.enable_total_record_count { listing::total(&counted, start_index, query.limit, items.len()).await? } else { start_index + items.len() as u64 };
     let view = listing::view(&mut items, &user, server_id(), Shape::full_with_sources()).await?;
-    Ok(Scoped(view, Page { items, total_record_count, start_index, owner_id: None }))
+    Ok(Scoped(view, Page { items: items.into_iter().map(ItemResource).collect(), total_record_count, start_index, owner_id: None }))
 }
 
 /// The id of the user's root folder, parent of the libraries.
@@ -138,7 +138,7 @@ async fn root_folder(user: &User, server_id: &str) -> laravel::Result<View> {
 #[derive(Serialize, schemars::JsonSchema)]
 #[serde(untagged)]
 pub enum Ancestor {
-    Item(Box<Item>),
+    Item(Box<ItemResource>),
     Folder(Box<View>),
 }
 
@@ -157,7 +157,7 @@ pub async fn ancestors(Authenticated(me): Authenticated<User>, Query(choice): Qu
         item = found;
     }
     let view = listing::view(&mut parents, &user, server_id(), Shape::full()).await?;
-    let mut out: Vec<Ancestor> = parents.into_iter().map(|i| Ancestor::Item(Box::new(i))).collect();
+    let mut out: Vec<Ancestor> = parents.into_iter().map(|i| Ancestor::Item(Box::new(ItemResource(i)))).collect();
     if let Some(library) = item.library_id.map(Library::find)
         && let Some(library) = library.await? {
             let children = Item::query().filter(Item::library_id.eq(library.id) & Item::parent_id.is_null() & Item::owner_id.is_null()).count().await?;
@@ -173,7 +173,7 @@ pub async fn download(Authenticated(user): Authenticated<User>, Params(id): Para
         return Err(laravel::abort(403));
     }
     let item = visible(&user, &id).await?;
-    if !super::listing::leaf(&item) {
+    if !item.leaf() {
         return Err(laravel::abort(400));
     }
     let device = auth::device(&request).await?;
@@ -217,22 +217,22 @@ impl ThemeQuery {
 }
 
 /// `GET /items/{id}/theme_songs`
-pub async fn theme_songs(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Params(id): Params<String>, Query(query): Query<ThemeQuery>) -> laravel::Result<Scoped<ItemView, Page>> {
+pub async fn theme_songs(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Params(id): Params<String>, Query(query): Query<ThemeQuery>) -> laravel::Result<Scoped<ItemView, Page<ItemResource>>> {
     let user = choice.user(me).await?;
     theme_response(&user, &id, "ThemeSong", &query, server_id()).await
 }
 
 /// `GET /items/{id}/theme_videos`
-pub async fn theme_videos(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Params(id): Params<String>, Query(query): Query<ThemeQuery>) -> laravel::Result<Scoped<ItemView, Page>> {
+pub async fn theme_videos(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Params(id): Params<String>, Query(query): Query<ThemeQuery>) -> laravel::Result<Scoped<ItemView, Page<ItemResource>>> {
     let user = choice.user(me).await?;
     theme_response(&user, &id, "ThemeVideo", &query, server_id()).await
 }
 
 /// `theme_page` answered with its items loaded and shown in full.
-async fn theme_response(user: &User, id: &str, extra_type: &str, query: &ThemeQuery, server_id: &str) -> laravel::Result<Scoped<ItemView, Page>> {
+async fn theme_response(user: &User, id: &str, extra_type: &str, query: &ThemeQuery, server_id: &str) -> laravel::Result<Scoped<ItemView, Page<ItemResource>>> {
     let mut page = theme_page(user, id, extra_type, query, server_id).await?;
     let view = listing::view(&mut page.items, user, server_id, Shape::full()).await?;
-    Ok(Scoped(view, page))
+    Ok(Scoped(view, page.map(ItemResource)))
 }
 
 /// Jellyfin's id of the AggregateFolder root, the top of every item's parents.
@@ -435,29 +435,29 @@ pub async fn playing_stopped(Authenticated(user): Authenticated<User>, Params(id
 }
 
 /// `GET /items/{id}/special_features`: the owner's extras shown as special features, by sort name.
-pub async fn special_features(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Params(id): Params<String>) -> laravel::Result<Scoped<ItemView, Vec<Item>>> {
+pub async fn special_features(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Params(id): Params<String>) -> laravel::Result<Scoped<ItemView, Vec<ItemResource>>> {
     let user = choice.user(me).await?;
     owned(&user, &id, Item::extra_type.is_in(crate::scan::extras::DISPLAYED), server_id()).await
 }
 
 /// `GET /users/{user_id}/items/{id}/special_features`
-pub async fn special_features_for_user(user: Authenticated<User>, Params((_, id)): Params<(String, String)>) -> laravel::Result<Scoped<ItemView, Vec<Item>>> {
+pub async fn special_features_for_user(user: Authenticated<User>, Params((_, id)): Params<(String, String)>) -> laravel::Result<Scoped<ItemView, Vec<ItemResource>>> {
     special_features(user, Query(UserChoice::default()), Params(id)).await
 }
 
 /// `GET /items/{id}/local_trailers`: the owner's trailer files, by sort name.
-pub async fn local_trailers(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Params(id): Params<String>) -> laravel::Result<Scoped<ItemView, Vec<Item>>> {
+pub async fn local_trailers(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Params(id): Params<String>) -> laravel::Result<Scoped<ItemView, Vec<ItemResource>>> {
     let user = choice.user(me).await?;
     owned(&user, &id, Item::extra_type.eq("Trailer"), server_id()).await
 }
 
 /// `GET /users/{user_id}/items/{id}/local_trailers`
-pub async fn local_trailers_for_user(user: Authenticated<User>, Params((_, id)): Params<(String, String)>) -> laravel::Result<Scoped<ItemView, Vec<Item>>> {
+pub async fn local_trailers_for_user(user: Authenticated<User>, Params((_, id)): Params<(String, String)>) -> laravel::Result<Scoped<ItemView, Vec<ItemResource>>> {
     local_trailers(user, Query(UserChoice::default()), Params(id)).await
 }
 
 /// The extras of a visible item matching `kind`, with every field as Jellyfin's default options.
-async fn owned(user: &User, id: &str, kind: Condition, server_id: &str) -> laravel::Result<Scoped<ItemView, Vec<Item>>> {
+async fn owned(user: &User, id: &str, kind: Condition, server_id: &str) -> laravel::Result<Scoped<ItemView, Vec<ItemResource>>> {
     let uid = parse_id(id).or_abort(404)?;
     let extras = async {
         let access = items::visible(user).await?;
@@ -468,7 +468,7 @@ async fn owned(user: &User, id: &str, kind: Condition, server_id: &str) -> larav
     owner?;
     let mut extras = extras?;
     let view = listing::view(&mut extras, user, server_id, Shape::full()).await?;
-    Ok(Scoped(view, extras))
+    Ok(Scoped(view, extras.into_iter().map(ItemResource).collect()))
 }
 
 /// `GET /user_views/grouping_options`: the user's movie and show libraries, by name.

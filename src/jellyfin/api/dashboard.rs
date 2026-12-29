@@ -19,14 +19,14 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use larafin_configuration::{BrandingOptions, BrandingOptionsDto, EncodingOptions, LiveTvOptions, MetadataConfiguration, MetadataOptions, NetworkConfiguration, ServerConfiguration, XbmcMetadataOptions};
-use crate::jellyfin::scoped::Scoped;
+use crate::jellyfin::scoped::{Scope, Scoped};
 use larafin_settings::{Server, server_id};
 use crate::jellyfin::{auth, resources};
-use crate::jellyfin::item_attributes::ItemView;
+use crate::jellyfin::item_attributes::{ItemResource, ItemView};
 use crate::jellyfin::socket;
 use crate::jellyfin::api::remote::SessionUser;
 use crate::jellyfin::api::listing::Page;
-use crate::models::{Activity, Device, Item, Library, User};
+use crate::models::{Activity, Device, Library, User};
 use crate::policies::AdminPolicy;
 
 /// The `system` keys the server fills in: its name and cache size by default, the port flag after the stored values.
@@ -345,8 +345,8 @@ pub struct Session {
     has_custom_device_name: bool,
     play_state: PlayState,
     capabilities: Capabilities,
-    now_playing_item: Option<Item>,
-    now_viewing_item: Option<Item>,
+    now_playing_item: Option<ItemResource>,
+    now_viewing_item: Option<ItemResource>,
     additional_users: Vec<SessionUser>,
     now_playing_queue: Vec<QueueItem>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -414,9 +414,9 @@ async fn all_sessions(me: &User, active_within_seconds: Option<i64>) -> laravel:
         // As Jellyfin: controllable when the client says so and its socket can carry the commands.
         is_active: true, supports_media_control: capabilities.supports_media_control && socket::connected(d.id),
         supports_remote_control: capabilities.supports_media_control && socket::connected(d.id), has_custom_device_name: false,
-        play_state, now_playing_item,
+        play_state, now_playing_item: now_playing_item.map(ItemResource),
         playable_media_types: capabilities.playable_media_types.clone(), supported_commands: capabilities.supported_commands.clone(),
-        capabilities, now_viewing_item, additional_users, now_playing_queue, playlist_item_id,
+        capabilities, now_viewing_item: now_viewing_item.map(ItemResource), additional_users, now_playing_queue, playlist_item_id,
     }).collect();
     Ok((view, list))
 }
@@ -434,8 +434,8 @@ impl DeviceView {
     }
 }
 
-#[serialize_extension(view = DeviceView, rename_all = "PascalCase")]
-impl Device {
+#[serialize_extension(view = DeviceView, model = Device, rename_all = "PascalCase", clone)]
+impl DeviceResource {
     #[append]
     fn last_user_name(&self, view: &DeviceView) -> String {
         view.users.get(&self.user_id).cloned().unwrap_or_default()
@@ -464,7 +464,7 @@ impl Device {
 }
 
 /// `GET /Devices`: one entry per device id, its latest sign-in.
-pub async fn device_index(Authenticated(me): Authenticated<User>, server: Section<Server>) -> laravel::Result<Scoped<DeviceView, Page<Device>>> {
+pub async fn device_index(Authenticated(me): Authenticated<User>, server: Section<Server>) -> laravel::Result<Scoped<DeviceView, Page<DeviceResource>>> {
     me.authorize(AdminPolicy::manage, ()).await?;
     let names = section("devices", &server).await?;
     let view = DeviceView {
@@ -473,16 +473,16 @@ pub async fn device_index(Authenticated(me): Authenticated<User>, server: Sectio
     };
     let mut seen = std::collections::HashSet::new();
     let items: Vec<Device> = devices().await?.into_iter().filter(|d| seen.insert(d.device_id.clone())).collect();
-    Ok(Scoped(view, Page { total_record_count: items.len() as u64, start_index: 0, items, owner_id: None }))
+    Ok(Scoped(view, Page { total_record_count: items.len() as u64, start_index: 0, items: items.into_iter().map(DeviceResource).collect(), owner_id: None }))
 }
 
 /// `GET /Devices/Info?id=`
-pub async fn device_info(Authenticated(me): Authenticated<User>, Query(q): Query<Recent>) -> laravel::Result<Scoped<DeviceView, Device>> {
+pub async fn device_info(Authenticated(me): Authenticated<User>, Query(q): Query<Recent>) -> laravel::Result<Scoped<DeviceView, DeviceResource>> {
     me.authorize(AdminPolicy::manage, ()).await?;
     let id = q.id.or_abort(400)?;
     let view = DeviceView { users: user_names().await?, ..Default::default() };
     let device = Device::query().filter(Device::api_key.is_null() & Device::device_id.eq(&id)).order_by(Device::last_activity_at.desc()).first().await?.or_abort(404)?;
-    Ok(Scoped(view, device))
+    Ok(Scoped(view, DeviceResource(device)))
 }
 
 #[derive(Serialize, schemars::JsonSchema)]

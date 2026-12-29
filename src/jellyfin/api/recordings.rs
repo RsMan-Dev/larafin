@@ -16,12 +16,12 @@ use laravel::time::Timestamp;
 use larafin_macros::serialize_extension;
 use serde::Serialize;
 
-use crate::jellyfin::scoped::Scoped;
-use crate::jellyfin::item_attributes::ItemView;
+use crate::jellyfin::scoped::{Scope, Scoped};
+use crate::jellyfin::item_attributes::{ItemResource, ItemView};
 use larafin_settings::server_id;
 use crate::jellyfin::api::listing::Page;
 use crate::jellyfin::api::items;
-use crate::jellyfin::api::live_tv::{ProgramView, logo_tag};
+use crate::jellyfin::api::live_tv::{ProgramResource, ProgramView, logo_tag};
 use crate::jellyfin::item_attributes::ticks_text;
 use crate::jellyfin::live_tv::options::Options;
 use crate::jellyfin::live_tv::recorder;
@@ -131,8 +131,8 @@ impl SeriesTimerForm {
     }
 }
 
-#[serialize_extension(view = SeriesTimerForm, rename_all = "PascalCase", schema = "SeriesTimerDefaults")]
-impl SeriesTimerInput {
+#[serialize_extension(view = SeriesTimerForm, model = SeriesTimerInput, rename_all = "PascalCase", schema = "SeriesTimerDefaults")]
+impl SeriesTimerInputResource {
     #[append]
     fn server_id(&self, view: &SeriesTimerForm) -> String {
         view.server_id.clone()
@@ -280,8 +280,8 @@ impl TimerView {
     }
 }
 
-#[serialize_extension(view = TimerView, rename_all = "PascalCase")]
-impl Timer {
+#[serialize_extension(view = TimerView, model = Timer, rename_all = "PascalCase", clone)]
+impl TimerResource {
     #[append]
     fn server_id(&self, view: &TimerView) -> String {
         view.server_id.clone()
@@ -303,8 +303,8 @@ impl Timer {
     }
 
     #[append]
-    fn program_info(&self, view: &TimerView) -> Option<Program> {
-        view.programs.get(&self.program_id?).cloned()
+    fn program_info(&self, view: &TimerView) -> Option<ProgramResource> {
+        view.programs.get(&self.program_id?).cloned().map(ProgramResource)
     }
 
     #[append]
@@ -393,8 +393,8 @@ impl SeriesTimerView {
     }
 }
 
-#[serialize_extension(view = SeriesTimerView, rename_all = "PascalCase")]
-impl SeriesTimer {
+#[serialize_extension(view = SeriesTimerView, model = SeriesTimer, rename_all = "PascalCase", clone)]
+impl SeriesTimerResource {
     #[append]
     fn server_id(&self, view: &SeriesTimerView) -> String {
         view.server_id.clone()
@@ -467,7 +467,7 @@ impl SeriesTimer {
 }
 
 /// `GET /live_tv/timers`: the timers by start, filtered by channel, series, and whether they are active or scheduled.
-pub async fn timers(Authenticated(me): Authenticated<User>, Query(q): Query<TimerQuery>) -> laravel::Result<Scoped<(ProgramView, TimerView), Page<Timer>>> {
+pub async fn timers(Authenticated(me): Authenticated<User>, Query(q): Query<TimerQuery>) -> laravel::Result<Scoped<(ProgramView, TimerView), Page<TimerResource>>> {
     me.authorize(AdminPolicy::live_tv_access, ()).await?;
     // Jellyfin deletes a cancelled timer, but keeps one its series would book again.
     let mut base = Timer::query().filter(Timer::status.ne("Completed") & (Timer::status.ne("Cancelled") | Timer::series_timer_id.is_not_null()));
@@ -491,7 +491,7 @@ pub async fn timers(Authenticated(me): Authenticated<User>, Query(q): Query<Time
     let timers = base.order_by(Timer::start_date).get().await?;
     let total_record_count = timers.len() as u64;
     let (view, programs) = timer_view(&timers, server_id()).await?;
-    Ok(Scoped((programs, view), Page { items: timers, total_record_count, start_index: 0, owner_id: None }))
+    Ok(Scoped((programs, view), Page { items: timers.into_iter().map(TimerResource).collect(), total_record_count, start_index: 0, owner_id: None }))
 }
 
 /// `POST /live_tv/timers`: a timer on a channel for the times given, named after the programme when there is one.
@@ -523,7 +523,7 @@ pub async fn store_timer(Authenticated(me): Authenticated<User>, Valid(info): Va
 
 /// `GET /live_tv/timers/defaults?programId=`: Jellyfin's series defaults (every day, new episodes only, the padding of the options),
 /// and with a programme, its name, times and channel, and the rule for it.
-pub async fn timer_defaults(Authenticated(me): Authenticated<User>, Query(q): Query<DefaultsQuery>) -> laravel::Result<UseApi<Scoped<SeriesTimerForm, SeriesTimerInput>, Json<SeriesTimerInputJson<'static>>>> {
+pub async fn timer_defaults(Authenticated(me): Authenticated<User>, Query(q): Query<DefaultsQuery>) -> laravel::Result<UseApi<Scoped<SeriesTimerForm, SeriesTimerInputResource>, Json<SeriesTimerInputJson<'static>>>> {
     me.authorize(AdminPolicy::live_tv_access, ()).await?;
     let mut form = SeriesTimerInput::defaults(&Options::load().await?);
     let program = match q.program_id.filter(|id| !id.is_empty()) {
@@ -542,11 +542,11 @@ pub async fn timer_defaults(Authenticated(me): Authenticated<User>, Query(q): Qu
         Some(p) => Channel::find(p.channel_id).await?.map(|c| c.name),
         None => None,
     };
-    Ok(Scoped(SeriesTimerForm { server_id: server_id().to_owned(), program, channel_name }, form).into())
+    Ok(Scoped(SeriesTimerForm { server_id: server_id().to_owned(), program, channel_name }, SeriesTimerInputResource(form)).into())
 }
 
 /// `GET /live_tv/timers/{id}`
-pub async fn timer(Authenticated(me): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Scoped<(ProgramView, TimerView), Option<Timer>>> {
+pub async fn timer(Authenticated(me): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Scoped<(ProgramView, TimerView), Option<TimerResource>>> {
     me.authorize(AdminPolicy::live_tv_access, ()).await?;
     // Jellyfin answers an unknown timer with a 200 and a null body.
     let timer = match resources::parse_id(&id) {
@@ -557,7 +557,7 @@ pub async fn timer(Authenticated(me): Authenticated<User>, Params(id): Params<St
         Some(timer) => timer_view(std::slice::from_ref(timer), server_id()).await?,
         None => (TimerView::default(), ProgramView { server_id: server_id().to_owned(), ..Default::default() }),
     };
-    Ok(Scoped((programs, view), timer))
+    Ok(Scoped((programs, view), timer.map(TimerResource)))
 }
 
 /// `POST /live_tv/timers/{id}`: the times and padding of the timer.
@@ -590,7 +590,7 @@ pub async fn cancel_timer(Authenticated(me): Authenticated<User>, Params(id): Pa
 }
 
 /// `GET /live_tv/series_timers`
-pub async fn series_timers(Authenticated(me): Authenticated<User>, Query(q): Query<SeriesTimersQuery>) -> laravel::Result<Scoped<SeriesTimerView, Page<SeriesTimer>>> {
+pub async fn series_timers(Authenticated(me): Authenticated<User>, Query(q): Query<SeriesTimersQuery>) -> laravel::Result<Scoped<SeriesTimerView, Page<SeriesTimerResource>>> {
     me.authorize(AdminPolicy::live_tv_access, ()).await?;
     let desc = q.sort_order.as_deref() == Some("Descending");
     // As LiveTvManager's GetSeriesTimers: by priority, which Jellyfin orders as written (inverted), or by name; no paging.
@@ -605,7 +605,7 @@ pub async fn series_timers(Authenticated(me): Authenticated<User>, Query(q): Que
     .await?;
     let total_record_count = series.len() as u64;
     let view = series_view(&series, server_id()).await?;
-    Ok(Scoped(view, Page { items: series, total_record_count, start_index: 0, owner_id: None }))
+    Ok(Scoped(view, Page { items: series.into_iter().map(SeriesTimerResource).collect(), total_record_count, start_index: 0, owner_id: None }))
 }
 
 /// The series timers' channel names.
@@ -629,11 +629,11 @@ pub async fn store_series_timer(Authenticated(me): Authenticated<User>, Valid(in
 }
 
 /// `GET /live_tv/series_timers/{id}`
-pub async fn series_timer(Authenticated(me): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Scoped<SeriesTimerView, SeriesTimer>> {
+pub async fn series_timer(Authenticated(me): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Scoped<SeriesTimerView, SeriesTimerResource>> {
     me.authorize(AdminPolicy::live_tv_access, ()).await?;
     let series = SeriesTimer::find(resources::parse_id(&id).or_abort(404)?).await?.or_abort(404)?;
     let view = series_view(std::slice::from_ref(&series), server_id()).await?;
-    Ok(Scoped(view, series))
+    Ok(Scoped(view, SeriesTimerResource(series)))
 }
 
 /// `POST /live_tv/series_timers/{id}`: the rule is changed, then its timers are booked again for the programmes to come.
@@ -750,7 +750,7 @@ async fn shown(recording: &Recording) -> laravel::Result<Live> {
 }
 
 /// `GET /live_tv/recordings`: as Jellyfin's `GetEmbyRecordingsAsync`, the videos of the recordings libraries, newest first.
-pub async fn recordings(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Query(q): Query<RecordingQuery>, Query(shape): Query<Shape>) -> laravel::Result<Scoped<ItemView, Page<Item>>> {
+pub async fn recordings(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Query(q): Query<RecordingQuery>, Query(shape): Query<Shape>) -> laravel::Result<Scoped<ItemView, Page<ItemResource>>> {
     let user = choice.user(me).await?;
     user.authorize(AdminPolicy::live_tv_access, ()).await?;
     let libraries = recorded_libraries(&user).await?;
@@ -797,7 +797,7 @@ pub async fn recordings(Authenticated(me): Authenticated<User>, Query(choice): Q
         }
     };
     let view = super::listing::view(&mut found, &user, server_id(), shape).await?;
-    Ok(Scoped(view, Page { items: found, total_record_count, start_index, owner_id: None }))
+    Ok(Scoped(view, Page { items: found.into_iter().map(ItemResource).collect(), total_record_count, start_index, owner_id: None }))
 }
 
 /// `GET /live_tv/recordings/{id}`: a recording is an item; one still being written shows its recording, as every item does.

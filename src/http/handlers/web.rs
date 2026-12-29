@@ -22,6 +22,8 @@ use crate::jellyfin::access::playable;
 use crate::jellyfin::live_tv;
 use crate::policies::AdminPolicy;
 use crate::jellyfin::shape::Shape;
+use crate::jellyfin::api::live_tv::ChannelResource;
+use crate::jellyfin::item_attributes::ItemResource;
 use crate::models::{Channel, Event, Item, Playback, User, UserItem};
 
 #[laravel::input]
@@ -240,7 +242,7 @@ pub async fn reader(Authenticated(user): Authenticated<User>, Params(id): Params
     let format = item.path.as_deref().and_then(|p| Path::new(p).extension()?.to_str()).map(|e| e.to_ascii_lowercase()).filter(|e| ["epub", "pdf", "cbz", "cbr", "cb7", "cbt"].contains(&e.as_str())).or_abort(404)?;
     let position_seconds = UserItem::first_where(UserItem::user_id.eq(user.id) & UserItem::item_id.eq(id)).await?.map_or(0, |r| r.position_ms / 1000);
     let stream = format!("/web/items/{id}/stream");
-    Ok(inertia::render("Reader", props! { item, stream, format, position_seconds }))
+    Ok(inertia::render("Reader", props! { item => ItemResource(item), stream, format, position_seconds }))
 }
 
 pub async fn search(_: Authenticated<User>, Query(query): Query<SearchQuery>) -> Page {
@@ -292,7 +294,7 @@ pub async fn player(Authenticated(user): Authenticated<User>, Params(id): Params
         let channel = Channel::find(id).await?.or_abort(404)?;
         user.authorize(AdminPolicy::live_tv_access, ()).await?;
         let stream = format!("/web/items/{id}/live.m3u8");
-        return Ok(inertia::render("Player", props! { item => channel, stream, position_seconds => 0, next => None::<Uuid>, previous => None::<Uuid>, live => true }).into_response());
+        return Ok(inertia::render("Player", props! { item => ChannelResource(channel), stream, position_seconds => 0, next => None::<Uuid>, previous => None::<Uuid>, live => true }).into_response());
     };
     if item.kind == "Photo" {
         return Ok(Redirect::to(format!("/web/items/{id}/slideshow")).into_response());
@@ -333,7 +335,7 @@ pub async fn player(Authenticated(user): Authenticated<User>, Params(id): Params
     let source = played.id;
     // The page asks PlaybackInfo with its device profile and follows the answer; this is only the direct URL.
     let stream = format!("/web/items/{source}/stream");
-    Ok(inertia::render("Player", props! { item, stream, position_seconds, next, previous, source }).into_response())
+    Ok(inertia::render("Player", props! { item => ItemResource(item), stream, position_seconds, next, previous, source }).into_response())
 }
 
 /// A channel's live encode, shared with the Jellyfin clients; its segments resolve under this path.

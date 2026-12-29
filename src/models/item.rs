@@ -647,6 +647,25 @@ impl Item {
         Ok(())
     }
 
+    /// The kinds played rather than browsed; every other kind is a folder.
+    pub const LEAF_KINDS: [&'static str; 9] = ["Movie", "Episode", "Audio", "AudioBook", "Video", "MusicVideo", "Trailer", "Photo", "Book"];
+
+    /// Whether the item is played rather than browsed: it never has children to count.
+    pub fn leaf(&self) -> bool {
+        Self::LEAF_KINDS.contains(&self.kind.as_str())
+    }
+
+    /// Jellyfin's `MediaType` of the item's kind.
+    pub fn media_type(&self) -> &'static str {
+        match self.kind.as_str() {
+            "Audio" | "AudioBook" => "Audio",
+            "Movie" | "Episode" | "Video" | "Trailer" | "MusicVideo" => "Video",
+            "Photo" => "Photo",
+            "Book" => "Book",
+            _ => "Unknown",
+        }
+    }
+
     /// Jellyfin's `GetCleanValue`, which `CleanName` holds: no Latin diacritics, lowercase, anything but letters and digits a
     /// space, spaces collapsed.
     pub fn search_key(text: &str) -> String {

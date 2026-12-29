@@ -12,8 +12,8 @@ use larafin_json::Json;
 use laravel::str::Uuid;
 use serde::Serialize;
 
-use crate::jellyfin::scoped::Scoped;
-use crate::jellyfin::item_attributes::ItemView;
+use crate::jellyfin::scoped::{Scope, Scoped};
+use crate::jellyfin::item_attributes::{ItemResource, ItemView};
 use larafin_settings::server_id;
 use crate::jellyfin::api::items::{ItemQuery, conditions, engine_facets, find_visible, library_of, restricted, searched, visible};
 use crate::jellyfin::api::listing::{self, Page};
@@ -96,8 +96,8 @@ impl PersonView {
     }
 }
 
-#[larafin_macros::serialize_extension(view = PersonView, rename_all = "PascalCase", transform = crate::jellyfin::base_item::Kinds("Person"))]
-impl Person {
+#[larafin_macros::serialize_extension(view = PersonView, model = Person, rename_all = "PascalCase", transform = crate::jellyfin::base_item::Kinds("Person"), clone)]
+impl PersonResource {
     #[append(extends)]
     fn base(&self, view: &PersonView) -> BaseItem<'_> {
         let id = self.id.simple().to_string();
@@ -463,18 +463,18 @@ pub async fn music_genre(Authenticated(me): Authenticated<User>, Query(choice): 
 }
 
 /// `GET /artists`: the music artists by name.
-pub async fn artists(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Query(query): Query<ItemQuery>, Query(page): Query<Paging>, Query(shape): Query<Shape>) -> laravel::Result<Scoped<ItemView, Page<Item>>> {
+pub async fn artists(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Query(query): Query<ItemQuery>, Query(page): Query<Paging>, Query(shape): Query<Shape>) -> laravel::Result<Scoped<ItemView, Page<ItemResource>>> {
     let user = choice.user(me).await?;
     artist_page(&user, query, page, shape, server_id(), false).await
 }
 
 /// `GET /artists/album_artists`: the music artists that have an album.
-pub async fn album_artists(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Query(query): Query<ItemQuery>, Query(page): Query<Paging>, Query(shape): Query<Shape>) -> laravel::Result<Scoped<ItemView, Page<Item>>> {
+pub async fn album_artists(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Query(query): Query<ItemQuery>, Query(page): Query<Paging>, Query(shape): Query<Shape>) -> laravel::Result<Scoped<ItemView, Page<ItemResource>>> {
     let user = choice.user(me).await?;
     artist_page(&user, query, page, shape, server_id(), true).await
 }
 
-async fn artist_page(user: &User, query: ItemQuery, page: Paging, shape: Shape, server_id: &str, with_album: bool) -> laravel::Result<Scoped<ItemView, Page<Item>>> {
+async fn artist_page(user: &User, query: ItemQuery, page: Paging, shape: Shape, server_id: &str, with_album: bool) -> laravel::Result<Scoped<ItemView, Page<ItemResource>>> {
     let mut conds = conditions(user, &query).await?;
     if with_album {
         // Jellyfin's album artists are the names in the album-artist lists of the items the query lets through.
@@ -516,11 +516,11 @@ async fn artist_page(user: &User, query: ItemQuery, page: Paging, shape: Shape, 
         }
     }
     view.artist_run_ticks = artists.iter().filter_map(|a| run_ticks.get(&a.name).map(|t| (a.id, *t))).collect();
-    Ok(Scoped(view, Page { items: artists, total_record_count, start_index, owner_id: None }))
+    Ok(Scoped(view, Page { items: artists.into_iter().map(ItemResource).collect(), total_record_count, start_index, owner_id: None }))
 }
 
 /// `GET /artists/{name}`: one music artist; an unknown name is an artist without items, as Jellyfin makes one.
-pub async fn artist(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Params(name): Params<String>) -> laravel::Result<UseApi<Response, Json<Item>>> {
+pub async fn artist(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Params(name): Params<String>) -> laravel::Result<UseApi<Response, Json<ItemResource>>> {
     let user = choice.user(me).await?;
     let Some(mut item) = listing::eager(Item::query().filter(Item::kind.eq("MusicArtist") & Item::name.eq(&name)), &Shape::full(), &user).first().await? else {
         let id = crate::jellyfin::name_id::name_id("MusicArtist", &name);
@@ -536,11 +536,11 @@ pub async fn artist(Authenticated(me): Authenticated<User>, Query(choice): Query
     let songs = Item::query().filter(Item::kind.eq("Audio") & (Item::artists.json_contains(name.as_str()) | Item::parent_id.is_in(album_of_artist.select_column(Item::id))) & visible).count().await?;
     let mut view = listing::view(std::slice::from_mut(&mut item), &user, server_id(), Shape::full()).await?;
     view.artist_counts.insert(item.id, (songs, albums));
-    Ok(view.scope(|| Json(item).into_response()).into())
+    Ok(view.scope(|| Json(ItemResource(item)).into_response()).into())
 }
 
 /// `GET /persons`: every person, by name, with a primary image tag when one is stored.
-pub async fn persons(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Query(page): Query<Paging>, Query(filter): Query<PersonFilter>, Query(shape): Query<Shape>) -> laravel::Result<Scoped<PersonView, Page<Person>>> {
+pub async fn persons(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Query(page): Query<Paging>, Query(filter): Query<PersonFilter>, Query(shape): Query<Shape>) -> laravel::Result<Scoped<PersonView, Page<PersonResource>>> {
     let user = choice.user(me).await?;
     let favorites = favorite_names(&user).await?;
     let mut base = Person::query();
@@ -593,15 +593,15 @@ pub async fn persons(Authenticated(me): Authenticated<User>, Query(choice): Quer
     let ids: Vec<Uuid> = people.iter().map(|p| p.id).collect();
     let tally = if shape.has("ItemCounts") { Some(person_counts(&user, &ids).await?) } else { None };
     let view = PersonView { server_id: server_id().to_owned(), favorites, user_data: shape.user_data(), tally };
-    Ok(Scoped(view, Page { items: people, total_record_count, start_index, owner_id: None }))
+    Ok(Scoped(view, Page { items: people.into_iter().map(PersonResource).collect(), total_record_count, start_index, owner_id: None }))
 }
 
 /// `GET /persons/{name}`: one person, or 404.
-pub async fn person(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Params(name): Params<String>) -> laravel::Result<Scoped<PersonView, Person>> {
+pub async fn person(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Params(name): Params<String>) -> laravel::Result<Scoped<PersonView, PersonResource>> {
     let user = choice.user(me).await?;
     let person = Person::query().filter(Person::name.eq(name)).first_or_fail().await?;
     let view = PersonView { server_id: server_id().to_owned(), favorites: favorite_names(&user).await?, user_data: true, tally: None };
-    Ok(Scoped(view, person))
+    Ok(Scoped(view, PersonResource(person)))
 }
 
 /// `excludeArtistIds` of the similar items: the artists whose albums and tracks are left out.
@@ -615,7 +615,7 @@ pub struct SimilarQuery {
 /// `GET /items/{id}/similar`: as Jellyfin 12.4's local providers. A movie or trailer ranks items by shared genres,
 /// tags, studios, directors and actors; a series, album, artist or track takes random items of its kind that share
 /// a genre or a tag; anything else has none.
-pub async fn similar(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Params(id): Params<String>, Query(page): Query<Paging>, Query(shape): Query<Shape>, Query(exclude): Query<SimilarQuery>) -> laravel::Result<Scoped<ItemView, Page<Item>>> {
+pub async fn similar(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Params(id): Params<String>, Query(page): Query<Paging>, Query(shape): Query<Shape>, Query(exclude): Query<SimilarQuery>) -> laravel::Result<Scoped<ItemView, Page<ItemResource>>> {
     let user = choice.user(me).await?;
     let id = parse_id(&id).or_abort(404)?;
     let item = find_visible(id, &user).await?.or_abort(404)?;
@@ -631,7 +631,7 @@ pub async fn similar(Authenticated(me): Authenticated<User>, Query(choice): Quer
                 let has = Item::tags.json_contains(tag.as_str());
                 shared = Some(match shared { Some(c) => c | has, None => has });
             }
-            let Some(shared) = shared else { return Ok(Scoped(listing::view(&mut [], &user, server_id(), shape).await?, Page { items: Vec::<Item>::new(), total_record_count: 0, start_index: 0, owner_id: None })) };
+            let Some(shared) = shared else { return Ok(Scoped(listing::view(&mut [], &user, server_id(), shape).await?, Page { items: Vec::<ItemResource>::new(), total_record_count: 0, start_index: 0, owner_id: None })) };
             let mut query = Item::query().filter(Item::kind.eq(item.kind.as_str()) & Item::id.ne(id) & Item::primary_version_id.is_null() & shared);
             // Jellyfin leaves out the tracks and albums whose artists or album artists are excluded; artists are kept by name here.
             let artists = resources::csv_ids(exclude.exclude_artist_ids.as_deref().unwrap_or_default());
@@ -650,11 +650,11 @@ pub async fn similar(Authenticated(me): Authenticated<User>, Query(choice): Quer
     found.truncate(limit);
     let total_record_count = found.len() as u64;
     let view = listing::view(&mut found, &user, server_id(), shape).await?;
-    Ok(Scoped(view, Page { items: found, total_record_count, start_index: 0, owner_id: None }))
+    Ok(Scoped(view, Page { items: found.into_iter().map(ItemResource).collect(), total_record_count, start_index: 0, owner_id: None }))
 }
 
 /// IntroProviders: the videos the `intros` extensions play before an item, those the user may see, in their order.
-pub async fn intros(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Params(id): Params<String>, Query(shape): Query<Shape>) -> laravel::Result<Scoped<ItemView, Page<Item>>> {
+pub async fn intros(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Params(id): Params<String>, Query(shape): Query<Shape>) -> laravel::Result<Scoped<ItemView, Page<ItemResource>>> {
     let user = choice.user(me).await?;
     let id = parse_id(&id).or_abort(404)?;
     find_visible(id, &user).await?.or_abort(404)?;
@@ -667,10 +667,10 @@ pub async fn intros(Authenticated(me): Authenticated<User>, Query(choice): Query
     }
     let total_record_count = found.len() as u64;
     let view = listing::view(&mut found, &user, server_id(), shape).await?;
-    Ok(Scoped(view, Page { items: found, total_record_count, start_index: 0, owner_id: None }))
+    Ok(Scoped(view, Page { items: found.into_iter().map(ItemResource).collect(), total_record_count, start_index: 0, owner_id: None }))
 }
 
-pub async fn intros_for_user(user: Authenticated<User>, Params((_, id)): Params<(String, String)>, shape: Query<Shape>) -> laravel::Result<Scoped<ItemView, Page<Item>>> {
+pub async fn intros_for_user(user: Authenticated<User>, Params((_, id)): Params<(String, String)>, shape: Query<Shape>) -> laravel::Result<Scoped<ItemView, Page<ItemResource>>> {
     intros(user, Query(UserChoice::default()), Params(id), shape).await
 }
 
@@ -868,7 +868,7 @@ struct KindCount {
 }
 
 /// Media segments, intros and channels: an empty page.
-pub async fn empty_page(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>) -> laravel::Result<Json<Page>> {
+pub async fn empty_page(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>) -> laravel::Result<Json<Page<ItemResource>>> {
     choice.user(me).await?;
     Ok(Json(Page { items: Vec::new(), total_record_count: 0, start_index: 0, owner_id: None }))
 }
@@ -881,9 +881,9 @@ pub async fn empty_list() -> Json<Vec<String>> {
 #[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct ThemeMedia {
-    theme_videos_result: Page,
-    theme_songs_result: Page,
-    soundtrack_songs_result: Page,
+    theme_videos_result: Page<ItemResource>,
+    theme_songs_result: Page<ItemResource>,
+    soundtrack_songs_result: Page<ItemResource>,
 }
 
 /// `GET /items/{id}/theme_media`: the theme videos and songs; soundtracks are not kept, as in Jellyfin.
@@ -898,5 +898,5 @@ pub async fn theme_media(Authenticated(user): Authenticated<User>, Params(id): P
     let view = listing::view(&mut all, &user, server_id(), Shape::full()).await?;
     theme_songs_result.items = all.split_off(videos);
     theme_videos_result.items = all;
-    Ok(Scoped(view, ThemeMedia { theme_videos_result, theme_songs_result, soundtrack_songs_result }))
+    Ok(Scoped(view, ThemeMedia { theme_videos_result: theme_videos_result.map(ItemResource), theme_songs_result: theme_songs_result.map(ItemResource), soundtrack_songs_result: soundtrack_songs_result.map(ItemResource) }))
 }

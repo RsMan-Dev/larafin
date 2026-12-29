@@ -12,7 +12,7 @@ use crate::jellyfin::api::browse::ranked;
 use crate::jellyfin::api::items::{restricted, visible};
 use crate::jellyfin::api::listing;
 use crate::jellyfin::defaults;
-use crate::jellyfin::item_attributes::ItemView;
+use crate::jellyfin::item_attributes::{ItemResource, ItemView};
 use crate::jellyfin::name_id::guid;
 use crate::jellyfin::resources::parse_id;
 use crate::jellyfin::scoped::Scoped;
@@ -33,7 +33,7 @@ pub struct RecommendationQuery {
 #[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct Recommendation {
-    items: Vec<Item>,
+    items: Vec<ItemResource>,
     recommendation_type: &'static str,
     baseline_item_name: String,
     category_id: String,
@@ -146,7 +146,7 @@ pub async fn index(Authenticated(me): Authenticated<User>, Query(choice): Query<
     let out: Vec<Recommendation> = chosen
         .into_iter()
         .zip(lens)
-        .map(|((kind, name, id, _), n)| Recommendation { items: all.by_ref().take(n).collect(), recommendation_type: KINDS[kind], baseline_item_name: name, category_id: id.simple().to_string() })
+        .map(|((kind, name, id, _), n)| Recommendation { items: all.by_ref().take(n).map(ItemResource).collect(), recommendation_type: KINDS[kind], baseline_item_name: name, category_id: id.simple().to_string() })
         .collect();
     Ok(Scoped(view, out))
 }

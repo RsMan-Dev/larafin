@@ -16,6 +16,7 @@ pub struct Library {
     pub updated_at: Timestamp,
 
     #[has_many]
+    #[serde(skip)]
     pub items: HasMany<Item>,
 }
 

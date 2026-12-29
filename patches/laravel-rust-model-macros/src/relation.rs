@@ -190,6 +190,8 @@ pub(crate) struct Relation {
     of_many: Option<OfMany>,
     /// The condition that every related row meets, as in `filter = !Post::published_at.is_null()`.
     filter: Option<syn::Expr>,
+    /// A field serde skips: it has no serializer or deserializer function (see [`Self::of`]).
+    skipped: bool,
     serde: Serde,
 }
 
@@ -298,11 +300,20 @@ impl Relation {
             let path = format!("{model}::__deserialize_{field_name}");
             quote!(deserialize_with = #path,)
         });
-        field
-            .attrs
-            .push(parse_quote!(#[serde(flatten, serialize_with = #serialize, #deserialize)]));
+        // serde never reads or writes a skipped field, so its functions are not generated: they would
+        // need the related model to implement `Serialize`, which a model with a resource does not.
+        let skipped = field.attrs.iter().filter(|attr| attr.path().is_ident("serde")).any(|attr| {
+            attr.parse_args_with(Punctuated::<Meta, Token![,]>::parse_terminated)
+                .is_ok_and(|metas| metas.iter().any(|meta| meta.path().is_ident("skip") || meta.path().is_ident("skip_serializing")))
+        });
+        if !skipped {
+            field
+                .attrs
+                .push(parse_quote!(#[serde(flatten, serialize_with = #serialize, #deserialize)]));
+        }
 
         Ok(Some(Self {
+            skipped,
             ident,
             vis: field.vis.to_token_stream(),
             ty: field.ty.to_token_stream(),
@@ -324,6 +335,9 @@ impl Relation {
     /// other aggregates of the model's map, and read them back when the model derives
     /// `Deserialize`.
     pub(crate) fn serde(&self, model: &Ident) -> TokenStream {
+        if self.skipped {
+            return TokenStream::new();
+        }
         let Self { ident, ty, serde, .. } = self;
         let field = ident.unraw().to_string();
         let keys = |rename: Rename| {
