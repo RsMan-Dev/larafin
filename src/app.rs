@@ -16,6 +16,7 @@ laravel::db::migrations!(fn migrations = "database/migrations");
 pub fn configure() -> ApplicationBuilder {
     Application::configure()
         .with_config(larafin_settings::discover)
+        .with_config(larafin_smtp::discover)
         .with_migrations(migrations())
         .with_schema(laravel::db::schema!("database/schema"))
         .with_config(|config, _| {
@@ -26,7 +27,7 @@ pub fn configure() -> ApplicationBuilder {
             app.discover("larafin_sockets");
             app.discover("larafin_syncplay");
             app.search().extend("embedded", crate::search::engine);
-            app.mail().extend("smtp", async |_, _| crate::mail::smtp::SmtpTransport::new(laravel::config().section::<crate::mail::smtp::Smtp>().clone()));
+            app.mail().extend("smtp", async |_, _| larafin_smtp::SmtpTransport::new(laravel::config().section::<larafin_smtp::Smtp>().clone()));
         })
         .with_auth(|auth, _| {
             auth.session::<model::Users<User>>();

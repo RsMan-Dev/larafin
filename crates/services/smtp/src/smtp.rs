@@ -55,3 +55,31 @@ impl Transport for SmtpTransport {
         Ok(SentMessage::new(email.id()))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn settings(encryption: &str) -> Smtp {
+        Smtp {
+            host: "127.0.0.1".into(),
+            port: 2525,
+            username: Some("sender".into()),
+            password: Some("secret".into()),
+            encryption: encryption.into(),
+        }
+    }
+
+    #[test]
+    fn each_encryption_mode_builds_a_transport_without_connecting() {
+        for mode in ["tls", "starttls", "none"] {
+            assert!(SmtpTransport::new(settings(mode)).is_ok(), "{mode}");
+        }
+    }
+
+    #[test]
+    fn an_unknown_encryption_mode_is_refused_by_name() {
+        let error = SmtpTransport::new(settings("ssl")).err().expect("ssl is not a mode");
+        assert!(error.to_string().contains("MAIL_ENCRYPTION `ssl`"), "{error}");
+    }
+}

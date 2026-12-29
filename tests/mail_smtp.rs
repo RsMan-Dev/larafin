@@ -1,4 +1,4 @@
-use app::mail::smtp::{Smtp, SmtpTransport};
+use larafin_smtp::{Smtp, SmtpTransport};
 use laravel::Application;
 use laravel::mail::{Message, Transport};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
