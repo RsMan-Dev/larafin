@@ -14,7 +14,7 @@ use larafin_media_source::{MediaSourceJson, MediaStreamJson};
 use crate::jellyfin::shape::Shape;
 use crate::jellyfin::base_item::{BaseItem, Id, extends};
 use crate::jellyfin::scoped::Scope;
-use crate::models::{ImageRef, Item, PhotoInfo, Text, UserConfiguration, UserItem};
+use crate::models::{Image, ImageRef, Item, PhotoInfo, Text, UserConfiguration, UserItem};
 use larafin_macros::serialize_extension;
 
 /// What a response shows of its items: the request's shape, and what the accessors read once per request.
@@ -387,7 +387,7 @@ impl ItemResource {
             if view.shape.image_limit(&kind) == 0 || (&*kind == "Backdrop" && backdrop_image_tags.len() >= limit) {
                 continue;
             }
-            let tag = image.tag.as_deref().map_or_else(|| resources::tag_of(&image.disk, &image.path, image.modified), str::to_owned);
+            let tag = image.tag.as_deref().map_or_else(|| Image::tag_of(&image.disk, &image.path, image.modified), str::to_owned);
             if let Some(hash) = image.blurhash {
                 image_blur_hashes.entry(kind.clone()).or_default().insert(tag.clone(), hash);
             }

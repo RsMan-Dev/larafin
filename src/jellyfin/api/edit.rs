@@ -20,7 +20,7 @@ use larafin_settings::Server;
 use crate::jellyfin::api::images;
 use crate::jellyfin::api::localization;
 use larafin_localization::{Country, Culture, ParentalRating};
-use crate::jellyfin::resources::{self, parse_id};
+use crate::jellyfin::resources::parse_id;
 use crate::jellyfin::name_id::name_id;
 use larafin_configuration::NameValuePair;
 use crate::models::{Genre, Image, Item, ItemGenre, LazyJson, Library, User};
@@ -250,7 +250,7 @@ pub async fn image_index(Authenticated(user): Authenticated<User>, Params(id): P
             Ok(disk) => disk.size(&i.path).await.unwrap_or(0),
             Err(_) => 0,
         };
-        infos.push(ImageInfo { image_type: i.kind.clone(), image_index: *index, image_tag: resources::image_tag(i), width: i.width, height: i.height, blur_hash: i.blurhash.clone(), size });
+        infos.push(ImageInfo { image_type: i.kind.clone(), image_index: *index, image_tag: Image::cache_tag(i), width: i.width, height: i.height, blur_hash: i.blurhash.clone(), size });
     }
     Ok(Json(infos))
 }

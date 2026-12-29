@@ -12,7 +12,7 @@ use crate::jellyfin::resources;
 use crate::jellyfin::api::system::RECEIVERS;
 use crate::jellyfin::auth;
 use crate::jellyfin::strings;
-use crate::models::{Activity, Device, LazyJson, User, UserConfiguration, UserPolicy};
+use crate::models::{Activity, Device, Image, LazyJson, User, UserConfiguration, UserPolicy};
 use crate::policies::AdminPolicy;
 
 /// What a user's JSON needs from the request: the server's id.
@@ -76,7 +76,7 @@ impl UserResource {
 
     #[append]
     fn primary_image_tag(&self) -> Option<String> {
-        self.image.as_ref().map(|i| resources::image_tag(i.value()))
+        self.image.as_ref().map(|i| Image::cache_tag(i.value()))
     }
 }
 

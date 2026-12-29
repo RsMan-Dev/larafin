@@ -1,6 +1,5 @@
 use std::io::Cursor;
 
-use app::jellyfin::resources::image_tag;
 use app::models::LazyJson;
 use app::models::{Image, Item, Library, Person, User};
 use laravel::db;
@@ -51,7 +50,7 @@ async fn a_requested_width_is_fitted_cached_and_served(app: Application) -> lara
     let _jellyfin = storage::fake("jellyfin")?;
     let local = storage::fake("local")?;
     let item = item_with_cover().await?;
-    let key = format!("images/resized/{}-box10x0-q90.jpg", image_tag(&item.images.as_ref().unwrap()[0]));
+    let key = format!("images/resized/{}-box10x0-q90.jpg", Image::cache_tag(&item.images.as_ref().unwrap()[0]));
     let response = app.get(format!("/items/{}/images/Primary?maxWidth=10", item.id.simple())).await;
     response.assert_ok().assert_header_contains("content-type", "image/jpeg");
     local.assert_exists(&key).await;
@@ -67,7 +66,7 @@ async fn a_tagged_image_once_cached_is_served_from_the_url_alone(app: Applicatio
     let _jellyfin = storage::fake("jellyfin")?;
     let local = storage::fake("local")?;
     let item = item_with_cover().await?;
-    let tag = image_tag(&item.images.as_ref().unwrap()[0]);
+    let tag = Image::cache_tag(&item.images.as_ref().unwrap()[0]);
     let url = format!("/Items/{}/Images/Primary?fillWidth=10&quality=96&tag={tag}", item.id.simple());
     let first = app.get(&url).await;
     first.assert_ok().assert_header("cache-control", "public, max-age=31536000, immutable");
@@ -100,7 +99,7 @@ async fn a_transparent_logo_keeps_its_alpha_when_fitted(app: Application) -> lar
     storage::disk("jellyfin")?.put("data/logo.png", bytes.into_inner()).await?;
     let logo = Image { kind: "Logo".into(), disk: "jellyfin".into(), path: "data/logo.png".into(), width: Some(40), height: Some(20), modified: Some(1), ..Default::default() };
     let item = create!(Item { kind: "Movie", name: "Logo", sort_name: "Logo", images: Some(LazyJson::from(vec![logo])) }).await?;
-    let key = format!("images/resized/{}-box10x0-q90.png", image_tag(&item.images.as_ref().unwrap()[0]));
+    let key = format!("images/resized/{}-box10x0-q90.png", Image::cache_tag(&item.images.as_ref().unwrap()[0]));
     for _ in 0..2 {
         let response = app.get(format!("/Items/{}/Images/Logo?maxWidth=10", item.id.simple())).await;
         response.assert_ok().assert_header_contains("content-type", "image/png");
@@ -132,7 +131,7 @@ async fn a_library_shows_the_backdrop_of_its_newest_item(app: Application) -> la
     let days_ago = laravel::time::Timestamp::from_second(laravel::time::Timestamp::now().as_second() - 3 * 86_400).unwrap();
     db::table("items").filter(db::col("id").is_in(vec![old.id])).update(db::values! { created_at: days_ago }).await?;
     app.get("/UserViews").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
-        .assert_json_path("Items.0.ImageTags.Primary", image_tag(&backdrop).as_str());
+        .assert_json_path("Items.0.ImageTags.Primary", Image::cache_tag(&backdrop).as_str());
     let response = app.get(format!("/Items/{}/Images/Primary", library.id.simple())).await;
     response.assert_ok();
     assert_eq!(response.text(), "backdrop");
@@ -188,7 +187,7 @@ async fn an_svg_logo_is_rasterised_to_the_requested_box(app: Application) -> lar
     let response = app.get(format!("/items/{}/images/Logo?maxWidth=20", item.id.simple())).await;
     response.assert_ok().assert_header_contains("content-type", "image/png");
     // The fit never enlarges: a 10 px box stored size stays 10 px.
-    let cached = local.get(&format!("images/resized/{}-box20x0-q90.png", image_tag(&logo))).await?;
+    let cached = local.get(&format!("images/resized/{}-box20x0-q90.png", Image::cache_tag(&logo))).await?;
     assert_eq!(image::load_from_memory(&cached)?.to_rgba8().dimensions(), (10, 10));
     Ok(())
 }
@@ -202,7 +201,7 @@ async fn a_scanned_svg_without_stored_size_is_drawn_at_its_own_size(app: Applica
     let item = create!(Item { kind: "Movie", name: "Scanned", sort_name: "Scanned", images: Some(LazyJson::from(vec![logo.clone()])) }).await?;
     let response = app.get(format!("/items/{}/images/Logo?maxWidth=20", item.id.simple())).await;
     response.assert_ok().assert_header_contains("content-type", "image/png");
-    let cached = local.get(&format!("images/resized/{}-box20x0-q90.png", image_tag(&logo))).await?;
+    let cached = local.get(&format!("images/resized/{}-box20x0-q90.png", Image::cache_tag(&logo))).await?;
     assert_eq!(image::load_from_memory(&cached)?.to_rgba8().dimensions(), (20, 10));
     Ok(())
 }

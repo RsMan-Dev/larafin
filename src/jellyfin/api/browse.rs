@@ -103,8 +103,8 @@ impl PersonResource {
         let id = self.id.simple().to_string();
         let user_data = view.visible("UserData").then(|| name_user_data("Person", &self.name, &id, view.favorites.contains(&id)));
         let primary = self.primary();
-        let image_tags = primary.map(|i| (Text::borrowed("Primary"), resources::image_tag(i))).into_iter().collect();
-        let image_blur_hashes = primary.and_then(|i| Some((resources::image_tag(i), Text::borrowed(i.blurhash.as_deref()?))))
+        let image_tags = primary.map(|i| (Text::borrowed("Primary"), Image::cache_tag(i))).into_iter().collect();
+        let image_blur_hashes = primary.and_then(|i| Some((Image::cache_tag(i), Text::borrowed(i.blurhash.as_deref()?))))
             .map(|(tag, hash)| BTreeMap::from([(Text::borrowed("Primary"), BTreeMap::from([(tag, hash)]))])).unwrap_or_default();
         BaseItem { location_type: Some("FileSystem"), user_data, image_tags: Some(image_tags), image_blur_hashes,
             ..BaseItem::new("Person", id, self.name.as_str(), view.server_id.clone(), "Unknown") }

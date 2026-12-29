@@ -56,7 +56,7 @@ impl SearchHint {
     }
 
     fn of(item: &Item, series: Option<String>) -> Self {
-        let tag = |kind| resources::image(item, kind, 0).map(resources::image_tag);
+        let tag = |kind| resources::image(item, kind, 0).map(Image::cache_tag);
         let mut hint = Self::named(item.id.simple().to_string(), &item.name, &item.kind, tag("Primary"));
         hint.production_year = item.year;
         hint.index_number = item.index_number;
@@ -132,7 +132,7 @@ pub async fn hints(Authenticated(me): Authenticated<User>, Query(choice): Query<
     let series: HashMap<Uuid, String> = if series_ids.is_empty() { HashMap::new() } else { db::table("items").select(["id", "name"]).filter(col("id").is_in(&series_ids)).get::<(Uuid, String)>().await?.into_iter().collect() };
     let search_hints: Vec<SearchHint> = found.into_iter().skip(page.start_index as usize).map(|c| match c.hit {
         Hit::Item(i) => SearchHint::of(&i, i.series_id.and_then(|id| series.get(&id).cloned())),
-        Hit::Person(p) => SearchHint::named(p.id.simple().to_string(), &p.name, "Person", p.images.as_ref().and_then(|images| images.iter().find(|i| i.kind == "Primary")).map(resources::image_tag)),
+        Hit::Person(p) => SearchHint::named(p.id.simple().to_string(), &p.name, "Person", p.images.as_ref().and_then(|images| images.iter().find(|i| i.kind == "Primary")).map(Image::cache_tag)),
         Hit::Genre(id, name) => SearchHint::named(id.simple().to_string(), &name, "Genre", None),
         Hit::Studio(name) => SearchHint::named(resources::studio_id(&name), &name, "Studio", None),
     }).collect();

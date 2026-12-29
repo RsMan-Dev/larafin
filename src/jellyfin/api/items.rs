@@ -20,7 +20,7 @@ use crate::jellyfin::api::listing::{self, Page};
 use crate::jellyfin::base_item::{BaseItem, extends};
 use crate::jellyfin::shape::Shape;
 use crate::jellyfin::resources::{self, csv_ids, parse_id};
-use crate::models::{Channel, Genre, Item, Library, Person, PlaylistEntry, PlaylistUser, Program, Text, Trailer, TunerHost, User, UserItem};
+use crate::models::{Channel, Genre, Image, Item, Library, Person, PlaylistEntry, PlaylistUser, Program, Text, Trailer, TunerHost, User, UserItem};
 use crate::policies::AdminPolicy;
 pub mod latest;
 pub(crate) use crate::jellyfin::api::access::{find_visible, library_allowed, may_see, restricted, user_item, visible, visible_engine, with_languages};
@@ -415,7 +415,7 @@ async fn library_views(server_id: &str, user: Option<User>) -> laravel::Result<V
     Ok(libraries.iter().zip(covers).map(|(library, cover)| {
         let mut folder = view(library, counts.get(&library.id).copied().unwrap_or(0), server_id);
         if let Some(cover) = cover {
-            folder.base.image_tags = Some([(Text::borrowed("Primary"), resources::image_tag(&cover))].into_iter().collect());
+            folder.base.image_tags = Some([(Text::borrowed("Primary"), Image::cache_tag(&cover))].into_iter().collect());
         }
         folder
     }).collect())

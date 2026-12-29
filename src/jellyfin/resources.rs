@@ -8,7 +8,6 @@ use laravel::time::ToSpan;
 use laravel::str::Uuid;
 use serde::Serialize;
 use serde_json::Value;
-use sha2::{Digest, Sha256};
 
 use larafin_settings::Server;
 use crate::extensions;
@@ -102,17 +101,6 @@ pub async fn server_culture() -> laravel::Result<String> {
 }
 
 /// Changes when the file changes, so clients can cache images by it. Stored at save time; rows saved before that are hashed here.
-pub fn image_tag(image: &Image) -> String {
-    image.tag.clone().unwrap_or_else(|| tag_of(&image.disk, &image.path, image.modified))
-}
-
-pub fn tag_of(disk: &str, path: &str, modified: Option<i64>) -> String {
-    let mut key = Vec::with_capacity(disk.len() + path.len() + 24);
-    // Writing two strings and a number into a Vec cannot fail.
-    let _ = serde_json::to_writer(&mut key, disk).and(serde_json::to_writer(&mut key, path)).and(serde_json::to_writer(&mut key, &modified));
-    hex::encode(&Sha256::digest(key)[..16])
-}
-
 pub fn image<'a>(item: &'a Item, kind: &str, index: usize) -> Option<&'a Image> {
     images(item).iter().filter(|i| i.kind == kind).nth(index)
 }
@@ -136,10 +124,10 @@ pub struct ParentTags {
 pub fn parent_tags(parent: &Item, shape: &Shape) -> ParentTags {
     let shown = |kind: &str| shape.image_limit(kind) > 0;
     ParentTags {
-        backdrops: images(parent).iter().filter(|i| i.kind == "Backdrop").take(shape.image_limit("Backdrop")).map(image_tag).collect(),
-        logo: shown("Logo").then(|| image(parent, "Logo", 0)).flatten().map(image_tag),
-        thumb: shown("Thumb").then(|| image(parent, "Thumb", 0)).flatten().map(image_tag),
-        primary: shown("Primary").then(|| image(parent, "Primary", 0)).flatten().map(image_tag),
+        backdrops: images(parent).iter().filter(|i| i.kind == "Backdrop").take(shape.image_limit("Backdrop")).map(Image::cache_tag).collect(),
+        logo: shown("Logo").then(|| image(parent, "Logo", 0)).flatten().map(Image::cache_tag),
+        thumb: shown("Thumb").then(|| image(parent, "Thumb", 0)).flatten().map(Image::cache_tag),
+        primary: shown("Primary").then(|| image(parent, "Primary", 0)).flatten().map(Image::cache_tag),
     }
 }
 
@@ -198,7 +186,7 @@ pub(crate) fn people(item: &Item, primary: bool) -> Vec<PersonRef> {
 }
 
 fn person(p: &laravel::model::Joined<Person, ItemPerson>, primary: bool) -> PersonRef {
-    PersonRef { name: p.name.clone(), id: p.id.simple().to_string(), role: p.join.role.clone(), kind: p.join.kind.clone(), primary_image_tag: primary.then(|| image_in(&p.images, "Primary").map(image_tag)).flatten() }
+    PersonRef { name: p.name.clone(), id: p.id.simple().to_string(), role: p.join.role.clone(), kind: p.join.kind.clone(), primary_image_tag: primary.then(|| image_in(&p.images, "Primary").map(Image::cache_tag)).flatten() }
 }
 
 /// Studios have no table: their id is Jellyfin's, derived from the name, so filters can map it back.
@@ -543,13 +531,6 @@ mod tests {
         assert_eq!(super::listed_container("mkv,webm", Some("/a/b.MKV")), "MKV");
         assert_eq!(super::listed_container("mov,mp4,m4a", Some("/a/b.avi")), "mov");
         assert_eq!(super::listed_container("mp4", Some("/a/b.mkv")), "mp4");
-    }
-
-    #[test]
-    fn image_tags_keep_their_value() {
-        let image = crate::models::Image { disk: "local".into(), path: "a/b.jpg".into(), modified: Some(42), ..Default::default() };
-        let old = format!("{}{}{}", serde_json::to_string(&image.disk).unwrap(), serde_json::to_string(&image.path).unwrap(), serde_json::to_string(&image.modified).unwrap());
-        assert_eq!(super::image_tag(&image), hex::encode(&<sha2::Sha256 as sha2::Digest>::digest(old)[..16]));
     }
 
     #[test]
