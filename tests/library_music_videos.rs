@@ -1,5 +1,6 @@
-use app::models::{Item, Library, User};
-use app::scan::scan;
+use crate::session::signed_in;
+use larafin_db::{Item, Library, User};
+use larafin_scan::scan;
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use serde_json::json;
@@ -33,11 +34,9 @@ fn mixed_app() -> Application {
     media("mixed")
 }
 
-async fn token(app: &Application) -> laravel::Result<String> {
+async fn token() -> laravel::Result<String> {
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
-    let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d1", Version="1""#;
-    let login = app.post("/Users/AuthenticateByName").header("authorization", auth).json(json!({ "Username": admin.name, "Pw": "password" })).await;
-    Ok(login.json()["AccessToken"].as_str().unwrap().to_owned())
+    Ok(signed_in(&admin).await)
 }
 
 async fn items(library: &Library) -> laravel::Result<Vec<Item>> {
@@ -46,7 +45,7 @@ async fn items(library: &Library) -> laravel::Result<Vec<Item>> {
 
 #[laravel::test(app = clips_app)]
 async fn a_musicvideos_library_makes_clips_with_their_artists(app: Application) -> laravel::Result<()> {
-    let t = token(&app).await?;
+    let t = token().await?;
     app.post("/Library/VirtualFolders?name=Clips&collectionType=musicvideos&paths=/media/clips&refreshLibrary=false").header("authorization", format!("MediaBrowser Token=\"{t}\"")).json(json!({})).await.assert_no_content();
     let library = Library::first_where(Library::name.eq("Clips")).await?.unwrap();
     assert_eq!(library.kind, "musicvideos");
@@ -62,7 +61,7 @@ async fn a_musicvideos_library_makes_clips_with_their_artists(app: Application) 
 
 #[laravel::test(app = mixed_app)]
 async fn a_mixed_library_makes_a_video_at_its_root_and_a_movie_in_its_folder(app: Application) -> laravel::Result<()> {
-    let t = token(&app).await?;
+    let t = token().await?;
     app.post("/Library/VirtualFolders?name=Mixte&collectionType=mixed&paths=/media/mixed&refreshLibrary=false").header("authorization", format!("MediaBrowser Token=\"{t}\"")).json(json!({})).await.assert_no_content();
     let library = Library::first_where(Library::name.eq("Mixte")).await?.unwrap();
     assert_eq!(library.kind, "mixed");

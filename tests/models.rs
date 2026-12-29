@@ -1,4 +1,4 @@
-use app::models::{Genre, Item, Library};
+use larafin_db::{Genre, Item, Library};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 

@@ -1,9 +1,9 @@
-use app::models::{Item, Library, User};
-use app::scan::scan;
+use crate::session::signed_in;
+use larafin_db::{Item, Library, User};
+use larafin_scan::scan;
 use laravel::db;
 use laravel::model::create;
 use laravel::testing::prelude::*;
-use serde_json::json;
 
 fn root() -> std::path::PathBuf {
     std::env::temp_dir().join(format!("scan-{}", std::process::id()))
@@ -118,9 +118,7 @@ fn queued_app() -> Application {
 async fn a_library_refresh_logs_the_completed_scan(app: Application) -> laravel::Result<()> {
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
     create!(Library { name: "Films", kind: "movies", paths: db::Json(vec!["movies".to_owned()]) }).await?;
-    let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d1", Version="1""#;
-    let login = app.post("/Users/AuthenticateByName").header("authorization", auth).json(json!({ "Username": admin.name, "Pw": "password" })).await;
-    let t = login.json()["AccessToken"].as_str().unwrap().to_owned();
+    let t = signed_in(&admin).await;
     app.post("/Library/Refresh").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_no_content();
     app.command("queue:work --stop-when-empty").await.assert_exit_code(0);
     let log = app.get("/System/ActivityLog/Entries?startIndex=0&limit=50").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();

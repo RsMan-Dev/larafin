@@ -1,0 +1,14 @@
+[package]
+name = "larafin-scoped"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+aide = { version = "=0.16.0-alpha.4", default-features = false, features = ["axum-json", "axum-query"] }
+larafin-json = { path = "../../core/json" }
+larafin-openapi = { path = "../../core/openapi" }
+laravel-rust = { version = "0.7.0", features = ["database-sqlite", "database-postgres", "search"] }
+schemars = { version = "1.2", default-features = false, features = ["std", "derive", "preserve_order", "raw_value", "uuid1"] }
+serde = { version = "1", features = ["derive"] }

@@ -1,5 +1,5 @@
 import { createSignal } from 'solid-js';
-import { Deletion_destroy } from '../../../api/apis/Deletion';
+import { Items_destroy } from '../../../api/apis/Items';
 import type { Entry } from '../../../lib/items';
 import Alert from '../../atoms/Alert';
 import Dialog from '../../molecules/Dialog';
@@ -22,7 +22,7 @@ export function deleteItem(item: Entry): Promise<boolean> {
                             class="danger"
                             data-nav
                             onClick={() =>
-                                void Deletion_destroy({ path: { itemId: item.Id } }).then(() => done(true), () => setError(t('item.menu.deleteFailed')))
+                                void Items_destroy({ path: { itemId: item.Id } }).then(() => done(true), () => setError(t('item.menu.deleteFailed')))
                             }
                         >
                             {t('common.delete')}
@@ -59,7 +59,7 @@ export function deleteItems(items: Entry[]): Promise<string[]> {
                             class="danger"
                             data-nav
                             onClick={() =>
-                                void Promise.all(left.map((item) => Deletion_destroy({ path: { itemId: item.Id } }).then(() => item.Id, () => ''))).then((ids) => {
+                                void Promise.all(left.map((item) => Items_destroy({ path: { itemId: item.Id } }).then(() => item.Id, () => ''))).then((ids) => {
                                     gone.push(...ids.filter((id) => id !== ''));
                                     left = left.filter((item) => !gone.includes(item.Id));
                                     if (left.length) setError(t('item.menu.deleteFailed'));

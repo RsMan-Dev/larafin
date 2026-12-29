@@ -1,5 +1,6 @@
 //! Playback decisions against real client profiles (Jellyfin web, Android TV), compared to Jellyfin 10.11.
-use app::models::{Item, Library, Stored, User};
+use crate::session::signed_in;
+use larafin_db::{Item, Library, Stored, User};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use serde_json::{json, Value};
@@ -45,8 +46,7 @@ async fn movie(container: &str, streams: Vec<Value>) -> laravel::Result<Item> {
 
 async fn play(app: &Application, item: &Item, profile: &str, extra: Value) -> Value {
     let user = User::factory().create().await.unwrap();
-    let login = app.post("/Users/AuthenticateByName").header("authorization", AUTH).json(json!({ "Username": user.name, "Pw": "password" })).await;
-    let token = login.json()["AccessToken"].as_str().unwrap().to_owned();
+    let token = signed_in(&user).await;
     let mut body = json!({ "DeviceProfile": serde_json::from_str::<Value>(profile).unwrap() });
     body.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
     let auth = format!(r#"{AUTH}, Token="{token}""#);
@@ -210,7 +210,7 @@ async fn an_unsupported_audio_codec_is_named_next_to_the_video_one(app: Applicat
 async fn without_a_device_profile_the_stored_source_comes_back_untouched(app: Application) -> laravel::Result<()> {
     let item = movie("mkv", [vec![h264_high(), aac_51()], subtitles()].concat()).await?;
     let user = User::factory().create().await?;
-    let token = app.post("/Users/AuthenticateByName").header("authorization", AUTH).json(json!({ "Username": user.name, "Pw": "password" })).await.json()["AccessToken"].as_str().unwrap().to_owned();
+    let token = signed_in(&user).await;
     let auth = format!(r#"{AUTH}, Token="{token}""#);
     let source = app.get(format!("/Items/{}/PlaybackInfo", item.id.simple())).header("authorization", auth).await.assert_ok().json()["MediaSources"][0].clone();
     assert_eq!((&source["SupportsDirectPlay"], &source["SupportsDirectStream"], &source["TranscodingSubProtocol"]), (&json!(true), &json!(true), &json!("http")));

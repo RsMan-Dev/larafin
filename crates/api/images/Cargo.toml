@@ -1,0 +1,28 @@
+[package]
+name = "larafin-api-images"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+larafin-media-answers = { path = "../../core/media-answers" }
+base64 = "0.22"
+hex = "0.4"
+http = "1"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+jpeg-encoder = "0.6"
+larafin-accounts = { path = "../../services/accounts" }
+larafin-db = { path = "../../db" }
+larafin-ids = { path = "../../core/ids" }
+larafin-images = { path = "../../services/images" }
+larafin-item-resources = { path = "../../services/item-resources" }
+larafin-openapi = { path = "../../core/openapi" }
+larafin-preferences = { path = "../../services/preferences" }
+laravel-rust = { version = "0.7.0", features = ["database-sqlite", "database-postgres", "search"] }
+# SVG logos are rasterised as Jellyfin's SkiaEncoder does; no text or system fonts, so the vector shapes only.
+resvg = { version = "0.51", default-features = false }
+schemars = { version = "1.2", default-features = false, features = ["std", "derive", "preserve_order", "raw_value", "uuid1"] }
+serde_json = { version = "1", features = ["raw_value"] }
+sha2 = "0.11"
+tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "sync", "time"] }

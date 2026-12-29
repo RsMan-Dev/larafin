@@ -1,0 +1,20 @@
+[package]
+name = "larafin-api-quick-connect"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+hex = "0.4"
+larafin-accounts = { path = "../../services/accounts" }
+larafin-db = { path = "../../db" }
+larafin-ids = { path = "../../core/ids" }
+larafin-json = { path = "../../core/json" }
+larafin-openapi = { path = "../../core/openapi" }
+larafin-scoped = { path = "../../core/scoped" }
+laravel-rust = { version = "0.7.0", features = ["database-sqlite", "database-postgres", "search"] }
+schemars = { version = "1.2", default-features = false, features = ["std", "derive", "preserve_order", "raw_value", "uuid1"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value"] }
+tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "sync", "time"] }

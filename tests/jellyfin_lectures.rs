@@ -1,13 +1,7 @@
-use app::models::{Item, Library, User, UserItem};
+use crate::session::signed_in;
+use larafin_db::{Item, Library, User, UserItem};
 use laravel::model::create;
 use laravel::testing::prelude::*;
-
-async fn token(app: &Application, user: &User) -> String {
-    let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d1", Version="1""#;
-    let login = app.post("/Users/AuthenticateByName").header("authorization", auth)
-        .json(serde_json::json!({ "Username": user.name, "Pw": "password" })).await;
-    login.json()["AccessToken"].as_str().unwrap().to_owned()
-}
 
 #[laravel::test]
 async fn reads_follow_jellyfin_12_4(app: Application) -> laravel::Result<()> {
@@ -18,7 +12,7 @@ async fn reads_follow_jellyfin_12_4(app: Application) -> laravel::Result<()> {
     let series = create!(Item { library_id: library.id, kind: "Series", name: "Severance", sort_name: "severance", year: 2022 }).await?;
     let season = create!(Item { library_id: library.id, parent_id: series.id, series_id: series.id, kind: "Season", name: "Season 1", sort_name: "season 1", index_number: 1 }).await?;
     create!(Item { library_id: library.id, parent_id: season.id, series_id: series.id, kind: "Episode", name: "Good News", sort_name: "good news" }).await?;
-    let token = token(&app, &user).await;
+    let token = signed_in(&user).await;
     let get = |path: String| app.get(path).header("authorization", format!("MediaBrowser Token=\"{}\"", token));
 
     // A series has no media sources: Jellyfin 12.4 answers 400, 10.11 crashed with a 500.

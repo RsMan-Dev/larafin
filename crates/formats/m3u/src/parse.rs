@@ -11,6 +11,8 @@ pub struct TunerChannel {
 }
 
 pub fn parse_m3u(text: &str) -> Vec<TunerChannel> {
+    // A byte order mark is the file's first character, whether or not the playlist has an `#EXTM3U` line before its channels.
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let mut channels = Vec::new();
     let mut info = None;
     for line in text.lines().map(str::trim) {
@@ -104,6 +106,12 @@ mod tests {
         let channels = parse_m3u("\u{feff}#EXTM3U\n#EXTINF:-1,News\nhttp://t/news\n");
         assert_eq!(channels.len(), 1);
         assert_eq!(channels[0].name, "News");
+    }
+
+    #[test]
+    fn a_byte_order_mark_before_the_first_info_line_keeps_its_channel() {
+        let channels = parse_m3u("\u{feff}#EXTINF:-1,News\nhttp://t/news\n");
+        assert_eq!((channels.len(), channels[0].name.as_str()), (1, "News"));
     }
 
     #[test]

@@ -1,5 +1,5 @@
-use app::models::{Item, Library};
-use app::scan::scan;
+use larafin_db::{Item, Library};
+use larafin_scan::scan;
 use laravel::model::create;
 use laravel::testing::prelude::*;
 
@@ -96,10 +96,10 @@ async fn episodes_are_numbered_as_jellyfin(_app: Application) -> laravel::Result
     Item::query().filter(Item::kind.eq("Season")).filter(Item::index_number.eq(0)).filter(Item::name.eq("Bonus")).first_or_fail().await?;
     // The dashboard's sort words, read again once the system section is saved.
     // Tests run side by side: the defaults stay, with one word no other test uses.
-    app::jellyfin::api::dashboard::save("system", &serde_json::json!({ "SortRemoveWords": ["the", "a", "an", "zz"] })).await?;
-    assert_eq!(app::models::current_sort_rules().await?.key("Zz Monde"), "monde");
-    app::jellyfin::api::dashboard::save("system", &serde_json::json!({})).await?;
-    assert_eq!(app::models::SortRules::default().key("Zz Monde"), "zz monde");
+    laravel::resolve::<larafin_preferences::Preferences>().await?.save("system", &serde_json::json!({ "SortRemoveWords": ["the", "a", "an", "zz"] })).await?;
+    assert_eq!(larafin_db::current_sort_rules().await?.key("Zz Monde"), "monde");
+    laravel::resolve::<larafin_preferences::Preferences>().await?.save("system", &serde_json::json!({})).await?;
+    assert_eq!(larafin_db::SortRules::default().key("Zz Monde"), "zz monde");
 
     assert_eq!(
         numbers("tv/Show (2020)/Season 2/05 - Title.mkv").await?,

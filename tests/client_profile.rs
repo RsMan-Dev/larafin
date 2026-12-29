@@ -1,4 +1,4 @@
-use app::jellyfin::client;
+use larafin_device_profiles as client;
 use larafin_stream_decision::DeviceProfile;
 use laravel::testing::prelude::*;
 use serde_json::json;

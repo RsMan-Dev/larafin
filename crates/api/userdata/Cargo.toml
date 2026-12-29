@@ -1,0 +1,22 @@
+[package]
+name = "larafin-api-userdata"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+larafin-accounts = { path = "../../services/accounts" }
+larafin-db = { path = "../../db" }
+larafin-extensions = { path = "../../services/extensions" }
+larafin-ids = { path = "../../core/ids" }
+larafin-openapi = { path = "../../core/openapi" }
+larafin-item-query = { path = "../../services/item-query" }
+larafin-item-resources = { path = "../../services/item-resources" }
+larafin-json = { path = "../../core/json" }
+larafin-names = { path = "../../services/names" }
+larafin-sessions = { path = "../../services/sessions" }
+larafin-sockets = { path = "../../services/sockets" }
+laravel-rust = { version = "0.7.0", features = ["database-sqlite", "database-postgres", "search"] }
+schemars = { version = "1.2", default-features = false, features = ["std", "derive", "preserve_order", "raw_value", "uuid1"] }
+serde = { version = "1", features = ["derive"] }

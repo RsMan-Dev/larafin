@@ -1,7 +1,8 @@
+use crate::session::signed_in;
 use std::io::Cursor;
 
-use app::models::LazyJson;
-use app::models::{Image, Item, Library, Person, User};
+use larafin_db::LazyJson;
+use larafin_db::{Image, Item, Library, Person, User};
 use laravel::db;
 use image::{ImageFormat, Rgb, RgbImage, Rgba, RgbaImage};
 use laravel::model::create;
@@ -108,18 +109,11 @@ async fn a_transparent_logo_keeps_its_alpha_when_fitted(app: Application) -> lar
     Ok(())
 }
 
-async fn token(app: &Application, user: &User) -> String {
-    let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d1", Version="1""#;
-    let login = app.post("/Users/AuthenticateByName").header("authorization", auth)
-        .json(serde_json::json!({ "Username": user.name, "Pw": "password" })).await;
-    login.json()["AccessToken"].as_str().unwrap().to_owned()
-}
-
 #[laravel::test]
 async fn a_library_shows_the_backdrop_of_its_newest_item(app: Application) -> laravel::Result<()> {
     let _jellyfin = storage::fake("jellyfin")?;
     let user = User::factory().create().await?;
-    let token = token(&app, &user).await;
+    let token = signed_in(&user).await;
     let library = create!(Library { name: "Films", kind: "movies", paths: db::Json(vec!["/media/films".into()]) }).await?;
     storage::disk("jellyfin")?.put("data/old.png", png()?).await?;
     let primary = Image { kind: "Primary".into(), disk: "jellyfin".into(), path: "data/old.png".into(), width: Some(40), height: Some(20), modified: Some(1), ..Default::default() };
@@ -141,7 +135,7 @@ async fn a_library_shows_the_backdrop_of_its_newest_item(app: Application) -> la
 #[laravel::test]
 async fn an_empty_library_has_no_cover(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
-    let token = token(&app, &user).await;
+    let token = signed_in(&user).await;
     let library = create!(Library { name: "Empty", kind: "movies", paths: db::Json(vec!["/media/empty".into()]) }).await?;
     let views = app.get("/UserViews").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok().json();
     assert!(views["Items"][0]["ImageTags"].as_object().unwrap().is_empty());

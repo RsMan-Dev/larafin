@@ -1,0 +1,30 @@
+[package]
+name = "larafin-hls"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+hex = "0.4"
+http = "1"
+larafin-abr = { path = "../../streaming/abr" }
+larafin-db = { path = "../../db" }
+larafin-device-profiles = { path = "../../services/device-profiles" }
+larafin-disc = { path = "../../formats/disc" }
+larafin-item-resources = { path = "../../services/item-resources" }
+larafin-link = { path = "../../services/link" }
+larafin-matroska = { path = "../../formats/matroska" }
+larafin-preferences = { path = "../../services/preferences" }
+larafin-settings = { path = "../../core/settings" }
+larafin-subtitles = { path = "../../formats/subtitles" }
+larafin-timing = { path = "../../streaming/timing" }
+larafin-turns = { path = "../../streaming/turns" }
+laravel-rust = { version = "0.7.0", features = ["database-sqlite", "database-postgres", "search"] }
+rustix = { version = "1.1.6", features = ["fs", "process"] }
+schemars = { version = "1.2", default-features = false, features = ["std", "derive", "preserve_order", "raw_value", "uuid1"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value"] }
+sha2 = "0.11"
+tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "sync", "time"] }
+tracing = "0.1"

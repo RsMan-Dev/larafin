@@ -1,19 +1,13 @@
-use app::models::{Item, User};
+use crate::session::{sign_in, signed_in};
+use larafin_db::{Item, User};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use serde_json::json;
 
-async fn token(app: &Application, user: &User) -> String {
-    let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d1", Version="1""#;
-    let login = app.post("/Users/AuthenticateByName").header("authorization", auth)
-        .json(json!({ "Username": user.name, "Pw": "password" })).await;
-    login.json()["AccessToken"].as_str().unwrap().to_owned()
-}
-
 #[laravel::test]
 async fn an_admin_manages_users_like_the_jellyfin_dashboard(app: Application) -> laravel::Result<()> {
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
-    let token = token(&app, &admin).await;
+    let token = signed_in(&admin).await;
     let bob = app.post("/Users/New").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).json(json!({ "Name": "bob", "Password": "secret" })).await;
     let id = bob.assert_ok().json()["Id"].as_str().unwrap().to_owned();
     app.get("/Users").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok().assert_json_path("1.Name", "root");
@@ -36,7 +30,7 @@ async fn an_admin_manages_users_like_the_jellyfin_dashboard(app: Application) ->
 async fn a_plain_user_lists_every_user_and_cannot_create(app: Application) -> laravel::Result<()> {
     create!(User { name: "root", password: "password", is_admin: true }).await?;
     let user = User::factory().create().await?;
-    let token = token(&app, &user).await;
+    let token = signed_in(&user).await;
     app.get("/Users").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok().assert_json_count(2);
     app.post("/Users/New").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).json(json!({ "Name": "eve" })).await.assert_forbidden();
     Ok(())
@@ -57,7 +51,7 @@ fn media_app() -> Application {
 #[laravel::test(app = media_app)]
 async fn an_admin_manages_libraries_and_browses_the_media_folders(app: Application) -> laravel::Result<()> {
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
-    let t = token(&app, &admin).await;
+    let t = signed_in(&admin).await;
     let base = media_root();
     app.get(format!("/Environment/DirectoryContents?path={base}&includeDirectories=true")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok()
         .assert_json_path("0.Path", format!("{base}/movies")).assert_json_path("1.Name", "tv");
@@ -90,7 +84,7 @@ async fn an_admin_manages_libraries_and_browses_the_media_folders(app: Applicati
 async fn the_dashboard_stores_settings_and_lists_sessions_devices_and_tasks(app: Application) -> laravel::Result<()> {
     let _local = laravel::storage::fake("local")?;
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
-    let t = token(&app, &admin).await;
+    let t = signed_in(&admin).await;
     let config = app.get("/System/Configuration").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("MinResumePct", 5).json();
     // The defaults of Jellyfin's ServerConfiguration and the migrations that run on a fresh install.
     assert_eq!((config["MetadataOptions"].as_array().map(Vec::len), config["PluginRepositories"].as_array().map(Vec::len), config["CastReceiverApplications"].as_array().map(Vec::len)), (Some(9), Some(1), Some(2)));
@@ -104,7 +98,7 @@ async fn the_dashboard_stores_settings_and_lists_sessions_devices_and_tasks(app:
     // Jellyfin authorizes its port again at every start, so a stored false never shows.
     app.get("/System/Configuration").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_json_path("MinResumePct", 7).assert_json_path("IsPortAuthorized", true).assert_json_path("MetadataPath", "");
     // Jellyfin's UpdateBrandingConfiguration takes three keys and keeps the stored splash screen file.
-    app::jellyfin::api::dashboard::save("branding", &json!({ "SplashscreenLocation": "splash.png", "LoginDisclaimer": "old" })).await?;
+    laravel::resolve::<larafin_preferences::Preferences>().await?.save("branding", &json!({ "SplashscreenLocation": "splash.png", "LoginDisclaimer": "old" })).await?;
     app.post("/System/Configuration/Branding").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(json!({ "CustomCss": "body{}", "SplashscreenLocation": "x", "Other": 1 })).await.assert_no_content();
     app.get("/Branding/Css").await.assert_ok().assert_see("body{}");
     let branding = app.get("/System/Configuration/branding").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
@@ -114,7 +108,7 @@ async fn the_dashboard_stores_settings_and_lists_sessions_devices_and_tasks(app:
     app.get("/Sessions?activeWithinSeconds=960").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("0.UserName", "root");
     // As Jellyfin's in-memory sessions, a device last seen before the server started is not listed.
     let old = "2020-01-01T00:00:00Z".parse::<laravel::time::Timestamp>()?;
-    create!(app::models::Device { user_id: admin.id, access_token: "old", device_id: "tv", device_name: "TV", app_name: "a", app_version: "1", last_activity_at: Some(old) }).await?;
+    create!(larafin_db::Device { user_id: admin.id, access_token: "old", device_id: "tv", device_name: "TV", app_name: "a", app_version: "1", last_activity_at: Some(old) }).await?;
     app.get("/Sessions").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_count(1);
     app.get("/Devices").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("Items.0.Id", "d1").assert_json_missing_path("Items.0.CustomName");
     app.get("/ScheduledTasks").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("11.Key", "RefreshLibrary").assert_json_missing_path("0.IsEnabled");
@@ -133,7 +127,7 @@ async fn an_admin_edits_an_item_and_a_user_cannot(app: Application) -> laravel::
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
     let item = create!(Item { kind: "Movie", name: "Alien", sort_name: "alien" }).await?;
     let path = format!("/Items/{}", item.id.simple());
-    let t = token(&app, &admin).await;
+    let t = signed_in(&admin).await;
     let editor = app.get(format!("{path}/MetadataEditor")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
     assert!(editor["Countries"].as_array().unwrap().len() > 100 && editor["Cultures"].as_array().unwrap().len() > 400);
     assert_eq!(editor["ParentalRatingOptions"][0], json!({ "Name": "Unrated" }));
@@ -145,7 +139,7 @@ async fn an_admin_edits_an_item_and_a_user_cannot(app: Application) -> laravel::
     assert_eq!((shown["Name"].as_str(), shown["ProductionYear"].as_i64(), shown["Genres"].as_array().map(Vec::len)), (Some("Alien, le 8e passager"), Some(1979), Some(2)));
     assert_eq!(shown["Studios"][0]["Name"], "Brandywine");
     let user = User::factory().create().await?;
-    let t = token(&app, &user).await;
+    let t = signed_in(&user).await;
     app.post(&path).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(edit).await.assert_forbidden();
     Ok(())
 }
@@ -155,7 +149,7 @@ async fn an_admin_uploads_and_removes_an_item_image(app: Application) -> laravel
     let _local = laravel::storage::fake("local")?;
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
     let item = create!(Item { kind: "Movie", name: "Alien", sort_name: "alien" }).await?;
-    let (path, t) = (format!("/Items/{}/Images", item.id.simple()), token(&app, &admin).await);
+    let (path, t) = (format!("/Items/{}/Images", item.id.simple()), signed_in(&admin).await);
     // A 1x1 PNG, base64 as jellyfin-web sends it.
     let png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
     app.post(format!("{path}/Primary")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).header("content-type", "image/png").body(png).await.assert_no_content();
@@ -191,7 +185,7 @@ async fn an_admin_uploads_and_removes_an_item_image(app: Application) -> laravel
     app.post("/Branding/Splashscreen").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).body(png).await.assert_no_content();
     app.get("/Branding/Splashscreen").await.assert_ok();
     app.delete("/Branding/Splashscreen").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_no_content();
-    app.post("/Branding/Splashscreen").header("authorization", format!("MediaBrowser Token=\"{}\"", token(&app, &User::factory().create().await?).await)).body(png).await.assert_forbidden();
+    app.post("/Branding/Splashscreen").header("authorization", format!("MediaBrowser Token=\"{}\"", signed_in(&User::factory().create().await?).await)).body(png).await.assert_forbidden();
     Ok(())
 }
 
@@ -203,7 +197,7 @@ async fn the_startup_wizard_creates_the_first_admin_then_closes(app: Application
     app.get("/Startup/Configuration").await.assert_ok().assert_json_path("UICulture", "fr-FR").assert_json_path("ServerName", "");
     app.post("/Startup/User").json(json!({ "Name": "root", "Password": "password" })).await.assert_no_content();
     app.post("/Startup/Complete").await.assert_no_content();
-    let admin = token(&app, &User::first_where(User::name.eq("root")).await?.unwrap()).await;
+    let admin = signed_in(&User::first_where(User::name.eq("root")).await?.unwrap()).await;
     for path in ["/Startup/User", "/Startup/FirstUser"] {
         app.get(path).header("authorization", format!("MediaBrowser Token=\"{}\"", admin)).await.assert_ok().assert_json_path("Name", "root").assert_json_missing_path("Password");
     }
@@ -214,14 +208,14 @@ async fn the_startup_wizard_creates_the_first_admin_then_closes(app: Application
     assert!(root.is_admin);
     let policy = root.policy.clone().unwrap_or_default();
     assert!(policy.enable_content_deletion && policy.enable_remote_control_of_other_users);
-    token(&app, &root).await;
+    signed_in(&root).await;
     Ok(())
 }
 
 #[laravel::test]
 async fn an_api_key_is_listed_authenticates_and_is_revoked(app: Application) -> laravel::Result<()> {
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
-    let t = token(&app, &admin).await;
+    let t = signed_in(&admin).await;
     app.post("/Auth/Keys?app=Sonarr").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_no_content();
     let keys = app.get("/Auth/Keys").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
     let key = keys["Items"][0]["AccessToken"].as_str().unwrap().to_owned();
@@ -236,7 +230,7 @@ async fn an_api_key_is_listed_authenticates_and_is_revoked(app: Application) -> 
 #[laravel::test]
 async fn sign_ins_and_new_users_reach_the_activity_log(app: Application) -> laravel::Result<()> {
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
-    let t = token(&app, &admin).await;
+    let t = sign_in(&app, &admin).await;
     app.post("/Users/New").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(json!({ "Name": "eve", "Password": "x" })).await.assert_ok();
     let log = app.get("/System/ActivityLog/Entries?startIndex=0&limit=1&hasUserId=true").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
     assert_eq!((log["TotalRecordCount"].as_i64(), log["Items"][0]["Type"].as_str()), (Some(3), Some("UserCreated")));
@@ -246,7 +240,7 @@ async fn sign_ins_and_new_users_reach_the_activity_log(app: Application) -> lara
 #[laravel::test]
 async fn the_activity_log_filters_from_min_date(app: Application) -> laravel::Result<()> {
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
-    let t = token(&app, &admin).await;
+    let t = sign_in(&app, &admin).await;
     app.post("/Users/New").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(json!({ "Name": "eve", "Password": "x" })).await.assert_ok();
     let since = |date: &str| format!("/System/ActivityLog/Entries?startIndex=0&limit=1&minDate={date}");
     app.get(since("2000-01-01T00:00:00Z")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("TotalRecordCount", 3);
@@ -258,9 +252,9 @@ async fn the_activity_log_filters_from_min_date(app: Application) -> laravel::Re
 async fn the_activity_log_speaks_the_server_culture(app: Application) -> laravel::Result<()> {
     let _local = laravel::storage::fake("local")?;
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
-    let t = token(&app, &admin).await;
+    let t = sign_in(&app, &admin).await;
     app.post("/System/Configuration").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(json!({ "UICulture": "fr-FR" })).await.assert_no_content();
-    let t = token(&app, &admin).await;
+    let t = sign_in(&app, &admin).await;
     let log = app.get("/System/ActivityLog/Entries?startIndex=0&limit=2").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
     let started = log["Items"].as_array().unwrap().iter().find(|e| e["Type"] == "SessionStarted").expect("sign-in logged");
     assert_eq!(started["Name"], "root s'est connecté depuis Box");
@@ -273,7 +267,7 @@ async fn the_activity_log_speaks_the_server_culture(app: Application) -> laravel
 async fn refused_sign_ins_and_deleted_users_reach_the_activity_log(app: Application) -> laravel::Result<()> {
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
     app.post("/Users/AuthenticateByName").json(json!({ "Username": "root", "Pw": "wrong" })).await.assert_unauthorized();
-    let t = token(&app, &admin).await;
+    let t = signed_in(&admin).await;
     let bob = app.post("/Users/New").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(json!({ "Name": "bob", "Password": "x" })).await.assert_ok().json();
     app.delete(format!("/Users/{}", bob["Id"].as_str().unwrap())).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_no_content();
     app.delete("/Devices?id=unknown").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_no_content();
@@ -293,7 +287,7 @@ async fn a_plain_user_views_any_user(app: Application) -> laravel::Result<()> {
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
     let user = User::factory().create().await?;
     let other = User::factory().create().await?;
-    let (admin_token, token) = (token(&app, &admin).await, token(&app, &user).await);
+    let (admin_token, token) = (signed_in(&admin).await, signed_in(&user).await);
     app.get(format!("/Users/{}", other.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok();
     app.get(format!("/Users/{}", user.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok();
     app.get(format!("/Users/{}", other.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", admin_token)).await.assert_ok();
@@ -303,8 +297,8 @@ async fn a_plain_user_views_any_user(app: Application) -> laravel::Result<()> {
 #[laravel::test]
 async fn startup_pages_after_the_wizard_open_to_administrators_only(app: Application) -> laravel::Result<()> {
     create!(User { name: "root", password: "password", is_admin: true }).await?;
-    let admin = token(&app, &User::first_where(User::name.eq("root")).await?.unwrap()).await;
-    let viewer = token(&app, &User::factory().create().await?).await;
+    let admin = signed_in(&User::first_where(User::name.eq("root")).await?.unwrap()).await;
+    let viewer = signed_in(&User::factory().create().await?).await;
     app.get("/Startup/Configuration").header("authorization", format!("MediaBrowser Token=\"{}\"", admin)).await.assert_ok();
     app.get("/Startup/User").header("authorization", format!("MediaBrowser Token=\"{}\"", admin)).await.assert_ok();
     app.get("/Startup/Configuration").header("authorization", format!("MediaBrowser Token=\"{}\"", viewer)).await.assert_forbidden();
@@ -328,7 +322,7 @@ async fn the_first_account_needs_a_password(app: Application) -> laravel::Result
 #[laravel::test]
 async fn the_last_administrator_is_kept_and_an_administrator_is_never_disabled(app: Application) -> laravel::Result<()> {
     let root = create!(User { name: "root", password: "password", is_admin: true }).await?;
-    let token = token(&app, &root).await;
+    let token = signed_in(&root).await;
     let auth = format!("MediaBrowser Token=\"{}\"", token);
     let own = root.id.simple().to_string();
     app.post(format!("/Users/{own}/Policy")).header("authorization", &auth).json(json!({ "IsAdministrator": false })).await.assert_forbidden();
@@ -350,7 +344,7 @@ async fn the_setup_wizard_browses_folders_and_validates_paths_as_jellyfin(app: A
     app.get("/Environment/DefaultDirectoryBrowser").await.assert_ok().assert_json_path("Path", json!(null));
     create!(User { name: "root", password: "password", is_admin: true }).await?;
     app.get(format!("/Environment/DirectoryContents?path={base}")).await.assert_unauthorized();
-    let viewer = token(&app, &User::factory().create().await?).await;
+    let viewer = signed_in(&User::factory().create().await?).await;
     app.get(format!("/Environment/DirectoryContents?path={base}")).header("authorization", format!("MediaBrowser Token=\"{}\"", viewer)).await.assert_forbidden();
     Ok(())
 }
@@ -358,7 +352,7 @@ async fn the_setup_wizard_browses_folders_and_validates_paths_as_jellyfin(app: A
 #[laravel::test]
 async fn the_drives_list_mounted_disks_and_no_pseudo_file_systems(app: Application) -> laravel::Result<()> {
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
-    let t = token(&app, &admin).await;
+    let t = signed_in(&admin).await;
     let drives = app.get("/Environment/Drives").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
     let drives = drives.as_array().unwrap();
     assert!(drives.iter().all(|d| d["Type"] == "Directory" && d["Path"] == d["Name"]));
@@ -370,7 +364,7 @@ async fn the_drives_list_mounted_disks_and_no_pseudo_file_systems(app: Applicati
 async fn any_signed_in_user_lists_and_reads_every_user_as_jellyfin(app: Application) -> laravel::Result<()> {
     let viewer = create!(User { name: "viewer", password: "password" }).await?;
     let other = create!(User { name: "amy", password: "password", is_disabled: true }).await?;
-    let t = token(&app, &viewer).await;
+    let t = signed_in(&viewer).await;
     let auth = format!("MediaBrowser Token=\"{}\"", t);
     app.get("/Users").header("authorization", auth.clone()).await.assert_ok().assert_json_path("0.Name", "amy").assert_json_path("1.Name", "viewer");
     app.get("/Users?isDisabled=true").header("authorization", auth.clone()).await.assert_ok().assert_json_path("0.Name", "amy");
@@ -381,7 +375,7 @@ async fn any_signed_in_user_lists_and_reads_every_user_as_jellyfin(app: Applicat
 #[laravel::test]
 async fn a_user_created_without_a_password_signs_in_with_an_empty_one(app: Application) -> laravel::Result<()> {
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
-    let t = token(&app, &admin).await;
+    let t = signed_in(&admin).await;
     app.post("/Users/New").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(json!({ "Name": "kid", "Password": "" })).await.assert_ok();
     let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d3", Version="1""#;
     app.post("/Users/AuthenticateByName").header("authorization", auth).json(json!({ "Username": "kid", "Pw": "" })).await.assert_ok();
@@ -393,7 +387,7 @@ async fn a_user_created_without_a_password_signs_in_with_an_empty_one(app: Appli
 async fn an_admin_resets_a_password_and_the_legacy_route_changes_it(app: Application) -> laravel::Result<()> {
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
     let amy = create!(User { name: "amy", password: "password" }).await?;
-    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &admin).await);
+    let auth = format!("MediaBrowser Token=\"{}\"", signed_in(&admin).await);
     let login = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d4", Version="1""#;
     app.post(format!("/Users/Password?userId={}", admin.id.simple())).header("authorization", auth.clone()).json(json!({ "ResetPassword": true })).await.assert_status(400);
     app.post(format!("/Users/Password?userId={}", amy.id.simple())).header("authorization", auth).json(json!({ "ResetPassword": true })).await.assert_no_content();
@@ -417,7 +411,7 @@ async fn the_wizard_configuration_clears_the_fields_it_leaves_out(app: Applicati
 async fn the_wizard_remote_access_step_saves_the_network_setting(app: Application) -> laravel::Result<()> {
     let _local = laravel::storage::fake("local")?;
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
-    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &admin).await);
+    let auth = format!("MediaBrowser Token=\"{}\"", signed_in(&admin).await);
     app.post("/Startup/RemoteAccess").header("authorization", auth.clone()).json(json!({ "EnableRemoteAccess": false })).await.assert_no_content();
     app.get("/System/Configuration/network").header("authorization", auth).await.assert_ok().assert_json_path("EnableRemoteAccess", false);
     Ok(())
@@ -437,7 +431,7 @@ async fn the_login_screen_lists_every_user_until_the_wizard_completes(app: Appli
 async fn a_dashboard_section_returns_the_keys_it_does_not_read(app: Application) -> laravel::Result<()> {
     let _local = laravel::storage::fake("local")?;
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
-    let t = token(&app, &admin).await;
+    let t = signed_in(&admin).await;
     let sent = json!({ "Theme": "elegantfin", "FutureKey": { "Nested": [1, "two", null] }, "Flag": false });
     app.post("/System/Configuration/futuresection").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(sent.clone()).await.assert_no_content();
     let back = app.get("/System/Configuration/futuresection").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
@@ -450,7 +444,7 @@ async fn user_names_ignore_case_and_are_validated(app: Application) -> laravel::
     let admin = create!(User { name: "Root", password: "password", is_admin: true }).await?;
     let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d2", Version="1""#;
     app.post("/Users/AuthenticateByName").header("authorization", auth).json(json!({ "Username": "rOOT", "Pw": "password" })).await.assert_ok();
-    let t = token(&app, &admin).await;
+    let t = signed_in(&admin).await;
     let bearer = format!("MediaBrowser Token=\"{t}\"");
     app.post("/Users/New").header("authorization", bearer.as_str()).json(json!({ "Name": "root" })).await.assert_bad_request();
     app.post("/Users/New").header("authorization", bearer.as_str()).json(json!({ "Name": "a/b" })).await.assert_bad_request();
@@ -463,7 +457,7 @@ async fn user_names_ignore_case_and_are_validated(app: Application) -> laravel::
 #[laravel::test]
 async fn a_password_change_signs_out_the_other_devices(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
-    let other = token(&app, &user).await;
+    let other = signed_in(&user).await;
     let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d2", Version="1""#;
     let login = app.post("/Users/AuthenticateByName").header("authorization", auth).json(json!({ "Username": user.name, "Pw": "password" })).await;
     let here = format!("MediaBrowser Token=\"{}\"", login.json()["AccessToken"].as_str().unwrap());
@@ -478,12 +472,12 @@ async fn admin_routes_and_other_users_data_are_refused_to_a_plain_user(app: Appl
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
     let user = User::factory().create().await?;
     let movie = create!(Item { kind: "Movie", name: "Heat", sort_name: "Heat" }).await?;
-    let bearer = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
+    let bearer = format!("MediaBrowser Token=\"{}\"", signed_in(&user).await);
     app.get("/Library/PhysicalPaths").header("authorization", bearer.as_str()).await.assert_forbidden();
     let theirs = format!("/Users/{}/PlayedItems/{}", admin.id.simple(), movie.id.simple());
     app.post(&theirs).header("authorization", bearer.as_str()).await.assert_forbidden();
     app.post(format!("/Users/{}/PlayedItems/{}", user.id.simple(), movie.id.simple())).header("authorization", bearer.as_str()).await.assert_ok();
-    let root = format!("MediaBrowser Token=\"{}\"", token(&app, &admin).await);
+    let root = format!("MediaBrowser Token=\"{}\"", signed_in(&admin).await);
     app.post(&theirs).header("authorization", root.as_str()).await.assert_ok().assert_json_path("Played", true);
     Ok(())
 }
@@ -491,7 +485,7 @@ async fn admin_routes_and_other_users_data_are_refused_to_a_plain_user(app: Appl
 #[laravel::test]
 async fn a_library_without_collection_type_is_mixed_content(app: Application) -> laravel::Result<()> {
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
-    let t = token(&app, &admin).await;
+    let t = signed_in(&admin).await;
     app.post("/Library/VirtualFolders?name=%20Mixte").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_bad_request();
     app.post("/Library/VirtualFolders?name=Mixte").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_no_content();
     app.get("/Library/VirtualFolders").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok()

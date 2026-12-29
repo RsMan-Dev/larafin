@@ -1,16 +1,11 @@
+use crate::session::signed_in;
 use std::collections::BTreeMap;
 
-use app::models::{Item, User, LazyJson};
+use larafin_db::{Item, User, LazyJson};
 use laravel::http::client;
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use serde_json::json;
-
-async fn token(app: &Application, user: &User) -> String {
-    let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d1", Version="1""#;
-    let login = app.post("/Users/AuthenticateByName").header("authorization", auth).json(json!({ "Username": user.name, "Pw": "password" })).await;
-    login.json()["AccessToken"].as_str().unwrap().to_owned()
-}
 
 fn tmdb_app() -> Application {
     app::testing::configure().with_envs([("TMDB_API_KEY", "k"), ("TMDB_URL", "https://tmdb.test/3")]).create()
@@ -19,7 +14,7 @@ fn tmdb_app() -> Application {
 #[laravel::test]
 async fn the_editor_locks_an_item_and_its_children(app: Application) -> laravel::Result<()> {
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
-    let t = token(&app, &admin).await;
+    let t = signed_in(&admin).await;
     let auth = format!("MediaBrowser Token=\"{t}\"");
     let series = create!(Item { kind: "Series", name: "S", sort_name: "s" }).await?;
     let season = create!(Item { kind: "Season", name: "Saison 1", sort_name: "saison 1", parent_id: Some(series.id), series_id: Some(series.id), index_number: Some(1) }).await?;
@@ -48,7 +43,7 @@ async fn a_locked_item_is_not_refreshed(app: Application) -> laravel::Result<()>
         .with("tmdb.test/3/movie/348*", json!({ "id": 348, "title": "Alien (Director's Cut)", "release_date": "1979-05-25", "overview": "In space." }))
         .prevent_stray_requests();
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
-    let t = token(&app, &admin).await;
+    let t = signed_in(&admin).await;
     let auth = format!("MediaBrowser Token=\"{t}\"");
     let tmdb = || Some(LazyJson::from(BTreeMap::from([("Tmdb".to_owned(), "348".to_owned())])));
     let locked = create!(Item { kind: "Movie", name: "Locked", sort_name: "locked", provider_ids: tmdb(), lock_data: true }).await?;
@@ -66,7 +61,7 @@ async fn a_locked_item_is_not_refreshed(app: Application) -> laravel::Result<()>
 #[laravel::test]
 async fn the_editor_keeps_the_first_spelling_of_a_genre(app: Application) -> laravel::Result<()> {
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
-    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &admin).await);
+    let auth = format!("MediaBrowser Token=\"{}\"", signed_in(&admin).await);
     let movie = create!(Item { kind: "Movie", name: "Alien", sort_name: "alien" }).await?;
     let id = movie.id.simple().to_string();
 
@@ -79,7 +74,7 @@ async fn the_editor_keeps_the_first_spelling_of_a_genre(app: Application) -> lar
 #[laravel::test]
 async fn the_editor_replaces_the_people(app: Application) -> laravel::Result<()> {
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
-    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &admin).await);
+    let auth = format!("MediaBrowser Token=\"{}\"", signed_in(&admin).await);
     let movie = create!(Item { kind: "Movie", name: "Alien", sort_name: "alien" }).await?;
     let id = movie.id.simple().to_string();
     let people = |list: serde_json::Value| app.post(format!("/Items/{id}")).header("authorization", &auth).json(json!({ "Name": "Alien", "People": list }));

@@ -1,5 +1,5 @@
-use app::models::{Item, Library, Person};
-use app::scan::scan;
+use larafin_db::{Item, Library, Person};
+use larafin_scan::scan;
 use laravel::model::create;
 use laravel::testing::prelude::*;
 
@@ -134,11 +134,11 @@ async fn a_library_is_not_scanned_twice_at_once(_app: Application) -> laravel::R
     let films = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["movies".into()]) }).await?;
     let running = laravel::cache::lock(&format!("scan-library:{}", films.id), 1.hours())?;
     assert!(running.acquire().await?);
-    app::jobs::ScanLibrary { library_id: films.id }.dispatch().await?;
+    larafin_jobs::ScanLibrary { library_id: films.id }.dispatch().await?;
     assert_eq!(Item::query().count().await?, 0, "a scan already running keeps the second one waiting");
 
     running.release().await?;
-    app::jobs::ScanLibrary { library_id: films.id }.dispatch().await?;
+    larafin_jobs::ScanLibrary { library_id: films.id }.dispatch().await?;
     assert_eq!(Item::query().count().await?, 1);
     Ok(())
 }
@@ -149,7 +149,7 @@ fn queued_app() -> Application {
 
 #[laravel::test(app = queued_app)]
 async fn a_library_waits_for_one_scan_only_unless_its_scan_runs(_app: Application) -> laravel::Result<()> {
-    use app::jobs::scan_library::dispatch_once;
+    use larafin_jobs::dispatch_once;
     use laravel::db::{self, col};
     let films = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["movies".into()]) }).await?;
     let shows = create!(Library { name: "Shows", kind: "tvshows", paths: laravel::db::Json(vec!["tv".into()]) }).await?;
@@ -171,7 +171,7 @@ fn moves_app() -> Application {
 
 #[laravel::test(app = moves_app)]
 async fn a_moved_or_renamed_file_keeps_its_user_data(_app: Application) -> laravel::Result<()> {
-    use app::models::{User, UserItem};
+    use larafin_db::{User, UserItem};
     let user = create!(User { name: "root", password: "password", is_admin: true }).await?;
     let films = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["movies".into()]) }).await?;
     let shows = create!(Library { name: "Shows", kind: "tvshows", paths: laravel::db::Json(vec!["tv".into()]) }).await?;

@@ -9,25 +9,26 @@ use crate::registry::Sockets;
 impl Sockets {
     /// Sends to one session; false when it has no socket open.
     pub fn send(&self, session: i64, kind: &str, data: impl Serialize) -> bool {
-        self.lock().get(&session).is_some_and(|open| open.out.send(message(kind, data)).is_ok())
+        let Some(text) = message(kind, data) else { return false };
+        self.lock().get(&session).is_some_and(|open| open.out.send(text).is_ok())
     }
 
     /// Sends to every open session of a user.
     pub fn send_to_user(&self, user: Uuid, kind: &str, data: impl Serialize) {
-        let text = message(kind, data);
+        let Some(text) = message(kind, data) else { return };
         self.lock().values().filter(|open| open.user == user).for_each(|open| drop(open.out.send(text.clone())));
     }
 
     /// Sends to every open session, whoever its user (server-wide notices such as a restart or a library change).
     pub fn send_all(&self, kind: &str, data: impl Serialize) {
-        let text = message(kind, data);
+        let Some(text) = message(kind, data) else { return };
         self.lock().values().for_each(|open| drop(open.out.send(text.clone())));
     }
 
     /// Sends a message Jellyfin does not have to larafin's own web clients, those of `user` or all: the Jellyfin apps' SDK fails
     /// on a type it does not know, which ends the app.
     pub fn send_web(&self, user: Option<Uuid>, kind: &str, data: impl Serialize) {
-        let text = message(kind, data);
+        let Some(text) = message(kind, data) else { return };
         let open = self.lock();
         open.values().filter(|open| open.web && user.is_none_or(|user| open.user == user)).for_each(|open| drop(open.out.send(text.clone())));
     }
@@ -144,6 +145,23 @@ mod tests {
 
         assert_eq!(drain(&mut mine).len(), 1);
         assert!(drain(&mut theirs).is_empty());
+    }
+
+    #[test]
+    fn data_that_does_not_serialize_is_sent_to_nobody() {
+        struct Broken;
+        impl serde::Serialize for Broken {
+            fn serialize<S: serde::Serializer>(&self, _serializer: S) -> Result<S::Ok, S::Error> {
+                Err(<S::Error as serde::ser::Error>::custom("broken"))
+            }
+        }
+        let sockets = Sockets::default();
+        let (_, mut outbox) = sockets.open(1, user(10), false);
+
+        assert!(!sockets.send(1, "Play", Broken));
+        sockets.send_all("Play", Broken);
+
+        assert!(drain(&mut outbox).is_empty());
     }
 
     #[test]

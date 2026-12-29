@@ -1,6 +1,6 @@
 //! The DLNA server as a television sees it: found by its description, browsed in SOAP, played from plain URLs.
 
-use app::models::{Item, Library, User};
+use larafin_db::{Item, Library, User};
 use laravel::model::create;
 use laravel::str::Uuid;
 use laravel::testing::prelude::*;
@@ -25,7 +25,7 @@ async fn library() -> laravel::Result<Uuid> {
     create!(User { name: "Salon", password: "password" }).await?;
     let films = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["films".into()]) }).await?;
     for (name, path) in [("Alpha & Co", "films/alpha.mkv"), ("Bravo", "films/bravo.mp4"), ("Charlie", "films/Charlie (2001)/VIDEO_TS/VIDEO_TS.IFO")] {
-        create!(Item { library_id: films.id, kind: "Movie", name: name, sort_name: app::models::SortRules::default().key(name), path: path, runtime_seconds: 3723, size: 10 }).await?;
+        create!(Item { library_id: films.id, kind: "Movie", name: name, sort_name: larafin_db::SortRules::default().key(name), path: path, runtime_seconds: 3723, size: 10 }).await?;
     }
     Ok(films.id)
 }

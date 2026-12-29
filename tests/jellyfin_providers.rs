@@ -1,16 +1,11 @@
+use crate::session::signed_in;
 use std::collections::BTreeMap;
 
-use app::models::{Item, User, LazyJson};
+use larafin_db::{Item, User, LazyJson};
 use laravel::http::client;
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use serde_json::json;
-
-async fn token(app: &Application, user: &User) -> String {
-    let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d1", Version="1""#;
-    let login = app.post("/Users/AuthenticateByName").header("authorization", auth).json(json!({ "Username": user.name, "Pw": "password" })).await;
-    login.json()["AccessToken"].as_str().unwrap().to_owned()
-}
 
 fn png() -> Vec<u8> {
     let mut out = std::io::Cursor::new(Vec::new());
@@ -21,7 +16,7 @@ fn png() -> Vec<u8> {
 #[laravel::test]
 async fn a_new_music_library_offers_the_music_providers_turned_on(app: Application) -> laravel::Result<()> {
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
-    let t = token(&app, &admin).await;
+    let t = signed_in(&admin).await;
     let options = app.get("/Libraries/AvailableOptions?LibraryContentType=music&IsNewLibrary=true").header("authorization", format!("MediaBrowser Token=\"{t}\"")).await.assert_ok().json();
     let types: Vec<_> = options["TypeOptions"].as_array().unwrap().iter().map(|t| t["Type"].clone()).collect();
     assert_eq!(types, vec![json!("MusicArtist"), json!("MusicAlbum"), json!("Audio"), json!("MusicVideo")]);
@@ -37,7 +32,7 @@ async fn a_new_music_library_offers_the_music_providers_turned_on(app: Applicati
 #[laravel::test]
 async fn a_track_carries_its_own_and_its_album_gain(app: Application) -> laravel::Result<()> {
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
-    let t = token(&app, &admin).await;
+    let t = signed_in(&admin).await;
     let album = create!(Item { kind: "MusicAlbum", name: "Album", sort_name: "album", normalization_gain: Some(-7.5) }).await?;
     let track = create!(Item { kind: "Audio", name: "Track", sort_name: "track", parent_id: Some(album.id), normalization_gain: Some(-3.25) }).await?;
     let shown = app.get(format!("/Items/{}", track.id.simple())).header("authorization", format!("MediaBrowser Token=\"{t}\"")).await.assert_ok().json();
@@ -58,7 +53,7 @@ async fn a_full_refresh_fills_an_artist_from_musicbrainz_and_theaudiodb(app: App
         .with("r2.theaudiodb.com/*", client::response().body(png()))
         .prevent_stray_requests();
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
-    let t = token(&app, &admin).await;
+    let t = signed_in(&admin).await;
     let artist = create!(Item { kind: "MusicArtist", name: "Band", sort_name: "band", library_id: Some(music().await?) }).await?;
     let id = artist.id.simple().to_string();
 
@@ -83,7 +78,7 @@ async fn an_album_is_found_by_its_release_group_and_keeps_what_it_has(app: Appli
         .with("www.theaudiodb.com/api/v1/json/195003/album-mb.php*", json!({ "album": [{ "idAlbum": "222", "idArtist": "111", "strDescriptionEN": "From the web.", "intYearReleased": "2001", "strMusicBrainzArtistID": "mb-1" }] }))
         .prevent_stray_requests();
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
-    let t = token(&app, &admin).await;
+    let t = signed_in(&admin).await;
     let ids = BTreeMap::from([("MusicBrainzReleaseGroup".to_owned(), "rg-1".to_owned())]);
     let album = create!(Item { kind: "MusicAlbum", name: "Album", sort_name: "album", library_id: Some(music().await?), overview: Some("Mine.".to_owned()), provider_ids: Some(LazyJson::from(ids)) }).await?;
     let id = album.id.simple().to_string();
@@ -106,5 +101,5 @@ async fn an_album_is_found_by_its_release_group_and_keeps_what_it_has(app: Appli
 async fn music() -> laravel::Result<laravel::str::Uuid> {
     let fetchers = json!(["TheAudioDB", "MusicBrainz"]);
     let options = json!({ "TypeOptions": [{ "Type": "MusicArtist", "MetadataFetchers": fetchers }, { "Type": "MusicAlbum", "MetadataFetchers": fetchers }] });
-    Ok(create!(app::models::Library { name: "Music", kind: "music", paths: laravel::db::Json(Vec::<String>::new()), options: Some(options) }).await?.id)
+    Ok(create!(larafin_db::Library { name: "Music", kind: "music", paths: laravel::db::Json(Vec::<String>::new()), options: Some(options) }).await?.id)
 }

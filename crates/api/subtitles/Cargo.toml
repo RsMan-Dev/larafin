@@ -1,0 +1,22 @@
+[package]
+name = "larafin-api-subtitles"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+larafin-media-answers = { path = "../../core/media-answers" }
+base64 = "0.22"
+larafin-accounts = { path = "../../services/accounts" }
+larafin-db = { path = "../../db" }
+larafin-extensions = { path = "../../services/extensions" }
+larafin-ids = { path = "../../core/ids" }
+larafin-item-query = { path = "../../services/item-query" }
+larafin-json = { path = "../../core/json" }
+larafin-openapi = { path = "../../core/openapi" }
+larafin-subtitle-files = { path = "../../services/subtitle-files" }
+laravel-rust = { version = "0.7.0", features = ["database-sqlite", "database-postgres", "search"] }
+schemars = { version = "1.2", default-features = false, features = ["std", "derive", "preserve_order", "raw_value", "uuid1"] }
+serde = { version = "1", features = ["derive"] }
+tracing = "0.1"

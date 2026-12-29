@@ -1,0 +1,14 @@
+[package]
+name = "larafin-deletion"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+larafin-db = { path = "../../db" }
+larafin-disc = { path = "../../formats/disc" }
+larafin-ids = { path = "../../core/ids" }
+larafin-live-tv = { path = "../../services/live-tv" }
+laravel-rust = { version = "0.7.0", features = ["database-sqlite", "database-postgres", "search"] }
+tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "sync", "time"] }

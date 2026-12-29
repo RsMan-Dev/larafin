@@ -1,0 +1,20 @@
+[package]
+name = "larafin-api-attachments"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+larafin-accounts = { path = "../../services/accounts" }
+larafin-db = { path = "../../db" }
+larafin-hls = { path = "../../streaming/hls" }
+larafin-ids = { path = "../../core/ids" }
+larafin-item-query = { path = "../../services/item-query" }
+larafin-json = { path = "../../core/json" }
+larafin-maintenance = { path = "../../services/maintenance" }
+larafin-media-answers = { path = "../../core/media-answers" }
+larafin-openapi = { path = "../../core/openapi" }
+larafin-settings = { path = "../../core/settings" }
+laravel-rust = { version = "0.7.0", features = ["database-sqlite", "database-postgres", "search"] }
+tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "sync", "time"] }

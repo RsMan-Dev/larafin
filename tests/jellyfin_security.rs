@@ -1,6 +1,6 @@
 //! Jellyfin's per-user guards: disabled accounts, lockout, remote access, schedules, sessions, devices, playback.
 
-use app::models::{AccessSchedule, Item, Library, User, UserPolicy};
+use larafin_db::{AccessSchedule, Item, Library, User, UserPolicy};
 use laravel::model::{create, update};
 use laravel::testing::prelude::*;
 use serde_json::json;
@@ -65,7 +65,7 @@ async fn remote_access_and_schedules_are_enforced(app: Application) -> laravel::
     // The settings live on the local disk, which parallel tests share unless faked.
     let _local = laravel::storage::fake("local")?;
     // The test disk is shared: no local network left over from another test.
-    app::jellyfin::api::dashboard::save("network", &json!({})).await?;
+    laravel::resolve::<larafin_preferences::Preferences>().await?.save("network", &json!({})).await?;
     let mut user = User::factory().create().await?;
     with_policy(&mut user, UserPolicy { enable_remote_access: false, ..Default::default() }).await?;
     let remote = |pw: &str| app.post("/Users/AuthenticateByName").with_ip([203, 0, 113, 7]).header("authorization", auth("d1")).json(json!({ "Username": user.name, "Pw": pw }));
@@ -110,7 +110,7 @@ async fn a_user_without_playback_gets_no_sources(app: Application) -> laravel::R
     let mut user = User::factory().create().await?;
     let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec![]) }).await?;
     let mut movie = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "heat", runtime_seconds: 6000 }).await?;
-    movie.save_media(app::models::Stored::default()).await?;
+    movie.save_media(larafin_db::Stored::default()).await?;
     let token = sign_in(&app, &user.name, "password", "d1").await.json()["AccessToken"].as_str().unwrap().to_owned();
     let url = format!("/Items/{}/PlaybackInfo?UserId={}", movie.id.simple(), user.id.simple());
     let bearer = format!("MediaBrowser Token=\"{token}\"");
@@ -148,7 +148,7 @@ async fn a_user_without_transcoding_gets_direct_play_only(app: Application) -> l
     let mut user = User::factory().create().await?;
     let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec![]) }).await?;
     let mut movie = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "heat", runtime_seconds: 6000 }).await?;
-    movie.save_media(app::models::Stored::default()).await?;
+    movie.save_media(larafin_db::Stored::default()).await?;
     let token = sign_in(&app, &user.name, "password", "d1").await.json()["AccessToken"].as_str().unwrap().to_owned();
     // A profile that plays nothing directly: the server must transcode.
     let body = json!({ "DeviceProfile": { "DirectPlayProfiles": [], "TranscodingProfiles": [{ "Type": "Video", "Container": "ts", "Protocol": "hls", "VideoCodec": "h264", "AudioCodec": "aac", "Context": "Streaming" }] } });
@@ -167,7 +167,7 @@ async fn a_user_without_transcoding_gets_direct_play_only(app: Application) -> l
 async fn the_login_screen_lists_visible_users_only(app: Application) -> laravel::Result<()> {
     // The settings live on the local disk, which parallel tests share unless faked.
     let _local = laravel::storage::fake("local")?;
-    app::jellyfin::api::dashboard::save("network", &json!({})).await?;
+    laravel::resolve::<larafin_preferences::Preferences>().await?.save("network", &json!({})).await?;
     let mut shown = User::factory().create().await?;
     with_policy(&mut shown, UserPolicy { is_hidden: false, ..Default::default() }).await?;
     User::factory().create().await?;

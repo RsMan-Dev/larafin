@@ -1,4 +1,5 @@
-use app::models::{Item, Library, Stored, User, UserConfiguration};
+use crate::session::signed_in;
+use larafin_db::{Item, Library, Stored, User, UserConfiguration};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use serde_json::json;
@@ -18,13 +19,6 @@ fn system_file() -> std::path::PathBuf {
     std::env::temp_dir().join("larafin-user-views-options-test/jellyfin/configuration/system.json")
 }
 
-async fn token(app: &Application, user: &User) -> String {
-    let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d1", Version="1""#;
-    let login = app.post("/Users/AuthenticateByName").header("authorization", auth)
-        .json(json!({ "Username": user.name, "Pw": "password" })).await;
-    login.json()["AccessToken"].as_str().unwrap().to_owned()
-}
-
 async fn film(library: &Library, name: &str) -> laravel::Result<Item> {
     let media = json!({ "container": "mkv", "streams": [] });
     let mut item = create!(Item { library_id: library.id, kind: "Movie", name: name, sort_name: name, runtime_seconds: 100 }).await?;
@@ -41,7 +35,7 @@ async fn the_folders_view_appears_with_the_setting_and_lists_the_libraries(app: 
     let user = User::factory().create().await?;
     create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
     create!(Library { name: "Shows", kind: "tvshows", paths: laravel::db::Json(vec!["/media/shows".into()]) }).await?;
-    let token = token(&app, &user).await;
+    let token = signed_in(&user).await;
     let header = format!("MediaBrowser Token=\"{}\"", token);
     let views = app.get("/UserViews").header("authorization", &header).await.assert_ok().json();
     assert!(view_of(&views, "folders").is_empty(), "{views}");
@@ -68,8 +62,8 @@ async fn grouped_libraries_of_one_kind_merge_into_one_view(app: Application) -> 
     film(&films, "Heat").await?;
     film(&extra, "Thief").await?;
     let config = UserConfiguration { grouped_folders: vec![films.id.simple().to_string(), extra.id.simple().to_string()], ..Default::default() };
-    laravel::model::update!(user { configuration: Some(app::models::LazyJson::from(config)) }).await?;
-    let token = token(&app, &user).await;
+    laravel::model::update!(user { configuration: Some(larafin_db::LazyJson::from(config)) }).await?;
+    let token = signed_in(&user).await;
     let header = format!("MediaBrowser Token=\"{}\"", token);
     let views = app.get("/UserViews").header("authorization", &header).await.assert_ok().json();
     let merged = view_of(&views, "movies");

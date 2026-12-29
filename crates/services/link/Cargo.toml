@@ -1,0 +1,14 @@
+[package]
+name = "larafin-link"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+# The link of each device: its reports, the caps its streams take and the rung each runs at, as the adaptive bitrate is told them.
+[dependencies]
+laravel-rust = { version = "0.7.0", features = ["database-sqlite", "database-postgres", "search"] }
+larafin-abr = { path = "../../streaming/abr" }
+larafin-settings = { path = "../../core/settings" }
+serde = { version = "1", features = ["derive"] }
+tracing = "0.1"

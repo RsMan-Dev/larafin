@@ -1,0 +1,17 @@
+[package]
+name = "larafin-api-socket"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+larafin-accounts = { path = "../../services/accounts" }
+larafin-db = { path = "../../db" }
+larafin-sessions = { path = "../../services/sessions" }
+larafin-sockets = { path = "../../services/sockets" }
+larafin-syncplay = { path = "../../services/syncplay" }
+laravel-rust = { version = "0.7.0", features = ["database-sqlite", "database-postgres", "search"] }
+serde_json = { version = "1", features = ["raw_value"] }
+tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "sync", "time"] }
+tracing = "0.1"

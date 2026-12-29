@@ -124,17 +124,13 @@ pub struct MediaStreamJson {
     pub score: Option<i64>,
 }
 
-/// Jellyfin stores these ratings as float32, so 7.272 is sent as 7.272 and not as its f64 widening.
+/// Jellyfin stores these ratings as float32, so 7.272 is sent as 7.272 and not as its f64 widening. Used by the models'
+/// wire format too, so a rating reads the same wherever it is written.
 pub fn opt_f32<S: serde::Serializer>(value: &Option<f64>, serializer: S) -> Result<S::Ok, S::Error> {
-
     match value {
-
         Some(v) => serializer.serialize_f32(*v as f32),
-
         None => serializer.serialize_none(),
-
     }
-
 }
 
 #[cfg(test)]

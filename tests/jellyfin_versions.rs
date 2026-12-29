@@ -1,13 +1,8 @@
-use app::models::{Item, Library, User, Stored};
+use crate::session::signed_in;
+use larafin_db::{Item, Library, User, Stored};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use serde_json::json;
-
-async fn token(app: &Application, user: &User) -> String {
-    let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d1", Version="1""#;
-    let login = app.post("/Users/AuthenticateByName").header("authorization", auth).json(json!({ "Username": user.name, "Pw": "password" })).await;
-    login.json()["AccessToken"].as_str().unwrap().to_owned()
-}
 
 fn media_app() -> Application {
     let root = std::env::temp_dir().join(format!("versions-media-{}", std::process::id()));
@@ -23,7 +18,7 @@ async fn merged_files_play_as_versions_of_one_movie(app: Application) -> laravel
     let _local = laravel::storage::fake("local")?;
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
     let viewer = User::factory().create().await?;
-    let (t, v) = (token(&app, &admin).await, token(&app, &viewer).await);
+    let (t, v) = (signed_in(&admin).await, signed_in(&viewer).await);
     let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["movies".into()]) }).await?;
     let video = |w: i64| serde_json::from_value::<Stored>(json!({ "container": "mkv", "streams": [{ "index": 0, "type": "Video", "codec": "h264", "width": w, "height": w / 2 }],
         "trickplay": { "width": 320, "height": 160, "count": 9, "tiles": 1, "bandwidth": 800 } })).unwrap();
@@ -67,7 +62,7 @@ async fn merged_files_play_as_versions_of_one_movie(app: Application) -> laravel
     let file = app.get(format!("/Items/{s}/Download?ApiKey={v}")).await.assert_ok()
         .assert_header("content-disposition", "attachment; filename=\"alien - 720p.mkv\"; filename*=UTF-8''alien%20-%20720p.mkv").text();
     assert_eq!(file, "small");
-    let logged = app::models::Activity::query().filter(app::models::Activity::kind.eq("UserDownloadingContent")).get().await?;
+    let logged = larafin_db::Activity::query().filter(larafin_db::Activity::kind.eq("UserDownloadingContent")).get().await?;
     assert_eq!(logged.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(), [format!("{} is downloading Alien 720p", viewer.name)]);
     app.get(format!("/Items/{}/Download?ApiKey={v}", library.id.simple())).await.assert_not_found();
     app.post(format!("/Users/{}/Policy", viewer.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", t))

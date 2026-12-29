@@ -1,10 +1,10 @@
+use crate::session::{bearer, signed_in};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
-use app::jellyfin::api::dashboard::save;
-use app::jobs::task_work::{self, execute};
-use app::models::LazyJson;
-use app::models::{Activity, Image, Item, ItemPerson, Library, Person, User, disk_file};
+use larafin_jobs::execute;
+use larafin_db::LazyJson;
+use larafin_db::{Activity, Image, Item, ItemPerson, Library, Person, User, disk_file};
 use laravel::db;
 use laravel::model::{create, joined, update};
 use laravel::testing::prelude::*;
@@ -57,11 +57,9 @@ fn aged(path: &Path, days: u64) {
     std::fs::File::options().write(true).open(path).unwrap().set_modified(SystemTime::now() - Duration::from_secs(days * DAY + 60)).unwrap();
 }
 
-async fn admin_auth(app: &Application) -> String {
-    create!(User { name: "root", password: "password", is_admin: true }).await.unwrap();
-    let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d1", Version="1""#;
-    let login = app.post("/Users/AuthenticateByName").header("authorization", auth).json(json!({ "Username": "root", "Pw": "password" })).await;
-    format!("MediaBrowser Token=\"{}\"", login.json()["AccessToken"].as_str().unwrap())
+async fn admin_auth() -> String {
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await.unwrap();
+    bearer(&signed_in(&admin).await)
 }
 
 async fn status(app: &Application, auth: &str, id: &str) -> serde_json::Value {
@@ -71,7 +69,7 @@ async fn status(app: &Application, auth: &str, id: &str) -> serde_json::Value {
 #[laravel::test]
 async fn clean_activity_log_keeps_the_retention_days_and_fails_on_a_negative_one(app: Application) -> laravel::Result<()> {
     let _local = laravel::storage::fake("local")?;
-    let auth = admin_auth(&app).await;
+    let auth = admin_auth().await;
     let old = create!(Activity { kind: "Test", name: "old" }).await?;
     let recent = create!(Activity { kind: "Test", name: "recent" }).await?;
     let mut aged_row = Activity::find(old.id).await?.unwrap();
@@ -84,7 +82,7 @@ async fn clean_activity_log_keeps_the_retention_days_and_fails_on_a_negative_one
     assert_eq!((task["State"].as_str(), task["LastExecutionResult"]["Status"].as_str()), (Some("Idle"), Some("Completed")));
     assert!(task.get("CurrentProgressPercentage").is_none() && task["LastExecutionResult"].get("ErrorMessage").is_none());
 
-    save("system", &json!({ "ActivityLogRetentionDays": -1 })).await?;
+    laravel::resolve::<larafin_preferences::Preferences>().await?.save("system", &json!({ "ActivityLogRetentionDays": -1 })).await?;
     execute("CleanActivityLog").await?;
     let result = &status(&app, &auth, "CleanActivityLog").await["LastExecutionResult"];
     assert_eq!(result["Status"], "Failed");
@@ -152,7 +150,7 @@ async fn delete_transcode_files_takes_day_old_segments_and_their_empty_folders(_
 #[laravel::test]
 async fn clean_log_files_leaves_the_logger_files_and_recent_ones(_app: Application) -> laravel::Result<()> {
     let _local = laravel::storage::fake("local")?;
-    let logs = app::jellyfin::api::maintenance::folder();
+    let logs = larafin_maintenance::folder();
     let pid = std::process::id();
     let (old, rotated, recent) = (logs.join(format!("old-{pid}.txt")), logs.join(format!("laravel.test-{pid}.log")), logs.join(format!("new-{pid}.txt")));
     aged(&old, 4);
@@ -179,7 +177,7 @@ fn plain_app() -> Application {
 #[laravel::test(app = plain_app)]
 async fn optimize_database_completes(app: Application) -> laravel::Result<()> {
     app.command("migrate").await.assert_successful();
-    let auth = admin_auth(&app).await;
+    let auth = admin_auth().await;
     let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["movies".into()]) }).await?;
     create!(Item { library_id: library.id, kind: "Movie", name: "A", sort_name: "a" }).await?;
     execute("OptimizeDatabaseTask").await?;
@@ -191,7 +189,7 @@ async fn optimize_database_completes(app: Application) -> laravel::Result<()> {
 #[laravel::test(app = plain_app)]
 async fn download_tasks_complete_without_extensions(app: Application) -> laravel::Result<()> {
     app.command("migrate").await.assert_successful();
-    let auth = admin_auth(&app).await;
+    let auth = admin_auth().await;
     execute("DownloadSubtitles").await?;
     execute("DownloadLyrics").await?;
     for id in ["DownloadSubtitles", "DownloadLyrics"] {
@@ -247,12 +245,12 @@ async fn audio_normalization_measures_albums_and_tracks_of_lufs_libraries(_app: 
 
 #[laravel::test]
 async fn a_running_task_shows_its_progress_and_stops_on_request(app: Application) -> laravel::Result<()> {
-    let auth = admin_auth(&app).await;
+    let auth = admin_auth().await;
     let queue = laravel::queue::fake();
     app.post("/ScheduledTasks/Running/CleanLogFiles").header("authorization", &auth).await.assert_no_content();
-    assert_eq!(queue.pushed::<app::jobs::RunTask>().iter().map(|p| p.job().id.clone()).collect::<Vec<_>>(), ["CleanLogFiles"]);
+    assert_eq!(queue.pushed::<larafin_jobs::RunTask>().iter().map(|p| p.job().id.clone()).collect::<Vec<_>>(), ["CleanLogFiles"]);
 
-    laravel::cache::put(&task_work::progress_key("CleanLogFiles"), 42.0, 1.hours()).await?;
+    laravel::cache::put(&larafin_task_progress::progress_key("CleanLogFiles"), 42.0, 1.hours()).await?;
     let task = status(&app, &auth, "CleanLogFiles").await;
     assert_eq!((task["State"].as_str(), task["CurrentProgressPercentage"].as_f64()), (Some("Running"), Some(42.0)));
     app.delete("/ScheduledTasks/Running/CleanLogFiles").header("authorization", &auth).await.assert_no_content();
@@ -262,28 +260,28 @@ async fn a_running_task_shows_its_progress_and_stops_on_request(app: Application
 
 #[laravel::test]
 async fn a_task_left_running_by_a_killed_worker_runs_again(app: Application) -> laravel::Result<()> {
-    let auth = admin_auth(&app).await;
-    laravel::cache::put(&task_work::progress_key("KeyframeExtraction"), 0.0, 1.days()).await?;
+    let auth = admin_auth().await;
+    laravel::cache::put(&larafin_task_progress::progress_key("KeyframeExtraction"), 0.0, 1.days()).await?;
     let queue = laravel::queue::fake();
     app.post("/ScheduledTasks/Running/KeyframeExtraction").header("authorization", &auth).await.assert_no_content();
-    assert_eq!(queue.pushed::<app::jobs::RunTask>().len(), 1);
+    assert_eq!(queue.pushed::<larafin_jobs::RunTask>().len(), 1);
     Ok(())
 }
 
 #[laravel::test]
 async fn trickplay_runs_only_for_libraries_that_enable_it(app: Application) -> laravel::Result<()> {
-    let auth = admin_auth(&app).await;
+    let auth = admin_auth().await;
     let on = create!(Library { name: "On", kind: "movies", paths: db::Json(vec!["".into()]), options: Some(json!({ "EnableTrickplayImageExtraction": true })) }).await?;
     let off = create!(Library { name: "Off", kind: "movies", paths: db::Json(vec!["".into()]) }).await?;
     let mut ids = Vec::new();
     for library in [&on, &off] {
         let mut item = create!(Item { library_id: library.id, kind: "Movie", name: "A", sort_name: "a", path: "a.mkv", runtime_seconds: 60 }).await?;
-        item.save_media(serde_json::from_value::<app::models::Stored>(json!({ "streams": [{ "index": 0, "type": "Video" }] })).unwrap()).await?;
+        item.save_media(serde_json::from_value::<larafin_db::Stored>(json!({ "streams": [{ "index": 0, "type": "Video" }] })).unwrap()).await?;
         ids.push(item.id);
     }
     let queue = laravel::queue::fake();
     app.post("/ScheduledTasks/Running/trickplay").header("authorization", &auth).await.assert_no_content();
-    assert_eq!(queue.pushed::<app::jobs::GenerateTrickplay>().iter().map(|p| p.job().item_id).collect::<Vec<_>>(), [ids[0]]);
+    assert_eq!(queue.pushed::<larafin_jobs::GenerateTrickplay>().iter().map(|p| p.job().item_id).collect::<Vec<_>>(), [ids[0]]);
     Ok(())
 }
 
@@ -299,15 +297,15 @@ fn extension_app() -> Application {
 
 #[laravel::test(app = extension_app)]
 async fn an_extension_task_is_listed_under_its_extension(app: Application) -> laravel::Result<()> {
-    let auth = admin_auth(&app).await;
-    app::extensions::unload_all().await;
-    app::extensions::load_all().await?;
+    let auth = admin_auth().await;
+    larafin_extensions::unload_all().await;
+    larafin_extensions::load_all().await?;
     let tasks = app.get("/ScheduledTasks").header("authorization", &auth).await.assert_ok().json();
     let task = tasks.as_array().unwrap().iter().find(|t| t["Key"] == "extension:stats:purge").unwrap().clone();
     assert_eq!((task["Name"].as_str(), task["Category"].as_str(), task["State"].as_str()), (Some("Delete the old plays"), Some("Stats"), Some("Idle")));
     assert_eq!(task["Triggers"][0]["Type"], "IntervalTrigger");
     let id = task["Id"].as_str().unwrap();
     assert_eq!(status(&app, &auth, id).await["Name"], "Delete the old plays");
-    app::extensions::unload_all().await;
+    larafin_extensions::unload_all().await;
     Ok(())
 }

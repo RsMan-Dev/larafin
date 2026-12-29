@@ -1,0 +1,19 @@
+[package]
+name = "larafin-api-trickplay"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+larafin-accounts = { path = "../../services/accounts" }
+larafin-db = { path = "../../db" }
+larafin-ids = { path = "../../core/ids" }
+larafin-item-query = { path = "../../services/item-query" }
+larafin-media-answers = { path = "../../core/media-answers" }
+larafin-openapi = { path = "../../core/openapi" }
+larafin-playback = { path = "../../services/playback" }
+larafin-preferences = { path = "../../services/preferences" }
+laravel-rust = { version = "0.7.0", features = ["database-sqlite", "database-postgres", "search"] }
+schemars = { version = "1.2", default-features = false, features = ["std", "derive", "preserve_order", "raw_value", "uuid1"] }
+serde = { version = "1", features = ["derive"] }

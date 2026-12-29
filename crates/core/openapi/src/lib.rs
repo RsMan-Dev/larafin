@@ -3,5 +3,5 @@
 mod document;
 mod extractors;
 
-pub use document::{Describe, Input, Output, api, spec};
+pub use document::{Describe, Input, Output, api, api_of, spec};
 pub use extractors::UseApi;

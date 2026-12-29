@@ -1,14 +1,8 @@
-use app::models::{Activity, Item, Library, User, UserItem, Stored};
+use crate::session::signed_in;
+use larafin_db::{Activity, Item, Library, User, UserItem, Stored};
 use laravel::model::{create, update};
 use laravel::testing::prelude::*;
 use serde_json::json;
-
-async fn token(app: &Application, user: &User) -> String {
-    let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d1", Version="1""#;
-    let login = app.post("/Users/AuthenticateByName").header("authorization", auth)
-        .json(json!({ "Username": user.name, "Pw": "password" })).await;
-    login.json()["AccessToken"].as_str().unwrap().to_owned()
-}
 
 #[laravel::test]
 async fn playback_info_picks_the_default_audio_stream(app: Application) -> laravel::Result<()> {
@@ -17,7 +11,7 @@ async fn playback_info_picks_the_default_audio_stream(app: Application) -> larav
     let media = json!({ "container": "mkv", "streams": [{ "index": 0, "type": "Video", "codec": "h264", "bit_rate": 4000000 }, { "index": 1, "type": "Audio", "codec": "aac", "is_default": true }, { "index": 2, "type": "Subtitle", "codec": "subrip" }, { "index": 3, "type": "Subtitle", "codec": "hdmv_pgs_subtitle" }, { "index": 4, "type": "Audio", "codec": "aac" }] });
     let mut movie = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat", runtime_seconds: 100 }).await?;
     movie.save_media(serde_json::from_value::<Stored>(media).unwrap()).await?;
-    let token = token(&app, &user).await;
+    let token = signed_in(&user).await;
     app.post(format!("/items/{}/playback_info", movie.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("MediaSources.0.Id", movie.id.simple().to_string())
         .assert_json_path("MediaSources.0.DefaultAudioStreamIndex", 1)
@@ -50,7 +44,7 @@ async fn progress_then_stop_saves_the_position_and_marks_the_film_played(app: Ap
     let user = User::factory().create().await?;
     let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
     let movie = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat", runtime_seconds: 1000 }).await?;
-    let token = token(&app, &user).await;
+    let token = signed_in(&user).await;
     let report = |seconds: i64| json!({ "ItemId": movie.id.simple().to_string(), "PositionTicks": seconds * 10_000_000 });
     // Jellyfin counts the play at the start, and keeps a position between 5 % and 90 % of the runtime.
     app.post("/sessions/playing").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).json(report(0)).await.assert_no_content();
@@ -79,7 +73,7 @@ async fn stream_is_not_found_without_a_file(app: Application) -> laravel::Result
     let user = User::factory().create().await?;
     let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
     let movie = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat" }).await?;
-    let token = token(&app, &user).await;
+    let token = signed_in(&user).await;
     app.get(format!("/videos/{}/stream", movie.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_status(404);
     app.get(format!("/Videos/{}/stream.mkv", movie.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_status(404);
     Ok(())
@@ -103,18 +97,18 @@ async fn media_files_need_a_token_and_the_library(app: Application) -> laravel::
     }
     app.get("/GetUtcTime").await.assert_ok();
     let mut user = User::factory().create().await?;
-    let policy = app::models::UserPolicy { enable_all_folders: false, enabled_folders: vec![other.id.simple().to_string()], ..Default::default() };
+    let policy = larafin_db::UserPolicy { enable_all_folders: false, enabled_folders: vec![other.id.simple().to_string()], ..Default::default() };
     update!(user { policy: Some(policy) }).await?;
-    let key = token(&app, &user).await;
+    let key = signed_in(&user).await;
     // Live TV refuses a user without its permission before looking the id up.
     for path in &paths[..14] {
         app.get(path).header("authorization", format!("MediaBrowser Token=\"{key}\"")).await.assert_not_found();
         app.get(format!("{path}{}ApiKey={key}", if path.contains('?') { '&' } else { '?' })).await.assert_not_found();
     }
     let mut viewer = User::factory().create().await?;
-    let policy = app::models::UserPolicy { enable_media_playback: false, ..Default::default() };
+    let policy = larafin_db::UserPolicy { enable_media_playback: false, ..Default::default() };
     update!(viewer { policy: Some(policy) }).await?;
-    let muted = token(&app, &viewer).await;
+    let muted = signed_in(&viewer).await;
     app.get(format!("/Videos/{id}/stream?ApiKey={muted}")).await.assert_forbidden();
     Ok(())
 }
@@ -124,7 +118,7 @@ async fn track_labels_follow_the_server_culture(app: Application) -> laravel::Re
     let _local = laravel::storage::fake("local")?;
     let mut admin = User::factory().create().await?;
     update!(admin { is_admin: true }).await?;
-    let token = token(&app, &admin).await;
+    let token = signed_in(&admin).await;
     let mut movie = create!(Item { kind: "Movie", name: "Heat", sort_name: "Heat" }).await?;
     movie.save_media(serde_json::from_value::<Stored>(json!({ "container": "mkv", "streams": [{ "type": "Audio", "index": 1, "codec": "eac3", "language": "fre", "is_default": true }] })).unwrap()).await?;
     app.post(format!("/items/{}/playback_info", movie.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await
@@ -151,7 +145,7 @@ async fn default_tracks_follow_the_user_preferences_like_jellyfin(app: Applicati
         { "index": 3, "type": "Subtitle", "codec": "subrip", "language": "fre" }, { "index": 4, "type": "Subtitle", "codec": "subrip", "language": "eng", "is_forced": true }] });
     let mut movie = create!(Item { library_id: library.id, kind: "Movie", name: "Swan", sort_name: "Swan", runtime_seconds: 100, original_language: Some(String::from("en")) }).await?;
     movie.save_media(serde_json::from_value::<Stored>(media).unwrap()).await?;
-    let token = token(&app, &user).await;
+    let token = signed_in(&user).await;
     let auth = format!("MediaBrowser Token=\"{token}\"");
     let set = |config: serde_json::Value| app.post("/Users/Configuration").header("authorization", auth.clone()).json(config);
     let info = || app.post(format!("/Items/{}/PlaybackInfo", movie.id.simple())).header("authorization", auth.clone());
@@ -184,9 +178,9 @@ async fn a_report_on_a_hidden_item_is_refused(app: Application) -> laravel::Resu
     let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
     let other = create!(Library { name: "Shows", kind: "tvshows", paths: laravel::db::Json(vec!["/media/shows".into()]) }).await?;
     let movie = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat", runtime_seconds: 100 }).await?;
-    let policy = app::models::UserPolicy { enable_all_folders: false, enabled_folders: vec![other.id.simple().to_string()], ..Default::default() };
+    let policy = larafin_db::UserPolicy { enable_all_folders: false, enabled_folders: vec![other.id.simple().to_string()], ..Default::default() };
     update!(user { policy: Some(policy) }).await?;
-    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
+    let auth = format!("MediaBrowser Token=\"{}\"", signed_in(&user).await);
     let report = json!({ "ItemId": movie.id.simple().to_string(), "PositionTicks": 300_000_000 });
     app.post("/sessions/playing").header("authorization", &auth).json(report).await.assert_not_found();
     app.post(format!("/playing_items/{}", movie.id.simple())).header("authorization", &auth).await.assert_not_found();
@@ -222,7 +216,7 @@ async fn text_tracks_answer_as_srt_vtt_and_track_events(app: Application) -> lar
     let id = movie.id.simple();
     // Jellyfin's TrackEvents: ticks of 100 ns, the same route with and without the start position.
     let user = User::factory().create().await?;
-    let key = token(&app, &user).await;
+    let key = signed_in(&user).await;
     for path in [format!("/Videos/{id}/{id}/Subtitles/2/Stream.js?ApiKey={key}"), format!("/Videos/{id}/{id}/Subtitles/2/0/Stream.js?ApiKey={key}")] {
         app.get(path).await.assert_ok().assert_header("content-type", "application/json")
             .assert_json_path("TrackEvents.0.Id", "1")
@@ -235,9 +229,9 @@ async fn text_tracks_answer_as_srt_vtt_and_track_events(app: Application) -> lar
     app.get(format!("/Videos/{id}/{id}/Subtitles/2/0/Stream.srt")).header("authorization", &auth).await.assert_ok().assert_header("content-type", "application/x-subrip");
     // The same track, for a user kept out of its library.
     let mut stranger = User::factory().create().await?;
-    let policy = app::models::UserPolicy { enable_all_folders: false, enabled_folders: vec![], ..Default::default() };
+    let policy = larafin_db::UserPolicy { enable_all_folders: false, enabled_folders: vec![], ..Default::default() };
     update!(stranger { policy: Some(policy) }).await?;
-    let other = token(&app, &stranger).await;
+    let other = signed_in(&stranger).await;
     app.get(format!("/Videos/{id}/{id}/Subtitles/2/0/Stream.vtt?ApiKey={other}")).await.assert_not_found();
     Ok(())
 }
@@ -245,7 +239,7 @@ async fn text_tracks_answer_as_srt_vtt_and_track_events(app: Application) -> lar
 #[laravel::test]
 async fn an_attachment_is_looked_up_only_in_the_item_or_its_versions(app: Application) -> laravel::Result<()> {
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
-    let t = token(&app, &admin).await;
+    let t = signed_in(&admin).await;
     let movie = create!(Item { kind: "Movie", name: "Heat", sort_name: "heat" }).await?;
     let other = create!(Item { kind: "Movie", name: "Alien", sort_name: "alien" }).await?;
     app.get(format!("/Videos/{}/{}/Attachments/0", movie.id.simple(), other.id.simple())).header("authorization", format!("MediaBrowser Token=\"{t}\"")).await.assert_not_found();
@@ -257,7 +251,7 @@ async fn a_transcode_without_its_job_plays_direct_and_a_bad_report_is_refused(ap
     let user = User::factory().create().await?;
     let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
     let movie = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat", runtime_seconds: 100 }).await?;
-    let token = token(&app, &user).await;
+    let token = signed_in(&user).await;
     let auth = format!("MediaBrowser Token=\"{}\"", token);
     let report = json!({ "ItemId": movie.id.simple().to_string(), "PositionTicks": 100_000_000, "PlayMethod": "Transcode", "PlaySessionId": "gone" });
     app.post("/sessions/playing").header("authorization", auth.clone()).json(report.clone()).await.assert_no_content();
@@ -281,7 +275,7 @@ async fn playback_info_plays_by_the_profile_the_device_registered(app: Applicati
     let mut movie = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat", runtime_seconds: 100 }).await?;
     movie.save_media(serde_json::from_value::<Stored>(json!({ "container": "mkv", "streams": [{ "index": 0, "type": "Video", "codec": "h264", "bit_rate": 4000000 }, { "index": 1, "type": "Audio", "codec": "aac", "is_default": true }] })).unwrap()).await?;
     let auth = |t: &str| format!("MediaBrowser Token=\"{t}\"");
-    let token = token(&app, &user).await;
+    let token = signed_in(&user).await;
     let info = format!("/items/{}/playback_info", movie.id.simple());
     app.post(&info).header("authorization", auth(&token)).await.assert_ok().assert_json_path("MediaSources.0.SupportsDirectPlay", true);
     let webm_only = json!({ "DeviceProfile": { "DirectPlayProfiles": [{ "Type": "Video", "Container": "webm" }] } });
@@ -299,7 +293,7 @@ async fn playback_info_for_the_android_tv_app_skips_direct_play_it_would_fail(ap
     let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
     let mut movie = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat", runtime_seconds: 100 }).await?;
     movie.save_media(serde_json::from_value::<Stored>(json!({ "container": "mkv", "streams": [{ "index": 0, "type": "Video", "codec": "h264", "bit_rate": 4000000 }, { "index": 1, "type": "Audio", "codec": "aac", "is_default": true }] })).unwrap()).await?;
-    let token = token(&app, &user).await;
+    let token = signed_in(&user).await;
     let info = format!("/items/{}/playback_info", movie.id.simple());
     let profile = json!({ "DeviceProfile": { "DirectPlayProfiles": [{ "Type": "Video", "Container": "mkv,mp4" }],
         "TranscodingProfiles": [{ "Type": "Video", "Container": "ts", "Protocol": "hls", "Context": "Streaming", "VideoCodec": "h264", "AudioCodec": "aac" }] } });

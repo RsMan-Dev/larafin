@@ -1,0 +1,15 @@
+[package]
+name = "larafin-monitor"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+larafin-accounts = { path = "../../services/accounts" }
+larafin-db = { path = "../../db" }
+larafin-jobs = { path = "../../services/jobs" }
+laravel-rust = { version = "0.7.0", features = ["database-sqlite", "database-postgres", "search"] }
+notify = "9"
+tokio = { version = "1", features = ["macros", "sync", "time"] }
+tracing = "0.1"

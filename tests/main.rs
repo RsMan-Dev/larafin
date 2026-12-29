@@ -77,6 +77,8 @@ mod scan;
 mod season_specials;
 mod series_grouping;
 mod unknown_routes;
+mod memory;
+mod session;
 mod user_settings_keys;
 mod user_views_options;
 mod web_android;

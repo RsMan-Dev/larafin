@@ -1,4 +1,4 @@
-use app::models::{User, UserPolicy};
+use larafin_db::{User, UserPolicy};
 use laravel::db::{self, col};
 use laravel::model::create;
 use laravel::testing::prelude::*;

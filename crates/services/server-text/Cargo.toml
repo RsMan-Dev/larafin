@@ -1,0 +1,11 @@
+[package]
+name = "larafin-server-text"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+larafin-preferences = { path = "../../services/preferences" }
+laravel-rust = { version = "0.7.0", features = ["database-sqlite", "database-postgres", "search"] }
+serde_json = { version = "1", features = ["raw_value"] }

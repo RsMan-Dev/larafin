@@ -1,4 +1,5 @@
-use app::models::{Item, Library, Stored, User, UserPolicy};
+use crate::session::signed_in_on;
+use larafin_db::{Item, Library, Stored, User, UserPolicy};
 use laravel::model::{create, update};
 use laravel::testing::prelude::*;
 use serde_json::json;
@@ -98,18 +99,9 @@ async fn film_of(path: &str, runtime: i32, audio: serde_json::Value, more: serde
     Ok(film)
 }
 
-async fn token(app: &Application, user: &User) -> String {
-    // One device per user: a run stops the other runs of its device, and parallel tests must not stop each other.
-    let auth = format!(
-        r#"MediaBrowser Client="Test", Device="Box", DeviceId="{}", Version="1""#,
-        user.id.simple()
-    );
-    let login = app
-        .post("/Users/AuthenticateByName")
-        .header("authorization", auth)
-        .json(json!({ "Username": user.name, "Pw": "password" }))
-        .await;
-    login.json()["AccessToken"].as_str().unwrap().to_owned()
+// One device per user: a run stops the other runs of its device, and parallel tests must not stop each other.
+async fn token(user: &User) -> String {
+    signed_in_on(user, &user.id.simple().to_string()).await
 }
 
 #[laravel::test(app = fake_app)]
@@ -118,7 +110,7 @@ async fn segments_and_text_tracks_are_encoded_once(app: Application) -> laravel:
     let user = User::factory().create().await?;
     let subtitles = json!([{ "index": 2, "type": "Subtitle", "codec": "subrip" }, { "index": 3, "type": "Subtitle", "codec": "ass" }]);
     let film = film("once.mkv", json!({ "index": 1, "type": "Audio" }), subtitles).await?;
-    let (id, token) = (film.id.simple().to_string(), token(&app, &user).await);
+    let (id, token) = (film.id.simple().to_string(), token(&user).await);
     app.get(format!(
         "/Videos/{id}/hls1/main/0.ts?AllowVideoStreamCopy=false&ApiKey={token}"
     ))
@@ -166,7 +158,7 @@ async fn a_copied_video_is_cut_on_its_key_frames(app: Application) -> laravel::R
         json!([]),
     )
     .await?;
-    let (id, token) = (film.id.simple().to_string(), token(&app, &user).await);
+    let (id, token) = (film.id.simple().to_string(), token(&user).await);
     let master = app
         .get(format!(
             "/Videos/{id}/master.m3u8?MediaSourceId={id}&VideoCodec=h264,hevc&AudioCodec=aac&ApiKey={token}"
@@ -219,7 +211,7 @@ async fn caps_and_channels_follow_the_request(app: Application) -> laravel::Resu
         json!([]),
     )
     .await?;
-    let (id, token) = (film.id.simple().to_string(), token(&app, &user).await);
+    let (id, token) = (film.id.simple().to_string(), token(&user).await);
     let query = "VideoCodec=h264&AudioCodec=aac&MaxWidth=1280&VideoBitrate=3000000&AudioBitrate=384000&TranscodingMaxAudioChannels=6&ClientMaxBitrate=3384000";
     app.get(format!("/Videos/{id}/hls1/main/0.ts?{query}&ApiKey={token}"))
         .await
@@ -261,7 +253,7 @@ async fn a_film_does_not_wait_for_the_text_subtitles_it_draws(app: Application) 
         subtitles,
     )
     .await?;
-    let (id, token) = (film.id.simple().to_string(), token(&app, &user).await);
+    let (id, token) = (film.id.simple().to_string(), token(&user).await);
     app.get(format!(
         "/Videos/{id}/hls1/main/0.ts?VideoCodec=h264&SubtitleStreamIndex=3&SubtitleMethod=Encode&ApiKey={token}"
     ))
@@ -293,7 +285,7 @@ async fn a_pgs_track_is_copied_since_ffmpeg_cannot_encode_it(app: Application) -
         json!([{ "index": 2, "type": "Subtitle", "codec": "hdmv_pgs_subtitle" }]),
     )
     .await?;
-    let (id, token) = (film.id.simple().to_string(), token(&app, &user).await);
+    let (id, token) = (film.id.simple().to_string(), token(&user).await);
     let sup = app
         .get(format!("/Videos/{id}/{id}/Subtitles/2/Stream.sup?ApiKey={token}"))
         .await;
@@ -317,7 +309,7 @@ async fn hevc_in_fmp4_serves_its_header_as_segment_minus_one(app: Application) -
         json!([]),
     )
     .await?;
-    let (id, token) = (film.id.simple().to_string(), token(&app, &user).await);
+    let (id, token) = (film.id.simple().to_string(), token(&user).await);
     let query = format!("VideoCodec=hevc&AudioCodec=aac&SegmentContainer=mp4&ApiKey={token}");
     let list = app
         .get(format!("/Videos/{id}/main.m3u8?{query}"))
@@ -391,7 +383,7 @@ async fn a_late_segment_starts_its_run_at_its_own_cut(app: Application) -> larav
     let _local = laravel::storage::fake("local")?;
     let user = User::factory().create().await?;
     let film = film_of("late.mkv", 200, json!({ "index": 1, "type": "Audio" }), json!([])).await?;
-    let (id, token) = (film.id.simple().to_string(), token(&app, &user).await);
+    let (id, token) = (film.id.simple().to_string(), token(&user).await);
     app.get(format!(
         "/Videos/{id}/hls1/main/30.ts?AllowVideoStreamCopy=false&ApiKey={token}"
     ))
@@ -408,7 +400,7 @@ async fn a_late_segment_starts_its_run_at_its_own_cut(app: Application) -> larav
 async fn the_fmp4_header_comes_from_the_running_job_not_a_new_one(app: Application) -> laravel::Result<()> {
     let _local = laravel::storage::fake("local")?;
     let user = User::factory().create().await?;
-    let token = token(&app, &user).await;
+    let token = token(&user).await;
     // The player asks for both at once, in either order, before the first run has written the header.
     for (name, first, then) in [("late-header.mkv", "30", "-1"), ("header-first.mkv", "-1", "30")] {
         let film = film_of(
@@ -446,7 +438,7 @@ async fn the_header_of_a_copied_video_comes_from_the_running_run_not_one_at_segm
         json!([]),
     )
     .await?;
-    let (id, token) = (film.id.simple().to_string(), token(&app, &user).await);
+    let (id, token) = (film.id.simple().to_string(), token(&user).await);
     let query = format!("VideoCodec=h264,hevc&AudioCodec=copy&SegmentContainer=mp4&ApiKey={token}");
     app.get(format!("/Videos/{id}/hls1/main/1.mp4?{query}"))
         .await
@@ -468,7 +460,7 @@ async fn the_header_of_a_copied_video_comes_from_the_running_run_not_one_at_segm
 #[laravel::test(app = fake_app)]
 async fn active_encodings_are_stopped_by_play_session(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
-    let token = token(&app, &user).await;
+    let token = token(&user).await;
     app.delete(format!("/Videos/ActiveEncodings?DeviceId=d&PlaySessionId=x&ApiKey={token}"))
         .await
         .assert_status(204);
@@ -486,7 +478,7 @@ async fn dolby_vision_is_announced_in_the_master_playlist(app: Application) -> l
         paths: laravel::db::Json(vec!["/media/films".into()])
     })
     .await?;
-    let token = token(&app, &user).await;
+    let token = token(&user).await;
     let master = |profile: i64, compat: i64| {
         let video = json!({ "index": 0, "type": "Video", "codec": "hevc", "profile": "Main 10", "level": 153.0, "width": 3840, "height": 2160,
             "color_transfer": "smpte2084", "color_space": "bt2020nc", "color_primaries": "bt2020",
@@ -553,7 +545,7 @@ async fn a_remote_client_gets_the_adapted_sizes_and_no_lower_rate(app: Applicati
         json!([]),
     )
     .await?;
-    let (id, token) = (film.id.simple().to_string(), token(&app, &user).await);
+    let (id, token) = (film.id.simple().to_string(), token(&user).await);
     // The device's own max is the total its URL asks: 3 Mbit/s of video and 128 kbit/s of audio.
     let query = format!(
         "MediaSourceId={id}&VideoCodec=h264&AudioCodec=aac&VideoBitrate=3000000&AudioBitrate=128000&EnableAdaptiveBitrateStreaming=true&ClientMaxBitrate=3128000&ApiKey={token}"
@@ -614,11 +606,11 @@ async fn a_cached_segment_larger_than_eight_mebibytes_is_served_again(_app: Appl
     let big = vec![7u8; 9 * 1024 * 1024];
     local
         .put(
-            &format!("hls-cache/{}/audio-{}s-0c-384000b-0hz/0.aac", item.simple(), app::hls::SEGMENT_SECONDS),
+            &format!("hls-cache/{}/audio-{}s-0c-384000b-0hz/0.aac", item.simple(), larafin_abr::SEGMENT_SECONDS),
             big.clone(),
         )
         .await?;
-    let served = app::hls::audio_segment("ffmpeg", std::path::Path::new("/nonexistent"), item, 0, "aac", &Default::default()).await?;
+    let served = larafin_hls::audio_segment("ffmpeg", std::path::Path::new("/nonexistent"), item, 0, "aac", &Default::default()).await?;
     assert_eq!(served.len(), big.len());
     Ok(())
 }
@@ -669,7 +661,7 @@ async fn a_copied_matroska_is_cut_on_its_index(app: Application) -> laravel::Res
         json!([]),
     )
     .await?;
-    let (id, token) = (film.id.simple().to_string(), token(&app, &user).await);
+    let (id, token) = (film.id.simple().to_string(), token(&user).await);
     let query = format!("VideoCodec=h264,hevc&AudioCodec=copy&ApiKey={token}");
     let list = app
         .get(format!("/Videos/{id}/main.m3u8?{query}"))
@@ -717,7 +709,7 @@ async fn key_frames_of_a_long_film_are_read_past_eight_megabytes(app: Applicatio
             probe.into_bytes(),
         )
         .await?;
-    let token = token(&app, &user).await;
+    let token = token(&user).await;
     let list = app
         .get(format!(
             "/Videos/{}/main.m3u8?VideoCodec=h264&AudioCodec=copy&ApiKey={token}",
@@ -735,7 +727,7 @@ async fn key_frames_of_a_long_film_are_read_past_eight_megabytes(app: Applicatio
 async fn the_master_playlist_needs_its_media_source(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
     let film = film("copy.mkv", json!({ "index": 1, "type": "Audio", "codec": "aac", "channels": 2 }), json!([])).await?;
-    let (id, token) = (film.id.simple().to_string(), token(&app, &user).await);
+    let (id, token) = (film.id.simple().to_string(), token(&user).await);
     app.get(format!("/Videos/{id}/master.m3u8?VideoCodec=h264&ApiKey={token}")).await.assert_bad_request();
     app.get(format!("/Videos/{id}/main.m3u8?VideoCodec=h264&ApiKey={token}")).await.assert_ok();
     Ok(())
@@ -755,7 +747,7 @@ async fn width_and_height_scale_the_picture_to_the_size_asked(app: Application) 
     let _local = laravel::storage::fake("local")?;
     let user = User::factory().create().await?;
     let film = film("size.mkv", json!({ "index": 1, "type": "Audio", "codec": "aac", "channels": 2 }), json!([])).await?;
-    let (id, token) = (film.id.simple().to_string(), token(&app, &user).await);
+    let (id, token) = (film.id.simple().to_string(), token(&user).await);
     app.get(format!("/Videos/{id}/hls1/main/0.ts?VideoCodec=h264&AudioCodec=aac&AllowVideoStreamCopy=false&Width=640&Height=360&ApiKey={token}"))
         .await
         .assert_ok();
@@ -773,7 +765,7 @@ async fn a_source_deeper_than_the_bit_depth_asked_is_encoded(app: Application) -
     let user = User::factory().create().await?;
     let video = json!({ "index": 0, "type": "Video", "codec": "h264", "width": 1920, "height": 1080, "bit_depth": 10 });
     let film = film_with_video("deep.mkv", video).await?;
-    let (id, token) = (film.id.simple().to_string(), token(&app, &user).await);
+    let (id, token) = (film.id.simple().to_string(), token(&user).await);
     app.get(format!("/Videos/{id}/hls1/main/0.ts?VideoCodec=h264&AudioCodec=aac&MaxVideoBitDepth=8&ApiKey={token}"))
         .await
         .assert_ok();
@@ -790,7 +782,7 @@ async fn mpegts_m2ts_mode_is_set_when_the_client_asks(app: Application) -> larav
     let _local = laravel::storage::fake("local")?;
     let user = User::factory().create().await?;
     let film = film("m2ts.mkv", json!({ "index": 1, "type": "Audio", "codec": "aac", "channels": 2 }), json!([])).await?;
-    let (id, token) = (film.id.simple().to_string(), token(&app, &user).await);
+    let (id, token) = (film.id.simple().to_string(), token(&user).await);
     app.get(format!("/Videos/{id}/hls1/main/0.ts?VideoCodec=h264&AudioCodec=aac&AllowVideoStreamCopy=false&EnableMpegtsM2TsMode=true&ApiKey={token}"))
         .await
         .assert_ok();
@@ -807,7 +799,7 @@ async fn legacy_segments_are_named_by_the_playlist_live_m3u8_issues(app: Applica
     let _local = laravel::storage::fake("local")?;
     let user = User::factory().create().await?;
     let film = film("legacy.mkv", json!({ "index": 1, "type": "Audio", "codec": "aac", "channels": 2 }), json!([])).await?;
-    let (id, token) = (film.id.simple().to_string(), token(&app, &user).await);
+    let (id, token) = (film.id.simple().to_string(), token(&user).await);
     let query = "VideoCodec=h264&AudioCodec=aac&AllowVideoStreamCopy=false&PlaySessionId=s1";
     let live = app.get(format!("/Videos/{id}/live.m3u8?{query}&ApiKey={token}")).await.assert_ok().text();
     let issued = live.split("hls/").nth(1).and_then(|rest| rest.split('/').next()).unwrap_or_default().to_owned();
@@ -823,7 +815,7 @@ async fn video_stream_index_picks_the_stream_mapped_to_ffmpeg(app: Application) 
     let user = User::factory().create().await?;
     let more = json!([{ "index": 2, "type": "Video", "codec": "h264", "width": 1280, "height": 720 }]);
     let film = film("vidindex.mkv", json!({ "index": 1, "type": "Audio", "codec": "aac", "channels": 2 }), more).await?;
-    let (id, token) = (film.id.simple().to_string(), token(&app, &user).await);
+    let (id, token) = (film.id.simple().to_string(), token(&user).await);
     app.get(format!("/Videos/{id}/hls1/main/0.ts?VideoCodec=h264&AudioCodec=aac&AllowVideoStreamCopy=false&VideoStreamIndex=2&ApiKey={token}"))
         .await
         .assert_ok();
@@ -840,7 +832,7 @@ async fn start_time_ticks_are_refused_by_a_dynamic_segment_but_ignored_by_the_pl
     let _local = laravel::storage::fake("local")?;
     let user = User::factory().create().await?;
     let film = film("start.mkv", json!({ "index": 1, "type": "Audio", "codec": "aac", "channels": 2 }), json!([])).await?;
-    let (id, token) = (film.id.simple().to_string(), token(&app, &user).await);
+    let (id, token) = (film.id.simple().to_string(), token(&user).await);
     let plain = app.get(format!("/Videos/{id}/master.m3u8?MediaSourceId={id}&VideoCodec=h264&AudioCodec=aac&ApiKey={token}")).await.assert_ok().text();
     let shifted = app.get(format!("/Videos/{id}/master.m3u8?MediaSourceId={id}&VideoCodec=h264&AudioCodec=aac&StartTimeTicks=50000000&ApiKey={token}")).await.assert_ok().text();
     assert_eq!(plain, shifted);
@@ -854,7 +846,7 @@ async fn copy_timestamps_and_min_segments_leave_the_hls_output_unchanged(app: Ap
     let _local = laravel::storage::fake("local")?;
     let user = User::factory().create().await?;
     let film = film("copyts.mkv", json!({ "index": 1, "type": "Audio", "codec": "aac", "channels": 2 }), json!([])).await?;
-    let (id, token) = (film.id.simple().to_string(), token(&app, &user).await);
+    let (id, token) = (film.id.simple().to_string(), token(&user).await);
     let plain = app.get(format!("/Videos/{id}/main.m3u8?VideoCodec=h264&AudioCodec=aac&ApiKey={token}")).await.assert_ok().text();
     let asked = app.get(format!("/Videos/{id}/main.m3u8?VideoCodec=h264&AudioCodec=aac&CopyTimestamps=true&MinSegments=3&ApiKey={token}")).await.assert_ok().text();
     assert_eq!(plain, asked.replace("&CopyTimestamps=true&MinSegments=3", ""));
@@ -869,7 +861,7 @@ async fn require_avc_encodes_a_source_that_is_not_avc(app: Application) -> larav
     let user = User::factory().create().await?;
     let video = json!({ "index": 0, "type": "Video", "codec": "h264", "width": 1920, "height": 1080, "is_avc": false });
     let film = film_with_video("avc.mkv", video).await?;
-    let (id, token) = (film.id.simple().to_string(), token(&app, &user).await);
+    let (id, token) = (film.id.simple().to_string(), token(&user).await);
     app.get(format!("/Videos/{id}/hls1/main/0.ts?VideoCodec=h264&AudioCodec=aac&AllowVideoStreamCopy=true&RequireAvc=true&ApiKey={token}")).await.assert_ok();
     assert!(calls(&["avc.mkv", "mpegts"]).last().is_some_and(|c| c.contains("-c:v libx264")));
     app.get(format!("/Videos/{id}/hls1/main/1.ts?VideoCodec=h264&AudioCodec=aac&AllowVideoStreamCopy=true&ApiKey={token}")).await.assert_ok();
@@ -883,7 +875,7 @@ async fn require_non_anamorphic_encodes_an_anamorphic_source(app: Application) -
     let user = User::factory().create().await?;
     let video = json!({ "index": 0, "type": "Video", "codec": "h264", "width": 720, "height": 576, "is_anamorphic": true });
     let film = film_with_video("ana.mkv", video).await?;
-    let (id, token) = (film.id.simple().to_string(), token(&app, &user).await);
+    let (id, token) = (film.id.simple().to_string(), token(&user).await);
     app.get(format!("/Videos/{id}/hls1/main/0.ts?VideoCodec=h264&AudioCodec=aac&AllowVideoStreamCopy=true&RequireNonAnamorphic=true&ApiKey={token}")).await.assert_ok();
     assert!(calls(&["ana.mkv", "mpegts"]).last().is_some_and(|c| c.contains("-c:v libx264")));
     app.get(format!("/Videos/{id}/hls1/main/1.ts?VideoCodec=h264&AudioCodec=aac&AllowVideoStreamCopy=true&ApiKey={token}")).await.assert_ok();
@@ -897,7 +889,7 @@ async fn max_ref_frames_encodes_a_source_with_more_reference_frames(app: Applica
     let user = User::factory().create().await?;
     let video = json!({ "index": 0, "type": "Video", "codec": "h264", "width": 1920, "height": 1080, "ref_frames": 8 });
     let film = film_with_video("refs.mkv", video).await?;
-    let (id, token) = (film.id.simple().to_string(), token(&app, &user).await);
+    let (id, token) = (film.id.simple().to_string(), token(&user).await);
     app.get(format!("/Videos/{id}/hls1/main/0.ts?VideoCodec=h264&AudioCodec=aac&AllowVideoStreamCopy=true&MaxRefFrames=4&ApiKey={token}")).await.assert_ok();
     assert!(calls(&["refs.mkv", "mpegts"]).last().is_some_and(|c| c.contains("-c:v libx264")));
     app.get(format!("/Videos/{id}/hls1/main/1.ts?VideoCodec=h264&AudioCodec=aac&AllowVideoStreamCopy=true&MaxRefFrames=8&ApiKey={token}")).await.assert_ok();
@@ -914,7 +906,7 @@ async fn a_legacy_segment_keeps_the_limits_of_the_user_its_id_names(app: Applica
     let video = json!({ "index": 0, "type": "Video", "codec": "h264", "width": 1920, "height": 1080 });
     let film = film_with_video("bound.mkv", video).await?;
     let id = film.id.simple().to_string();
-    let (token_limited, token_open) = (token(&app, &limited).await, token(&app, &open).await);
+    let (token_limited, token_open) = (token(&limited).await, token(&open).await);
     let body = app.get(format!("/Videos/{id}/live.m3u8?VideoCodec=h264&AllowVideoStreamCopy=false&ApiKey={token_limited}")).await.assert_ok().text();
     let legacy = body.lines().find(|l| l.starts_with("hls/")).and_then(|l| l.split('/').nth(1)).unwrap().to_owned();
     app.get(format!("/Videos/{id}/hls/{legacy}/0.ts?VideoCodec=h264&AllowVideoStreamCopy=false&AudioCodec=aac&ApiKey={token_limited}&UserId={}", limited.id.simple())).await.assert_ok();
@@ -932,7 +924,7 @@ async fn the_main_playlist_counts_runtime_ticks_as_jellyfin_does(app: Applicatio
     let _local = laravel::storage::fake("local")?;
     let user = User::factory().create().await?;
     let film = film("ticks.mkv", json!({ "index": 0, "type": "Video", "codec": "h264", "width": 1920, "height": 1080 }), json!([])).await?;
-    let (id, token) = (film.id.simple().to_string(), token(&app, &user).await);
+    let (id, token) = (film.id.simple().to_string(), token(&user).await);
     let body = app.get(format!("/Videos/{id}/main.m3u8?VideoCodec=h264&AudioCodec=aac&ApiKey={token}")).await.assert_ok().text();
     let lines: Vec<&str> = body.lines().filter(|l| l.starts_with("hls1/main/")).collect();
     let value = |line: &str, key: &str| line.split(key).nth(1).unwrap().split('&').next().unwrap().parse::<i64>().unwrap();
@@ -949,7 +941,7 @@ async fn a_video_stream_without_static_is_a_progressive_transcode(app: Applicati
     let video = json!({ "index": 0, "type": "Video", "codec": "h264", "width": 1920, "height": 1080 });
     laravel::storage::disk("media")?.put("progressive.mkv", b"file".to_vec()).await?;
     let film = film_with_video("progressive.mkv", video).await?;
-    let (id, token) = (film.id.simple().to_string(), token(&app, &user).await);
+    let (id, token) = (film.id.simple().to_string(), token(&user).await);
     app.get(format!("/Videos/{id}/stream.mkv?VideoCodec=hevc&AudioCodec=aac&ApiKey={token}")).await.assert_ok();
     assert!(calls(&["progressive.mkv", "pipe:1"]).last().is_some_and(|c| c.contains("-c:v libx265") && c.contains("-f matroska") && !c.contains("-f hls")));
     Ok(())
@@ -962,7 +954,7 @@ async fn a_progressive_stream_carries_the_bytes_ffmpeg_writes(app: Application) 
     laravel::storage::disk("media")?.put("bytes.mkv", b"file".to_vec()).await?;
     let video = json!({ "index": 0, "type": "Video", "codec": "h264", "width": 1920, "height": 1080 });
     let film = film_with_video("bytes.mkv", video).await?;
-    let (id, token) = (film.id.simple().to_string(), token(&app, &user).await);
+    let (id, token) = (film.id.simple().to_string(), token(&user).await);
     let body = app.get(format!("/Videos/{id}/stream.mkv?VideoCodec=hevc&AudioCodec=aac&ApiKey={token}")).await.assert_ok().text();
     assert!(body.contains("progressive-bytes"), "{body}");
     Ok(())
@@ -975,7 +967,7 @@ async fn a_video_stream_with_static_is_the_file_and_no_ffmpeg(app: Application) 
     let video = json!({ "index": 0, "type": "Video", "codec": "h264", "width": 1920, "height": 1080 });
     laravel::storage::disk("media")?.put("static.mkv", b"file".to_vec()).await?;
     let film = film_with_video("static.mkv", video).await?;
-    let (id, token) = (film.id.simple().to_string(), token(&app, &user).await);
+    let (id, token) = (film.id.simple().to_string(), token(&user).await);
     let before = calls(&["static.mkv", "pipe:1"]).len();
     app.get(format!("/Videos/{id}/stream.mkv?Static=true&ApiKey={token}")).await.assert_ok();
     assert_eq!(calls(&["static.mkv", "pipe:1"]).len(), before);
@@ -989,7 +981,7 @@ async fn min_segments_makes_the_first_segments_before_the_live_playlist_answers(
     laravel::storage::disk("media")?.put("minimum.mkv", b"file".to_vec()).await?;
     let video = json!({ "index": 0, "type": "Video", "codec": "h264", "width": 1920, "height": 1080 });
     let film = film_with_video("minimum.mkv", video).await?;
-    let (id, token) = (film.id.simple().to_string(), token(&app, &user).await);
+    let (id, token) = (film.id.simple().to_string(), token(&user).await);
     app.get(format!("/Videos/{id}/live.m3u8?VideoCodec=hevc&ApiKey={token}")).await.assert_ok();
     assert!(calls(&["minimum.mkv", "mpegts"]).is_empty());
     app.get(format!("/Videos/{id}/live.m3u8?VideoCodec=hevc&MinSegments=2&ApiKey={token}")).await.assert_ok();
@@ -1003,7 +995,7 @@ async fn copy_timestamps_keeps_the_burnt_in_subtitles_on_the_file_timeline(app: 
     let user = User::factory().create().await?;
     let subtitles = json!([{ "index": 3, "type": "Subtitle", "codec": "ass" }]);
     let film = film("burnts.mkv", json!({ "index": 1, "type": "Audio", "codec": "aac", "channels": 2 }), subtitles).await?;
-    let (id, token) = (film.id.simple().to_string(), token(&app, &user).await);
+    let (id, token) = (film.id.simple().to_string(), token(&user).await);
     app.get(format!("/Videos/{id}/hls1/main/0.ts?VideoCodec=h264&SubtitleStreamIndex=3&SubtitleMethod=Encode&CopyTimestamps=true&ApiKey={token}")).await.assert_ok();
     let call = calls(&["burnts.mkv", "mpegts"]).concat();
     assert!(call.contains("-copyts") && call.contains("-avoid_negative_ts disabled") && call.contains("-start_at_zero"), "{call}");
@@ -1016,7 +1008,7 @@ async fn uhd_master(app: &Application, source_bit_rate: i64, client_max: i64) ->
     let user = User::factory().create().await.unwrap();
     let video = json!({ "index": 0, "type": "Video", "codec": "hevc", "width": 3840, "height": 2160, "bit_rate": source_bit_rate });
     let film = film_with_video("uhd.mkv", video).await.unwrap();
-    let (id, token) = (film.id.simple(), token(app, &user).await);
+    let (id, token) = (film.id.simple(), token(&user).await);
     app.get(format!(
         "/Videos/{id}/master.m3u8?MediaSourceId={id}&VideoCodec=h264&h264-profile=high&AudioCodec=aac&VideoBitrate=2500000&AudioBitrate=128000&MaxWidth=4096&MaxHeight=4096&ClientMaxBitrate={client_max}&ApiKey={token}"
     ))
@@ -1068,7 +1060,7 @@ async fn a_device_without_a_max_climbs_past_the_url_rate(app: Application) -> la
     let user = User::factory().create().await?;
     let video = json!({ "index": 0, "type": "Video", "codec": "hevc", "width": 3840, "height": 2160, "bit_rate": 30_000_000 });
     let film = film_with_video("uhd-capped.mkv", video).await?;
-    let (id, token) = (film.id.simple(), token(&app, &user).await);
+    let (id, token) = (film.id.simple(), token(&user).await);
     let master = app
         .get(format!(
             "/Videos/{id}/master.m3u8?MediaSourceId={id}&VideoCodec=h264&h264-profile=high&AudioCodec=aac&VideoBitrate=1000000&AudioBitrate=128000&MaxWidth=4096&MaxHeight=4096&ApiKey={token}"

@@ -11,9 +11,12 @@ pub struct Transcoding {
     /// The encoder without restarts (`hls::live`); empty: ffmpeg makes every stream.
     #[env("LARAFIN_ENCODER", default = "")]
     pub live_encoder: String,
+    /// The most the HLS cache keeps on disk, the oldest segments purged first. 10 GiB is a choice, not measured and not from a
+    /// source: it bounds the disk the cache can take.
     #[env("HLS_CACHE_MAX_BYTES", default = 10_737_418_240)]
     pub hls_cache_max_bytes: u64,
-    /// How long a link must carry a film's own rate before a stream made lighter goes back to the file.
+    /// How long a link must carry a film's own rate before a stream made lighter goes back to the file. 180 s is a choice, not
+    /// measured and not from a source: a link that recovers for a moment must not send the stream back to a rate it cannot hold.
     #[env("LARAFIN_DIRECT_AGAIN_SECONDS", seconds, default = 180)]
     pub direct_again: laravel::time::ExactDuration,
     #[env("TRANSCODE_DIR", default = "storage/transcodes")]

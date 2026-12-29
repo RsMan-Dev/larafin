@@ -9,7 +9,7 @@ fn main() -> ExitCode {
     larafin_settings::server_id();
     let code = match app::configure().try_create() {
         Ok(application) => {
-            app::extensions::route_in_process(application.clone().into_router());
+            larafin_extensions::route_in_process(application.clone().into_router());
             application.run()
         }
         Err(error) => {
@@ -17,8 +17,8 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     };
-    if app::jellyfin::api::maintenance::restarting() {
-        if let Err(error) = app::jellyfin::api::backup::restore_pending() {
+    if larafin_api_maintenance::restarting() {
+        if let Err(error) = larafin_api_backup::restore_pending() {
             tracing::error!("restore failed: {error}");
         }
         let exe = std::env::current_exe().unwrap_or_else(|_| std::env::args_os().next().unwrap_or_default().into());

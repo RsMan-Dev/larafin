@@ -1,0 +1,13 @@
+[package]
+name = "larafin-peaks"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+larafin-db = { path = "../../db" }
+larafin-matroska = { path = "../../formats/matroska" }
+laravel-rust = { version = "0.7.0", features = ["database-sqlite", "database-postgres", "search"] }
+tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "sync", "time"] }
+tracing = "0.1"

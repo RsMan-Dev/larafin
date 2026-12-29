@@ -1,5 +1,5 @@
 use laravel::testing::prelude::*;
-use app::models::User;
+use larafin_db::User;
 
 #[laravel::test]
 async fn any_casing_reaches_the_snake_case_route(app: Application) {
@@ -9,7 +9,7 @@ async fn any_casing_reaches_the_snake_case_route(app: Application) {
 
 #[laravel::test]
 async fn a_device_token_authenticates_later_requests(app: Application) -> laravel::Result<()> {
-    let user = app::models::User::factory().create().await?;
+    let user = larafin_db::User::factory().create().await?;
     let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d1", Version="1""#;
     let login = app.post("/Users/AuthenticateByName").header("authorization", auth)
         .json(serde_json::json!({ "Username": user.name, "Pw": "password" })).await;
@@ -25,7 +25,7 @@ async fn a_device_token_authenticates_later_requests(app: Application) -> larave
     app.post("/Users/AuthenticateByName").header("authorization", r#"MediaBrowser Client="Test", Device="Box", DeviceId="d2", Version="1""#).json(serde_json::json!({ "Username": user.name, "Pw": "secret2" })).await.assert_ok();
     // A Jellyfin hash of the new password is kept for a move back to Jellyfin.
     let kept = User::find(user.id).await?.unwrap().jellyfin_password.unwrap();
-    assert!(app::jellyfin::password::verify(&kept, "secret2") && !app::jellyfin::password::verify(&kept, "password"));
+    assert!(larafin_accounts::password_matches(&kept, "secret2") && !larafin_accounts::password_matches(&kept, "password"));
     app.post("/Sessions/Logout").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_no_content();
     app.get("/Users/Me").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_unauthorized();
     Ok(())
@@ -33,7 +33,7 @@ async fn a_device_token_authenticates_later_requests(app: Application) -> larave
 
 #[laravel::test]
 async fn an_empty_or_null_password_is_refused_as_bad_credentials(app: Application) -> laravel::Result<()> {
-    let user = app::models::User::factory().create().await?;
+    let user = larafin_db::User::factory().create().await?;
     let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d1", Version="1""#;
     app.post("/Users/AuthenticateByName").header("authorization", auth).json(serde_json::json!({ "Username": user.name, "Pw": "" })).await.assert_unauthorized();
     app.post("/Users/AuthenticateByName").header("authorization", auth).json(serde_json::json!({ "Username": user.name, "Pw": null })).await.assert_unauthorized();

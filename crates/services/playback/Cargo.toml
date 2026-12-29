@@ -1,0 +1,37 @@
+[package]
+name = "larafin-playback"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+http = "1"
+larafin-accounts = { path = "../../services/accounts" }
+larafin-casing = { path = "../../core/casing" }
+larafin-db = { path = "../../db" }
+larafin-device-profiles = { path = "../../services/device-profiles" }
+larafin-extensions = { path = "../../services/extensions" }
+larafin-hls = { path = "../../streaming/hls" }
+larafin-ids = { path = "../../core/ids" }
+larafin-item-query = { path = "../../services/item-query" }
+larafin-item-resources = { path = "../../services/item-resources" }
+larafin-json = { path = "../../core/json" }
+larafin-link = { path = "../../services/link" }
+larafin-media-source = { path = "../../core/media-source" }
+larafin-media-answers = { path = "../../core/media-answers" }
+larafin-openapi = { path = "../../core/openapi" }
+larafin-peaks = { path = "../../services/peaks" }
+larafin-preferences = { path = "../../services/preferences" }
+larafin-server-text = { path = "../../services/server-text" }
+larafin-sessions = { path = "../../services/sessions" }
+larafin-settings = { path = "../../core/settings" }
+larafin-stream-decision = { path = "../../services/stream-decision" }
+
+larafin-timing = { path = "../../streaming/timing" }
+laravel-rust = { version = "0.7.0", features = ["database-sqlite", "database-postgres", "search"] }
+schemars = { version = "1.2", default-features = false, features = ["std", "derive", "preserve_order", "raw_value", "uuid1"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value"] }
+tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "sync", "time"] }
+tracing = "0.1"

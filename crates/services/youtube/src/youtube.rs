@@ -5,10 +5,10 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::process::Stdio;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use laravel::process::{Process, ProcessTimedOut};
 use serde_json::Value;
 use tokio::sync::Semaphore;
 
@@ -147,21 +147,24 @@ impl YouTube {
         }
     }
 
-    /// yt-dlp's output for the arguments `args` sets, run in its turn and tried again three times when rate-limited; else its error.
-    pub(crate) async fn yt_dlp(&self, args: impl Fn(&mut tokio::process::Command)) -> Result<String, String> {
+    /// yt-dlp's output for the arguments `args`, run in its turn and tried again three times when rate-limited; else its error.
+    /// Run through `laravel::process`, so a test fakes it, and a cancelled request ends it.
+    pub(crate) async fn yt_dlp(&self, args: &[&str]) -> Result<String, String> {
         let _turn = self.state.turn.acquire().await.map_err(|e| e.to_string())?;
         let binary = super::ytdlp::binary(&self.state.yt_dlp, &self.dir().join("yt-dlp")).await;
         let mut error = String::new();
         for wait in std::iter::once(Duration::ZERO).chain(BACKOFF) {
             tokio::time::sleep(wait).await;
-            let mut command = tokio::process::Command::new(&binary);
-            args(&mut command);
-            command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
-            let done = tokio::time::timeout(TIMEOUT, command.output()).await.map_err(|_| "yt-dlp ran for two minutes".to_owned())?.map_err(|e| e.to_string())?;
-            if done.status.success() {
-                return Ok(String::from_utf8_lossy(&done.stdout).into_owned());
+            let command = std::iter::once(binary.as_str()).chain(args.iter().copied());
+            let done = match Process::new(command).timeout(TIMEOUT).run().await {
+                Ok(done) => done,
+                Err(e) if e.is::<ProcessTimedOut>() => return Err("yt-dlp ran for two minutes".to_owned()),
+                Err(e) => return Err(e.to_string()),
+            };
+            if done.successful() {
+                return Ok(done.output().into_owned());
             }
-            error = String::from_utf8_lossy(&done.stderr).trim().chars().take(500).collect();
+            error = done.error_output().trim().chars().take(500).collect();
             if !limited(&error) {
                 break;
             }
@@ -172,11 +175,8 @@ impl YouTube {
 
     /// The tracks yt-dlp picks with `FORMAT`, with the addresses and user agent it would download them with.
     async fn yt_dlp_tracks(&self, key: &str) -> Result<Tracks, String> {
-        let out = self
-            .yt_dlp(|command| {
-                command.args(["--no-config", "--no-playlist", "--no-warnings", "-J", "-f", FORMAT]).arg(format!("https://www.youtube.com/watch?v={key}"));
-            })
-            .await?;
+        let url = format!("https://www.youtube.com/watch?v={key}");
+        let out = self.yt_dlp(&["--no-config", "--no-playlist", "--no-warnings", "-J", "-f", FORMAT, &url]).await?;
         let info: Value = serde_json::from_str(&out).map_err(|e| e.to_string())?;
         let track = |format: &Value, kind: &str, codec: &str| -> Option<Track> {
             let size = format["filesize"].as_u64().filter(|size| *size > 0)?;
@@ -213,6 +213,7 @@ fn limited(error: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use laravel::http::client;
+    use laravel::process;
     use laravel::testing::prelude::*;
     use serde_json::{Value, json};
 
@@ -267,6 +268,28 @@ mod tests {
         assert!(yt.alive(KEY).await);
         assert!(!yt.gone_mark(KEY).exists());
         http.assert_sent_count(1);
+        Ok(())
+    }
+
+    #[laravel::test(app = fresh_app)]
+    async fn yt_dlp_runs_through_the_process_module_and_gives_its_output(_app: Application) -> laravel::Result<()> {
+        let scratch = Scratch::new("ytdlp-process");
+        // A configured program other than `yt-dlp` is run as it is named: the managed release is not downloaded here.
+        let processes = process::fake().with("yt-dlp-test --flat-playlist ytsearch5:x", "abc\t60\tTitle\n");
+        let yt = YouTube::new("yt-dlp-test", &scratch.0.to_string_lossy());
+
+        assert_eq!(yt.yt_dlp(&["--flat-playlist", "ytsearch5:x"]).await, Ok("abc\t60\tTitle\n".to_owned()));
+        processes.assert_ran("yt-dlp-test --flat-playlist ytsearch5:x");
+        Ok(())
+    }
+
+    #[laravel::test(app = fresh_app)]
+    async fn a_yt_dlp_failure_gives_its_error_output(_app: Application) -> laravel::Result<()> {
+        let scratch = Scratch::new("ytdlp-process-error");
+        let _processes = process::fake().with("yt-dlp-test *", process::result().error_output("ERROR: unable to download video data\n").exit_code(1));
+        let yt = YouTube::new("yt-dlp-test", &scratch.0.to_string_lossy());
+
+        assert_eq!(yt.yt_dlp(&["--no-playlist", "https://example.test/watch"]).await, Err("ERROR: unable to download video data".to_owned()));
         Ok(())
     }
 

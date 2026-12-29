@@ -1,14 +1,9 @@
-use app::models::{Item, User, LazyJson};
+use crate::session::signed_in;
+use larafin_db::{Item, User, LazyJson};
 use laravel::http::client;
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use serde_json::json;
-
-async fn token(app: &Application, user: &User) -> String {
-    let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d1", Version="1""#;
-    let login = app.post("/Users/AuthenticateByName").header("authorization", auth).json(json!({ "Username": user.name, "Pw": "password" })).await;
-    login.json()["AccessToken"].as_str().unwrap().to_owned()
-}
 
 fn tmdb_app() -> Application {
     app::testing::configure().with_envs([("TMDB_API_KEY", "k"), ("TMDB_URL", "https://tmdb.test/3")]).create()
@@ -21,7 +16,7 @@ async fn a_movie_search_merges_tmdb_and_omdb_matches(app: Application) -> larave
         .with("www.omdbapi.com*", json!({ "Response": "True", "Search": [{ "Title": "Alien", "Year": "1979", "imdbID": "tt0078748", "Poster": "https://m.media-amazon.com/p.jpg" }] }))
         .prevent_stray_requests();
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
-    let t = token(&app, &admin).await;
+    let t = signed_in(&admin).await;
     let query = json!({ "SearchInfo": { "Name": "Alien", "Year": 1979 } });
 
     let found = app.post("/Items/RemoteSearch/Movie").header("authorization", format!("MediaBrowser Token=\"{t}\"")).json(query).await.assert_ok().json();
@@ -43,7 +38,7 @@ async fn a_named_provider_alone_is_asked(app: Application) -> laravel::Result<()
         .with("www.omdbapi.com*", json!({ "Response": "False" }))
         .prevent_stray_requests();
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
-    let t = token(&app, &admin).await;
+    let t = signed_in(&admin).await;
     let query = json!({ "SearchInfo": { "Name": "Alien" }, "SearchProviderName": "The Open Movie Database" });
 
     let found = app.post("/Items/RemoteSearch/Movie").header("authorization", format!("MediaBrowser Token=\"{t}\"")).json(query).await.assert_ok().json();
@@ -59,7 +54,7 @@ async fn a_music_artist_merges_musicbrainz_and_theaudiodb(app: Application) -> l
         .with("www.theaudiodb.com/api/v1/json/195003/search.php*", json!({ "artists": [{ "idArtist": "111", "strArtist": "Band", "strMusicBrainzID": "MB-1", "strArtistThumb": "https://r2.theaudiodb.com/a.jpg" }] }))
         .prevent_stray_requests();
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
-    let t = token(&app, &admin).await;
+    let t = signed_in(&admin).await;
 
     let found = app.post("/Items/RemoteSearch/MusicArtist").header("authorization", format!("MediaBrowser Token=\"{t}\"")).json(json!({ "SearchInfo": { "Name": "Band" } })).await.assert_ok().json();
     assert_eq!(found.as_array().unwrap().len(), 1, "{found}");
@@ -75,7 +70,7 @@ async fn a_music_artist_merges_musicbrainz_and_theaudiodb(app: Application) -> l
 async fn kinds_are_checked_by_role_and_name(app: Application) -> laravel::Result<()> {
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
     let viewer = User::factory().create().await?;
-    let (t, v) = (token(&app, &admin).await, token(&app, &viewer).await);
+    let (t, v) = (signed_in(&admin).await, signed_in(&viewer).await);
     app.post("/Items/RemoteSearch/Person").header("authorization", format!("MediaBrowser Token=\"{v}\"")).json(json!({})).await.assert_forbidden();
     let book = app.post("/Items/RemoteSearch/Book").header("authorization", format!("MediaBrowser Token=\"{t}\"")).json(json!({})).await.assert_ok().json();
     assert_eq!(book, json!([]));
@@ -90,7 +85,7 @@ async fn applying_a_music_match_replaces_the_item_ids(app: Application) -> larav
         .with("www.theaudiodb.com/api/v1/json/195003/artist-mb.php*", json!({ "artists": null }))
         .prevent_stray_requests();
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
-    let t = token(&app, &admin).await;
+    let t = signed_in(&admin).await;
     let ids = std::collections::BTreeMap::from([("AudioDbArtist".to_owned(), "old".to_owned())]);
     let artist = create!(Item { kind: "MusicArtist", name: "Band", sort_name: "band", library_id: Some(music().await?), provider_ids: Some(LazyJson::from(ids)) }).await?;
     let id = artist.id.simple().to_string();
@@ -109,7 +104,7 @@ async fn applying_an_imdb_match_to_a_movie_looks_it_up_in_tmdb(app: Application)
         .with("tmdb.test/3/movie/348?*", json!({ "title": "Alien", "release_date": "1979-05-25" }))
         .prevent_stray_requests();
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
-    let t = token(&app, &admin).await;
+    let t = signed_in(&admin).await;
     let movie = create!(Item { kind: "Movie", name: "Alien", sort_name: "alien", library_id: None, provider_ids: None }).await?;
     let id = movie.id.simple().to_string();
 
@@ -124,5 +119,5 @@ async fn applying_an_imdb_match_to_a_movie_looks_it_up_in_tmdb(app: Application)
 async fn music() -> laravel::Result<laravel::str::Uuid> {
     let fetchers = json!(["TheAudioDB", "MusicBrainz"]);
     let options = json!({ "TypeOptions": [{ "Type": "MusicArtist", "MetadataFetchers": fetchers }, { "Type": "MusicAlbum", "MetadataFetchers": fetchers }] });
-    Ok(create!(app::models::Library { name: "Music", kind: "music", paths: laravel::db::Json(Vec::<String>::new()), options: Some(options) }).await?.id)
+    Ok(create!(larafin_db::Library { name: "Music", kind: "music", paths: laravel::db::Json(Vec::<String>::new()), options: Some(options) }).await?.id)
 }

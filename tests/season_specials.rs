@@ -1,4 +1,5 @@
-use app::models::{Item, User};
+use crate::session::signed_in;
+use larafin_db::{Item, User};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use serde_json::json;
@@ -19,10 +20,7 @@ fn set_display_specials(on: bool) {
 #[laravel::test(app = fake_app)]
 async fn season_lists_specials_that_air_within_it(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
-    let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d1", Version="1""#;
-    let login = app.post("/Users/AuthenticateByName").header("authorization", auth)
-        .json(json!({ "Username": user.name, "Pw": "password" })).await;
-    let token = login.json()["AccessToken"].as_str().unwrap().to_owned();
+    let token = signed_in(&user).await;
 
     let series = create!(Item { kind: "Series", name: "Severance", sort_name: "Severance" }).await?;
     let special = create!(Item { parent_id: series.id, series_id: series.id, kind: "Season", name: "Specials", sort_name: "Specials", index_number: 0 }).await?;
@@ -34,7 +32,7 @@ async fn season_lists_specials_that_air_within_it(app: Application) -> laravel::
         airs_before_season: 1, airs_before_episode: 2 }).await?;
     create!(Item { parent_id: special.id, series_id: series.id, kind: "Episode", name: "0x2", sort_name: "0x2", index_number: 2, parent_index_number: 0,
         airs_after_season: 1 }).await?;
-    app::jellyfin::episode_order::rebuild(Item::kind.eq("Episode")).await?;
+    larafin_db::episode_order::rebuild(Item::kind.eq("Episode")).await?;
     let url = format!("/Shows/{}/Episodes?seasonId={}", series.id.simple(), season.id.simple());
     let auth_value = format!("MediaBrowser Token=\"{}\"", token);
 

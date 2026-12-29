@@ -1,0 +1,15 @@
+[package]
+name = "larafin-api-localization"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+larafin-accounts = { path = "../../services/accounts" }
+larafin-db = { path = "../../db" }
+larafin-json = { path = "../../core/json" }
+larafin-openapi = { path = "../../core/openapi" }
+larafin-localization = { path = "../../core/localization" }
+larafin-preferences = { path = "../../services/preferences" }
+laravel-rust = { version = "0.7.0", features = ["database-sqlite", "database-postgres", "search"] }

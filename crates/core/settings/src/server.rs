@@ -13,12 +13,16 @@ pub struct Server {
 
 /// The server's id: `SERVER_ID` when configured, else the id kept in storage. Like Jellyfin, a server without a `SERVER_ID` draws one on its first start and keeps it: two new servers never share an id.
 pub fn server_id() -> &'static str {
+    // Written once and never changed, and read by synchronous callers that need a `&'static str`: a `static`, not a service.
     static ID: OnceLock<String> = OnceLock::new();
     ID.get_or_init(|| Env::from_process().get::<String>("SERVER_ID").unwrap_or_else(kept_or_drawn))
 }
 
+/// Where the id is kept, relative to the working directory the server starts in.
+const KEPT_ID: &str = "storage/app/server_id";
+
 fn kept_or_drawn() -> String {
-    let path = std::path::Path::new("storage/app/server_id");
+    let path = std::path::Path::new(KEPT_ID);
     match std::fs::read_to_string(path) {
         Ok(id) if id.trim().len() == 32 => id.trim().to_owned(),
         _ => {
@@ -38,10 +42,10 @@ pub fn jellyfin_id(data_dir: &std::path::Path) -> Option<String> {
     (id.len() == 32 && id.chars().all(|c| c.is_ascii_hexdigit())).then_some(id)
 }
 
-/// Keeps `id` where `draw_id` looks for it, for a server that has no `SERVER_ID`.
+/// Keeps `id` where `kept_or_drawn` reads it, for a server that has no `SERVER_ID`.
 pub fn keep_id(id: &str) -> std::io::Result<()> {
     std::fs::create_dir_all("storage/app")?;
-    std::fs::write("storage/app/server_id", id)
+    std::fs::write(KEPT_ID, id)
 }
 
 #[cfg(test)]

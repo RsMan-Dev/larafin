@@ -1,0 +1,9 @@
+[package]
+name = "larafin-ids"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+laravel-rust = { version = "0.7.0", features = ["database-sqlite", "database-postgres", "search"] }

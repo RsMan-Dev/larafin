@@ -15,7 +15,7 @@ path = "tests/main.rs"
 name = "app"
 
 [workspace]
-members = ["crates/*/*"]
+members = ["crates/db", "crates/api/*", "crates/core/*", "crates/drivers/*", "crates/formats/*", "crates/library/*", "crates/servers/*", "crates/services/*", "crates/streaming/*"]
 # Linked to FFmpeg, and built alone.
 exclude = ["crates/streaming/encoder"]
 
@@ -25,68 +25,100 @@ edition = "2024"
 rust-version = "1.99"
 
 [dependencies]
-larafin-abr = { path = "crates/streaming/abr" }
+larafin-accounts = { path = "crates/services/accounts" }
+larafin-api-attachments = { path = "crates/api/attachments" }
+larafin-api-audio = { path = "crates/api/audio" }
+larafin-api-backup = { path = "crates/api/backup" }
+larafin-api-browse = { path = "crates/api/browse" }
+larafin-api-collections = { path = "crates/api/collections" }
+larafin-api-dashboard = { path = "crates/api/dashboard" }
+larafin-api-edit = { path = "crates/api/edit" }
+larafin-api-extensions = { path = "crates/api/extensions" }
+larafin-api-extras = { path = "crates/api/extras" }
+larafin-api-images = { path = "crates/api/images" }
+larafin-api-items = { path = "crates/api/items" }
+larafin-api-libraries = { path = "crates/api/libraries" }
+larafin-api-live-tv = { path = "crates/api/live-tv" }
+larafin-api-localization = { path = "crates/api/localization" }
+larafin-api-maintenance = { path = "crates/api/maintenance" }
+larafin-api-media-segments = { path = "crates/api/media-segments" }
+larafin-api-metadata = { path = "crates/api/metadata" }
+larafin-api-music = { path = "crates/api/music" }
+larafin-api-password-reset = { path = "crates/api/password-reset" }
+larafin-api-playback = { path = "crates/api/playback" }
+larafin-api-playlists = { path = "crates/api/playlists" }
+larafin-api-providers = { path = "crates/api/providers" }
+larafin-api-quick-connect = { path = "crates/api/quick-connect" }
+larafin-api-recommendations = { path = "crates/api/recommendations" }
+larafin-api-recordings = { path = "crates/api/recordings" }
+larafin-api-remote = { path = "crates/api/remote" }
+larafin-api-remote-search = { path = "crates/api/remote-search" }
+larafin-api-shows = { path = "crates/api/shows" }
+larafin-api-socket = { path = "crates/api/socket" }
+larafin-api-startup = { path = "crates/api/startup" }
+larafin-api-subtitles = { path = "crates/api/subtitles" }
+larafin-api-syncplay = { path = "crates/api/syncplay" }
+larafin-api-system = { path = "crates/api/system" }
+larafin-api-tasks = { path = "crates/api/tasks" }
+larafin-api-trickplay = { path = "crates/api/trickplay" }
+larafin-api-userdata = { path = "crates/api/userdata" }
+larafin-api-users = { path = "crates/api/users" }
+larafin-api-versions = { path = "crates/api/versions" }
 larafin-casing = { path = "crates/core/casing" }
-larafin-configuration = { path = "crates/core/configuration" }
-larafin-disc = { path = "crates/formats/disc" }
-larafin-ebook = { path = "crates/formats/ebook" }
+larafin-db = { path = "crates/db" }
+larafin-discovery = { path = "crates/servers/discovery" }
+larafin-dlna = { path = "crates/servers/dlna" }
+larafin-export = { path = "crates/services/export" }
+larafin-extensions = { path = "crates/services/extensions" }
+larafin-hls = { path = "crates/streaming/hls" }
+larafin-import = { path = "crates/services/import" }
+larafin-in-process = { path = "crates/core/in-process" }
+larafin-item-detail = { path = "crates/services/item-detail" }
+larafin-item-query = { path = "crates/services/item-query" }
+larafin-item-resources = { path = "crates/services/item-resources" }
+larafin-jobs = { path = "crates/services/jobs" }
 larafin-json = { path = "crates/core/json" }
-larafin-localization = { path = "crates/core/localization" }
-larafin-m3u = { path = "crates/formats/m3u" }
-larafin-matroska = { path = "crates/formats/matroska" }
-larafin-media-source = { path = "crates/core/media-source" }
-larafin-naming = { path = "crates/library/naming" }
-larafin-nfo = { path = "crates/formats/nfo" }
+larafin-link = { path = "crates/services/link" }
+larafin-live-tv = { path = "crates/services/live-tv" }
+larafin-metadata = { path = "crates/services/metadata" }
+larafin-monitor = { path = "crates/services/monitor" }
+larafin-names = { path = "crates/services/names" }
 larafin-openapi = { path = "crates/core/openapi" }
+larafin-playback = { path = "crates/services/playback" }
+larafin-preferences = { path = "crates/services/preferences" }
+larafin-scan = { path = "crates/services/scan" }
 larafin-search-index = { path = "crates/drivers/search-index" }
+larafin-server-info = { path = "crates/services/server-info" }
+larafin-server-text = { path = "crates/services/server-text" }
 larafin-settings = { path = "crates/core/settings" }
 larafin-smtp = { path = "crates/drivers/smtp" }
 larafin-sockets = { path = "crates/services/sockets" }
-larafin-stream-decision = { path = "crates/services/stream-decision" }
-larafin-subtitles = { path = "crates/formats/subtitles" }
 larafin-syncplay = { path = "crates/services/syncplay" }
 larafin-timing = { path = "crates/streaming/timing" }
-larafin-turns = { path = "crates/streaming/turns" }
-larafin-xml = { path = "crates/formats/xml" }
 larafin-youtube = { path = "crates/services/youtube" }
 laravel-rust = { version = "0.7.0", features = ["database-sqlite", "database-postgres", "search"] }
-laravel_core = { package = "laravel-rust-core", version = "0.7.0" }
 schemars = { version = "1.2", default-features = false, features = ["std", "derive", "preserve_order", "raw_value", "uuid1"] }
-# remove with crates/core/openapi when laravel-rust describes its routes itself.
-aide = { version = "=0.16.0-alpha.4", default-features = false, features = ["axum-json", "axum-query"] }
-async-trait = "0.1"
-larafin-macros = { path = "macros" }
 serde = { version = "1", features = ["derive"] }
-scoped-tls = "1"
-rustix = { version = "1.1.6", features = ["fs", "process"] }
-percent-encoding = "2"
 serde_json = { version = "1", features = ["raw_value"] }
-serde_yaml_ng = "0.10"
-rmp-serde = "1"
-serde-transcode = "1"
-thiserror = "2"
-socket2 = "0.6"
 tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "sync", "time"] }
 axum = { version = "0.8", default-features = false, features = ["ws"] }
 tracing = "0.1"
 tower = { version = "0.5", features = ["util"] }
-pin-project-lite = "0.2"
 tower-http = { version = "0.7", features = ["compression-br", "compression-gzip", "fs"] }
 http = "1"
+
+[dev-dependencies]
+larafin-abr = { path = "crates/streaming/abr" }
+larafin-device-profiles = { path = "crates/services/device-profiles" }
+larafin-maintenance = { path = "crates/services/maintenance" }
+larafin-sessions = { path = "crates/services/sessions" }
+larafin-stream-decision = { path = "crates/services/stream-decision" }
+larafin-task-progress = { path = "crates/core/task-progress" }
+larafin-xml = { path = "crates/formats/xml" }
+aide = { version = "=0.16.0-alpha.4", default-features = false, features = ["axum-json", "axum-query"] }
+rmp-serde = "1"
 base64 = "0.22"
-hex = "0.4"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
-# SVG logos are rasterised as Jellyfin's SkiaEncoder does; no text or system fonts, so the vector shapes only.
-resvg = { version = "0.51", default-features = false }
-jpeg-encoder = "0.6"
-kamadak-exif = "0.6"
-sha2 = "0.11"
-md-5 = "0.11"
-ring = "0.17"
-notify = "9"
-fancy-regex = "0.14"
-wasmtime = { version = "51", default-features = false, features = ["runtime", "cranelift", "component-model", "async", "std", "parallel-compilation", "pooling-allocator"] }
-wasmtime-wasi = { version = "51", default-features = false, features = ["p2"] }
 zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
 
 # background_threads returns idle memory without a call: otherwise peak RSS is a ratchet. MSVC cannot build jemalloc: Windows keeps its own allocator.
@@ -97,8 +129,11 @@ tikv-jemallocator = { version = "0.7", features = ["unprefixed_malloc_on_support
 [profile.dev]
 debug = "line-tables-only"
 
+# Built once and cached: the tests spend their time in the password hashes, SQLite, the search engine and wasmtime, many
+# times slower unoptimized.
 [profile.dev.package."*"]
 debug = false
+opt-level = 2
 
 [profile.release]
 # ThinLTO: cross-crate inlining on every core, minutes faster to build than a full LTO.

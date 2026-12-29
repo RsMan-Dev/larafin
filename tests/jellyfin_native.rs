@@ -1,4 +1,5 @@
-use app::models::{Item, Library, SeriesProgress, Stored, User, UserItem, LazyJson};
+use crate::session::signed_in_on;
+use larafin_db::{Item, Library, SeriesProgress, Stored, User, UserItem, LazyJson};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use serde_json::{Value, json};
@@ -9,8 +10,8 @@ async fn login(app: &Application, user: &User) -> Value {
     app.post("/Users/AuthenticateByName").header("authorization", AUTH).json(json!({ "Username": user.name, "Pw": "password" })).await.assert_ok().json()
 }
 
-async fn token(app: &Application, user: &User) -> String {
-    login(app, user).await["AccessToken"].as_str().unwrap().to_owned()
+async fn token(user: &User) -> String {
+    signed_in_on(user, "tv1").await
 }
 
 async fn film(library: &Library, name: &str, streams: Value) -> laravel::Result<Item> {
@@ -45,7 +46,7 @@ async fn every_stream_sends_the_kotlin_required_flags(app: Application) -> larav
     let library = films().await?;
     // An uploaded subtitle is stored without probe flags.
     let heat = film(&library, "Heat", json!([{ "index": 0, "type": "Video" }, { "index": 1, "type": "Subtitle", "codec": "srt", "is_external": true, "uploaded": true }])).await?;
-    let token = token(&app, &user).await;
+    let token = token(&user).await;
 
     let item = app.get(format!("/Items/{}", heat.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok().json();
     for stream in item["MediaStreams"].as_array().unwrap() {
@@ -62,7 +63,7 @@ async fn playback_info_honours_the_client_play_methods_and_bitrate(app: Applicat
     let user = User::factory().create().await?;
     let library = films().await?;
     let heat = film(&library, "Heat", json!([{ "index": 0, "type": "Video", "codec": "h264", "bit_rate": 8000000 }, { "index": 1, "type": "Audio", "codec": "aac" }])).await?;
-    let token = token(&app, &user).await;
+    let token = token(&user).await;
     let url = format!("/Items/{}/PlaybackInfo", heat.id.simple());
     let profile = json!({ "DirectPlayProfiles": [{ "Container": "mkv", "Type": "Video" }], "TranscodingProfiles": [] });
 
@@ -86,7 +87,7 @@ async fn playback_info_honours_the_client_play_methods_and_bitrate(app: Applicat
 #[laravel::test]
 async fn next_up_keeps_the_asked_library_and_recent_shows(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
-    let token = token(&app, &user).await;
+    let token = token(&user).await;
     let anime = create!(Library { name: "Anime", kind: "tvshows", paths: laravel::db::Json(vec!["/media/anime".into()]) }).await?;
     let shows = create!(Library { name: "Shows", kind: "tvshows", paths: laravel::db::Json(vec!["/media/shows".into()]) }).await?;
     let old = "2020-01-01T00:00:00Z".parse::<laravel::time::Timestamp>()?;
@@ -116,7 +117,7 @@ async fn next_up_keeps_the_asked_library_and_recent_shows(app: Application) -> l
 #[laravel::test]
 async fn next_up_rewatching_offers_the_played_episode_after_the_latest(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
-    let token = token(&app, &user).await;
+    let token = token(&user).await;
     let library = create!(Library { name: "Shows", kind: "tvshows", paths: laravel::db::Json(vec!["/media/shows".into()]) }).await?;
     let series = create!(Item { library_id: library.id, kind: "Series", name: "Dune", sort_name: "Dune" }).await?;
     // Every episode seen, then the first one watched again: the show is done, but E2 comes next on a rewatch.
@@ -135,7 +136,7 @@ async fn next_up_rewatching_offers_the_played_episode_after_the_latest(app: Appl
 #[laravel::test]
 async fn items_filter_by_letter_exclusion_and_program_flags(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
-    let token = token(&app, &user).await;
+    let token = token(&user).await;
     let library = films().await?;
     let (lib, mut ids) = (library.id.simple(), Vec::new());
     for name in ["Alien", "Blade Runner", "Brazil"] {
@@ -154,7 +155,7 @@ async fn items_filter_by_letter_exclusion_and_program_flags(app: Application) ->
 #[laravel::test]
 async fn items_sort_by_date_played(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
-    let token = token(&app, &user).await;
+    let token = token(&user).await;
     let library = films().await?;
     let mut films_made = Vec::new();
     for name in ["Alien", "Brazil", "Casino"] {
@@ -174,7 +175,7 @@ async fn items_sort_by_date_played(app: Application) -> laravel::Result<()> {
 #[laravel::test]
 async fn display_preferences_keep_null_custom_values(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
-    let token = token(&app, &user).await;
+    let token = token(&user).await;
     let prefs = json!({ "Id": "usersettings", "SortBy": "SortName", "RememberIndexing": false, "PrimaryImageHeight": 250, "PrimaryImageWidth": 250,
         "CustomPrefs": { "a": "1", "b": null }, "ScrollDirection": "Horizontal", "ShowBackdrop": true, "RememberSorting": false, "SortOrder": "Ascending", "ShowSidebar": false, "Client": "androidtv" });
     app.post("/DisplayPreferences/usersettings?client=androidtv").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).json(prefs).await.assert_status(204);
@@ -188,7 +189,7 @@ async fn display_preferences_keep_null_custom_values(app: Application) -> larave
 #[laravel::test]
 async fn search_hints_list_artists(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
-    let token = token(&app, &user).await;
+    let token = token(&user).await;
     create!(Item { kind: "Audio", name: "Heroes", sort_name: "Heroes", artists: LazyJson::from(vec!["David Bowie".to_owned()]) }).await?;
     create!(Item { kind: "Movie", name: "Heat", sort_name: "Heat" }).await?;
 
@@ -203,7 +204,7 @@ async fn search_hints_list_artists(app: Application) -> laravel::Result<()> {
 #[laravel::test]
 async fn reported_capabilities_show_in_sessions(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
-    let token = token(&app, &user).await;
+    let token = token(&user).await;
 
     app.post("/Sessions/Capabilities/Full").header("authorization", format!("MediaBrowser Token=\"{}\"", token))
         .json(json!({ "PlayableMediaTypes": ["Video", "Audio"], "SupportedCommands": ["DisplayMessage", "SetVolume"], "SupportsMediaControl": true })).await.assert_status(204);
@@ -222,7 +223,7 @@ async fn reported_capabilities_show_in_sessions(app: Application) -> laravel::Re
 #[laravel::test]
 async fn a_token_sent_under_another_device_id_reports_to_that_session(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
-    let token = token(&app, &user).await;
+    let token = token(&user).await;
     let other = r#"MediaBrowser Client="Tv", Device="Chambre", DeviceId="tv2", Version="1""#;
     app.post("/Users/AuthenticateByName").header("authorization", other).json(json!({ "Username": user.name, "Pw": "password" })).await.assert_ok();
 

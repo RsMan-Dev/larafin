@@ -1,4 +1,5 @@
-use app::models::{Item, Library, Stored, User};
+use crate::session::signed_in;
+use larafin_db::{Item, Library, Stored, User};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use serde_json::json;
@@ -50,18 +51,12 @@ async fn film(path: &str, video: serde_json::Value) -> laravel::Result<Item> {
     Ok(film)
 }
 
-async fn token(app: &Application, user: &User) -> String {
-    let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d1", Version="1""#;
-    let login = app.post("/Users/AuthenticateByName").header("authorization", auth).json(json!({ "Username": user.name, "Pw": "password" })).await;
-    login.json()["AccessToken"].as_str().unwrap().to_owned()
-}
-
 #[laravel::test(app = fake_app)]
 async fn nvenc_tone_maps_hdr_and_falls_back_to_software_when_it_fails(app: Application) -> laravel::Result<()> {
     let _local = laravel::storage::fake("local")?;
     let options = json!({ "HardwareAccelerationType": "nvenc", "EnableTonemapping": true });
     laravel::storage::disk("local")?.put("jellyfin/configuration/encoding.json", options.to_string().into_bytes()).await?;
-    let token = token(&app, &User::factory().create().await?).await;
+    let token = signed_in(&User::factory().create().await?).await;
     let query = format!("VideoCodec=h264&AudioCodec=aac&AllowVideoStreamCopy=false&VideoBitrate=10000000&ClientMaxBitrate=10128000&ApiKey={token}");
     let hdr = json!({ "index": 0, "type": "Video", "codec": "hevc", "width": 3840, "height": 2160, "bit_rate": 20_000_000,
         "bit_depth": 10, "pixel_format": "yuv420p10le", "color_transfer": "smpte2084", "color_primaries": "bt2020" });

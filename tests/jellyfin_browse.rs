@@ -1,13 +1,7 @@
-use app::models::{Genre, Item, ItemPerson, Library, Person, User, UserItem, LazyJson};
+use crate::session::signed_in;
+use larafin_db::{Genre, Item, ItemPerson, Library, Person, User, UserItem, LazyJson};
 use laravel::model::{create, joined, update};
 use laravel::testing::prelude::*;
-
-async fn token(app: &Application, user: &User) -> String {
-    let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d1", Version="1""#;
-    let login = app.post("/Users/AuthenticateByName").header("authorization", auth)
-        .json(serde_json::json!({ "Username": user.name, "Pw": "password" })).await;
-    login.json()["AccessToken"].as_str().unwrap().to_owned()
-}
 
 /// A movie, and a series with a season and an episode, in one library; the user has started the movie.
 async fn seed() -> laravel::Result<(User, Library, Item, Item, Item)> {
@@ -33,7 +27,7 @@ async fn genres_and_similar_follow_the_shared_genre(app: Application) -> laravel
     first.genres().attach(&drama).await?;
     second.genres().attach(&drama).await?;
     third.genres().attach(&comedy).await?;
-    let token = token(&app, &user).await;
+    let token = signed_in(&user).await;
     app.get("/Genres").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("TotalRecordCount", 2);
     app.get(format!("/Items/{}/Similar", first.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
@@ -54,7 +48,7 @@ async fn similar_ranks_a_shared_director_first_and_skips_episodes(app: Applicati
     genre_only.genres().attach(&drama).await?;
     movie.people().attach([(&mann, joined!(ItemPerson { kind: "Director" }))]).await?;
     same_director.people().attach([(&mann, joined!(ItemPerson { kind: "Director" }))]).await?;
-    let token = token(&app, &user).await;
+    let token = signed_in(&user).await;
     let auth = format!("MediaBrowser Token=\"{}\"", token);
     app.get(format!("/Items/{}/Similar", movie.id.simple())).header("authorization", &auth).await.assert_ok()
         .assert_json_path("Items.0.Name", "Thief").assert_json_path("Items.1.Name", "Collateral").assert_json_count_at("Items", 2);
@@ -71,7 +65,7 @@ async fn similar_follows_an_edited_tag(app: Application) -> laravel::Result<()> 
     let mut movie = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat" }).await?;
     let mut other = create!(Item { library_id: library.id, kind: "Movie", name: "Collateral", sort_name: "Collateral" }).await?;
     update!(movie { tags: Some(LazyJson::from(vec!["heist".to_owned()])) }).await?;
-    let token = token(&app, &user).await;
+    let token = signed_in(&user).await;
     let auth = format!("MediaBrowser Token=\"{}\"", token);
     let similar = format!("/Items/{}/Similar", movie.id.simple());
     app.get(&similar).header("authorization", &auth).await.assert_ok().assert_json_count_at("Items", 0);
@@ -90,7 +84,7 @@ async fn similar_finds_an_item_created_with_tags(app: Application) -> laravel::R
     let mut movie = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat" }).await?;
     update!(movie { tags: Some(LazyJson::from(vec!["heist".to_owned()])) }).await?;
     create!(Item { library_id: library.id, kind: "Movie", name: "Collateral", sort_name: "Collateral", tags: LazyJson::from(vec!["heist".to_owned()]) }).await?;
-    let token = token(&app, &user).await;
+    let token = signed_in(&user).await;
     app.get(format!("/Items/{}/Similar", movie.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("Items.0.Name", "Collateral").assert_json_count_at("Items", 1);
     Ok(())
@@ -112,7 +106,7 @@ async fn similar_limit_counts_only_movies_and_episodes_do_not_take_its_slots(app
         let episode = create!(Item { library_id: library.id, kind: "Episode", name, sort_name: name }).await?;
         episode.people().attach([(&pacino, joined!(ItemPerson { kind: "Actor" }))]).await?;
     }
-    let token = token(&app, &user).await;
+    let token = signed_in(&user).await;
     app.get(format!("/Items/{}/Similar?limit=1", heat.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("Items.0.Name", "Collateral").assert_json_count_at("Items", 1);
     Ok(())
@@ -121,7 +115,7 @@ async fn similar_limit_counts_only_movies_and_episodes_do_not_take_its_slots(app
 #[laravel::test]
 async fn search_hints_match_the_name_prefix(app: Application) -> laravel::Result<()> {
     let (user, ..) = seed().await?;
-    let token = token(&app, &user).await;
+    let token = signed_in(&user).await;
     app.get("/Search/Hints?searchTerm=hea").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("SearchHints.0.Name", "Heat");
     app.get("/Search/Hints").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_status(400);
@@ -136,7 +130,7 @@ async fn search_term_matches_items_and_persons_through_the_search_index(app: App
     create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat" }).await?;
     create!(Person { name: "Charlie Chaplin" }).await?;
     create!(Person { name: "Sigourney Weaver" }).await?;
-    let token = token(&app, &user).await;
+    let token = signed_in(&user).await;
     app.get("/Items?SearchTerm=lie&Recursive=true").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("TotalRecordCount", 2).assert_json_path("Items.0.Name", "Charlie Chaplin").assert_json_path("Items.1.Name", "Alien");
     app.get("/Items?SearchTerm=lie&Recursive=true&IncludeItemTypes=Movie").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
@@ -151,7 +145,7 @@ async fn filters_list_genres_and_theme_media_is_empty(app: Application) -> larav
     let (user, library, movie, ..) = seed().await?;
     let drama = create!(Genre { name: "Drama" }).await?;
     movie.genres().attach(&drama).await?;
-    let token = token(&app, &user).await;
+    let token = signed_in(&user).await;
     app.get(format!("/Items/Filters?parentId={}", library.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("Genres.0", "Drama");
     app.get(format!("/Items/{}/ThemeMedia", movie.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
@@ -168,7 +162,7 @@ async fn studios_are_aggregated_and_filter_items(app: Application) -> laravel::R
     let (user, _, mut movie, mut series, _) = seed().await?;
     update!(movie { studios: LazyJson::from(vec!["Warner Bros.".to_owned()]) }).await?;
     update!(series { studios: LazyJson::from(vec!["Apple TV+".to_owned(), "Warner Bros.".to_owned()]) }).await?;
-    let token = token(&app, &user).await;
+    let token = signed_in(&user).await;
     let studios = app.get("/Studios").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await;
     studios.assert_json_path("TotalRecordCount", 2).assert_json_path("Items.1.Name", "Warner Bros.");
     let warner = studios.json()["Items"][1]["Id"].as_str().unwrap().to_owned();
@@ -185,7 +179,7 @@ async fn search_folds_accents_and_case_and_reads_the_original_title(app: Applica
     let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
     create!(Item { library_id: library.id, kind: "Movie", name: "Amélie", sort_name: "Amélie" }).await?;
     create!(Item { library_id: library.id, kind: "Movie", name: "U-96", sort_name: "U-96", original_title: "Das Boot" }).await?;
-    let token = token(&app, &user).await;
+    let token = signed_in(&user).await;
     for term in ["AMELIE", "amélie", "Amélie"] {
         app.get(format!("/Items?SearchTerm={term}&Recursive=true")).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok().assert_json_path("Items.0.Name", "Amélie");
         app.get(format!("/Search/Hints?searchTerm={term}")).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok().assert_json_path("SearchHints.0.Name", "Amélie");
@@ -201,7 +195,7 @@ async fn search_orders_exact_prefix_word_then_the_rest(app: Application) -> lara
     for name in ["Zeta Heat", "Big Heat Wave", "Heat Wave", "Heat"] {
         create!(Item { library_id: library.id, kind: "Movie", name: name, sort_name: name }).await?;
     }
-    let token = token(&app, &user).await;
+    let token = signed_in(&user).await;
     let names = ["Heat", "Heat Wave", "Big Heat Wave", "Zeta Heat"];
     let items = app.get("/Items?SearchTerm=heat&Recursive=true&SortBy=SortName").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok().json();
     let hints = app.get("/Search/Hints?searchTerm=heat").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok().json();
@@ -220,7 +214,7 @@ async fn items_search_keeps_only_the_requested_types(app: Application) -> larave
     let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
     create!(Item { library_id: library.id, kind: "Movie", name: "Solaris Film", sort_name: "Solaris Film" }).await?;
     create!(Item { library_id: library.id, kind: "Series", name: "Solaris Show", sort_name: "Solaris Show" }).await?;
-    let token = token(&app, &user).await;
+    let token = signed_in(&user).await;
     app.get("/Items?searchTerm=solaris&Recursive=true&IncludeItemTypes=Movie").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok().assert_json_path("TotalRecordCount", 1).assert_json_path("Items.0.Type", "Movie");
     Ok(())
 }
@@ -233,7 +227,7 @@ async fn search_hints_include_people_genres_studios_and_episode_fields(app: Appl
     create!(Person { name: "Zoé Néel" }).await?;
     create!(Genre { name: "Goodness" }).await?;
     create!(Genre { name: "Comédie" }).await?;
-    let token = token(&app, &user).await;
+    let token = signed_in(&user).await;
     let hints = app.get("/Search/Hints?searchTerm=good").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok().json();
     let found = hints["SearchHints"].as_array().unwrap().clone();
     let kind = |k: &str| found.iter().find(|h| h["Type"] == k).unwrap_or_else(|| panic!("no {k} hint")).clone();
@@ -259,7 +253,7 @@ async fn user_data_keys_follow_provider_ids_as_jellyfin(app: Application) -> lar
     let ids = |pairs: &[(&str, &str)]| Some(LazyJson::from(pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect::<std::collections::BTreeMap<_, _>>()));
     update!(series { provider_ids: ids(&[("Tvdb", "95011"), ("Imdb", "tt11280740")]) }).await?;
     update!(movie { provider_ids: ids(&[("Imdb", "tt0113277"), ("Tmdb", "949")]) }).await?;
-    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
+    let auth = format!("MediaBrowser Token=\"{}\"", signed_in(&user).await);
     for (item, key) in [(episode.id, "95011001001".to_owned()), (movie.id, "949".to_owned()), (series.id, "95011".to_owned())] {
         app.get(format!("/UserItems/{}/UserData", item.simple())).header("authorization", &auth).await.assert_ok().assert_json_path("Key", key);
     }
@@ -274,7 +268,7 @@ async fn music_user_data_keys_follow_jellyfin(app: Application) -> laravel::Resu
     let mut artist = create!(Item { library_id: library.id, kind: "MusicArtist", name: "Björk", sort_name: "bjork" }).await?;
     let mut album = create!(Item { library_id: library.id, parent_id: artist.id, kind: "MusicAlbum", name: "Debut", sort_name: "debut", artists: by("Björk") }).await?;
     let track = create!(Item { library_id: library.id, parent_id: album.id, kind: "Audio", name: "Human Behaviour", sort_name: "human", index_number: 2, parent_index_number: 1, artists: by("Björk") }).await?;
-    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
+    let auth = format!("MediaBrowser Token=\"{}\"", signed_in(&user).await);
     let key = |id: laravel::str::Uuid| app.get(format!("/UserItems/{}/UserData", id.simple())).header("authorization", &auth);
     key(artist.id).await.assert_ok().assert_json_path("Key", "Artist-Bjork");
     key(album.id).await.assert_ok().assert_json_path("Key", "Björk-Debut");
@@ -301,7 +295,7 @@ async fn name_lists_count_items_and_carry_jellyfin_fields(app: Application) -> l
     update!(series { studios: LazyJson::from(vec!["A24".to_owned()]) }).await?;
     update!(episode { studios: LazyJson::from(vec!["A24".to_owned()]) }).await?;
     create!(Person { name: "Ana de Armas" }).await?;
-    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
+    let auth = format!("MediaBrowser Token=\"{}\"", signed_in(&user).await);
     let counted = app.get("/Genres?includeItemTypes=Movie").header("authorization", &auth).await.assert_ok().json();
     let counts = &counted["Items"][0];
     assert_eq!((counts["MovieCount"].as_u64(), counts["SeriesCount"].as_u64(), counts["EpisodeCount"].as_u64(), counts["ChildCount"].as_u64()), (Some(1), Some(1), Some(1), Some(3)));
@@ -326,9 +320,9 @@ async fn name_bounds_with_a_term_keep_their_results(app: Application) -> laravel
     let user = User::factory().create().await?;
     let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
     for name in ["Star Wars", "Stargate", "The Star", "Alien Star", "2001 Star"] {
-        create!(Item { library_id: library.id, kind: "Movie", name: name, sort_name: app::models::SortRules::default().key(name) }).await?;
+        create!(Item { library_id: library.id, kind: "Movie", name: name, sort_name: larafin_db::SortRules::default().key(name) }).await?;
     }
-    let token = token(&app, &user).await;
+    let token = signed_in(&user).await;
     let names = |path: &str| {
         let (app, token) = (&app, &token);
         let path = path.to_owned();
@@ -350,7 +344,7 @@ async fn items_filter_by_year_and_name_bounds_and_sort_by_critic_rating(app: App
     for (name, year, critic) in [("Alien", 1979, 98.0), ("Brazil", 1985, 98.0), ("Casino", 1995, 80.0), ("Zodiac", 2007, 90.0)] {
         create!(Item { library_id: library.id, kind: "Movie", name: name, sort_name: name.to_lowercase(), year: year, critic_rating: critic }).await?;
     }
-    let token = token(&app, &user).await;
+    let token = signed_in(&user).await;
     let names = |path: &str| {
         let (app, token) = (&app, &token);
         let path = path.to_owned();
@@ -374,7 +368,7 @@ async fn name_routes_count_episodes_through_their_series(app: Application) -> la
     movie.genres().attach(&drama).await?;
     series.genres().attach(&drama).await?;
     update!(series { studios: LazyJson::from(vec!["A24".to_owned()]) }).await?;
-    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
+    let auth = format!("MediaBrowser Token=\"{}\"", signed_in(&user).await);
     // The episode carries neither the genre nor the studio: it counts through its series.
     let genre = app.get("/Genres/Drama").header("authorization", &auth).await.assert_ok().json();
     assert_eq!((genre["MovieCount"].as_u64(), genre["SeriesCount"].as_u64(), genre["EpisodeCount"].as_u64()), (Some(1), Some(1), Some(1)));
@@ -386,7 +380,7 @@ async fn name_routes_count_episodes_through_their_series(app: Application) -> la
 #[laravel::test]
 async fn intros_are_empty_without_an_intros_extension(app: Application) -> laravel::Result<()> {
     let (user, _, movie, _, _) = seed().await?;
-    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
+    let auth = format!("MediaBrowser Token=\"{}\"", signed_in(&user).await);
     app.get(format!("/Users/{}/Items/{}/Intros", user.id.simple(), movie.id.simple())).header("authorization", &auth).await.assert_ok()
         .assert_json_count_at("Items", 0).assert_json_path("TotalRecordCount", 0);
     app.get(format!("/Items/{}/Intros", laravel::str::Uuid::new_v4().simple())).header("authorization", &auth).await.assert_status(404);
@@ -396,7 +390,7 @@ async fn intros_are_empty_without_an_intros_extension(app: Application) -> larav
 #[laravel::test]
 async fn hints_page_after_start_index_and_total_counts_all_matches(app: Application) -> laravel::Result<()> {
     let (user, _, _, _, _) = seed().await?;
-    let token = token(&app, &user).await;
+    let token = signed_in(&user).await;
     let auth = format!("MediaBrowser Token=\"{}\"", token);
     app.get("/Search/Hints?searchTerm=e").header("authorization", auth.clone()).await.assert_ok().assert_json_path("TotalRecordCount", 4);
     app.get("/Search/Hints?searchTerm=e&StartIndex=2").header("authorization", auth.clone()).await.assert_ok()
@@ -409,7 +403,7 @@ async fn hints_page_after_start_index_and_total_counts_all_matches(app: Applicat
 async fn years_are_recursive_unless_asked_otherwise(app: Application) -> laravel::Result<()> {
     let (user, library, _, series, _) = seed().await?;
     create!(Item { library_id: library.id, parent_id: series.id, series_id: series.id, kind: "Episode", name: "Old", sort_name: "Old", year: Some(1996) }).await?;
-    let token = token(&app, &user).await;
+    let token = signed_in(&user).await;
     let auth = format!("MediaBrowser Token=\"{}\"", token);
     app.get("/Years").header("authorization", auth).await.assert_ok().assert_json_path("TotalRecordCount", 1);
     Ok(())
@@ -422,7 +416,7 @@ async fn trailers_answer_for_the_user_asked(app: Application) -> laravel::Result
     let other = User::factory().create().await?;
     let trailer = create!(Item { library_id: library.id, kind: "Trailer", name: "Heat trailer", sort_name: "Heat trailer" }).await?;
     create!(UserItem { user_id: other.id, item_id: trailer.id, is_favorite: true }).await?;
-    let token = token(&app, &admin).await;
+    let token = signed_in(&admin).await;
     app.get(format!("/Trailers?userId={}", other.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("Items.0.UserData.IsFavorite", true);
     Ok(())
@@ -431,7 +425,7 @@ async fn trailers_answer_for_the_user_asked(app: Application) -> laravel::Result
 #[laravel::test]
 async fn genre_asked_by_slug_or_name_is_kept_as_jellyfin_creates_it(app: Application) -> laravel::Result<()> {
     let (user, _, _, _, _) = seed().await?;
-    let auth = token(&app, &user).await;
+    let auth = signed_in(&user).await;
     let auth = format!("MediaBrowser Token=\"{}\"", auth);
     app.get("/Genres/Film-Noir").header("authorization", &auth).await.assert_ok().assert_json_path("Name", "Film-Noir");
     assert!(Genre::query().filter(Genre::name.eq("Film-Noir")).exists().await?);
@@ -451,7 +445,7 @@ async fn similar_tracks_leave_out_the_excluded_artists(app: Application) -> lara
     for item in [&track, &same_artist, &other] {
         item.genres().attach(&rock).await?;
     }
-    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
+    let auth = format!("MediaBrowser Token=\"{}\"", signed_in(&user).await);
     app.get(format!("/Items/{}/Similar", track.id.simple())).header("authorization", &auth).await.assert_ok()
         .assert_json_count_at("Items", 2);
     app.get(format!("/Items/{}/Similar?excludeArtistIds={}", track.id.simple(), artist.id.simple())).header("authorization", &auth).await.assert_ok()

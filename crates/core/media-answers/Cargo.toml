@@ -1,0 +1,10 @@
+[package]
+name = "larafin-media-answers"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+aide = { version = "=0.16.0-alpha.4", default-features = false, features = ["axum-json", "axum-query"] }
+larafin-openapi = { path = "../../core/openapi" }

@@ -3,28 +3,22 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use serde_json::value::RawValue;
-
 use laravel::auth::{Auth, Authenticated};
 use laravel::config::Section;
+use laravel::container::Inject;
 use laravel::hash::Password;
 use laravel::inertia::{self, Inertia, Page, props};
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::validation::{ValidRequest, invalid};
+use serde_json::value::RawValue;
 
-use larafin_settings::Server;
+use larafin_db::{AdminPolicy, Channel, Event, Item, Playback, User, UserItem};
+use larafin_item_query::playable;
+use larafin_item_resources::{ItemResource, Shape};
+use larafin_link::Links;
+use larafin_live_tv::ChannelResource;
 use larafin_settings::Transcoding;
-use crate::hls;
-use crate::http::middleware::api_token;
-use crate::jellyfin::api::{browse, items, system, users};
-use crate::jellyfin::access::playable;
-use crate::jellyfin::live_tv;
-use crate::policies::AdminPolicy;
-use crate::jellyfin::shape::Shape;
-use crate::jellyfin::api::live_tv::ChannelResource;
-use crate::jellyfin::item_attributes::ItemResource;
-use crate::models::{Channel, Event, Item, Playback, User, UserItem};
 
 #[laravel::input]
 #[derive(schemars::JsonSchema)]
@@ -85,9 +79,9 @@ pub async fn to_wizard(request: Request, next: laravel::http::Next) -> laravel::
 const WIZARD: [(&str, &str); 6] = [("start", "Start"), ("user", "User"), ("library", "Library"), ("settings", "Settings"), ("remoteaccess", "RemoteAccess"), ("finish", "Finish")];
 
 /// One page per wizard step; gone once the server is set up.
-pub async fn wizard(server: Section<Server>, Params(step): Params<String>) -> laravel::Result<Page> {
+pub async fn wizard(Params(step): Params<String>) -> laravel::Result<Page> {
     let Some((_, page)) = WIZARD.iter().find(|(name, _)| *name == step) else { return Err(laravel::abort(404)) };
-    if !crate::jellyfin::api::startup::pending(&server).await? {
+    if !larafin_accounts::pending().await? {
         return Err(laravel::abort(404));
     }
     Ok(inertia::render(format!("Wizard/{page}"), ()))
@@ -102,7 +96,7 @@ struct Provider {
 /// With the extensions that sign in through another service (hook `login`), each a button to `/web/login/<id>/start`.
 #[laravel::auth::page(login)]
 pub async fn show_login() -> Page {
-    let providers: Vec<Provider> = crate::extensions::with_hook("login").iter().map(|e| Provider { id: e.manifest.id.clone(), name: e.manifest.name.clone() }).collect();
+    let providers: Vec<Provider> = larafin_extensions::with_hook("login").iter().map(|e| Provider { id: e.manifest.id.clone(), name: e.manifest.name.clone() }).collect();
     inertia::render("Login", props! { providers => providers })
 }
 
@@ -114,18 +108,18 @@ pub async fn forgot_password() -> Page {
 pub async fn login(auth: Auth<User>, input: ValidRequest<Login>) -> laravel::Result<Redirect> {
     let (form, request) = input.into_parts();
     let password = form.password.clone().unwrap_or_else(|| "".into());
-    let decided = crate::extensions::calls::check_password(&form.name, password.as_str()).await;
+    let decided = larafin_extensions::check_password(&form.name, password.as_str()).await;
     let mut found = User::named(&form.name).await?;
     let verified = match (decided, found.as_mut()) {
         (Some(ok), _) => ok,
-        (None, Some(user)) => crate::jellyfin::api::users::verify(user, password.as_str()).await?,
+        (None, Some(user)) => larafin_accounts::verify(user, password.as_str()).await?,
         (None, None) => false,
     };
     let Some(user) = found.filter(|_| verified) else {
         invalid!(name => "Nom ou mot de passe incorrect.");
     };
-    if let Some(reason) = crate::jellyfin::access::refusal(&user, request.ip()).await? {
-        invalid!(name => crate::jellyfin::access::message(reason));
+    if let Some(reason) = larafin_accounts::refusal(&user, request.ip()).await? {
+        invalid!(name => larafin_accounts::message(reason));
     }
     auth.login(&user).await?;
     Ok(Redirect::intended(home, ()))
@@ -135,9 +129,9 @@ pub async fn login(auth: Auth<User>, input: ValidRequest<Login>) -> laravel::Res
 #[laravel::http::middleware]
 pub async fn still_allowed(request: Request, next: laravel::http::Next) -> laravel::Result<Response> {
     if let Some(user) = request.user::<User>().await?
-        && crate::jellyfin::access::refusal(&user, request.ip()).await?.is_some()
+        && larafin_accounts::refusal(&user, request.ip()).await?.is_some()
     {
-        api_token::revoke(&request).await?;
+        larafin_accounts::revoke(&request).await?;
         request.session()?.invalidate()?;
         return Ok(redirect!(show_login).into_response());
     }
@@ -146,7 +140,7 @@ pub async fn still_allowed(request: Request, next: laravel::http::Next) -> larav
 
 /// Signs the session in with an approved Quick Connect secret, as Jellyfin's login page does.
 pub async fn quick_login(auth: Auth<User>, form: Valid<QuickLogin>) -> laravel::Result<Redirect> {
-    let Some(user) = crate::jellyfin::api::quick_connect::redeem(&form.secret).await? else {
+    let Some(user) = larafin_accounts::redeem(&form.secret).await? else {
         invalid!(secret => "Code expiré ou non approuvé.");
     };
     auth.login(&user).await?;
@@ -154,7 +148,7 @@ pub async fn quick_login(auth: Auth<User>, form: Valid<QuickLogin>) -> laravel::
 }
 
 pub async fn logout(auth: Auth<User>, inertia: Inertia, request: Request) -> laravel::Result<Redirect> {
-    api_token::revoke(&request).await?;
+    larafin_accounts::revoke(&request).await?;
     auth.logout().await?;
     inertia.clear_history();
     Ok(redirect!(show_login))
@@ -166,9 +160,9 @@ pub async fn logout(auth: Auth<User>, inertia: Inertia, request: Request) -> lar
 pub async fn home(me: Authenticated<User>, request: Request) -> laravel::Result<Page> {
     let sent = if visit(&request) { Sent::new() } else {
         let (user, display, views) = tokio::join!(
-            users::show(me.clone(), Params(me.0.id.simple().to_string())),
+            larafin_api_users::show(me.clone(), Params(me.0.id.simple().to_string())),
             display(&me),
-            items::user_views(me.clone(), Query(users::UserChoice::default())),
+            larafin_item_query::user_views(me.clone(), Query(larafin_accounts::UserChoice::default())),
         );
         sent([("user", answer(user).await), ("display", answer(display).await), ("views", answer(views).await)])
     };
@@ -179,7 +173,7 @@ pub async fn home(me: Authenticated<User>, request: Request) -> laravel::Result<
 pub async fn library(me: Authenticated<User>, Params(id): Params<Uuid>, request: Request) -> laravel::Result<Page> {
     let id = id.simple().to_string();
     let sent = if visit(&request) { Sent::new() } else {
-        let (view, display) = tokio::join!(items::show(me.clone(), Query(users::UserChoice::default()), Params(id.clone()), request), display(&me));
+        let (view, display) = tokio::join!(larafin_item_detail::show(me.clone(), Query(larafin_accounts::UserChoice::default()), Params(id.clone()), request), display(&me));
         sent([("view", answer(view).await), ("display", answer(display).await)])
     };
     Ok(inertia::render("Library", props! { id => id, sent => sent }))
@@ -190,8 +184,8 @@ pub async fn item(me: Authenticated<User>, Params(id): Params<Uuid>, request: Re
     let id = id.simple().to_string();
     let sent = if visit(&request) { Sent::new() } else {
         let (item, similar) = tokio::join!(
-            items::show(me.clone(), Query(users::UserChoice::default()), Params(id.clone()), request),
-            browse::similar(me.clone(), Query(users::UserChoice::default()), Params(id.clone()), Query(browse::Paging::first(12)), Query(Shape::default()), Query(browse::SimilarQuery::default())),
+            larafin_item_detail::show(me.clone(), Query(larafin_accounts::UserChoice::default()), Params(id.clone()), request),
+            larafin_names::similar(me.clone(), Query(larafin_accounts::UserChoice::default()), Params(id.clone()), Query(larafin_names::Paging::first(12)), Query(Shape::default()), Query(larafin_names::SimilarQuery::default())),
         );
         sent([("item", answer(item).await), ("similar", answer(similar).await)])
     };
@@ -212,7 +206,7 @@ fn visit(request: &Request) -> bool {
 
 /// The display preferences the web client keeps, as it asks for them.
 async fn display(me: &Authenticated<User>) -> laravel::Result<impl IntoResponse> {
-    system::show_display_preferences(me.clone(), Params("usersettings".into()), Query(system::ClientFilter::of("emby"))).await
+    larafin_server_info::show_display_preferences(me.clone(), Params("usersettings".into()), Query(larafin_server_info::ClientFilter::of("emby"))).await
 }
 
 /// The JSON an API handler answered, or none when it failed: the page then asks for it itself.
@@ -251,12 +245,12 @@ pub async fn search(_: Authenticated<User>, Query(query): Query<SearchQuery>) ->
 
 /// A page an extension draws: its client fills the page for `path`.
 pub async fn extension(_: Authenticated<User>, Params((id, path)): Params<(String, String)>) -> laravel::Result<Page> {
-    crate::extensions::get(&id).filter(|e| e.enabled).or_abort(404)?;
+    larafin_extensions::get(&id).filter(|e| e.enabled).or_abort(404)?;
     Ok(inertia::render("Extension", props! { id => id, path => path }))
 }
 
 pub async fn extension_home(_: Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Page> {
-    crate::extensions::get(&id).filter(|e| e.enabled).or_abort(404)?;
+    larafin_extensions::get(&id).filter(|e| e.enabled).or_abort(404)?;
     Ok(inertia::render("Extension", props! { id => id, path => String::new() }))
 }
 
@@ -289,7 +283,7 @@ pub async fn preferences(Params(section): Params<String>) -> laravel::Result<Pag
 }
 
 pub async fn player(Authenticated(user): Authenticated<User>, Params(id): Params<Uuid>, Query(query): Query<PlayQuery>) -> laravel::Result<Response> {
-    let Some(item) = Item::query().with(Item::media).filter(Item::id.eq(id) & items::visible(&user).await?).first().await? else {
+    let Some(item) = Item::query().with(Item::media).filter(Item::id.eq(id) & larafin_item_query::api_access::visible(&user).await?).first().await? else {
         // A TV channel plays its live encode; there is no position to resume nor a next item.
         let channel = Channel::find(id).await?.or_abort(404)?;
         user.authorize(AdminPolicy::live_tv_access, ()).await?;
@@ -342,13 +336,13 @@ pub async fn player(Authenticated(user): Authenticated<User>, Params(id): Params
 pub async fn live_playlist(Authenticated(user): Authenticated<User>, Params(id): Params<Uuid>) -> laravel::Result<Response> {
     user.authorize(AdminPolicy::live_tv_access, ()).await?;
     let channel = Channel::find(id).await?.or_abort(404)?;
-    Ok(live_tv::hls::playlist(&channel, "").await?.with_header("content-type", "application/vnd.apple.mpegurl"))
+    Ok(larafin_live_tv::playlist(&channel, "").await?.with_header("content-type", "application/vnd.apple.mpegurl"))
 }
 
 pub async fn live_segment(Authenticated(user): Authenticated<User>, Params((id, n)): Params<(Uuid, String)>) -> laravel::Result<Response> {
     user.authorize(AdminPolicy::live_tv_access, ()).await?;
     let n: u32 = n.trim_end_matches(".ts").parse().ok().or_abort(404)?;
-    Ok(live_tv::hls::segment(id, n).await?.with_header("content-type", "video/mp2t"))
+    Ok(larafin_live_tv::segment(id, n).await?.with_header("content-type", "video/mp2t"))
 }
 
 pub async fn stream(Authenticated(user): Authenticated<User>, Params(id): Params<Uuid>) -> laravel::Result<Response> {
@@ -356,29 +350,28 @@ pub async fn stream(Authenticated(user): Authenticated<User>, Params(id): Params
 }
 
 pub async fn progress(Authenticated(user): Authenticated<User>, Params(id): Params<Uuid>, form: Valid<Progress>) -> laravel::Result<StatusCode> {
-    let item = items::find_visible(id, &user).await?.or_abort(404)?;
+    let item = larafin_item_query::find_visible(id, &user).await?.or_abort(404)?;
     let event = if form.stopped { Event::Stop } else { Event::Progress };
-    UserItem::record(user.id, &item, Playback { position_ms: Some(form.position_seconds * 1000), audio_stream_index: form.audio_stream_index, subtitle_stream_index: form.subtitle_stream_index, event, resume: crate::jellyfin::api::playback::resume().await? }).await?;
+    UserItem::record(user.id, &item, Playback { position_ms: Some(form.position_seconds * 1000), audio_stream_index: form.audio_stream_index, subtitle_stream_index: form.subtitle_stream_index, event, resume: larafin_playback::resume().await? }).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
 /// The web player's HLS: stereo, with the codecs, ranges and limits the page found it plays; the run's owner is its play session.
-fn web_output(choice: hls::Output) -> hls::Output {
-    hls::Output { audio_channels: Some(2), device_id: None, ..choice }
+fn web_output(choice: larafin_hls::Output) -> larafin_hls::Output {
+    larafin_hls::Output { audio_channels: Some(2), device_id: None, ..choice }
 }
 
-pub async fn playlist(Authenticated(user): Authenticated<User>, Params(id): Params<Uuid>, Query(choice): Query<hls::Output>, transcoding: Section<Transcoding>, request: Request) -> laravel::Result<Response> {
+pub async fn playlist(Authenticated(user): Authenticated<User>, Params(id): Params<Uuid>, Query(choice): Query<larafin_hls::Output>, transcoding: Section<Transcoding>, request: Request) -> laravel::Result<Response> {
     let item = playable(&user, id).await?;
     let query = request.uri().query().unwrap_or_default().to_owned();
-    Ok(hls::playlist(&transcoding.ffprobe, &item, &web_output(choice), |n, _, _| format!("/web/items/{id}/hls/{n}?{query}")).await?.with_header("content-type", "application/vnd.apple.mpegurl"))
+    Ok(larafin_hls::playlist(&transcoding.ffprobe, &item, &web_output(choice), |n, _, _| format!("/web/items/{id}/hls/{n}?{query}")).await?.with_header("content-type", "application/vnd.apple.mpegurl"))
 }
 
-pub async fn segment(Authenticated(user): Authenticated<User>, Params((id, n)): Params<(Uuid, i64)>, Query(choice): Query<hls::Output>, transcoding: Section<Transcoding>) -> laravel::Result<Response> {
+pub async fn segment(Authenticated(user): Authenticated<User>, Params((id, n)): Params<(Uuid, i64)>, Query(choice): Query<larafin_hls::Output>, transcoding: Section<Transcoding>, links: Inject<Links>) -> laravel::Result<Response> {
     let requested = std::time::Instant::now();
     let item = playable(&user, id).await?;
     // -1 is the fMP4 header the playlist's EXT-X-MAP names.
     let output = web_output(choice);
-    let (bytes, mime) = hls::segment(&transcoding, &item, n, &output, &mut larafin_timing::Timing::start(n)).await?;
-    Ok(hls::segment_response(bytes, mime, n, &output, requested))
+    let (bytes, mime) = larafin_hls::segment(&transcoding, &item, n, &output, &mut larafin_timing::Timing::start(n)).await?;
+    Ok(larafin_hls::response(links, bytes, mime, n, &output, requested))
 }
-

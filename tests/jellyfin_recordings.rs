@@ -1,7 +1,7 @@
+use crate::session::signed_in;
 use std::time::Duration;
 
-use app::jellyfin::live_tv::{guide, recorder};
-use app::models::{Channel, Item, Program, Recording, SeriesTimer, Timer, TunerHost, User, UserPolicy};
+use larafin_db::{Channel, Item, Program, Recording, SeriesTimer, Timer, TunerHost, User, UserPolicy};
 use laravel::db;
 use laravel::http::client;
 use laravel::model::create;
@@ -49,12 +49,6 @@ fn app_with_probe(ffmpeg: &str, ffprobe: Option<&str>) -> Application {
     app::testing::configure().with_envs(envs).create()
 }
 
-async fn token(app: &Application, user: &User) -> String {
-    let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d1", Version="1""#;
-    let login = app.post("/Users/AuthenticateByName").header("authorization", auth).json(json!({ "Username": user.name, "Pw": "password" })).await;
-    login.json()["AccessToken"].as_str().unwrap().to_owned()
-}
-
 /// A channel of an M3U tuner, with the programmes given as (title, start) of one hour each.
 async fn channel(programs: &[(&str, &str)]) -> laravel::Result<Channel> {
     let host = create!(TunerHost { kind: "m3u".to_owned(), url: "https://tuner.test/lineup.m3u".to_owned(), friendly_name: None, tuner_count: 1 }).await?;
@@ -73,9 +67,9 @@ async fn an_admin_books_and_cancels_a_timer(app: Application) -> laravel::Result
     let _http = client::fake().with("tuner.test/lineup.m3u*", client::response().body(playlist.as_bytes().to_vec())).prevent_stray_requests();
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
     let viewer = User::factory().create().await?;
-    let (t, v) = (token(&app, &admin).await, token(&app, &viewer).await);
+    let (t, v) = (signed_in(&admin).await, signed_in(&viewer).await);
     app.post("/LiveTv/TunerHosts").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(json!({ "Type": "m3u", "Url": "https://tuner.test/lineup.m3u" })).await.assert_ok();
-    guide::refresh().await?;
+    larafin_live_tv::refresh().await?;
     let channel = app.get("/LiveTv/Channels").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json()["Items"][0]["Id"].as_str().unwrap().to_owned();
 
     let body = json!({ "ChannelId": channel, "StartDate": "2099-01-01T18:00:00Z", "EndDate": "2099-01-01T19:00:00Z", "PrePaddingSeconds": 60, "PostPaddingSeconds": 120 });
@@ -97,7 +91,7 @@ async fn an_admin_books_and_cancels_a_timer(app: Application) -> laravel::Result
 #[laravel::test]
 async fn cancelling_a_series_timer_keeps_it_cancelled_and_the_lists_are_not_paged(app: Application) -> laravel::Result<()> {
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
-    let t = token(&app, &admin).await;
+    let t = signed_in(&admin).await;
     let channel = channel(&[("Evening", "2099-01-01T18:00:00Z"), ("Evening", "2099-01-02T18:00:00Z"), ("Morning", "2099-01-01T06:00:00Z")]).await?;
     let auth = format!("MediaBrowser Token=\"{}\"", t);
     let body = |name: &str| json!({ "Name": name, "ChannelId": channel.id.simple().to_string(), "RecordAnyChannel": false, "RecordNewOnly": false, "Days": [], "PrePaddingSeconds": 0, "PostPaddingSeconds": 0, "KeepUpTo": 0, "EndDate": "2099-01-01T19:00:00Z" });
@@ -122,7 +116,7 @@ async fn cancelling_a_series_timer_keeps_it_cancelled_and_the_lists_are_not_page
 #[laravel::test]
 async fn a_series_timer_books_each_programme_to_come_once(app: Application) -> laravel::Result<()> {
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
-    let t = token(&app, &admin).await;
+    let t = signed_in(&admin).await;
     let channel = channel(&[("Evening", "2099-01-01T18:00:00Z"), ("Evening", "2099-01-02T18:00:00Z"), ("Morning", "2099-01-01T06:00:00Z")]).await?;
     let body = json!({ "Name": "Evening", "ChannelId": channel.id.simple().to_string(), "RecordAnyChannel": false, "RecordNewOnly": false, "Days": [], "PrePaddingSeconds": 0, "PostPaddingSeconds": 0, "KeepUpTo": 0, "EndDate": "2099-01-01T19:00:00Z" });
     app.post("/LiveTv/SeriesTimers").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(body.clone()).await.assert_no_content();
@@ -157,12 +151,12 @@ async fn a_series_timer_books_each_programme_to_come_once(app: Application) -> l
 async fn the_recorder_writes_a_due_timer_and_its_recording_is_listed_and_deleted(app: Application) -> laravel::Result<()> {
     let _local = laravel::storage::fake("local")?;
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
-    let t = token(&app, &admin).await;
+    let t = signed_in(&admin).await;
     let channel = channel(&[]).await?;
     let start = Timestamp::from_second(laravel::now().timestamp().as_second() - 60)?;
     let timer = create!(Timer { channel_id: channel.id, program_id: None, series_timer_id: None, name: "News One".to_owned(), start_date: start, end_date: "2099-01-01T19:00:00Z".parse::<Timestamp>()?, pre_padding_seconds: 0, post_padding_seconds: 0, status: "New".to_owned() }).await?;
 
-    recorder::tick().await?;
+    larafin_live_tv::tick().await?;
     // The recording in progress streams from its file, to a token only.
     let live = format!("/LiveTv/LiveRecordings/{}/stream", timer.id.simple());
     app.get(&live).await.assert_status(401);
@@ -180,10 +174,10 @@ async fn the_recorder_writes_a_due_timer_and_its_recording_is_listed_and_deleted
     assert_eq!(folders["TotalRecordCount"], 1, "{folders}");
     assert_eq!(folders["Items"][0]["Name"], "Recordings", "{folders}");
     assert!(folders["Items"][0].get("CollectionType").is_none(), "{folders}");
-    let dir = app::models::disk_file("media", "recordings")?;
+    let dir = larafin_db::disk_file("media", "recordings")?;
     assert_eq!(std::fs::read_dir(dir.join("News One"))?.count(), 2, "the recording and its NFO");
     // As Jellyfin's DeleteRecording: any item goes from the library, and its file stays on disk.
-    let films = create!(app::models::Library { name: "Films", kind: "movies", paths: db::Json(vec!["/media/films".into()]) }).await?;
+    let films = create!(larafin_db::Library { name: "Films", kind: "movies", paths: db::Json(vec!["/media/films".into()]) }).await?;
     let film = create!(Item { library_id: films.id, kind: "Movie", name: "Heat", sort_name: "Heat" }).await?;
     app.delete(format!("/LiveTv/Recordings/{}", film.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_no_content();
     assert!(Item::find(film.id).await?.is_none());
@@ -197,12 +191,12 @@ async fn the_recorder_writes_a_due_timer_and_its_recording_is_listed_and_deleted
 async fn a_finished_recording_is_probed_again_for_its_runtime(app: Application) -> laravel::Result<()> {
     let _local = laravel::storage::fake("local")?;
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
-    let t = token(&app, &admin).await;
+    let t = signed_in(&admin).await;
     let channel = channel(&[]).await?;
     let start = Timestamp::from_second(laravel::now().timestamp().as_second() - 60)?;
     create!(Timer { channel_id: channel.id, program_id: None, series_timer_id: None, name: "News Two".to_owned(), start_date: start, end_date: "2099-01-01T19:00:00Z".parse::<Timestamp>()?, pre_padding_seconds: 0, post_padding_seconds: 0, status: "New".to_owned() }).await?;
 
-    recorder::tick().await?;
+    larafin_live_tv::tick().await?;
     let recordings = app.get("/LiveTv/Recordings").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
     let id = recordings["Items"][0]["Id"].as_str().unwrap().to_owned();
     finish_recording().await?;
@@ -215,14 +209,14 @@ async fn a_finished_recording_is_probed_again_for_its_runtime(app: Application) 
 async fn an_episode_being_recorded_is_listed_and_shown_as_a_recording(app: Application) -> laravel::Result<()> {
     let _local = laravel::storage::fake("local")?;
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
-    let t = token(&app, &admin).await;
+    let t = signed_in(&admin).await;
     let auth = format!("MediaBrowser Token=\"{}\"", t);
     let channel = channel(&[]).await?;
     let start = Timestamp::from_second(laravel::now().timestamp().as_second() - 60)?;
     let end: Timestamp = "2099-01-01T19:00:00Z".parse()?;
     let program = create!(Program { channel_id: channel.id, title: "Feuilleton".to_owned(), episode_title: Some("Épisode 2".to_owned()), overview: None, start_date: start, end_date: end, categories: db::Json(Vec::new()), is_movie: false, is_series: true, is_news: false, is_sports: false, is_kids: false, season_number: Some(1), episode_number: Some(2) }).await?;
     let timer = create!(Timer { channel_id: channel.id, program_id: Some(program.id), series_timer_id: None, name: "Feuilleton".to_owned(), start_date: start, end_date: end, pre_padding_seconds: 0, post_padding_seconds: 0, status: "New".to_owned() }).await?;
-    recorder::tick().await?;
+    larafin_live_tv::tick().await?;
 
     let list = app.get("/LiveTv/Recordings").header("authorization", &auth).await.assert_ok().json();
     let id = list["Items"][0]["Id"].as_str().unwrap().to_owned();
@@ -254,7 +248,7 @@ async fn an_episode_being_recorded_is_listed_and_shown_as_a_recording(app: Appli
 /// Ticks the recorder until the fake ffmpeg has exited and no timer is recording.
 async fn finish_recording() -> laravel::Result<()> {
     for _ in 0..200 {
-        recorder::tick().await?;
+        larafin_live_tv::tick().await?;
         if Timer::query().filter(Timer::status.eq("InProgress")).count().await? == 0 {
             return Ok(());
         }
@@ -267,17 +261,17 @@ async fn finish_recording() -> laravel::Result<()> {
 async fn an_episode_is_recorded_in_its_series_folder_with_subfolders(app: Application) -> laravel::Result<()> {
     let _local = laravel::storage::fake("local")?;
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
-    let t = token(&app, &admin).await;
+    let t = signed_in(&admin).await;
     app.post("/System/Configuration/livetv").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(json!({ "EnableRecordingSubfolders": true })).await.assert_no_content();
     let channel = channel(&[]).await?;
     let start = Timestamp::from_second(laravel::now().timestamp().as_second() - 60)?;
     let end: Timestamp = "2099-01-01T19:00:00Z".parse()?;
     let program = create!(Program { channel_id: channel.id, title: "Evening".to_owned(), episode_title: Some("Pilot".to_owned()), overview: Some("First".to_owned()), start_date: start, end_date: end, categories: db::Json(Vec::new()), is_movie: false, is_series: true, is_news: false, is_sports: false, is_kids: false, season_number: Some(1), episode_number: Some(2) }).await?;
     create!(Timer { channel_id: channel.id, program_id: Some(program.id), series_timer_id: None, name: "Evening".to_owned(), start_date: start, end_date: end, pre_padding_seconds: 0, post_padding_seconds: 0, status: "New".to_owned() }).await?;
-    recorder::tick().await?;
+    larafin_live_tv::tick().await?;
     finish_recording().await?;
 
-    let file = app::models::disk_file("media", "recordings/Series/Evening/Season 1/Evening S01E02 Pilot.ts")?;
+    let file = larafin_db::disk_file("media", "recordings/Series/Evening/Season 1/Evening S01E02 Pilot.ts")?;
     assert!(file.is_file(), "{}", file.display());
     let recordings = app.get("/LiveTv/Recordings?IsSeries=true").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
     assert_eq!(recordings["TotalRecordCount"], 1, "{recordings}");
@@ -291,7 +285,7 @@ async fn an_episode_is_recorded_in_its_series_folder_with_subfolders(app: Applic
 #[laravel::test]
 async fn the_live_tv_view_shows_once_a_tuner_exists_for_users_with_access(app: Application) -> laravel::Result<()> {
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
-    let t = token(&app, &admin).await;
+    let t = signed_in(&admin).await;
     let views = |app: &Application| app.get("/UserViews").header("authorization", format!("MediaBrowser Token=\"{}\"", t));
     assert_eq!(views(&app).await.assert_ok().json()["TotalRecordCount"], 0);
     channel(&[]).await?;
@@ -306,7 +300,7 @@ async fn the_live_tv_view_shows_once_a_tuner_exists_for_users_with_access(app: A
 #[laravel::test]
 async fn timer_defaults_come_from_the_programme(app: Application) -> laravel::Result<()> {
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
-    let t = token(&app, &admin).await;
+    let t = signed_in(&admin).await;
     let channel = channel(&[("Evening", "2099-01-01T18:00:00Z")]).await?;
     let program = Program::first_where(Program::channel_id.eq(channel.id)).await?.unwrap();
     let defaults = app.get(format!("/LiveTv/Timers/Defaults?ProgramId={}", program.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
@@ -320,7 +314,7 @@ async fn timer_defaults_come_from_the_programme(app: Application) -> laravel::Re
 #[laravel::test]
 async fn a_series_timer_books_only_its_days(app: Application) -> laravel::Result<()> {
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
-    let t = token(&app, &admin).await;
+    let t = signed_in(&admin).await;
     let channel = channel(&[("Late", "2099-01-01T12:00:00Z"), ("Late", "2099-01-02T12:00:00Z")]).await?;
     let body = json!({ "Name": "Late", "ChannelId": channel.id.simple().to_string(), "RecordAnyChannel": false, "RecordNewOnly": false, "Days": ["Friday"], "PrePaddingSeconds": 0, "PostPaddingSeconds": 0, "KeepUpTo": 0 });
     app.post("/LiveTv/SeriesTimers").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(body).await.assert_no_content();
@@ -336,8 +330,8 @@ async fn a_timer_left_recording_by_a_restart_is_closed(app: Application) -> lara
     let channel = channel(&[]).await?;
     let start: Timestamp = "2020-01-01T18:00:00Z".parse()?;
     let timer = create!(Timer { channel_id: channel.id, program_id: None, series_timer_id: None, name: "News One".to_owned(), start_date: start, end_date: start, pre_padding_seconds: 0, post_padding_seconds: 0, status: "InProgress".to_owned() }).await?;
-    create!(app::models::Recording { timer_id: Some(timer.id), series_timer_id: None, channel_id: Some(channel.id), name: "News One".to_owned(), episode_title: None, overview: None, path: "recordings/x.ts".to_owned(), start_date: start, end_date: start, status: "InProgress".to_owned() }).await?;
-    recorder::tick().await?;
+    create!(larafin_db::Recording { timer_id: Some(timer.id), series_timer_id: None, channel_id: Some(channel.id), name: "News One".to_owned(), episode_title: None, overview: None, path: "recordings/x.ts".to_owned(), start_date: start, end_date: start, status: "InProgress".to_owned() }).await?;
+    larafin_live_tv::tick().await?;
     assert_eq!(Timer::find(timer.id).await?.unwrap().status, "Completed");
     Ok(())
 }
@@ -345,7 +339,7 @@ async fn a_timer_left_recording_by_a_restart_is_closed(app: Application) -> lara
 #[laravel::test]
 async fn an_unknown_timer_is_a_200_null_and_an_empty_guide_still_has_a_window(app: Application) -> laravel::Result<()> {
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
-    let t = token(&app, &admin).await;
+    let t = signed_in(&admin).await;
     let timer = app.get("/LiveTv/Timers/00000000000000000000000000000001").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
     assert!(timer.is_null(), "{timer}");
     let info = app.get("/LiveTv/GuideInfo").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
@@ -356,7 +350,7 @@ async fn an_unknown_timer_is_a_200_null_and_an_empty_guide_still_has_a_window(ap
 #[laravel::test]
 async fn a_programme_is_booked_once_and_again_once_cancelled(app: Application) -> laravel::Result<()> {
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
-    let t = format!("MediaBrowser Token=\"{}\"", token(&app, &admin).await);
+    let t = format!("MediaBrowser Token=\"{}\"", signed_in(&admin).await);
     let channel = channel(&[("Evening", "2099-01-01T18:00:00Z")]).await?;
     let program = Program::first_where(Program::channel_id.eq(channel.id)).await?.unwrap();
     create!(Timer { channel_id: channel.id, program_id: None, series_timer_id: None, name: "Old".to_owned(), start_date: "2099-01-02T18:00:00Z".parse::<Timestamp>()?, end_date: "2099-01-02T19:00:00Z".parse::<Timestamp>()?, pre_padding_seconds: 0, post_padding_seconds: 0, status: "Completed".to_owned() }).await?;
@@ -392,7 +386,7 @@ async fn a_programme_is_booked_once_and_again_once_cancelled(app: Application) -
 async fn timer_defaults_without_a_programme_are_every_day_with_the_padding_of_the_options(app: Application) -> laravel::Result<()> {
     let _local = laravel::storage::fake("local")?;
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
-    let t = format!("MediaBrowser Token=\"{}\"", token(&app, &admin).await);
+    let t = format!("MediaBrowser Token=\"{}\"", signed_in(&admin).await);
     app.post("/System/Configuration/livetv").header("authorization", &t).json(json!({ "PrePaddingSeconds": 30 })).await.assert_no_content();
     let defaults = app.get("/LiveTv/Timers/Defaults").header("authorization", &t).await.assert_ok().json();
     assert_eq!(defaults["DayPattern"], "Daily", "{defaults}");
@@ -407,7 +401,7 @@ async fn timer_defaults_without_a_programme_are_every_day_with_the_padding_of_th
 #[laravel::test]
 async fn a_series_timer_at_a_set_time_books_only_that_time(app: Application) -> laravel::Result<()> {
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
-    let t = format!("MediaBrowser Token=\"{}\"", token(&app, &admin).await);
+    let t = format!("MediaBrowser Token=\"{}\"", signed_in(&admin).await);
     let channel = channel(&[("Evening", "2099-01-01T18:00:00Z"), ("Evening", "2099-01-01T06:00:00Z")]).await?;
     let body = json!({ "Name": "Evening", "ChannelId": channel.id.simple().to_string(), "RecordAnyChannel": false, "RecordAnyTime": false, "RecordNewOnly": false, "SkipEpisodesInLibrary": false, "Days": [], "PrePaddingSeconds": 0, "PostPaddingSeconds": 0, "KeepUpTo": 0, "StartDate": "2099-01-01T18:00:00Z" });
     app.post("/LiveTv/SeriesTimers").header("authorization", &t).json(body).await.assert_no_content();
@@ -421,7 +415,7 @@ async fn a_series_timer_at_a_set_time_books_only_that_time(app: Application) -> 
 #[laravel::test]
 async fn a_favorite_channel_is_marked_and_filtered(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
-    let t = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
+    let t = format!("MediaBrowser Token=\"{}\"", signed_in(&user).await);
     let id = channel(&[]).await?.id.simple().to_string();
     app.post(format!("/UserFavoriteItems/{id}")).header("authorization", &t).await.assert_ok().assert_json_path("IsFavorite", true);
     let favorites = app.get("/LiveTv/Channels?IsFavorite=true").header("authorization", &t).await.assert_ok().json();
@@ -440,7 +434,7 @@ async fn a_tuner_records_no_more_channels_than_it_has_tuners(_app: Application) 
     for (channel, name) in [(&first, "News One"), (&second, "Sport One")] {
         create!(Timer { channel_id: channel.id, program_id: None, series_timer_id: None, name: name.to_owned(), start_date: start, end_date: "2099-01-01T19:00:00Z".parse::<Timestamp>()?, pre_padding_seconds: 0, post_padding_seconds: 0, status: "New".to_owned() }).await?;
     }
-    recorder::tick().await?;
+    larafin_live_tv::tick().await?;
     let mut statuses: Vec<String> = Timer::query().pluck(Timer::status).await?;
     statuses.sort();
     assert_eq!(statuses, ["InProgress", "New"]);
@@ -453,7 +447,7 @@ async fn a_failed_recording_is_tried_again_a_minute_later_and_its_empty_file_dro
     let channel = channel(&[]).await?;
     let start = Timestamp::from_second(laravel::now().timestamp().as_second() - 60)?;
     let timer = create!(Timer { channel_id: channel.id, program_id: None, series_timer_id: None, name: "News One".to_owned(), start_date: start, end_date: "2099-01-01T19:00:00Z".parse::<Timestamp>()?, pre_padding_seconds: 30, post_padding_seconds: 0, status: "New".to_owned() }).await?;
-    recorder::tick().await?;
+    larafin_live_tv::tick().await?;
     finish_recording().await?;
     let timer = Timer::find(timer.id).await?.unwrap();
     assert_eq!((timer.status.as_str(), timer.retry_count, timer.pre_padding_seconds), ("New", 1, 0));
@@ -467,19 +461,19 @@ async fn a_failed_recording_is_tried_again_a_minute_later_and_its_empty_file_dro
 async fn a_recording_gets_a_nfo_and_the_guide_image_so_its_genres_filter_it(app: Application) -> laravel::Result<()> {
     let _local = laravel::storage::fake("local")?;
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
-    let t = format!("MediaBrowser Token=\"{}\"", token(&app, &admin).await);
+    let t = format!("MediaBrowser Token=\"{}\"", signed_in(&admin).await);
     let channel = channel(&[]).await?;
-    let art = app::models::disk_file("media", "art/cup.png")?;
+    let art = larafin_db::disk_file("media", "art/cup.png")?;
     std::fs::create_dir_all(art.parent().unwrap())?;
     image::RgbImage::new(4, 2).save(&art).unwrap();
     let start = Timestamp::from_second(laravel::now().timestamp().as_second() - 60)?;
     let end: Timestamp = "2099-01-01T19:00:00Z".parse()?;
     let program = create!(Program { channel_id: channel.id, title: "Cup".to_owned(), episode_title: None, overview: Some("<b>Big</b> match".to_owned()), start_date: start, end_date: end, categories: db::Json(vec!["Football".to_owned()]), is_movie: false, is_series: false, is_news: false, is_sports: true, is_kids: false, image_url: Some("art/cup.png".to_owned()) }).await?;
     create!(Timer { channel_id: channel.id, program_id: Some(program.id), series_timer_id: None, name: "Cup".to_owned(), start_date: start, end_date: end, pre_padding_seconds: 0, post_padding_seconds: 0, status: "New".to_owned() }).await?;
-    recorder::tick().await?;
+    larafin_live_tv::tick().await?;
     finish_recording().await?;
 
-    let dir = app::models::disk_file("media", "recordings/Cup")?;
+    let dir = larafin_db::disk_file("media", "recordings/Cup")?;
     let names: Vec<String> = std::fs::read_dir(&dir)?.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
     let nfo = names.iter().find(|n| n.ends_with(".nfo")).unwrap_or_else(|| panic!("{names:?}"));
     let nfo = std::fs::read_to_string(dir.join(nfo))?;
@@ -500,11 +494,11 @@ async fn a_recording_gets_a_nfo_and_the_guide_image_so_its_genres_filter_it(app:
 async fn deleting_a_recorded_item_drops_its_recording(app: Application) -> laravel::Result<()> {
     let _local = laravel::storage::fake("local")?;
     let admin = create!(User { name: "root", password: "password", is_admin: true, policy: Some(UserPolicy { enable_content_deletion: true, ..UserPolicy::default() }) }).await?;
-    let t = format!("MediaBrowser Token=\"{}\"", token(&app, &admin).await);
+    let t = format!("MediaBrowser Token=\"{}\"", signed_in(&admin).await);
     let channel = channel(&[]).await?;
     let start = Timestamp::from_second(laravel::now().timestamp().as_second() - 60)?;
     create!(Timer { channel_id: channel.id, program_id: None, series_timer_id: None, name: "News One".to_owned(), start_date: start, end_date: "2099-01-01T19:00:00Z".parse::<Timestamp>()?, pre_padding_seconds: 0, post_padding_seconds: 0, status: "New".to_owned() }).await?;
-    recorder::tick().await?;
+    larafin_live_tv::tick().await?;
     finish_recording().await?;
     let id = Item::first_where(Item::kind.eq("Movie")).await?.unwrap().id.simple().to_string();
     app.delete(format!("/Items/{id}")).header("authorization", &t).await.assert_no_content();
@@ -557,7 +551,7 @@ async fn a_viewer_cannot_open_a_channel_on_a_tuner_busy_recording(app: Applicati
     let now = laravel::now().timestamp();
     create!(Recording { timer_id: None, series_timer_id: None, channel_id: Some(first.id), name: "News One".to_owned(), episode_title: None, overview: None, path: "recordings/x.ts".to_owned(), start_date: now, end_date: now, status: "InProgress".to_owned() }).await?;
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
-    let t = token(&app, &admin).await;
+    let t = signed_in(&admin).await;
     app.get(format!("/Videos/{}/live.m3u8?ApiKey={t}", second.id.simple())).await.assert_status(500);
     Ok(())
 }
@@ -565,7 +559,7 @@ async fn a_viewer_cannot_open_a_channel_on_a_tuner_busy_recording(app: Applicati
 #[laravel::test]
 async fn a_timer_and_its_defaults_carry_their_external_ids(app: Application) -> laravel::Result<()> {
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
-    let t = format!("MediaBrowser Token=\"{}\"", token(&app, &admin).await);
+    let t = format!("MediaBrowser Token=\"{}\"", signed_in(&admin).await);
     let channel = channel(&[("Evening", "2099-01-01T18:00:00Z")]).await?;
     let program = app.get("/LiveTv/Programs").header("authorization", &t).await.assert_ok().json()["Items"][0]["Id"].as_str().unwrap().to_owned();
     let body = json!({ "ChannelId": channel.id.simple().to_string(), "ProgramId": program, "StartDate": "2099-01-01T18:00:00Z", "EndDate": "2099-01-01T19:00:00Z", "PrePaddingSeconds": 0, "PostPaddingSeconds": 0 });
@@ -582,7 +576,7 @@ async fn a_timer_and_its_defaults_carry_their_external_ids(app: Application) -> 
 #[laravel::test]
 async fn a_series_timer_keeps_the_programme_it_was_made_from(app: Application) -> laravel::Result<()> {
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
-    let t = format!("MediaBrowser Token=\"{}\"", token(&app, &admin).await);
+    let t = format!("MediaBrowser Token=\"{}\"", signed_in(&admin).await);
     let channel = channel(&[("Evening", "2099-01-01T18:00:00Z")]).await?;
     let program = app.get("/LiveTv/Programs").header("authorization", &t).await.assert_ok().json()["Items"][0]["Id"].as_str().unwrap().to_owned();
     let body = json!({ "Name": "Evening", "ChannelId": channel.id.simple().to_string(), "ProgramId": program, "RecordAnyChannel": false, "RecordNewOnly": false, "Days": [], "PrePaddingSeconds": 0, "PostPaddingSeconds": 0, "KeepUpTo": 0 });
@@ -597,9 +591,9 @@ async fn a_series_timer_keeps_the_programme_it_was_made_from(app: Application) -
 
 #[laravel::test]
 async fn a_series_folder_under_the_media_root_holds_its_recordings(_app: Application) -> laravel::Result<()> {
-    use app::jellyfin::live_tv::options::{Options, Show};
+    use larafin_live_tv::{Options, Show};
     let show = Show { name: "News: Night", episode_title: Some("Pilot"), season: Some(1), episode: Some(2), year: Some(2020), series: true, movie: false, kids: false, sports: false, start: laravel::time::Timestamp::UNIX_EPOCH };
-    let options = Options { series_recording_path: Some(format!("{}/shows", app::jellyfin::name_id::media_root())), ..Options::default() };
+    let options = Options { series_recording_path: Some(format!("{}/shows", larafin_db::name_id::media_root())), ..Options::default() };
     assert!(options.recording_path(&show).starts_with("shows/News  Night/Season 1/"));
     Ok(())
 }

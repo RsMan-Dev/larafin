@@ -2475,66 +2475,98 @@ name = "larafin"
 version = "0.2.0"
 dependencies = [
  "aide",
- "async-trait",
  "axum",
  "base64 0.22.1",
- "fancy-regex",
- "hex",
  "http",
  "image",
- "jpeg-encoder",
- "kamadak-exif",
  "larafin-abr",
+ "larafin-accounts",
+ "larafin-api-attachments",
+ "larafin-api-audio",
+ "larafin-api-backup",
+ "larafin-api-browse",
+ "larafin-api-collections",
+ "larafin-api-dashboard",
+ "larafin-api-edit",
+ "larafin-api-extensions",
+ "larafin-api-extras",
+ "larafin-api-images",
+ "larafin-api-items",
+ "larafin-api-libraries",
+ "larafin-api-live-tv",
+ "larafin-api-localization",
+ "larafin-api-maintenance",
+ "larafin-api-media-segments",
+ "larafin-api-metadata",
+ "larafin-api-music",
+ "larafin-api-password-reset",
+ "larafin-api-playback",
+ "larafin-api-playlists",
+ "larafin-api-providers",
+ "larafin-api-quick-connect",
+ "larafin-api-recommendations",
+ "larafin-api-recordings",
+ "larafin-api-remote",
+ "larafin-api-remote-search",
+ "larafin-api-shows",
+ "larafin-api-socket",
+ "larafin-api-startup",
+ "larafin-api-subtitles",
+ "larafin-api-syncplay",
+ "larafin-api-system",
+ "larafin-api-tasks",
+ "larafin-api-trickplay",
+ "larafin-api-userdata",
+ "larafin-api-users",
+ "larafin-api-versions",
  "larafin-casing",
- "larafin-configuration",
- "larafin-disc",
- "larafin-ebook",
+ "larafin-db",
+ "larafin-device-profiles",
+ "larafin-discovery",
+ "larafin-dlna",
+ "larafin-export",
+ "larafin-extensions",
+ "larafin-hls",
+ "larafin-import",
+ "larafin-in-process",
+ "larafin-item-detail",
+ "larafin-item-query",
+ "larafin-item-resources",
+ "larafin-jobs",
  "larafin-json",
- "larafin-localization",
- "larafin-m3u",
- "larafin-macros",
- "larafin-matroska",
- "larafin-media-source",
- "larafin-naming",
- "larafin-nfo",
+ "larafin-link",
+ "larafin-live-tv",
+ "larafin-maintenance",
+ "larafin-metadata",
+ "larafin-monitor",
+ "larafin-names",
  "larafin-openapi",
+ "larafin-playback",
+ "larafin-preferences",
+ "larafin-scan",
  "larafin-search-index",
+ "larafin-server-info",
+ "larafin-server-text",
+ "larafin-sessions",
  "larafin-settings",
  "larafin-smtp",
  "larafin-sockets",
  "larafin-stream-decision",
- "larafin-subtitles",
  "larafin-syncplay",
+ "larafin-task-progress",
  "larafin-timing",
- "larafin-turns",
  "larafin-xml",
  "larafin-youtube",
  "laravel-rust",
- "laravel-rust-core",
- "md-5",
- "notify",
- "percent-encoding",
- "pin-project-lite",
- "resvg",
- "ring",
  "rmp-serde",
- "rustix",
  "schemars",
- "scoped-tls",
  "serde",
- "serde-transcode",
  "serde_json",
- "serde_yaml_ng",
- "sha2 0.11.3",
- "socket2",
- "thiserror",
  "tikv-jemallocator",
  "tokio",
  "tower",
  "tower-http 0.7.1",
  "tracing",
- "wasmtime",
- "wasmtime-wasi",
  "zip",
 ]
 
@@ -2543,6 +2575,793 @@ name = "larafin-abr"
 version = "0.2.0"
 dependencies = [
  "tracing",
+]
+
+[[package]]
+name = "larafin-accounts"
+version = "0.2.0"
+dependencies = [
+ "hex",
+ "larafin-db",
+ "larafin-ids",
+ "larafin-in-process",
+ "larafin-localization",
+ "larafin-macros",
+ "larafin-preferences",
+ "larafin-scoped",
+ "larafin-server-text",
+ "larafin-settings",
+ "laravel-rust",
+ "percent-encoding",
+ "ring",
+ "schemars",
+ "scoped-tls",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "tracing",
+]
+
+[[package]]
+name = "larafin-api-attachments"
+version = "0.2.0"
+dependencies = [
+ "larafin-accounts",
+ "larafin-db",
+ "larafin-hls",
+ "larafin-ids",
+ "larafin-item-query",
+ "larafin-json",
+ "larafin-maintenance",
+ "larafin-media-answers",
+ "larafin-openapi",
+ "larafin-settings",
+ "laravel-rust",
+ "tokio",
+]
+
+[[package]]
+name = "larafin-api-audio"
+version = "0.2.0"
+dependencies = [
+ "larafin-accounts",
+ "larafin-db",
+ "larafin-hls",
+ "larafin-ids",
+ "larafin-item-query",
+ "larafin-item-resources",
+ "larafin-media-answers",
+ "larafin-media-source",
+ "larafin-openapi",
+ "larafin-playback",
+ "larafin-settings",
+ "larafin-stream-decision",
+ "laravel-rust",
+ "schemars",
+]
+
+[[package]]
+name = "larafin-api-backup"
+version = "0.2.0"
+dependencies = [
+ "larafin-accounts",
+ "larafin-db",
+ "larafin-json",
+ "larafin-maintenance",
+ "larafin-openapi",
+ "larafin-server-info",
+ "laravel-rust",
+ "schemars",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "larafin-api-browse"
+version = "0.2.0"
+dependencies = [
+ "larafin-accounts",
+ "larafin-db",
+ "larafin-defaults",
+ "larafin-extensions",
+ "larafin-ids",
+ "larafin-item-query",
+ "larafin-item-resources",
+ "larafin-item-search",
+ "larafin-json",
+ "larafin-media-source",
+ "larafin-names",
+ "larafin-openapi",
+ "larafin-scoped",
+ "larafin-settings",
+ "laravel-rust",
+ "schemars",
+ "serde",
+ "tokio",
+]
+
+[[package]]
+name = "larafin-api-collections"
+version = "0.2.0"
+dependencies = [
+ "larafin-accounts",
+ "larafin-db",
+ "larafin-ids",
+ "larafin-item-query",
+ "larafin-item-resources",
+ "larafin-json",
+ "larafin-libraries",
+ "larafin-openapi",
+ "larafin-scoped",
+ "larafin-settings",
+ "laravel-rust",
+ "schemars",
+ "serde",
+]
+
+[[package]]
+name = "larafin-api-dashboard"
+version = "0.2.0"
+dependencies = [
+ "larafin-accounts",
+ "larafin-configuration",
+ "larafin-db",
+ "larafin-ids",
+ "larafin-item-resources",
+ "larafin-json",
+ "larafin-libraries",
+ "larafin-live-tv",
+ "larafin-macros",
+ "larafin-media-source",
+ "larafin-openapi",
+ "larafin-preferences",
+ "larafin-scoped",
+ "larafin-sessions",
+ "laravel-rust",
+ "rustix",
+ "schemars",
+ "scoped-tls",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
+name = "larafin-api-edit"
+version = "0.2.0"
+dependencies = [
+ "larafin-accounts",
+ "larafin-configuration",
+ "larafin-db",
+ "larafin-ids",
+ "larafin-images",
+ "larafin-item-query",
+ "larafin-jobs",
+ "larafin-json",
+ "larafin-localization",
+ "larafin-media-answers",
+ "larafin-metadata",
+ "larafin-openapi",
+ "larafin-preferences",
+ "larafin-scan",
+ "laravel-rust",
+ "schemars",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "larafin-api-extensions"
+version = "0.2.0"
+dependencies = [
+ "larafin-accounts",
+ "larafin-db",
+ "larafin-extensions",
+ "larafin-item-query",
+ "larafin-json",
+ "larafin-metadata",
+ "larafin-youtube",
+ "laravel-rust",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "larafin-api-extras"
+version = "0.2.0"
+dependencies = [
+ "larafin-accounts",
+ "larafin-db",
+ "larafin-hls",
+ "larafin-ids",
+ "larafin-item-query",
+ "larafin-item-resources",
+ "larafin-json",
+ "larafin-live-tv",
+ "larafin-media-answers",
+ "larafin-media-source",
+ "larafin-names",
+ "larafin-openapi",
+ "larafin-playback",
+ "larafin-preferences",
+ "larafin-scoped",
+ "larafin-server-text",
+ "larafin-sessions",
+ "larafin-settings",
+ "laravel-rust",
+ "schemars",
+ "serde",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "larafin-api-images"
+version = "0.2.0"
+dependencies = [
+ "base64 0.22.1",
+ "hex",
+ "http",
+ "image",
+ "jpeg-encoder",
+ "larafin-accounts",
+ "larafin-db",
+ "larafin-ids",
+ "larafin-images",
+ "larafin-item-resources",
+ "larafin-media-answers",
+ "larafin-openapi",
+ "larafin-preferences",
+ "laravel-rust",
+ "resvg",
+ "schemars",
+ "serde_json",
+ "sha2 0.11.3",
+ "tokio",
+]
+
+[[package]]
+name = "larafin-api-items"
+version = "0.2.0"
+dependencies = [
+ "larafin-accounts",
+ "larafin-db",
+ "larafin-deletion",
+ "larafin-ids",
+ "larafin-item-detail",
+ "larafin-item-query",
+ "larafin-item-resources",
+ "larafin-item-search",
+ "larafin-json",
+ "larafin-live-tv",
+ "larafin-media-source",
+ "larafin-openapi",
+ "larafin-playback",
+ "larafin-scoped",
+ "larafin-sessions",
+ "larafin-settings",
+ "laravel-rust",
+ "schemars",
+ "serde",
+]
+
+[[package]]
+name = "larafin-api-libraries"
+version = "0.2.0"
+dependencies = [
+ "larafin-accounts",
+ "larafin-configuration",
+ "larafin-db",
+ "larafin-ids",
+ "larafin-images",
+ "larafin-jobs",
+ "larafin-json",
+ "larafin-libraries",
+ "larafin-media-source",
+ "larafin-openapi",
+ "laravel-rust",
+ "schemars",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "larafin-api-live-tv"
+version = "0.2.0"
+dependencies = [
+ "larafin-accounts",
+ "larafin-configuration",
+ "larafin-db",
+ "larafin-defaults",
+ "larafin-ids",
+ "larafin-item-detail",
+ "larafin-item-query",
+ "larafin-item-resources",
+ "larafin-jobs",
+ "larafin-json",
+ "larafin-link",
+ "larafin-live-tv",
+ "larafin-media-source",
+ "larafin-names",
+ "larafin-openapi",
+ "larafin-playback",
+ "larafin-preferences",
+ "larafin-scoped",
+ "larafin-settings",
+ "laravel-rust",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tracing",
+]
+
+[[package]]
+name = "larafin-api-localization"
+version = "0.2.0"
+dependencies = [
+ "larafin-accounts",
+ "larafin-db",
+ "larafin-json",
+ "larafin-localization",
+ "larafin-openapi",
+ "larafin-preferences",
+ "laravel-rust",
+]
+
+[[package]]
+name = "larafin-api-maintenance"
+version = "0.2.0"
+dependencies = [
+ "larafin-accounts",
+ "larafin-db",
+ "larafin-json",
+ "larafin-maintenance",
+ "larafin-media-answers",
+ "larafin-openapi",
+ "larafin-sockets",
+ "laravel-rust",
+ "schemars",
+ "serde",
+]
+
+[[package]]
+name = "larafin-api-media-segments"
+version = "0.2.0"
+dependencies = [
+ "larafin-accounts",
+ "larafin-db",
+ "larafin-extensions",
+ "larafin-ids",
+ "larafin-item-query",
+ "larafin-item-resources",
+ "larafin-json",
+ "larafin-openapi",
+ "laravel-rust",
+ "schemars",
+ "serde",
+]
+
+[[package]]
+name = "larafin-api-metadata"
+version = "0.2.0"
+dependencies = [
+ "larafin-accounts",
+ "larafin-db",
+ "larafin-ids",
+ "larafin-item-query",
+ "larafin-json",
+ "larafin-metadata",
+ "larafin-openapi",
+ "larafin-settings",
+ "laravel-rust",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tracing",
+]
+
+[[package]]
+name = "larafin-api-music"
+version = "0.2.0"
+dependencies = [
+ "larafin-accounts",
+ "larafin-db",
+ "larafin-extensions",
+ "larafin-ids",
+ "larafin-item-query",
+ "larafin-item-resources",
+ "larafin-json",
+ "larafin-lyrics",
+ "larafin-media-answers",
+ "larafin-openapi",
+ "larafin-scoped",
+ "larafin-settings",
+ "laravel-rust",
+ "schemars",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "larafin-api-password-reset"
+version = "0.2.0"
+dependencies = [
+ "larafin-accounts",
+ "larafin-db",
+ "larafin-json",
+ "larafin-openapi",
+ "laravel-rust",
+ "schemars",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "larafin-api-playback"
+version = "0.2.0"
+dependencies = [
+ "larafin-accounts",
+ "larafin-db",
+ "larafin-extensions",
+ "larafin-hls",
+ "larafin-ids",
+ "larafin-item-query",
+ "larafin-item-resources",
+ "larafin-json",
+ "larafin-link",
+ "larafin-live-playback",
+ "larafin-media-answers",
+ "larafin-openapi",
+ "larafin-playback",
+ "larafin-sessions",
+ "larafin-settings",
+ "larafin-subtitles",
+ "larafin-timing",
+ "laravel-rust",
+ "laravel-rust-core",
+ "schemars",
+ "serde",
+ "tracing",
+]
+
+[[package]]
+name = "larafin-api-playlists"
+version = "0.2.0"
+dependencies = [
+ "larafin-accounts",
+ "larafin-db",
+ "larafin-ids",
+ "larafin-item-query",
+ "larafin-item-resources",
+ "larafin-json",
+ "larafin-libraries",
+ "larafin-metadata",
+ "larafin-openapi",
+ "larafin-scoped",
+ "larafin-settings",
+ "laravel-rust",
+ "schemars",
+ "serde",
+]
+
+[[package]]
+name = "larafin-api-providers"
+version = "0.2.0"
+dependencies = [
+ "larafin-accounts",
+ "larafin-configuration",
+ "larafin-db",
+ "larafin-json",
+ "larafin-openapi",
+ "laravel-rust",
+ "schemars",
+ "serde",
+]
+
+[[package]]
+name = "larafin-api-quick-connect"
+version = "0.2.0"
+dependencies = [
+ "hex",
+ "larafin-accounts",
+ "larafin-db",
+ "larafin-ids",
+ "larafin-json",
+ "larafin-openapi",
+ "larafin-scoped",
+ "laravel-rust",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
+name = "larafin-api-recommendations"
+version = "0.2.0"
+dependencies = [
+ "larafin-accounts",
+ "larafin-db",
+ "larafin-defaults",
+ "larafin-ids",
+ "larafin-item-query",
+ "larafin-item-resources",
+ "larafin-names",
+ "larafin-openapi",
+ "larafin-preferences",
+ "larafin-scoped",
+ "larafin-settings",
+ "laravel-rust",
+ "schemars",
+ "serde",
+]
+
+[[package]]
+name = "larafin-api-recordings"
+version = "0.2.0"
+dependencies = [
+ "larafin-accounts",
+ "larafin-db",
+ "larafin-deletion",
+ "larafin-ids",
+ "larafin-item-detail",
+ "larafin-item-query",
+ "larafin-item-resources",
+ "larafin-json",
+ "larafin-live-tv",
+ "larafin-macros",
+ "larafin-media-answers",
+ "larafin-openapi",
+ "larafin-scoped",
+ "larafin-settings",
+ "laravel-rust",
+ "schemars",
+ "scoped-tls",
+ "serde",
+]
+
+[[package]]
+name = "larafin-api-remote"
+version = "0.2.0"
+dependencies = [
+ "larafin-accounts",
+ "larafin-db",
+ "larafin-defaults",
+ "larafin-device-profiles",
+ "larafin-ids",
+ "larafin-media-source",
+ "larafin-openapi",
+ "larafin-preferences",
+ "larafin-sessions",
+ "larafin-sockets",
+ "larafin-stream-decision",
+ "laravel-rust",
+ "schemars",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "larafin-api-remote-search"
+version = "0.2.0"
+dependencies = [
+ "larafin-accounts",
+ "larafin-db",
+ "larafin-defaults",
+ "larafin-ids",
+ "larafin-json",
+ "larafin-metadata",
+ "larafin-openapi",
+ "larafin-settings",
+ "laravel-rust",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tracing",
+]
+
+[[package]]
+name = "larafin-api-shows"
+version = "0.2.0"
+dependencies = [
+ "larafin-accounts",
+ "larafin-db",
+ "larafin-defaults",
+ "larafin-ids",
+ "larafin-item-query",
+ "larafin-item-resources",
+ "larafin-openapi",
+ "larafin-preferences",
+ "larafin-scoped",
+ "larafin-settings",
+ "laravel-rust",
+ "ring",
+ "schemars",
+ "tokio",
+]
+
+[[package]]
+name = "larafin-api-socket"
+version = "0.2.0"
+dependencies = [
+ "larafin-accounts",
+ "larafin-db",
+ "larafin-sessions",
+ "larafin-sockets",
+ "larafin-syncplay",
+ "laravel-rust",
+ "serde_json",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "larafin-api-startup"
+version = "0.2.0"
+dependencies = [
+ "larafin-accounts",
+ "larafin-configuration",
+ "larafin-db",
+ "larafin-json",
+ "larafin-openapi",
+ "larafin-preferences",
+ "laravel-rust",
+ "schemars",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "larafin-api-subtitles"
+version = "0.2.0"
+dependencies = [
+ "base64 0.22.1",
+ "larafin-accounts",
+ "larafin-db",
+ "larafin-extensions",
+ "larafin-ids",
+ "larafin-item-query",
+ "larafin-json",
+ "larafin-media-answers",
+ "larafin-openapi",
+ "larafin-subtitle-files",
+ "laravel-rust",
+ "schemars",
+ "serde",
+ "tracing",
+]
+
+[[package]]
+name = "larafin-api-syncplay"
+version = "0.2.0"
+dependencies = [
+ "larafin-accounts",
+ "larafin-db",
+ "larafin-ids",
+ "larafin-json",
+ "larafin-openapi",
+ "larafin-syncplay",
+ "laravel-rust",
+ "schemars",
+]
+
+[[package]]
+name = "larafin-api-system"
+version = "0.2.0"
+dependencies = [
+ "http",
+ "larafin-accounts",
+ "larafin-casing",
+ "larafin-configuration",
+ "larafin-db",
+ "larafin-defaults",
+ "larafin-jobs",
+ "larafin-json",
+ "larafin-media-answers",
+ "larafin-openapi",
+ "larafin-preferences",
+ "larafin-server-info",
+ "larafin-settings",
+ "laravel-rust",
+ "schemars",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "larafin-api-tasks"
+version = "0.2.0"
+dependencies = [
+ "larafin-accounts",
+ "larafin-db",
+ "larafin-defaults",
+ "larafin-extensions",
+ "larafin-jobs",
+ "larafin-json",
+ "larafin-openapi",
+ "larafin-preferences",
+ "larafin-server-text",
+ "larafin-task-progress",
+ "laravel-rust",
+ "schemars",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "larafin-api-trickplay"
+version = "0.2.0"
+dependencies = [
+ "larafin-accounts",
+ "larafin-db",
+ "larafin-ids",
+ "larafin-item-query",
+ "larafin-media-answers",
+ "larafin-openapi",
+ "larafin-playback",
+ "larafin-preferences",
+ "laravel-rust",
+ "schemars",
+ "serde",
+]
+
+[[package]]
+name = "larafin-api-userdata"
+version = "0.2.0"
+dependencies = [
+ "larafin-accounts",
+ "larafin-db",
+ "larafin-extensions",
+ "larafin-ids",
+ "larafin-item-query",
+ "larafin-item-resources",
+ "larafin-json",
+ "larafin-names",
+ "larafin-openapi",
+ "larafin-sessions",
+ "larafin-sockets",
+ "laravel-rust",
+ "schemars",
+ "serde",
+]
+
+[[package]]
+name = "larafin-api-users"
+version = "0.2.0"
+dependencies = [
+ "larafin-accounts",
+ "larafin-db",
+ "larafin-extensions",
+ "larafin-ids",
+ "larafin-openapi",
+ "larafin-preferences",
+ "larafin-scoped",
+ "larafin-server-info",
+ "larafin-server-text",
+ "larafin-settings",
+ "laravel-rust",
+ "schemars",
+ "serde",
+]
+
+[[package]]
+name = "larafin-api-versions"
+version = "0.2.0"
+dependencies = [
+ "larafin-accounts",
+ "larafin-db",
+ "larafin-ids",
+ "larafin-item-query",
+ "larafin-item-resources",
+ "larafin-json",
+ "larafin-openapi",
+ "larafin-playback",
+ "laravel-rust",
+ "schemars",
+ "serde",
 ]
 
 [[package]]
@@ -2564,11 +3383,94 @@ dependencies = [
 ]
 
 [[package]]
+name = "larafin-db"
+version = "0.2.0"
+dependencies = [
+ "async-trait",
+ "hex",
+ "larafin-disc",
+ "larafin-json",
+ "larafin-localization",
+ "larafin-macros",
+ "larafin-media-source",
+ "larafin-search-index",
+ "larafin-settings",
+ "laravel-rust",
+ "md-5",
+ "percent-encoding",
+ "schemars",
+ "serde",
+ "serde-transcode",
+ "serde_json",
+ "sha2 0.11.3",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "larafin-defaults"
+version = "0.2.0"
+
+[[package]]
+name = "larafin-deletion"
+version = "0.2.0"
+dependencies = [
+ "larafin-db",
+ "larafin-disc",
+ "larafin-ids",
+ "larafin-live-tv",
+ "laravel-rust",
+ "tokio",
+]
+
+[[package]]
+name = "larafin-device-profiles"
+version = "0.2.0"
+dependencies = [
+ "larafin-link",
+ "larafin-stream-decision",
+ "laravel-rust",
+]
+
+[[package]]
 name = "larafin-disc"
 version = "0.2.0"
 dependencies = [
  "hex",
  "sha2 0.11.3",
+]
+
+[[package]]
+name = "larafin-discovery"
+version = "0.2.0"
+dependencies = [
+ "larafin-server-info",
+ "larafin-settings",
+ "laravel-rust",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "larafin-dlna"
+version = "0.2.0"
+dependencies = [
+ "http",
+ "larafin-accounts",
+ "larafin-db",
+ "larafin-hls",
+ "larafin-ids",
+ "larafin-item-query",
+ "larafin-names",
+ "larafin-settings",
+ "larafin-xml",
+ "laravel-rust",
+ "socket2",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -2578,6 +3480,238 @@ dependencies = [
  "larafin-xml",
  "laravel-rust",
  "zip",
+]
+
+[[package]]
+name = "larafin-export"
+version = "0.2.0"
+dependencies = [
+ "larafin-accounts",
+ "larafin-configuration",
+ "larafin-db",
+ "larafin-import",
+ "larafin-item-resources",
+ "larafin-libraries",
+ "larafin-preferences",
+ "laravel-rust",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
+name = "larafin-extensions"
+version = "0.2.0"
+dependencies = [
+ "axum",
+ "http",
+ "larafin-accounts",
+ "larafin-db",
+ "larafin-disc",
+ "larafin-in-process",
+ "larafin-item-resources",
+ "larafin-preferences",
+ "larafin-settings",
+ "larafin-sockets",
+ "larafin-task-progress",
+ "laravel-rust",
+ "notify",
+ "pin-project-lite",
+ "rmp-serde",
+ "schemars",
+ "serde",
+ "serde-transcode",
+ "serde_json",
+ "serde_yaml_ng",
+ "tokio",
+ "tower",
+ "tracing",
+ "wasmtime",
+ "wasmtime-wasi",
+]
+
+[[package]]
+name = "larafin-hls"
+version = "0.2.0"
+dependencies = [
+ "hex",
+ "http",
+ "larafin-abr",
+ "larafin-db",
+ "larafin-device-profiles",
+ "larafin-disc",
+ "larafin-item-resources",
+ "larafin-link",
+ "larafin-matroska",
+ "larafin-preferences",
+ "larafin-settings",
+ "larafin-subtitles",
+ "larafin-timing",
+ "larafin-turns",
+ "laravel-rust",
+ "rustix",
+ "schemars",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "larafin-ids"
+version = "0.2.0"
+dependencies = [
+ "laravel-rust",
+]
+
+[[package]]
+name = "larafin-images"
+version = "0.2.0"
+dependencies = [
+ "base64 0.22.1",
+ "image",
+ "larafin-db",
+ "laravel-rust",
+]
+
+[[package]]
+name = "larafin-import"
+version = "0.2.0"
+dependencies = [
+ "larafin-accounts",
+ "larafin-configuration",
+ "larafin-db",
+ "larafin-item-resources",
+ "larafin-media-source",
+ "larafin-names",
+ "larafin-preferences",
+ "larafin-scan",
+ "larafin-settings",
+ "larafin-xml",
+ "laravel-rust",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
+name = "larafin-in-process"
+version = "0.2.0"
+
+[[package]]
+name = "larafin-item-detail"
+version = "0.2.0"
+dependencies = [
+ "larafin-accounts",
+ "larafin-db",
+ "larafin-deletion",
+ "larafin-ids",
+ "larafin-item-query",
+ "larafin-item-resources",
+ "larafin-json",
+ "larafin-live-tv",
+ "larafin-media-source",
+ "larafin-metadata",
+ "larafin-names",
+ "larafin-openapi",
+ "larafin-playback",
+ "larafin-settings",
+ "laravel-rust",
+ "schemars",
+ "serde",
+ "tracing",
+]
+
+[[package]]
+name = "larafin-item-query"
+version = "0.2.0"
+dependencies = [
+ "async-trait",
+ "larafin-accounts",
+ "larafin-db",
+ "larafin-defaults",
+ "larafin-ids",
+ "larafin-images",
+ "larafin-item-resources",
+ "larafin-json",
+ "larafin-libraries",
+ "larafin-media-source",
+ "larafin-openapi",
+ "larafin-preferences",
+ "larafin-server-text",
+ "larafin-settings",
+ "laravel-rust",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
+name = "larafin-item-resources"
+version = "0.2.0"
+dependencies = [
+ "hex",
+ "larafin-db",
+ "larafin-disc",
+ "larafin-ids",
+ "larafin-in-process",
+ "larafin-localization",
+ "larafin-macros",
+ "larafin-media-source",
+ "larafin-preferences",
+ "larafin-scoped",
+ "laravel-rust",
+ "schemars",
+ "scoped-tls",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "tokio",
+]
+
+[[package]]
+name = "larafin-item-search"
+version = "0.2.0"
+dependencies = [
+ "larafin-db",
+ "larafin-item-query",
+ "larafin-item-resources",
+ "larafin-media-source",
+ "larafin-names",
+ "laravel-rust",
+ "schemars",
+ "serde",
+]
+
+[[package]]
+name = "larafin-jobs"
+version = "0.2.0"
+dependencies = [
+ "larafin-db",
+ "larafin-disc",
+ "larafin-extensions",
+ "larafin-hls",
+ "larafin-images",
+ "larafin-item-resources",
+ "larafin-live-tv",
+ "larafin-lyrics",
+ "larafin-maintenance",
+ "larafin-metadata",
+ "larafin-naming",
+ "larafin-playback",
+ "larafin-preferences",
+ "larafin-scan",
+ "larafin-settings",
+ "larafin-subtitle-files",
+ "larafin-task-progress",
+ "laravel-rust",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -2593,12 +3727,93 @@ dependencies = [
 ]
 
 [[package]]
+name = "larafin-libraries"
+version = "0.2.0"
+dependencies = [
+ "larafin-configuration",
+ "larafin-db",
+ "laravel-rust",
+ "schemars",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "larafin-link"
+version = "0.2.0"
+dependencies = [
+ "larafin-abr",
+ "larafin-settings",
+ "laravel-rust",
+ "serde",
+ "tracing",
+]
+
+[[package]]
+name = "larafin-live-playback"
+version = "0.2.0"
+dependencies = [
+ "larafin-db",
+ "larafin-hls",
+ "larafin-link",
+ "larafin-live-tv",
+ "larafin-media-answers",
+ "larafin-openapi",
+ "larafin-playback",
+ "larafin-settings",
+ "laravel-rust",
+]
+
+[[package]]
+name = "larafin-live-tv"
+version = "0.2.0"
+dependencies = [
+ "hex",
+ "image",
+ "larafin-configuration",
+ "larafin-db",
+ "larafin-defaults",
+ "larafin-ids",
+ "larafin-images",
+ "larafin-item-resources",
+ "larafin-libraries",
+ "larafin-m3u",
+ "larafin-macros",
+ "larafin-media-source",
+ "larafin-metadata",
+ "larafin-names",
+ "larafin-preferences",
+ "larafin-scan",
+ "larafin-scoped",
+ "larafin-settings",
+ "larafin-sockets",
+ "larafin-xml",
+ "laravel-rust",
+ "ring",
+ "schemars",
+ "scoped-tls",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "larafin-localization"
 version = "0.2.0"
 dependencies = [
  "schemars",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "larafin-lyrics"
+version = "0.2.0"
+dependencies = [
+ "larafin-db",
+ "larafin-scan",
+ "laravel-rust",
 ]
 
 [[package]]
@@ -2619,8 +3834,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "larafin-maintenance"
+version = "0.2.0"
+dependencies = [
+ "laravel-rust",
+ "schemars",
+ "serde",
+ "tokio",
+]
+
+[[package]]
 name = "larafin-matroska"
 version = "0.2.0"
+
+[[package]]
+name = "larafin-media-answers"
+version = "0.2.0"
+dependencies = [
+ "aide",
+ "larafin-openapi",
+]
 
 [[package]]
 name = "larafin-media-source"
@@ -2629,6 +3862,59 @@ dependencies = [
  "schemars",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "larafin-metadata"
+version = "0.2.0"
+dependencies = [
+ "larafin-db",
+ "larafin-extensions",
+ "larafin-images",
+ "larafin-item-resources",
+ "larafin-preferences",
+ "larafin-settings",
+ "larafin-xml",
+ "laravel-rust",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "larafin-monitor"
+version = "0.2.0"
+dependencies = [
+ "larafin-accounts",
+ "larafin-db",
+ "larafin-jobs",
+ "laravel-rust",
+ "notify",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "larafin-names"
+version = "0.2.0"
+dependencies = [
+ "larafin-accounts",
+ "larafin-db",
+ "larafin-ids",
+ "larafin-item-query",
+ "larafin-item-resources",
+ "larafin-json",
+ "larafin-macros",
+ "larafin-media-source",
+ "larafin-openapi",
+ "larafin-scoped",
+ "larafin-settings",
+ "laravel-rust",
+ "schemars",
+ "scoped-tls",
+ "serde",
 ]
 
 [[package]]
@@ -2658,6 +3944,102 @@ dependencies = [
 ]
 
 [[package]]
+name = "larafin-peaks"
+version = "0.2.0"
+dependencies = [
+ "larafin-db",
+ "larafin-matroska",
+ "laravel-rust",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "larafin-playback"
+version = "0.2.0"
+dependencies = [
+ "http",
+ "larafin-accounts",
+ "larafin-casing",
+ "larafin-db",
+ "larafin-device-profiles",
+ "larafin-extensions",
+ "larafin-hls",
+ "larafin-ids",
+ "larafin-item-query",
+ "larafin-item-resources",
+ "larafin-json",
+ "larafin-link",
+ "larafin-media-answers",
+ "larafin-media-source",
+ "larafin-openapi",
+ "larafin-peaks",
+ "larafin-preferences",
+ "larafin-server-text",
+ "larafin-sessions",
+ "larafin-settings",
+ "larafin-stream-decision",
+ "larafin-timing",
+ "laravel-rust",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "larafin-preferences"
+version = "0.2.0"
+dependencies = [
+ "larafin-settings",
+ "laravel-rust",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "larafin-scan"
+version = "0.2.0"
+dependencies = [
+ "image",
+ "kamadak-exif",
+ "larafin-db",
+ "larafin-disc",
+ "larafin-ebook",
+ "larafin-extensions",
+ "larafin-images",
+ "larafin-item-resources",
+ "larafin-libraries",
+ "larafin-media-source",
+ "larafin-metadata",
+ "larafin-naming",
+ "larafin-nfo",
+ "larafin-peaks",
+ "larafin-server-text",
+ "larafin-settings",
+ "larafin-sockets",
+ "laravel-rust",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "larafin-scoped"
+version = "0.2.0"
+dependencies = [
+ "aide",
+ "larafin-json",
+ "larafin-openapi",
+ "laravel-rust",
+ "schemars",
+ "serde",
+]
+
+[[package]]
 name = "larafin-search-index"
 version = "0.2.0"
 dependencies = [
@@ -2668,6 +4050,47 @@ dependencies = [
  "tantivy-fst",
  "tokio",
  "tracing",
+]
+
+[[package]]
+name = "larafin-server-info"
+version = "0.2.0"
+dependencies = [
+ "larafin-configuration",
+ "larafin-db",
+ "larafin-ids",
+ "larafin-json",
+ "larafin-settings",
+ "laravel-rust",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tracing",
+]
+
+[[package]]
+name = "larafin-server-text"
+version = "0.2.0"
+dependencies = [
+ "larafin-preferences",
+ "laravel-rust",
+ "serde_json",
+]
+
+[[package]]
+name = "larafin-sessions"
+version = "0.2.0"
+dependencies = [
+ "larafin-accounts",
+ "larafin-db",
+ "larafin-ids",
+ "larafin-item-resources",
+ "larafin-settings",
+ "larafin-sockets",
+ "laravel-rust",
+ "schemars",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -2695,6 +4118,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -2707,6 +4131,14 @@ dependencies = [
  "schemars",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "larafin-subtitle-files"
+version = "0.2.0"
+dependencies = [
+ "larafin-db",
+ "laravel-rust",
 ]
 
 [[package]]
@@ -2725,6 +4157,10 @@ dependencies = [
  "serde",
  "serde_json",
 ]
+
+[[package]]
+name = "larafin-task-progress"
+version = "0.2.0"
 
 [[package]]
 name = "larafin-timing"

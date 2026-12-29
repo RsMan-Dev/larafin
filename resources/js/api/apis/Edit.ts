@@ -19,6 +19,18 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
     meta?: keyof ClientMeta extends never ? Record<string, unknown> : ClientMeta;
 };
 
+export const Edit_contentType = <ThrowOnError extends boolean = false>(options: Options<EditContentTypeData, ThrowOnError>): RequestResult<EditContentTypeResponses, unknown, ThrowOnError> => (options.client ?? client).post<EditContentTypeResponses, unknown, ThrowOnError>({ url: '/Items/{itemId}/ContentType', ...options });
+export const Edit_refresh = <ThrowOnError extends boolean = false>(options: Options<EditRefreshData, ThrowOnError>): RequestResult<EditRefreshResponses, unknown, ThrowOnError> => (options.client ?? client).post<EditRefreshResponses, unknown, ThrowOnError>({ url: '/Items/{itemId}/Refresh', ...options });
+export const Edit_update = <ThrowOnError extends boolean = false>(options: Options<EditUpdateData, ThrowOnError>): RequestResult<EditUpdateResponses, unknown, ThrowOnError> => (options.client ?? client).post<EditUpdateResponses, unknown, ThrowOnError>({
+    url: '/Items/{itemId}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+export const Edit_editor = <ThrowOnError extends boolean = false>(options: Options<EditEditorData, ThrowOnError>): RequestResult<EditEditorResponses, unknown, ThrowOnError> => (options.client ?? client).get<EditEditorResponses, unknown, ThrowOnError>({ url: '/Items/{itemId}/MetadataEditor', ...options });
+export const Edit_imageIndex = <ThrowOnError extends boolean = false>(options: Options<EditImageIndexData, ThrowOnError>): RequestResult<EditImageIndexResponses, unknown, ThrowOnError> => (options.client ?? client).get<EditImageIndexResponses, unknown, ThrowOnError>({ url: '/Items/{itemId}/Images', ...options });
 export const Edit_imageDestroy = <ThrowOnError extends boolean = false>(options: Options<EditImageDestroyData, ThrowOnError>): RequestResult<EditImageDestroyResponses, unknown, ThrowOnError> => (options.client ?? client).delete<EditImageDestroyResponses, unknown, ThrowOnError>({ url: '/Items/{itemId}/Images/{imageType}', ...options });
 export const Edit_imageStore = <ThrowOnError extends boolean = false>(options: Options<EditImageStoreData, ThrowOnError>): RequestResult<EditImageStoreResponses, unknown, ThrowOnError> => (options.client ?? client).post<EditImageStoreResponses, unknown, ThrowOnError>({
     url: '/Items/{itemId}/Images/{imageType}',
@@ -37,16 +49,4 @@ export const Edit_imageStoreAt = <ThrowOnError extends boolean = false>(options:
         ...options.headers
     }
 });
-export const Edit_contentType = <ThrowOnError extends boolean = false>(options: Options<EditContentTypeData, ThrowOnError>): RequestResult<EditContentTypeResponses, unknown, ThrowOnError> => (options.client ?? client).post<EditContentTypeResponses, unknown, ThrowOnError>({ url: '/Items/{itemId}/ContentType', ...options });
-export const Edit_refresh = <ThrowOnError extends boolean = false>(options: Options<EditRefreshData, ThrowOnError>): RequestResult<EditRefreshResponses, unknown, ThrowOnError> => (options.client ?? client).post<EditRefreshResponses, unknown, ThrowOnError>({ url: '/Items/{itemId}/Refresh', ...options });
-export const Edit_update = <ThrowOnError extends boolean = false>(options: Options<EditUpdateData, ThrowOnError>): RequestResult<EditUpdateResponses, unknown, ThrowOnError> => (options.client ?? client).post<EditUpdateResponses, unknown, ThrowOnError>({
-    url: '/Items/{itemId}',
-    ...options,
-    headers: {
-        'Content-Type': 'application/json',
-        ...options.headers
-    }
-});
-export const Edit_editor = <ThrowOnError extends boolean = false>(options: Options<EditEditorData, ThrowOnError>): RequestResult<EditEditorResponses, unknown, ThrowOnError> => (options.client ?? client).get<EditEditorResponses, unknown, ThrowOnError>({ url: '/Items/{itemId}/MetadataEditor', ...options });
-export const Edit_imageIndex = <ThrowOnError extends boolean = false>(options: Options<EditImageIndexData, ThrowOnError>): RequestResult<EditImageIndexResponses, unknown, ThrowOnError> => (options.client ?? client).get<EditImageIndexResponses, unknown, ThrowOnError>({ url: '/Items/{itemId}/Images', ...options });
 export const Edit_imageMove = <ThrowOnError extends boolean = false>(options: Options<EditImageMoveData, ThrowOnError>): RequestResult<EditImageMoveResponses, unknown, ThrowOnError> => (options.client ?? client).post<EditImageMoveResponses, unknown, ThrowOnError>({ url: '/Items/{itemId}/Images/{imageType}/{imageIndex}/Index', ...options });

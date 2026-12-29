@@ -2,7 +2,8 @@
 //! of a stream whose first segment has one) and audio and video still aligned in the first two segments.
 //! Skipped when no ffmpeg with libx265 is found: `REAL_FFMPEG`, else `ffmpeg` in the PATH (`ffprobe` beside it).
 
-use app::models::{Item, Library, Stored, User};
+use crate::session::signed_in_on;
+use larafin_db::{Item, Library, Stored, User};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use serde_json::json;
@@ -105,7 +106,7 @@ async fn a_copied_hevc_with_b_frames_has_no_negative_tfdt_and_stays_in_sync(app:
     ];
     let film = film_of(library.id, streams.clone()).await?;
     let id = film.id.simple().to_string();
-    let key = login(&app).await;
+    let key = login().await;
     let query = format!("VideoCodec=hevc&AudioCodec=copy&SegmentContainer=mp4&ApiKey={key}");
     for n in [0, 1] {
         app.get(format!("/Videos/{id}/hls1/main/{n}.mp4?{query}")).await.assert_ok();
@@ -134,11 +135,9 @@ async fn a_copied_hevc_with_b_frames_has_no_negative_tfdt_and_stays_in_sync(app:
     Ok(())
 }
 
-async fn login(app: &Application) -> String {
+async fn login() -> String {
     let user = User::factory().create().await.unwrap();
-    let auth = format!(r#"MediaBrowser Client="Test", Device="Box", DeviceId="{}", Version="1""#, user.id.simple());
-    let login = app.post("/Users/AuthenticateByName").header("authorization", auth).json(json!({ "Username": user.name, "Pw": "password" })).await;
-    login.json()["AccessToken"].as_str().unwrap().to_owned()
+    signed_in_on(&user, &user.id.simple().to_string()).await
 }
 
 async fn film_of(library: laravel::str::Uuid, streams: Vec<serde_json::Value>) -> laravel::Result<Item> {

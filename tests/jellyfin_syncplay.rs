@@ -1,13 +1,12 @@
-use app::models::User;
+use crate::session::signed_in_on;
+use larafin_db::User;
 use laravel::testing::prelude::*;
 use serde_json::json;
 
 #[laravel::test]
 async fn a_group_is_created_listed_and_left(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
-    let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="s1", Version="1""#;
-    let login = app.post("/Users/AuthenticateByName").header("authorization", auth).json(json!({ "Username": user.name, "Pw": "password" })).await.json();
-    let token = login["AccessToken"].as_str().unwrap().to_owned();
+    let token = signed_in_on(&user, "s1").await;
     let post = |path: &str| app.post(path).header("authorization", format!("MediaBrowser Token=\"{}\"", token));
     let get = |path: String| app.get(path).header("authorization", format!("MediaBrowser Token=\"{}\"", token));
 
@@ -33,9 +32,7 @@ async fn a_group_is_created_listed_and_left(app: Application) -> laravel::Result
 #[laravel::test]
 async fn joining_an_unknown_group_answers_no_content(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
-    let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="s2", Version="1""#;
-    let login = app.post("/Users/AuthenticateByName").header("authorization", auth).json(json!({ "Username": user.name, "Pw": "password" })).await.json();
-    let token = login["AccessToken"].as_str().unwrap().to_owned();
+    let token = signed_in_on(&user, "s2").await;
     // Jellyfin answers a GroupDoesNotExist message over the socket, not an HTTP error.
     app.post("/SyncPlay/Join").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).json(json!({ "GroupId": "0123456789abcdef0123456789abcdef" })).await.assert_no_content();
     Ok(())

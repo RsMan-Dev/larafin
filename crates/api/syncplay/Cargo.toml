@@ -1,0 +1,16 @@
+[package]
+name = "larafin-api-syncplay"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+larafin-db = { path = "../../db" }
+larafin-accounts = { path = "../../services/accounts" }
+larafin-ids = { path = "../../core/ids" }
+larafin-json = { path = "../../core/json" }
+larafin-openapi = { path = "../../core/openapi" }
+larafin-syncplay = { path = "../../services/syncplay" }
+laravel-rust = { version = "0.7.0", features = ["database-sqlite", "database-postgres", "search"] }
+schemars = { version = "1.2", default-features = false, features = ["std", "derive", "preserve_order", "raw_value", "uuid1"] }

@@ -4,7 +4,8 @@
 use std::fmt::Write;
 use std::time::Instant;
 
-/// A request longer than this logs its steps.
+/// A request longer than this logs its steps. The 500 ms is a choice, not measured and not from a source: it keeps the
+/// log to the requests that are slow enough to matter, and leaves out the ordinary ones.
 const SLOW_MS: u128 = 500;
 
 pub struct Timing {

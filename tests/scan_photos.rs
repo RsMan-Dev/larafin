@@ -1,8 +1,8 @@
-use std::collections::HashMap;
+use crate::session::signed_in;
 use std::time::{Duration, UNIX_EPOCH};
 
-use app::models::{Item, Library, User};
-use app::scan::scan;
+use larafin_db::{Item, Library, User};
+use larafin_scan::scan;
 use laravel::db;
 use laravel::model::create;
 use laravel::testing::prelude::*;
@@ -32,9 +32,7 @@ async fn a_video_is_an_item_of_its_album(app: Application) -> laravel::Result<()
     let album = Item::query().filter(Item::kind.eq("PhotoAlbum")).first_or_fail().await?;
     let photo = Item::query().filter(Item::kind.eq("Photo")).first_or_fail().await?;
     assert_eq!(photo.parent_id, Some(album.id));
-    let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d1", Version="1""#;
-    let login = app.post("/Users/AuthenticateByName").header("authorization", auth).json(HashMap::from([("Username", user.name.as_str()), ("Pw", "password")])).await;
-    let token = login.json()["AccessToken"].as_str().unwrap().to_owned();
+    let token = signed_in(&user).await;
     app.get(format!("/items/{}?Fields=DateCreated", photo.id.simple())).header("authorization", format!("MediaBrowser Token=\"{token}\"")).await.assert_ok()
         .assert_json_path("DateCreated", "2019-07-14T15:30:00.0000000Z")
         .assert_json_missing_path("PremiereDate");

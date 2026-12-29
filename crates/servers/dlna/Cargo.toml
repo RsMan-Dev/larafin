@@ -1,0 +1,21 @@
+[package]
+name = "larafin-dlna"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+http = "1"
+larafin-accounts = { path = "../../services/accounts" }
+larafin-db = { path = "../../db" }
+larafin-hls = { path = "../../streaming/hls" }
+larafin-ids = { path = "../../core/ids" }
+larafin-item-query = { path = "../../services/item-query" }
+larafin-names = { path = "../../services/names" }
+larafin-settings = { path = "../../core/settings" }
+larafin-xml = { path = "../../formats/xml" }
+laravel-rust = { version = "0.7.0", features = ["database-sqlite", "database-postgres", "search"] }
+socket2 = "0.6"
+tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "sync", "time"] }
+tracing = "0.1"

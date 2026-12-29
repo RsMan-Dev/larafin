@@ -29,7 +29,9 @@ tokio::task_local! {
     static DEFERRED: ();
 }
 
-/// Every engine's state, held weakly: each app has its own engine, and a request's commit reaches all of them.
+/// Every engine's state, held weakly: each app has its own engine, and a request's commit reaches all of them. It stays a
+/// `static`: `commit_all` runs on a task `tokio::spawn` starts, outside the application's context, and `Embedded::new` takes
+/// no handle on a service. Passing one (`Arc` to both sides) is the way out; it is not done here.
 static STATES: Mutex<Vec<Weak<State>>> = Mutex::new(Vec::new());
 
 /// The engine's state: the folder of the indexes, and each open index with its reader.

@@ -1,6 +1,7 @@
+use crate::session::{bearer, signed_in};
 use std::path::PathBuf;
 
-use app::models::{Item, Library, User};
+use larafin_db::{Item, Library, User};
 use laravel::db;
 use laravel::model::create;
 use laravel::testing::prelude::*;
@@ -45,16 +46,14 @@ fn shows_app() -> Application {
     app_for("shows")
 }
 
-async fn admin_token(app: &Application) -> String {
-    create!(User { name: "root", password: "password", is_admin: true }).await.unwrap();
-    let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d1", Version="1""#;
-    let login = app.post("/Users/AuthenticateByName").header("authorization", auth).json(json!({ "Username": "root", "Pw": "password" })).await;
-    format!("MediaBrowser Token=\"{}\"", login.json()["AccessToken"].as_str().unwrap())
+async fn admin_token() -> String {
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await.unwrap();
+    bearer(&signed_in(&admin).await)
 }
 
 #[laravel::test(app = edit_app)]
 async fn an_edit_writes_the_nfo_beside_the_movie_when_the_library_saves_local_metadata(app: Application) -> laravel::Result<()> {
-    let auth = admin_token(&app).await;
+    let auth = admin_token().await;
     let library = create!(Library { name: "Films", kind: "movies", paths: db::Json(vec!["movies".into()]), options: Some(json!({ "SaveLocalMetadata": true })) }).await?;
     let movie = create!(Item { library_id: library.id, kind: "Movie", name: "Alien", sort_name: "alien", path: "movies/Alien (1979)/alien.mkv" }).await?;
     let dir = root_of("edit").join("movies/Alien (1979)");
@@ -71,7 +70,7 @@ async fn an_edit_writes_the_nfo_beside_the_movie_when_the_library_saves_local_me
 #[laravel::test(app = off_app)]
 async fn nothing_is_written_when_the_library_does_not_save_local_metadata(app: Application) -> laravel::Result<()> {
     let _local = laravel::storage::fake("local")?;
-    let auth = admin_token(&app).await;
+    let auth = admin_token().await;
     let library = create!(Library { name: "Off", kind: "movies", paths: db::Json(vec!["off".into()]), options: Some(json!({ "SaveLocalMetadata": false })) }).await?;
     let movie = create!(Item { library_id: library.id, kind: "Movie", name: "Alien", sort_name: "alien", path: "off/Alien (1979)/alien.mkv" }).await?;
     let dir = root_of("off").join("off/Alien (1979)");
@@ -89,7 +88,7 @@ async fn nothing_is_written_when_the_library_does_not_save_local_metadata(app: A
 #[laravel::test(app = image_app)]
 async fn an_uploaded_primary_image_is_saved_as_the_poster_beside_the_movie(app: Application) -> laravel::Result<()> {
     let _local = laravel::storage::fake("local")?;
-    let auth = admin_token(&app).await;
+    let auth = admin_token().await;
     let library = create!(Library { name: "Films", kind: "movies", paths: db::Json(vec!["posters".into()]), options: Some(json!({ "SaveLocalMetadata": true })) }).await?;
     let movie = create!(Item { library_id: library.id, kind: "Movie", name: "Alien", sort_name: "alien", path: "posters/Alien (1979)/alien.mkv" }).await?;
     let dir = root_of("image").join("posters/Alien (1979)");
@@ -105,7 +104,7 @@ async fn an_uploaded_primary_image_is_saved_as_the_poster_beside_the_movie(app: 
 #[laravel::test(app = shows_app)]
 async fn a_series_writes_its_nfo_and_the_names_of_its_season_and_episode_pictures(app: Application) -> laravel::Result<()> {
     let _local = laravel::storage::fake("local")?;
-    let auth = admin_token(&app).await;
+    let auth = admin_token().await;
     let library = create!(Library { name: "Shows", kind: "tvshows", paths: db::Json(vec!["shows".into()]), options: Some(json!({ "SaveLocalMetadata": true })) }).await?;
     let series = create!(Item { library_id: library.id, kind: "Series", name: "Show", sort_name: "show", path: "shows/Show (2020)" }).await?;
     let season = create!(Item { library_id: library.id, kind: "Season", name: "Season 1", sort_name: "season 1", parent_id: Some(series.id), series_id: Some(series.id), index_number: Some(1) }).await?;
@@ -130,7 +129,7 @@ async fn a_series_writes_its_nfo_and_the_names_of_its_season_and_episode_picture
 #[laravel::test(app = destroy_app)]
 async fn a_deleted_upload_takes_its_picture_beside_the_movie(app: Application) -> laravel::Result<()> {
     let _local = laravel::storage::fake("local")?;
-    let auth = admin_token(&app).await;
+    let auth = admin_token().await;
     let library = create!(Library { name: "Films", kind: "movies", paths: db::Json(vec!["gone".into()]), options: Some(json!({ "SaveLocalMetadata": true })) }).await?;
     let movie = create!(Item { library_id: library.id, kind: "Movie", name: "Alien", sort_name: "alien", path: "gone/Alien (1979)/alien.mkv" }).await?;
     let dir = root_of("destroy").join("gone/Alien (1979)");
@@ -148,7 +147,7 @@ async fn a_deleted_upload_takes_its_picture_beside_the_movie(app: Application) -
 #[laravel::test(app = readonly_app)]
 async fn a_read_only_folder_does_not_fail_the_edit(app: Application) -> laravel::Result<()> {
     use std::os::unix::fs::PermissionsExt;
-    let auth = admin_token(&app).await;
+    let auth = admin_token().await;
     let library = create!(Library { name: "Films", kind: "movies", paths: db::Json(vec!["locked".into()]), options: Some(json!({ "SaveLocalMetadata": true })) }).await?;
     let movie = create!(Item { library_id: library.id, kind: "Movie", name: "Alien", sort_name: "alien", path: "locked/Alien (1979)/alien.mkv" }).await?;
     let dir = root_of("readonly").join("locked/Alien (1979)");
@@ -172,7 +171,7 @@ fn base64_decode(text: &str) -> Vec<u8> {
 #[laravel::test(app = image_app)]
 async fn an_indexed_image_upload_replaces_that_image(app: Application) -> laravel::Result<()> {
     let _local = laravel::storage::fake("local")?;
-    let auth = admin_token(&app).await;
+    let auth = admin_token().await;
     let movie = create!(Item { kind: "Movie", name: "Alien", sort_name: "alien" }).await?;
     let id = movie.id.simple().to_string();
 

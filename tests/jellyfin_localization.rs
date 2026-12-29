@@ -1,13 +1,7 @@
-use app::models::User;
+use crate::session::signed_in;
+use larafin_db::User;
 use laravel::testing::prelude::*;
 use serde_json::{Value, json};
-
-async fn token(app: &Application, user: &User) -> String {
-    let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d1", Version="1""#;
-    let login = app.post("/Users/AuthenticateByName").header("authorization", auth)
-        .json(json!({ "Username": user.name, "Pw": "password" })).await;
-    login.json()["AccessToken"].as_str().unwrap().to_owned()
-}
 
 async fn list(app: &Application, path: &str, token: &str) -> Vec<Value> {
     app.get(path).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok().json().as_array().unwrap().clone()
@@ -21,7 +15,7 @@ fn find<'a>(list: &'a [Value], key: &str, value: &str) -> &'a Value {
 async fn cultures_countries_and_options_are_listed(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
     app.get("/Localization/Cultures").await.assert_status(401);
-    let token = token(&app, &user).await;
+    let token = signed_in(&user).await;
 
     let cultures = list(&app, "/Localization/Cultures", &token).await;
     let french = find(&cultures, "TwoLetterISOLanguageName", "fr");
@@ -50,7 +44,7 @@ async fn cultures_countries_and_options_are_listed(app: Application) -> laravel:
 async fn parental_ratings_follow_the_metadata_country(app: Application) -> laravel::Result<()> {
     let _local = laravel::storage::fake("local")?;
     let mut user = User::factory().create().await?;
-    let token = token(&app, &user).await;
+    let token = signed_in(&user).await;
 
     let us = list(&app, "/Localization/ParentalRatings", &token).await;
     assert_eq!(find(&us, "Name", "PG-13")["Value"], 13);

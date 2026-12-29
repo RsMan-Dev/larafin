@@ -1,12 +1,12 @@
-use app::models::{Item, Library, User, UserItem};
+use larafin_db::{Item, Library, User, UserItem};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 
 #[laravel::test]
 async fn a_user_signs_in_browses_and_resumes(app: Application) -> laravel::Result<()> {
     let _turn = crate::EXTENSIONS.lock().await;
-    app::extensions::unload_all().await;
-    app::extensions::load_all().await?;
+    larafin_extensions::unload_all().await;
+    larafin_extensions::load_all().await?;
     let user = User::factory().create().await?;
     app.get("/web").await.assert_redirect_to("/web/login");
     app.post("/web/login").form([("name", user.name.as_str()), ("password", "wrong")]).await.assert_guest();
@@ -15,7 +15,7 @@ async fn a_user_signs_in_browses_and_resumes(app: Application) -> laravel::Resul
 
     let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec![]) }).await?;
     let mut movie = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "heat", runtime_seconds: 6000 }).await?;
-    movie.save_media(app::models::Stored::default()).await?;
+    movie.save_media(larafin_db::Stored::default()).await?;
     app.post(format!("/web/items/{}/progress", movie.id)).acting_as(&user).json(serde_json::json!({ "position_seconds": 600 })).await.assert_no_content();
 
     let home = app.get("/web").acting_as(&user).await;
@@ -58,14 +58,14 @@ async fn a_user_signs_in_browses_and_resumes(app: Application) -> laravel::Resul
 #[laravel::test]
 async fn an_extension_page_is_not_found_while_the_extension_is_off(app: Application) -> laravel::Result<()> {
     let _turn = crate::EXTENSIONS.lock().await;
-    app::extensions::unload_all().await;
-    app::extensions::load_all().await?;
+    larafin_extensions::unload_all().await;
+    larafin_extensions::load_all().await?;
     let user = User::factory().create().await?;
-    app::extensions::set_enabled("badges", false).await?;
+    larafin_extensions::set_enabled("badges", false).await?;
     app.get("/web/extensions/badges/").acting_as(&user).await.assert_not_found();
     app.get("/web/extensions/badges/callback").acting_as(&user).await.assert_not_found();
     app.get("/web/extensions/nope/").acting_as(&user).await.assert_not_found();
-    app::extensions::set_enabled("badges", true).await?;
+    larafin_extensions::set_enabled("badges", true).await?;
     app.get("/web/extensions/badges/").acting_as(&user).await.assert_inertia().component("Extension");
     Ok(())
 }
@@ -108,7 +108,7 @@ async fn the_web_player_keeps_to_the_user_libraries(app: Application) -> laravel
     let shows = create!(Library { name: "Shows", kind: "tvshows", paths: laravel::db::Json(vec!["/media/shows".into()]) }).await?;
     let movie = create!(Item { library_id: films.id, kind: "Movie", name: "Heat", sort_name: "Heat", runtime_seconds: 100 }).await?;
     let mut user = User::factory().create().await?;
-    let policy = app::models::UserPolicy { enable_all_folders: false, enabled_folders: vec![shows.id.simple().to_string()], ..Default::default() };
+    let policy = larafin_db::UserPolicy { enable_all_folders: false, enabled_folders: vec![shows.id.simple().to_string()], ..Default::default() };
     laravel::model::update!(user { policy: Some(policy) }).await?;
     let id = movie.id.simple();
     for path in ["play", "stream", "hls/main.m3u8", "hls/0", "live.m3u8"] {
@@ -135,8 +135,8 @@ async fn the_player_remembers_its_tracks_unless_the_user_asked_not_to(app: Appli
     progress(&user, serde_json::json!({ "position_seconds": 30, "stopped": true, "audio_stream_index": 5 })).await.assert_no_content();
     assert_eq!(tracks().await?, Some((Some(2), Some(-1))));
     // Not remembering subtitles: reporting one clears both.
-    let configuration = app::models::UserConfiguration { remember_subtitle_selections: false, ..Default::default() };
-    laravel::model::update!(user { configuration: Some(app::models::LazyJson::from(configuration)) }).await?;
+    let configuration = larafin_db::UserConfiguration { remember_subtitle_selections: false, ..Default::default() };
+    laravel::model::update!(user { configuration: Some(larafin_db::LazyJson::from(configuration)) }).await?;
     progress(&user, serde_json::json!({ "position_seconds": 40, "audio_stream_index": 1, "subtitle_stream_index": 4 })).await.assert_no_content();
     assert_eq!(tracks().await?, Some((None, None)));
     // Not remembering a kind keeps it empty while the other is stored.

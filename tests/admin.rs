@@ -1,4 +1,4 @@
-use app::models::User;
+use larafin_db::User;
 use laravel::model::create;
 use laravel::testing::prelude::*;
 

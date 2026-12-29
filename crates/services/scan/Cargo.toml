@@ -1,0 +1,31 @@
+[package]
+name = "larafin-scan"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+kamadak-exif = "0.6"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+larafin-db = { path = "../../db" }
+larafin-disc = { path = "../../formats/disc" }
+larafin-ebook = { path = "../../formats/ebook" }
+larafin-extensions = { path = "../../services/extensions" }
+larafin-images = { path = "../../services/images" }
+larafin-item-resources = { path = "../../services/item-resources" }
+larafin-libraries = { path = "../../services/libraries" }
+larafin-media-source = { path = "../../core/media-source" }
+larafin-metadata = { path = "../../services/metadata" }
+larafin-naming = { path = "../../library/naming" }
+larafin-nfo = { path = "../../formats/nfo" }
+larafin-peaks = { path = "../../services/peaks" }
+larafin-server-text = { path = "../../services/server-text" }
+larafin-settings = { path = "../../core/settings" }
+larafin-sockets = { path = "../../services/sockets" }
+laravel-rust = { version = "0.7.0", features = ["database-sqlite", "database-postgres", "search"] }
+schemars = { version = "1.2", default-features = false, features = ["std", "derive", "preserve_order", "raw_value", "uuid1"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value"] }
+tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "sync", "time"] }
+tracing = "0.1"

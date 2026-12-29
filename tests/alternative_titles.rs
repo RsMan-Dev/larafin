@@ -1,7 +1,8 @@
+use crate::memory::memory_dir;
 use std::collections::BTreeMap;
 
-use app::jobs::IdentifyItem;
-use app::models::{Item, Library, LazyJson, User};
+use larafin_jobs::IdentifyItem;
+use larafin_db::{Item, Library, LazyJson, User};
 use laravel::http::client;
 use laravel::model::create;
 use laravel::testing::prelude::*;
@@ -26,7 +27,7 @@ fn nfo_app() -> Application {
 
 /// The database engine on a file of its own: `app_with("database")` is `sql_app`, whose file other tests share.
 fn database_app() -> Application {
-    let file = std::env::temp_dir().join(format!("alternative-titles-{}.sqlite", std::process::id()));
+    let file = memory_dir().join(format!("alternative-titles-{}.sqlite", std::process::id()));
     let _ = std::fs::remove_file(&file);
     app::testing::configure().with_envs([("DATABASE_URL", format!("sqlite://{}?mode=rwc", file.display())), ("SEARCH_ENGINE", "database".to_owned())]).create()
 }
@@ -87,11 +88,11 @@ async fn a_search_by_an_alternative_title_finds_the_item(app: Application) -> la
         library_id: films.id,
         kind: "Movie",
         name: "Spirited Away",
-        sort_name: app::models::SortRules::default().key("Spirited Away"),
+        sort_name: larafin_db::SortRules::default().key("Spirited Away"),
         alternative_titles: Some(LazyJson::from(vec!["Le Voyage de Chihiro".to_owned()])),
     })
     .await?;
-    create!(Item { library_id: films.id, kind: "Movie", name: "Heat", sort_name: app::models::SortRules::default().key("Heat") }).await?;
+    create!(Item { library_id: films.id, kind: "Movie", name: "Heat", sort_name: larafin_db::SortRules::default().key("Heat") }).await?;
 
     let t = token(&app, &admin).await;
     let body = app.get("/Items?SearchTerm=chihiro").header("authorization", format!("MediaBrowser Token=\"{t}\"")).await.assert_ok().json();

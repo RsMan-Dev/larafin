@@ -1,0 +1,22 @@
+[package]
+name = "larafin-api-audio"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+larafin-media-answers = { path = "../../core/media-answers" }
+larafin-accounts = { path = "../../services/accounts" }
+larafin-db = { path = "../../db" }
+larafin-hls = { path = "../../streaming/hls" }
+larafin-ids = { path = "../../core/ids" }
+larafin-item-query = { path = "../../services/item-query" }
+larafin-item-resources = { path = "../../services/item-resources" }
+larafin-media-source = { path = "../../core/media-source" }
+larafin-openapi = { path = "../../core/openapi" }
+larafin-playback = { path = "../../services/playback" }
+larafin-settings = { path = "../../core/settings" }
+larafin-stream-decision = { path = "../../services/stream-decision" }
+laravel-rust = { version = "0.7.0", features = ["database-sqlite", "database-postgres", "search"] }
+schemars = { version = "1.2", default-features = false, features = ["std", "derive", "preserve_order", "raw_value", "uuid1"] }

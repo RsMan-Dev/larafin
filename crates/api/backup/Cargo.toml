@@ -1,0 +1,18 @@
+[package]
+name = "larafin-api-backup"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+larafin-accounts = { path = "../../services/accounts" }
+larafin-db = { path = "../../db" }
+larafin-json = { path = "../../core/json" }
+larafin-maintenance = { path = "../../services/maintenance" }
+larafin-openapi = { path = "../../core/openapi" }
+larafin-server-info = { path = "../../services/server-info" }
+laravel-rust = { version = "0.7.0", features = ["database-sqlite", "database-postgres", "search"] }
+schemars = { version = "1.2", default-features = false, features = ["std", "derive", "preserve_order", "raw_value", "uuid1"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value"] }

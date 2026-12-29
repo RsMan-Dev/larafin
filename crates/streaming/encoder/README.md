@@ -1,7 +1,7 @@
 # larafin-encoder
 
 An HLS encoder that changes bitrate, picture size and audio format inside one FFmpeg instance, on commands read from
-stdin, where larafin restarts the `ffmpeg` command today. `src/hls/live.rs` runs it when `LARAFIN_ENCODER`
+stdin, where larafin restarts the `ffmpeg` command today. `crates/streaming/hls` runs it when `LARAFIN_ENCODER`
 names it; ffmpeg keeps the streams it refuses or fails on.
 
 It uses the FFmpeg libraries through `ffmpeg-next`. The first prototype was built on `ez-ffmpeg`;

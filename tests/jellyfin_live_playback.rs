@@ -1,4 +1,5 @@
-use app::models::{Channel, TunerHost, User};
+use crate::session::signed_in;
+use larafin_db::{Channel, TunerHost, User};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use serde_json::json;
@@ -19,17 +20,11 @@ fn calls() -> usize {
     std::fs::read_to_string(std::env::temp_dir().join("larafin-live-hls-test/calls")).map_or(0, |s| s.lines().count())
 }
 
-async fn token(app: &Application, user: &User) -> String {
-    let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d1", Version="1""#;
-    let login = app.post("/Users/AuthenticateByName").header("authorization", auth).json(json!({ "Username": user.name, "Pw": "password" })).await;
-    login.json()["AccessToken"].as_str().unwrap().to_owned()
-}
-
 #[laravel::test(app = fake_app)]
 async fn a_channel_plays_as_live_hls_shared_by_its_viewers(app: Application) -> laravel::Result<()> {
     let _local = laravel::storage::fake("local")?;
     let user = User::factory().create().await?;
-    let key = token(&app, &user).await;
+    let key = signed_in(&user).await;
     let auth = format!("MediaBrowser Token=\"{key}\"");
     let host = create!(TunerHost { kind: "m3u".to_owned(), url: "https://tuner.test/lineup.m3u".to_owned(), friendly_name: None, tuner_count: 1 }).await?;
     let channel = create!(Channel { tuner_host_id: host.id, stream_url: "https://tuner.test/stream/1".to_owned(), tvg_id: None, guide_id: None, name: "News One".to_owned(), number: None, logo: None, group_title: None }).await?;
@@ -60,7 +55,7 @@ async fn a_channel_plays_as_live_hls_shared_by_its_viewers(app: Application) -> 
 #[laravel::test]
 async fn an_open_stream_reports_its_media_info_and_no_headend_exists(app: Application) -> laravel::Result<()> {
     let user = create!(User { name: "root", password: "password", is_admin: true }).await?;
-    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
+    let auth = format!("MediaBrowser Token=\"{}\"", signed_in(&user).await);
     let host = create!(TunerHost { kind: "m3u".to_owned(), url: "https://tuner.test/lineup.m3u".to_owned(), friendly_name: None, tuner_count: 1 }).await?;
     let channel = create!(Channel { tuner_host_id: host.id, stream_url: "https://tuner.test/stream/1".to_owned(), tvg_id: None, guide_id: None, name: "News One".to_owned(), number: None, logo: None, group_title: None }).await?;
     let id = channel.id.simple().to_string();

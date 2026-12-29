@@ -1,0 +1,27 @@
+[package]
+name = "larafin-api-items"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+larafin-playback = { path = "../../services/playback" }
+larafin-deletion = { path = "../../services/deletion" }
+larafin-accounts = { path = "../../services/accounts" }
+larafin-db = { path = "../../db" }
+larafin-ids = { path = "../../core/ids" }
+larafin-item-detail = { path = "../../services/item-detail" }
+larafin-item-query = { path = "../../services/item-query" }
+larafin-item-resources = { path = "../../services/item-resources" }
+larafin-item-search = { path = "../../services/item-search" }
+larafin-json = { path = "../../core/json" }
+larafin-live-tv = { path = "../../services/live-tv" }
+larafin-media-source = { path = "../../core/media-source" }
+larafin-openapi = { path = "../../core/openapi" }
+larafin-scoped = { path = "../../core/scoped" }
+larafin-sessions = { path = "../../services/sessions" }
+larafin-settings = { path = "../../core/settings" }
+laravel-rust = { version = "0.7.0", features = ["database-sqlite", "database-postgres", "search"] }
+schemars = { version = "1.2", default-features = false, features = ["std", "derive", "preserve_order", "raw_value", "uuid1"] }
+serde = { version = "1", features = ["derive"] }

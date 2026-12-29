@@ -1,4 +1,4 @@
-use app::jobs::{LibraryChanged, ScanLibrary};
+use larafin_jobs::{LibraryChanged, ScanLibrary};
 use laravel::queue::Job;
 use laravel::str::Uuid;
 use laravel::testing::prelude::*;

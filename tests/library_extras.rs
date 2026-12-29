@@ -1,8 +1,9 @@
+use crate::session::{bearer, signed_in};
 use std::path::PathBuf;
 
-use app::jobs::ScanLibrary;
-use app::jobs::task_work::execute;
-use app::models::{Item, Library, Stored, User};
+use larafin_jobs::ScanLibrary;
+use larafin_jobs::execute;
+use larafin_db::{Item, Library, Stored, User};
 use laravel::db;
 use laravel::model::create;
 use laravel::testing::prelude::*;
@@ -40,11 +41,9 @@ fn scan_app() -> Application {
     app_for("scan")
 }
 
-async fn admin_token(app: &Application) -> String {
-    create!(User { name: "root", password: "password", is_admin: true }).await.unwrap();
-    let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d1", Version="1""#;
-    let login = app.post("/Users/AuthenticateByName").header("authorization", auth).json(json!({ "Username": "root", "Pw": "password" })).await;
-    format!("MediaBrowser Token=\"{}\"", login.json()["AccessToken"].as_str().unwrap())
+async fn admin_token() -> String {
+    let admin = create!(User { name: "root", password: "password", is_admin: true }).await.unwrap();
+    bearer(&signed_in(&admin).await)
 }
 
 /// A video of 60 s with two chapters, the second one at 30 s.
@@ -57,7 +56,7 @@ async fn clip(library: &Library, name: &str, path: &str) -> laravel::Result<Item
 #[laravel::test(app = chapters_app)]
 async fn chapter_images_are_extracted_when_the_library_enables_them(app: Application) -> laravel::Result<()> {
     let _local = laravel::storage::fake("local")?;
-    let auth = admin_token(&app).await;
+    let auth = admin_token().await;
     let on = create!(Library { name: "On", kind: "movies", paths: db::Json(vec!["".into()]), options: Some(json!({ "EnableChapterImageExtraction": true })) }).await?;
     let off = create!(Library { name: "Off", kind: "movies", paths: db::Json(vec!["".into()]) }).await?;
     let (video, other) = (clip(&on, "Clip", "clip.mkv").await?, clip(&off, "Other", "other.mkv").await?);
@@ -83,7 +82,7 @@ async fn chapter_images_are_extracted_when_the_library_enables_them(app: Applica
 #[laravel::test(app = lyrics_app)]
 async fn lyrics_go_beside_the_track_when_the_library_saves_them_with_media(app: Application) -> laravel::Result<()> {
     let _local = laravel::storage::fake("local")?;
-    let auth = admin_token(&app).await;
+    let auth = admin_token().await;
     let library = create!(Library { name: "Music", kind: "music", paths: db::Json(vec!["music".into()]), options: Some(json!({ "SaveLyricsWithMedia": true })) }).await?;
     let track = create!(Item { library_id: library.id, kind: "Audio", name: "One", sort_name: "one", path: "music/Album/1.flac" }).await?;
     let root = root_of("lyrics");

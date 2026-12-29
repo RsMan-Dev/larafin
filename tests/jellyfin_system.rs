@@ -1,12 +1,6 @@
-use app::models::{User, LazyJson};
+use crate::session::{sign_in, signed_in};
+use larafin_db::{User, LazyJson};
 use laravel::testing::prelude::*;
-
-async fn token(app: &Application, user: &User) -> String {
-    let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d1", Version="1""#;
-    let login = app.post("/Users/AuthenticateByName").header("authorization", auth)
-        .json(serde_json::json!({ "Username": user.name, "Pw": "password" })).await;
-    login.json()["AccessToken"].as_str().unwrap().to_owned()
-}
 
 #[laravel::test]
 async fn system_info_is_public_only_in_its_public_form(app: Application) -> laravel::Result<()> {
@@ -15,7 +9,7 @@ async fn system_info_is_public_only_in_its_public_form(app: Application) -> lara
     assert!(public["ServerName"].is_string());
     assert!(public["Id"].is_string());
     app.get("/System/Info").await.assert_status(401);
-    let token = token(&app, &user).await;
+    let token = signed_in(&user).await;
     let info = app.get("/System/Info").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok().json();
     assert!(info["OperatingSystemDisplayName"].is_string());
     Ok(())
@@ -31,7 +25,7 @@ async fn branding_and_quick_connect_are_open(app: Application) -> laravel::Resul
 #[laravel::test]
 async fn display_preferences_default_then_store_and_read_back(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
-    let token = token(&app, &user).await;
+    let token = signed_in(&user).await;
     app.get("/DisplayPreferences/home?client=emby").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("SortBy", "SortName");
     app.post("/DisplayPreferences/home?client=emby").header("authorization", format!("MediaBrowser Token=\"{}\"", token))
@@ -45,7 +39,7 @@ async fn display_preferences_default_then_store_and_read_back(app: Application) 
 #[laravel::test]
 async fn only_an_admin_refreshes_the_libraries(app: Application) -> laravel::Result<()> {
     let mut user = User::factory().create().await?;
-    let token = token(&app, &user).await;
+    let token = signed_in(&user).await;
     app.post("/Library/Refresh").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_forbidden();
     laravel::model::update!(user { is_admin: true }).await?;
     app.post("/Library/Refresh").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_no_content();
@@ -58,7 +52,7 @@ async fn an_imported_jellyfin_hash_signs_in_once_then_is_upgraded(app: Applicati
     // pbkdf2_hmac("sha512", b"password", bytes.fromhex("00112233"), 1000)
     let jellyfin = concat!("$PBKDF2-SHA512$iterations=1000$00112233$", "3726DF244C8C96E854F24B0171ACCFC1C9097C4B68FBB83AA186792B3A7A6B873B1B82C90031839F514F30EBAA99CD3D0107925A5DC674F81A655B5E90F97DCC");
     laravel::db::table("users").filter(laravel::db::col("id").eq(user.id)).update(laravel::db::values! { password: jellyfin }).await?;
-    let token = token(&app, &user).await;
+    let token = sign_in(&app, &user).await;
     assert!(!token.is_empty());
     user = User::find(user.id).await?.unwrap();
     assert!(!user.password.as_str().starts_with("$PBKDF2"));
@@ -73,7 +67,7 @@ async fn the_container_probe_answers_without_a_token(app: Application) {
 #[laravel::test]
 async fn the_bitrate_test_sends_random_bytes(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
-    let token = token(&app, &user).await;
+    let token = signed_in(&user).await;
     let response = app.get("/Playback/BitrateTest?size=1000").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await;
     response.assert_ok().assert_header("content-length", "1000");
     // The test response only reads text: random bytes come back lossy, zeros stay zeros.
@@ -89,17 +83,17 @@ async fn the_bitrate_test_sends_random_bytes(app: Application) -> laravel::Resul
 
 #[laravel::test]
 async fn external_updates_rescan_only_the_libraries_holding_the_item(app: Application) -> laravel::Result<()> {
-    use app::models::{Item, Library};
+    use larafin_db::{Item, Library};
     use laravel::model::create;
     let queue = laravel::queue::fake();
     let user = User::factory().create().await?;
-    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
+    let auth = format!("MediaBrowser Token=\"{}\"", signed_in(&user).await);
     let films = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/m/films".to_owned()]) }).await?;
     let shows = create!(Library { name: "Shows", kind: "tvshows", paths: laravel::db::Json(vec!["/m/shows".to_owned()]) }).await?;
     let ids = |k: &str, v: &str| Some(LazyJson::from([(k.to_owned(), v.to_owned())].into_iter().collect::<std::collections::BTreeMap<_, _>>()));
     create!(Item { library_id: films.id, kind: "Movie", name: "A", sort_name: "a", path: "/m/films/a.mkv", provider_ids: ids("Imdb", "tt1") }).await?;
     create!(Item { library_id: shows.id, kind: "Series", name: "B", sort_name: "b", path: "/m/shows/b", provider_ids: ids("Tvdb", "42") }).await?;
-    let scanned = |q: &laravel::queue::QueueFake| q.pushed::<app::jobs::ScanLibrary>().iter().map(|p| p.job().library_id).collect::<Vec<_>>();
+    let scanned = |q: &laravel::queue::QueueFake| q.pushed::<larafin_jobs::ScanLibrary>().iter().map(|p| p.job().library_id).collect::<Vec<_>>();
 
     app.post("/Library/Movies/Added?imdbId=TT1").header("authorization", &auth).await.assert_no_content();
     assert_eq!(scanned(&queue), [films.id]);

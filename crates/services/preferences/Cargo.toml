@@ -1,0 +1,13 @@
+[package]
+name = "larafin-preferences"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+# The dashboard's saved sections: read over Jellyfin's defaults, written to the local disk, and read again synchronously by code that runs before the application boots.
+[dependencies]
+laravel-rust = { version = "0.7.0", features = ["database-sqlite", "database-postgres", "search"] }
+larafin-settings = { path = "../../core/settings" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value"] }

@@ -1,20 +1,14 @@
-use app::models::{Item, Library, PlaylistEntry, PlaylistUser, User, UserPolicy};
+use crate::session::signed_in;
+use larafin_db::{Item, Library, PlaylistEntry, PlaylistUser, User, UserPolicy};
 use laravel::model::create;
 use laravel::testing::prelude::*;
-
-async fn token(app: &Application, user: &User) -> String {
-    let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d1", Version="1""#;
-    let login = app.post("/Users/AuthenticateByName").header("authorization", auth)
-        .json(serde_json::json!({ "Username": user.name, "Pw": "password" })).await;
-    login.json()["AccessToken"].as_str().unwrap().to_owned()
-}
 
 #[laravel::test]
 async fn a_user_orders_and_edits_a_playlist(app: Application) -> laravel::Result<()> {
     let owner = User::factory().create().await?;
     let heat = create!(Item { kind: "Movie", name: "Heat", sort_name: "Heat" }).await?;
     let thief = create!(Item { kind: "Movie", name: "Thief", sort_name: "Thief" }).await?;
-    let token = token(&app, &owner).await;
+    let token = signed_in(&owner).await;
 
     let body = serde_json::json!({ "Name": "Friday", "Ids": [heat.id.simple().to_string(), thief.id.simple().to_string()] });
     let created = app.post("/playlists").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).json(body).await;
@@ -41,7 +35,7 @@ async fn sharing_gives_read_then_edit_rights(app: Application) -> laravel::Resul
     let reader = User::factory().create().await?;
     let stranger = User::factory().create().await?;
     let heat = create!(Item { kind: "Movie", name: "Heat", sort_name: "Heat" }).await?;
-    let (owner_token, reader_token, stranger_token) = (token(&app, &owner).await, token(&app, &reader).await, token(&app, &stranger).await);
+    let (owner_token, reader_token, stranger_token) = (signed_in(&owner).await, signed_in(&reader).await, signed_in(&stranger).await);
 
     let body = serde_json::json!({ "Name": "Friday" });
     let list = app.post("/playlists").header("authorization", format!("MediaBrowser Token=\"{}\"", owner_token)).json(body).await.json()["Id"].as_str().unwrap().to_owned();
@@ -64,7 +58,7 @@ async fn a_batch_add_then_a_move_keeps_the_order(app: Application) -> laravel::R
     for name in ["Heat", "Thief", "Alien"] {
         ids.push(create!(Item { kind: "Movie", name: name, sort_name: name }).await?.id.simple().to_string());
     }
-    let token = token(&app, &owner).await;
+    let token = signed_in(&owner).await;
 
     let list = app.post("/playlists").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).json(serde_json::json!({ "Name": "Friday" })).await.json()["Id"].as_str().unwrap().to_owned();
     app.post(format!("/Playlists/{list}/Items?ids={}", ids.join(","))).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_no_content();
@@ -88,7 +82,7 @@ async fn a_playlist_neither_takes_nor_shows_hidden_items(app: Application) -> la
     let owner = create!(User { name: "kid", password: "password", policy: Some(policy) }).await?;
     let heat = create!(Item { library_id: open.id, kind: "Movie", name: "Heat", sort_name: "Heat" }).await?;
     let secret = create!(Item { library_id: closed.id, kind: "Movie", name: "Secret", sort_name: "Secret" }).await?;
-    let bearer = format!("MediaBrowser Token=\"{}\"", token(&app, &owner).await);
+    let bearer = format!("MediaBrowser Token=\"{}\"", signed_in(&owner).await);
     let body = serde_json::json!({ "Name": "Mine", "Ids": [heat.id.simple().to_string(), secret.id.simple().to_string()] });
     let list = app.post("/playlists").header("authorization", bearer.as_str()).json(body).await.json()["Id"].as_str().unwrap().to_owned();
     assert_eq!(PlaylistEntry::query().filter(PlaylistEntry::item_id.eq(secret.id)).count().await?, 0);
@@ -106,9 +100,9 @@ async fn an_admin_acts_for_a_user_and_a_plain_user_cannot(app: Application) -> l
     let plain = User::factory().create().await?;
     let heat = create!(Item { kind: "Movie", name: "Heat", sort_name: "Heat" }).await?;
     let other_id = other.id.simple().to_string();
-    let admin_auth = format!("MediaBrowser Token=\"{}\"", token(&app, &admin).await);
-    let other_auth = format!("MediaBrowser Token=\"{}\"", token(&app, &other).await);
-    let plain_auth = format!("MediaBrowser Token=\"{}\"", token(&app, &plain).await);
+    let admin_auth = format!("MediaBrowser Token=\"{}\"", signed_in(&admin).await);
+    let other_auth = format!("MediaBrowser Token=\"{}\"", signed_in(&other).await);
+    let plain_auth = format!("MediaBrowser Token=\"{}\"", signed_in(&plain).await);
 
     let list = app.post("/playlists").header("authorization", admin_auth.as_str()).json(serde_json::json!({ "Name": "Friday", "UserId": other_id })).await.json()["Id"].as_str().unwrap().to_owned();
     let playlist = laravel::str::Uuid::parse_str(&list).unwrap();
@@ -146,7 +140,7 @@ async fn expanding_a_series_puts_its_episodes_in_its_place(app: Application) -> 
             create!(Item { kind: "Episode", parent_id: season.id, series_id: show.id, name: format!("S{number}E{episode}"), sort_name: format!("S{number}E{episode}"), index_number: Some(episode), parent_index_number: Some(number) }).await?;
         }
     }
-    let token = token(&app, &owner).await;
+    let token = signed_in(&owner).await;
     let ids = [film_a.id, show.id, film_b.id].map(|id| id.simple().to_string());
     let list = app.post("/playlists").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).json(serde_json::json!({ "Name": "Friday", "Ids": ids })).await.json()["Id"].as_str().unwrap().to_owned();
     let listed = app.get(format!("/Playlists/{list}/Items")).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await;
@@ -170,7 +164,7 @@ async fn adding_a_folder_with_expand_folders_adds_its_tracks(app: Application) -
     let album = create!(Item { kind: "MusicAlbum", name: "Album", sort_name: "Album" }).await?;
     create!(Item { kind: "Audio", parent_id: album.id, name: "Two", sort_name: "Two", index_number: Some(2) }).await?;
     create!(Item { kind: "Audio", parent_id: album.id, name: "One", sort_name: "One", index_number: Some(1) }).await?;
-    let token = token(&app, &owner).await;
+    let token = signed_in(&owner).await;
     let auth = format!("MediaBrowser Token=\"{}\"", token);
 
     let plain = app.post("/playlists").header("authorization", auth.clone()).json(serde_json::json!({ "Name": "Plain" })).await.json()["Id"].as_str().unwrap().to_owned();
@@ -193,7 +187,7 @@ async fn expanding_an_episode_changes_nothing(app: Application) -> laravel::Resu
     let owner = User::factory().create().await?;
     let episode = create!(Item { kind: "Episode", name: "Pilot", sort_name: "Pilot", index_number: Some(1), parent_index_number: Some(1) }).await?;
     let film = create!(Item { kind: "Movie", name: "Heat", sort_name: "Heat" }).await?;
-    let token = token(&app, &owner).await;
+    let token = signed_in(&owner).await;
     let auth = format!("MediaBrowser Token=\"{}\"", token);
     let ids = [episode.id, film.id].map(|id| id.simple().to_string());
     let list = app.post("/playlists").header("authorization", auth.clone()).json(serde_json::json!({ "Name": "Friday", "Ids": ids })).await.json()["Id"].as_str().unwrap().to_owned();
@@ -213,7 +207,7 @@ async fn editors_manage_shares_but_only_the_owner_lists_them(app: Application) -
     let owner = User::factory().create().await?;
     let editor = User::factory().create().await?;
     let reader = User::factory().create().await?;
-    let (owner_token, editor_token) = (token(&app, &owner).await, token(&app, &editor).await);
+    let (owner_token, editor_token) = (signed_in(&owner).await, signed_in(&editor).await);
     let auth = |t: &str| format!("MediaBrowser Token=\"{}\"", t);
 
     let list = app.post("/playlists").header("authorization", auth(&owner_token)).json(serde_json::json!({ "Name": "Friday" })).await.json()["Id"].as_str().unwrap().to_owned();

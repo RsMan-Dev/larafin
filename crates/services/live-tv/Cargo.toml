@@ -1,0 +1,36 @@
+[package]
+name = "larafin-live-tv"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+scoped-tls = "1"
+larafin-macros = { path = "../../../macros" }
+larafin-defaults = { path = "../../core/defaults" }
+hex = "0.4"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+larafin-configuration = { path = "../../core/configuration" }
+larafin-db = { path = "../../db" }
+larafin-ids = { path = "../../core/ids" }
+larafin-images = { path = "../../services/images" }
+larafin-item-resources = { path = "../../services/item-resources" }
+larafin-libraries = { path = "../../services/libraries" }
+larafin-m3u = { path = "../../formats/m3u" }
+larafin-media-source = { path = "../../core/media-source" }
+larafin-metadata = { path = "../../services/metadata" }
+larafin-names = { path = "../../services/names" }
+larafin-preferences = { path = "../../services/preferences" }
+larafin-scan = { path = "../../services/scan" }
+larafin-scoped = { path = "../../core/scoped" }
+larafin-settings = { path = "../../core/settings" }
+larafin-sockets = { path = "../../services/sockets" }
+larafin-xml = { path = "../../formats/xml" }
+laravel-rust = { version = "0.7.0", features = ["database-sqlite", "database-postgres", "search"] }
+ring = "0.17"
+schemars = { version = "1.2", default-features = false, features = ["std", "derive", "preserve_order", "raw_value", "uuid1"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value"] }
+tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "sync", "time"] }
+tracing = "0.1"

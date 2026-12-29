@@ -25,8 +25,11 @@ pub(crate) const PARAMS: &str = "x-laravel-params";
 /// Builds the description of one handler's operation.
 type Describer = fn(&mut GenContext) -> Operation;
 
+/// How a handler is described, and the API module that names it when its own path does not.
+type Described = (Describer, Option<&'static str>);
+
 /// The handlers wrapped by [`api`], by type name, as `route.handler` spells them.
-static DESCRIBERS: LazyLock<Mutex<HashMap<&'static str, Describer>>> = LazyLock::new(Default::default);
+static DESCRIBERS: LazyLock<Mutex<HashMap<&'static str, Described>>> = LazyLock::new(Default::default);
 
 /// What an extractor reads from a request.
 pub trait Input {
@@ -93,8 +96,17 @@ describe!(A1, A2, A3, A4, A5, A6, A7, A8);
 
 /// Records how `handler` is described, and returns it unchanged so laravel routes it as before.
 pub fn api<F: Describe<Args> + 'static, Args>(handler: F) -> F {
+    record(handler, None)
+}
+
+/// [`api`] for a handler that lives outside the crate of its API module: `tag` is the module's.
+pub fn api_of<F: Describe<Args> + 'static, Args>(tag: &'static str, handler: F) -> F {
+    record(handler, Some(tag))
+}
+
+fn record<F: Describe<Args> + 'static, Args>(handler: F, tag: Option<&'static str>) -> F {
     let describer: Describer = <F as Describe<Args>>::describe;
-    DESCRIBERS.lock().expect("openapi describers").insert(type_name::<F>(), describer);
+    DESCRIBERS.lock().expect("openapi describers").insert(type_name::<F>(), (describer, tag));
     handler
 }
 
@@ -111,9 +123,10 @@ pub(crate) fn document(routes: &RouteTable, info: Info) -> OpenApi {
         let mut ids = HashSet::new();
         let mut firsts: HashMap<String, String> = HashMap::new();
         for route in routes.iter() {
-            let Some(describe) = DESCRIBERS.lock().expect("openapi describers").get(route.handler.as_str()).copied() else { continue };
+            let Some((describe, module)) = DESCRIBERS.lock().expect("openapi describers").get(route.handler.as_str()).copied() else { continue };
             let base = describe(ctx);
             let (tag, id) = names(&route.handler);
+            let tag = module.map_or(tag, str::to_owned);
             for (path, names, suffix) in variants(&route.uri) {
                 for method in &route.methods {
                     let mut operation = base.clone();
@@ -182,12 +195,12 @@ fn parameters(ctx: &mut GenContext, operation: &mut Operation, names: &[String],
     operation.parameters.extend(query.into_iter().map(ReferenceOr::Item));
 }
 
-/// The tag and operation id of a handler, from its path: `app::api::live_tv::get_channels` gives
-/// `LiveTv` and `getChannels`.
+/// The tag and operation id of a handler, from its path: `larafin_api_live_tv::guide::get_channels` gives `LiveTv` and
+/// `getChannels`. A crate of the API names its module, whichever file the handler is in; elsewhere the parent module does.
 fn names(handler: &str) -> (String, String) {
     let mut segments = handler.rsplit("::").filter(|segment| !segment.starts_with('{'));
     let id = segments.next().unwrap_or(handler);
-    let tag = segments.next().unwrap_or("default");
+    let tag = handler.split("::").next().and_then(|name| name.strip_prefix("larafin_api_")).or(segments.next()).unwrap_or("default");
     (case(tag, true), case(id, false))
 }
 
@@ -274,6 +287,7 @@ mod tests {
     #[test]
     fn names_come_from_the_handler_path() {
         assert_eq!(names("app::api::live_tv::get_channels"), ("LiveTv".into(), "getChannels".into()));
+        assert_eq!(names("larafin_api_live_tv::guide::get_channels"), ("LiveTv".into(), "getChannels".into()));
         assert_eq!(names("app::users::show::{{closure}}"), ("Users".into(), "show".into()));
     }
 

@@ -1,0 +1,22 @@
+[package]
+name = "larafin-api-playlists"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+larafin-accounts = { path = "../../services/accounts" }
+larafin-db = { path = "../../db" }
+larafin-ids = { path = "../../core/ids" }
+larafin-item-query = { path = "../../services/item-query" }
+larafin-item-resources = { path = "../../services/item-resources" }
+larafin-json = { path = "../../core/json" }
+larafin-libraries = { path = "../../services/libraries" }
+larafin-metadata = { path = "../../services/metadata" }
+larafin-openapi = { path = "../../core/openapi" }
+larafin-scoped = { path = "../../core/scoped" }
+larafin-settings = { path = "../../core/settings" }
+laravel-rust = { version = "0.7.0", features = ["database-sqlite", "database-postgres", "search"] }
+schemars = { version = "1.2", default-features = false, features = ["std", "derive", "preserve_order", "raw_value", "uuid1"] }
+serde = { version = "1", features = ["derive"] }

@@ -8,7 +8,8 @@ use zip::ZipArchive;
 
 use larafin_xml::{Node, tree};
 
-/// Larger entries are refused: a cover is a picture, not a book.
+/// Larger entries are refused: a cover is a picture, not a book. The 64 MiB is a choice, not measured and not from a source:
+/// it bounds the memory one entry can take, since the entry is read whole.
 const MAX_ENTRY: u64 = 64 << 20;
 
 /// The cover of a `.cbz` or `.epub` file, as its picture bytes; None for another file, an unreadable one or one without a cover.

@@ -1,13 +1,7 @@
-use app::models::{Item, Library, User, UserItem};
+use crate::session::signed_in;
+use larafin_db::{Item, Library, User, UserItem};
 use laravel::model::create;
 use laravel::testing::prelude::*;
-
-async fn token(app: &Application, user: &User) -> String {
-    let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d1", Version="1""#;
-    let login = app.post("/Users/AuthenticateByName").header("authorization", auth)
-        .json(serde_json::json!({ "Username": user.name, "Pw": "password" })).await;
-    login.json()["AccessToken"].as_str().unwrap().to_owned()
-}
 
 #[laravel::test]
 async fn years_ancestors_rating_and_legacy_playing(app: Application) -> laravel::Result<()> {
@@ -17,7 +11,7 @@ async fn years_ancestors_rating_and_legacy_playing(app: Application) -> laravel:
     let series = create!(Item { library_id: library.id, kind: "Series", name: "Severance", sort_name: "severance", year: 2022 }).await?;
     let season = create!(Item { library_id: library.id, parent_id: series.id, series_id: series.id, kind: "Season", name: "Season 1", sort_name: "season 1", index_number: 1 }).await?;
     let episode = create!(Item { library_id: library.id, parent_id: season.id, series_id: series.id, kind: "Episode", name: "Good News", sort_name: "good news", runtime_seconds: 3000 }).await?;
-    let token = token(&app, &user).await;
+    let token = signed_in(&user).await;
     let get = |path: String| app.get(path).header("authorization", format!("MediaBrowser Token=\"{}\"", token));
 
     get("/Years?Recursive=true".into()).await.assert_ok().assert_json_path("TotalRecordCount", 2).assert_json_path("Items.0.Name", "2022");
@@ -67,9 +61,9 @@ async fn extras_are_owned_by_their_movie(app: Application) -> laravel::Result<()
     let user = User::factory().create().await?;
     let films = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["movies".into()]) }).await?;
     create!(Library { name: "Music", kind: "music", paths: laravel::db::Json(vec!["music".into()]) }).await?;
-    assert_eq!(app::scan::scan(&films, "/nonexistent/ffprobe").await?.added, 1);
+    assert_eq!(larafin_scan::scan(&films, "/nonexistent/ffprobe").await?.added, 1);
     let movie = Item::query().filter(Item::kind.eq("Movie")).first_or_fail().await?;
-    let token = token(&app, &user).await;
+    let token = signed_in(&user).await;
     let get = |path: String| app.get(path).header("authorization", format!("MediaBrowser Token=\"{}\"", token));
     let id = movie.id.simple();
 
@@ -91,7 +85,7 @@ async fn extras_are_owned_by_their_movie(app: Application) -> laravel::Result<()
 
     // A vanished extra goes at the next scan; the movie stays.
     std::fs::remove_file(media_root().join("movies/Alien (1979)/Alien-trailer.mkv"))?;
-    assert_eq!(app::scan::scan(&films, "/nonexistent/ffprobe").await?.removed, 0);
+    assert_eq!(larafin_scan::scan(&films, "/nonexistent/ffprobe").await?.removed, 0);
     get(format!("/Items/{id}/LocalTrailers")).await.assert_ok().assert_json_path("0.Name", "teaser");
     assert_eq!(Item::query().filter(Item::owner_id.eq(movie.id)).count().await?, 2);
     std::fs::remove_dir_all(media_root())?;
@@ -130,12 +124,12 @@ async fn theme_media_season_extras_and_renumbering(app: Application) -> laravel:
     let user = User::factory().create().await?;
     let shows = create!(Library { name: "Shows", kind: "tvshows", paths: laravel::db::Json(vec!["tv".into()]) }).await?;
     let films = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["movies".into()]) }).await?;
-    app::scan::scan(&shows, "/nonexistent/ffprobe").await?;
-    app::scan::scan(&films, "/nonexistent/ffprobe").await?;
+    larafin_scan::scan(&shows, "/nonexistent/ffprobe").await?;
+    larafin_scan::scan(&films, "/nonexistent/ffprobe").await?;
     let find = |kind: &'static str| Item::query().filter(Item::kind.eq(kind)).first_or_fail();
     let (series, episode, movie) = (find("Series").await?, find("Episode").await?, find("Movie").await?);
     let season = Item::query().filter(Item::kind.eq("Season") & Item::index_number.eq(1)).first_or_fail().await?;
-    let token = token(&app, &user).await;
+    let token = signed_in(&user).await;
     let get = |path: String| app.get(path).header("authorization", format!("MediaBrowser Token=\"{}\"", token));
 
     // Boxed: the requests' futures stay out of the test's frame while the scans run, under the 2 MiB test thread stack.
@@ -175,7 +169,7 @@ async fn theme_media_season_extras_and_renumbering(app: Application) -> laravel:
     })
     .await?;
     std::fs::remove_dir_all(themes_root().join("tv/Show/Season 2"))?;
-    app::scan::scan(&shows, "/nonexistent/ffprobe").await?;
+    larafin_scan::scan(&shows, "/nonexistent/ffprobe").await?;
     assert_eq!(Item::query().filter(Item::kind.eq("Season")).count().await?, 1);
 
     // Extras stay out of searches but a query by ids reaches them.
@@ -191,7 +185,7 @@ async fn theme_media_season_extras_and_renumbering(app: Application) -> laravel:
     };
     assert_eq!(trailer_names().await, ["Trailer"]);
     std::fs::write(themes_root().join("movies/Up (2009)/Up (2009)-trailer1.mkv"), b"")?;
-    app::scan::scan(&films, "/nonexistent/ffprobe").await?;
+    larafin_scan::scan(&films, "/nonexistent/ffprobe").await?;
     assert_eq!(trailer_names().await, ["Trailer", "Trailer 2"]);
     std::fs::remove_dir_all(themes_root())?;
     Ok(())
@@ -206,9 +200,9 @@ async fn an_item_id_answers_a_year_only_when_an_item_has_that_year(app: Applicat
     create!(Item { library_id: library.id, kind: "Movie", name: "Alien", sort_name: "alien", year: 1979, primary_version_id: Some(heat.id) }).await?;
     // A stray date stored as a year still answers, without hashing every year up to it.
     create!(Item { library_id: library.id, kind: "Movie", name: "Odd", sort_name: "odd", year: 20200308 }).await?;
-    let token = token(&app, &admin).await;
+    let token = signed_in(&admin).await;
     let get = |path: String| app.get(path).header("authorization", format!("MediaBrowser Token=\"{}\"", token));
-    let year = |y: i32| app::jellyfin::name_id::name_id("Year", &y.to_string()).simple().to_string();
+    let year = |y: i32| larafin_db::name_id::name_id("Year", &y.to_string()).simple().to_string();
 
     get(format!("/Items/{}", year(1995))).await.assert_ok().assert_json_path("Type", "Year").assert_json_path("Name", "1995");
     get(format!("/Items/{}", year(1979))).await.assert_ok().assert_json_path("Type", "Year").assert_json_path("Name", "1979");

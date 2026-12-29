@@ -1,0 +1,26 @@
+[package]
+name = "larafin-api-browse"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+larafin-accounts = { path = "../../services/accounts" }
+larafin-db = { path = "../../db" }
+larafin-defaults = { path = "../../core/defaults" }
+larafin-extensions = { path = "../../services/extensions" }
+larafin-ids = { path = "../../core/ids" }
+larafin-item-query = { path = "../../services/item-query" }
+larafin-item-resources = { path = "../../services/item-resources" }
+larafin-item-search = { path = "../../services/item-search" }
+larafin-json = { path = "../../core/json" }
+larafin-media-source = { path = "../../core/media-source" }
+larafin-names = { path = "../../services/names" }
+larafin-openapi = { path = "../../core/openapi" }
+larafin-scoped = { path = "../../core/scoped" }
+larafin-settings = { path = "../../core/settings" }
+laravel-rust = { version = "0.7.0", features = ["database-sqlite", "database-postgres", "search"] }
+schemars = { version = "1.2", default-features = false, features = ["std", "derive", "preserve_order", "raw_value", "uuid1"] }
+serde = { version = "1", features = ["derive"] }
+tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "sync", "time"] }

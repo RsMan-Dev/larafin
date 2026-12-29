@@ -1,0 +1,19 @@
+[package]
+name = "larafin-export"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+larafin-accounts = { path = "../../services/accounts" }
+larafin-configuration = { path = "../../core/configuration" }
+larafin-db = { path = "../../db" }
+larafin-import = { path = "../../services/import" }
+larafin-item-resources = { path = "../../services/item-resources" }
+larafin-libraries = { path = "../../services/libraries" }
+larafin-preferences = { path = "../../services/preferences" }
+laravel-rust = { version = "0.7.0", features = ["database-sqlite", "database-postgres", "search"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value"] }
+tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "sync", "time"] }

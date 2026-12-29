@@ -1,14 +1,8 @@
-use app::models::{Item, Library, User, LazyJson};
+use crate::session::signed_in;
+use larafin_db::{Item, Library, User, LazyJson};
 use laravel::db;
 use laravel::model::create;
 use laravel::testing::prelude::*;
-
-async fn token(app: &Application, user: &User) -> String {
-    let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d1", Version="1""#;
-    let login = app.post("/Users/AuthenticateByName").header("authorization", auth)
-        .json(serde_json::json!({ "Username": user.name, "Pw": "password" })).await;
-    login.json()["AccessToken"].as_str().unwrap().to_owned()
-}
 
 /// A compilation: two tracks by A and B on an album whose own artist is Various Artists.
 #[laravel::test]
@@ -21,7 +15,7 @@ async fn track_artists_list_apart_from_the_album_artist(app: Application) -> lar
         create!(Item { library_id: library.id, kind: "MusicArtist", name: name, sort_name: name.to_lowercase() }).await?;
         create!(Item { library_id: library.id, kind: "Audio", parent_id: album.id, name: name, sort_name: name, index_number: number, artists: Some(LazyJson::from(vec![name.into()])) }).await?;
     }
-    let token = token(&app, &user).await;
+    let token = signed_in(&user).await;
     app.get("/Artists").header("authorization", format!("MediaBrowser Token=\"{token}\"")).await.assert_ok()
         .assert_json_path("TotalRecordCount", 2).assert_json_path("Items.0.Name", "A").assert_json_path("Items.1.Name", "B");
     app.get("/Artists/AlbumArtists").header("authorization", format!("MediaBrowser Token=\"{token}\"")).await.assert_ok()

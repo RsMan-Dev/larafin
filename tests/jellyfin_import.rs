@@ -1,6 +1,7 @@
-use app::models::LazyJson;
-use app::jellyfin::auth::hash;
-use app::jellyfin::import::run;
+use crate::memory::memory_dir;
+use larafin_db::LazyJson;
+use larafin_accounts::hash;
+use larafin_import::run;
 use laravel::db::{self, col};
 use laravel::storage;
 use laravel::str::Uuid;
@@ -27,7 +28,7 @@ fn app_on(name: &str) -> Application {
     // One file per app: tests run in parallel, and one removed the file another was reading.
     static APPS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     let app = APPS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let path = std::env::temp_dir().join(format!("{name}-{}-{app}.sqlite", std::process::id()));
+    let path = memory_dir().join(format!("{name}-{}-{app}.sqlite", std::process::id()));
     let _ = std::fs::remove_file(&path);
     let url = format!("sqlite://{}?mode=rwc", path.display());
     app::testing::configure().with_envs([("JELLYFIN_DATABASE_URL", url.as_str())]).create()
@@ -76,18 +77,18 @@ async fn imports_the_fixture_library(_app: Application) -> laravel::Result<()> {
     assert_eq!(owners[0], Uuid::parse_str("0a000000-0000-0000-0000-000000000002").unwrap());
     let movie = db::table("items").filter(col("kind").eq("Movie"));
     assert_eq!(movie.clone().value::<i32>("runtime_seconds").await?, Some(7020));
-    let images: db::Json<Vec<app::models::Image>> = movie.clone().value("images").await?.expect("the film has an image");
+    let images: db::Json<Vec<larafin_db::Image>> = movie.clone().value("images").await?.expect("the film has an image");
     assert_eq!((images[0].disk.as_str(), images[0].path.as_str()), ("jellyfin", "metadata/movies/alien.jpg"));
     let media_id: i64 = movie.clone().value("media_id").await?.expect("the film has media");
-    let media: app::models::Media = db::table("documents").filter(col("id").eq(media_id)).value("data").await?.expect("the film has media");
+    let media: larafin_db::Media = db::table("documents").filter(col("id").eq(media_id)).value("data").await?.expect("the film has media");
     assert_eq!(media.streams[0].time_base.as_deref(), Some("1/1000"));
     assert!(media.streams[0].is_default, "stream keys are snake_case: {:?}", media.streams[0]);
     let password = db::table("users").value::<String>("password").await?.unwrap_or_default();
     assert!(password.starts_with("$PBKDF2"));
-    let policy: app::models::UserPolicy = db::table("users").value("policy").await?.expect("the user has a policy");
+    let policy: larafin_db::UserPolicy = db::table("users").value("policy").await?.expect("the user has a policy");
     assert!(policy.enable_content_deletion && !policy.enable_all_folders && policy.blocked_tags.is_empty());
     assert_eq!((policy.max_parental_rating, policy.max_parental_sub_rating), (Some(13), None));
-    let configuration: app::models::UserConfiguration = db::table("users").value("configuration").await?.expect("the user has a configuration");
+    let configuration: larafin_db::UserConfiguration = db::table("users").value("configuration").await?.expect("the user has a configuration");
     assert_eq!((configuration.audio_language_preference.as_deref(), configuration.subtitle_mode.as_str()), (Some("fra"), "Smart"));
     assert_eq!(policy.enabled_folders, vec!["9d7ad6afe9afa2dab1a2f6e00ad28fa6".to_string()]);
     assert_eq!(db::table("devices").order_by("id").value::<String>("access_token").await?, Some(hash("jeton")));
@@ -114,14 +115,14 @@ async fn imports_the_fixture_library(_app: Application) -> laravel::Result<()> {
     assert_eq!(names, ["Lance Henriksen", "Sigourney Weaver"]);
 
     db::table("user_item").update(db::values! { position_ms: 600_000, played: true }).await?;
-    let exported = app::jellyfin::export::run().await?;
+    let exported = larafin_export::run().await?;
     assert_eq!((exported.updated, exported.inserted), (1, 0));
     let data = db::table("UserData").connection("jellyfin");
     assert_eq!(data.clone().value::<i64>("PlaybackPositionTicks").await?, Some(6_000_000_000));
     data.clone().delete().await?;
-    assert_eq!(app::jellyfin::export::run().await?.inserted, 1);
+    assert_eq!(larafin_export::run().await?.inserted, 1);
     assert_eq!(data.value::<bool>("Played").await?, Some(true));
-    let _ = std::fs::remove_file(std::env::temp_dir().join(format!("jellyfin-import-{}.sqlite", std::process::id())));
+    let _ = std::fs::remove_file(memory_dir().join(format!("jellyfin-import-{}.sqlite", std::process::id())));
     Ok(())
 }
 
@@ -272,7 +273,7 @@ async fn exports_the_accounts_back_to_jellyfin(_app: Application) -> laravel::Re
     std::fs::remove_dir_all(&config)?;
 
     // The import keeps the access schedule in alice's policy.
-    let policy: app::models::UserPolicy = db::table("users").value("policy").await?.expect("the user has a policy");
+    let policy: larafin_db::UserPolicy = db::table("users").value("policy").await?.expect("the user has a policy");
     let schedule = &policy.access_schedules[0];
     assert_eq!((policy.access_schedules.len(), schedule.day_of_week.as_str(), schedule.start_hour, schedule.end_hour), (1, "Weekday", 18.0, 22.5));
 
@@ -292,7 +293,7 @@ async fn exports_the_accounts_back_to_jellyfin(_app: Application) -> laravel::Re
     // An account Jellyfin made on its own, that larafin does not have, must be gone after the export.
     db::connection("jellyfin")?.query(r#"INSERT INTO "Users" ("Id", "Username") VALUES ('0d000000-0000-0000-0000-0000000000ff', 'intrus'); INSERT INTO "Permissions" ("UserId", "Kind", "Value") VALUES ('0d000000-0000-0000-0000-0000000000ff', 0, 1);"#).unprepared().await?;
 
-    let counts = app::jellyfin::export::run().await?;
+    let counts = larafin_export::run().await?;
     assert_eq!((counts.users, counts.api_keys, counts.display_preferences), (1, 1, 1));
     assert!(!db::table("Users").connection("jellyfin").filter(col("Username").eq("intrus")).exists().await?, "the account larafin does not have is removed");
     assert!(!db::table("Permissions").connection("jellyfin").filter(col("UserId").eq("0d000000-0000-0000-0000-0000000000ff")).exists().await?);
@@ -307,7 +308,7 @@ async fn exports_the_accounts_back_to_jellyfin(_app: Application) -> laravel::Re
     kept(&displays, &rows::<DisplayRow>("DisplayPreferences").await?);
     kept(&home_sections, &homes().await?);
     kept(&customs, &rows::<CustomRow>("CustomItemDisplayPreferences").await?);
-    let _ = std::fs::remove_file(std::env::temp_dir().join(format!("jellyfin-accounts-{}.sqlite", std::process::id())));
+    let _ = std::fs::remove_file(memory_dir().join(format!("jellyfin-accounts-{}.sqlite", std::process::id())));
     Ok(())
 }
 
@@ -330,10 +331,10 @@ async fn imports_jellyfin_12_original_language_and_tracks(_app: Application) -> 
     let movie = db::table("items").filter(col("kind").eq("Movie"));
     assert_eq!(movie.clone().value::<String>("original_language").await?.as_deref(), Some("en"));
     let media_id: i64 = movie.clone().value("media_id").await?.expect("the film has media");
-    let media: app::models::Media = db::table("documents").filter(col("id").eq(media_id)).value("data").await?.expect("the film has media");
+    let media: larafin_db::Media = db::table("documents").filter(col("id").eq(media_id)).value("data").await?.expect("the film has media");
     assert!(media.streams[0].is_original);
     assert_eq!((media.streams[0].dv_profile, media.streams[0].dv_bl_signal_compatibility_id), (Some(5), Some(0)), "Dolby Vision columns are kept");
-    let _ = std::fs::remove_file(std::env::temp_dir().join(format!("jellyfin12-import-{}.sqlite", std::process::id())));
+    let _ = std::fs::remove_file(memory_dir().join(format!("jellyfin12-import-{}.sqlite", std::process::id())));
     Ok(())
 }
 
@@ -350,17 +351,17 @@ async fn round_trips_the_locks(_app: Application) -> laravel::Result<()> {
     std::fs::write(config.join("root/default/Films/options.xml"), "<LibraryOptions><PathInfos><PathInfo><Path>/media/movies</Path></PathInfo></PathInfos></LibraryOptions>")?;
     run(&config, &config.join("config")).await?;
     std::fs::remove_dir_all(&config)?;
-    let mut alien = app::models::Item::first_where(app::models::Item::name.eq("Alien")).await?.expect("the film is imported");
+    let mut alien = larafin_db::Item::first_where(larafin_db::Item::name.eq("Alien")).await?.expect("the film is imported");
     assert_eq!((alien.lock_data, alien.locked_fields.as_ref().map(|f| f.value().clone())), (true, Some(vec!["Name".to_owned(), "Overview".to_owned()])));
 
     alien.update().lock_data(false).locked_fields(Some(LazyJson::from(vec!["Genres".to_owned()]))).await?;
-    let counts = app::jellyfin::export::run().await?;
+    let counts = larafin_export::run().await?;
     assert!(counts.locks > 0, "our items are written with their locks");
     let jellyfin_id: String = db::table("BaseItems").connection("jellyfin").filter(col("Name").eq("Alien")).value("Id").await?.expect("the film is in Jellyfin");
     assert_eq!(db::table("BaseItems").connection("jellyfin").filter(col("Name").eq("Alien")).value::<i64>("IsLocked").await?, Some(0));
     let fields: Vec<i64> = db::table("BaseItemMetadataFields").connection("jellyfin").filter(col("ItemId").eq(jellyfin_id.as_str())).pluck("Id").await?;
     assert_eq!(fields, vec![1]);
-    let _ = std::fs::remove_file(std::env::temp_dir().join(format!("jellyfin12-locks-{}.sqlite", std::process::id())));
+    let _ = std::fs::remove_file(memory_dir().join(format!("jellyfin12-locks-{}.sqlite", std::process::id())));
     Ok(())
 }
 
@@ -374,16 +375,16 @@ async fn round_trips_edited_metadata(_app: Application) -> laravel::Result<()> {
     std::fs::write(config.join("root/default/Films/options.xml"), "<LibraryOptions><PathInfos><PathInfo><Path>/media/movies</Path></PathInfo></PathInfos></LibraryOptions>")?;
     run(&config, &config.join("config")).await?;
     std::fs::remove_dir_all(&config)?;
-    let mut pilot = app::models::Item::first_where(app::models::Item::name.eq("Pilot")).await?.expect("the episode is imported");
+    let mut pilot = larafin_db::Item::first_where(larafin_db::Item::name.eq("Pilot")).await?.expect("the episode is imported");
     assert_eq!(pilot.airs_before_season, Some(2), "where a special airs comes from Jellyfin's Data JSON");
     assert_eq!(pilot.index_number_end, Some(3), "so does the last episode of a multi-episode file");
     pilot.update().airs_after_season(Some(1)).await?;
-    let mut alien = app::models::Item::first_where(app::models::Item::name.eq("Alien")).await?.expect("the film is imported");
-    let horror = laravel::model::create!(app::models::Genre { name: "Horreur" }).await?;
+    let mut alien = larafin_db::Item::first_where(larafin_db::Item::name.eq("Alien")).await?.expect("the film is imported");
+    let horror = laravel::model::create!(larafin_db::Genre { name: "Horreur" }).await?;
     alien.genres().attach(&horror).await?;
     let providers = std::collections::BTreeMap::from([("Imdb".to_owned(), "tt0078748".to_owned())]);
     alien.update().name("Alien (1979)".to_owned()).overview(Some("x".to_owned())).official_rating(Some("R".to_owned())).tags(Some(LazyJson::from(vec!["culte".to_owned()]))).studios(Some(LazyJson::from(vec!["Fox".to_owned()]))).provider_ids(Some(LazyJson::from(providers))).refreshed_at(Some("2026-01-02T03:04:05Z".parse::<laravel::time::Timestamp>().unwrap())).await?;
-    let counts = app::jellyfin::export::run().await?;
+    let counts = larafin_export::run().await?;
     assert!(counts.metadata > 0, "our items are written with their metadata");
     let id: String = db::table("BaseItems").connection("jellyfin").filter(col("Name").eq("Alien (1979)")).value("Id").await?.expect("the film is in Jellyfin");
     let base = |column: &str| db::table("BaseItems").connection("jellyfin").filter(col("Id").eq(id.as_str())).value::<String>(column);
@@ -399,7 +400,7 @@ async fn round_trips_edited_metadata(_app: Application) -> laravel::Result<()> {
     let data: String = db::table("BaseItems").connection("jellyfin").filter(col("Id").eq(pilot_id)).value("Data").await?.expect("the episode keeps its Data");
     let data: serde_json::Value = serde_json::from_str(&data)?;
     assert_eq!((data["AirsBeforeSeasonNumber"].as_i64(), data["AirsAfterSeasonNumber"].as_i64(), data["IndexNumberEnd"].as_i64()), (Some(2), Some(1), Some(3)));
-    let _ = std::fs::remove_file(std::env::temp_dir().join(format!("jellyfin12-metadata-{}.sqlite", std::process::id())));
+    let _ = std::fs::remove_file(memory_dir().join(format!("jellyfin12-metadata-{}.sqlite", std::process::id())));
     Ok(())
 }
 
@@ -413,12 +414,12 @@ async fn round_trips_channel_likes(_app: Application) -> laravel::Result<()> {
 
     // A channel is matched by its M3U tuner and stream; the imported user likes it.
     let user: Uuid = db::table("users").value("id").await?.expect("the user");
-    let host = laravel::model::create!(app::models::TunerHost { kind: "m3u".to_owned(), url: "https://tuner.test/lineup.m3u".to_owned(), friendly_name: None, tuner_count: 1 }).await?;
-    let channel = laravel::model::create!(app::models::Channel { tuner_host_id: host.id, stream_url: "https://tuner.test/stream/1".to_owned(), tvg_id: None, guide_id: None, name: "News".to_owned(), number: None, logo: None, group_title: None }).await?;
-    laravel::model::create!(app::models::ChannelRating { user_id: user, channel_id: channel.id.simple().to_string(), likes: true }).await?;
-    let item = app::models::name_id::channel_id(&host.kind, &host.url, &channel.stream_url, None).expect("an M3U channel").hyphenated().to_string().to_uppercase();
+    let host = laravel::model::create!(larafin_db::TunerHost { kind: "m3u".to_owned(), url: "https://tuner.test/lineup.m3u".to_owned(), friendly_name: None, tuner_count: 1 }).await?;
+    let channel = laravel::model::create!(larafin_db::Channel { tuner_host_id: host.id, stream_url: "https://tuner.test/stream/1".to_owned(), tvg_id: None, guide_id: None, name: "News".to_owned(), number: None, logo: None, group_title: None }).await?;
+    laravel::model::create!(larafin_db::ChannelRating { user_id: user, channel_id: channel.id.simple().to_string(), likes: true }).await?;
+    let item = larafin_db::name_id::channel_id(&host.kind, &host.url, &channel.stream_url, None).expect("an M3U channel").hyphenated().to_string().to_uppercase();
 
-    app::jellyfin::export::run().await?;
+    larafin_export::run().await?;
     let likes: Option<bool> = db::table("UserData").connection("jellyfin").filter(col("ItemId").eq(item.as_str())).value("Likes").await?;
     assert_eq!(likes, Some(true), "the like reaches Jellyfin's user data of the channel");
 
@@ -439,7 +440,7 @@ async fn round_trips_the_rating(_app: Application) -> laravel::Result<()> {
     run(&config, &config.join("config")).await?;
 
     db::table("user_item").update(db::values! { rating: 7.0_f64 }).await?;
-    app::jellyfin::export::run().await?;
+    larafin_export::run().await?;
     let data = db::table("UserData").connection("jellyfin");
     let ratings: Vec<Option<f64>> = data.clone().filter(col("Rating").is_not_null()).pluck("Rating").await?;
     assert!(!ratings.is_empty() && ratings.iter().all(|r| *r == Some(7.0)), "the rating reaches Jellyfin: {ratings:?}");

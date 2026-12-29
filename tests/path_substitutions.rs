@@ -1,4 +1,5 @@
-use app::models::{Item, Library, User};
+use crate::session::signed_in;
+use larafin_db::{Item, Library, User};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use serde_json::json;
@@ -11,13 +12,6 @@ fn fake_app() -> Application {
     app::testing::configure().with_envs([("LOCAL_DISK_ROOT", dir.to_str().unwrap()), ("MEDIA_ROOT", dir.to_str().unwrap())]).create()
 }
 
-async fn token(app: &Application, user: &User) -> String {
-    let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d1", Version="1""#;
-    let login = app.post("/Users/AuthenticateByName").header("authorization", auth)
-        .json(json!({ "Username": user.name, "Pw": "password" })).await;
-    login.json()["AccessToken"].as_str().unwrap().to_owned()
-}
-
 #[laravel::test(app = fake_app)]
 async fn admins_see_the_path_under_the_configured_network_share(app: Application) -> laravel::Result<()> {
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
@@ -25,7 +19,7 @@ async fn admins_see_the_path_under_the_configured_network_share(app: Application
     let id = create!(Item { library_id: library.id, kind: "Movie", name: "Ronin", sort_name: "Ronin", path: "films/Ronin.mkv" }).await?.id.simple().to_string();
     let dir = std::env::temp_dir().join("larafin-path-substitutions-test");
     let file = dir.join("jellyfin/configuration/system.json");
-    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &admin).await);
+    let auth = format!("MediaBrowser Token=\"{}\"", signed_in(&admin).await);
 
     std::fs::write(&file, json!({ "PathSubstitutions": [{ "From": dir.to_str().unwrap(), "To": r"\\nas\films" }] }).to_string()).unwrap();
     let shared = app.get(format!("/Items?Ids={id}&Fields=Path")).header("authorization", auth.clone()).await.assert_ok().json();

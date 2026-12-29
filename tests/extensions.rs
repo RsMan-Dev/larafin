@@ -1,10 +1,11 @@
+use crate::session::{bearer, signed_in};
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
-use app::extensions::{self, Caller, HostRequest};
-use app::jobs::refresh_item::merge_metadata;
-use app::models::{Item, LazyJson, Library, User};
+use larafin_extensions::{self as extensions, Caller, HostRequest};
+use larafin_jobs::merge_metadata;
+use larafin_db::{Item, LazyJson, Library, User};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use serde_json::json;
@@ -53,10 +54,9 @@ async fn lyrics_and_tags(app: &Application, root: &str, guest: &str, library: la
     Ok(())
 }
 
-async fn token(app: &Application, name: &str) -> String {
-    let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d1", Version="1""#;
-    let login = app.post("/Users/AuthenticateByName").header("authorization", auth).json(json!({ "Username": name, "Pw": "password" })).await;
-    format!(r#"MediaBrowser Token="{}""#, login.json()["AccessToken"].as_str().unwrap())
+async fn token(name: &str) -> String {
+    let user = User::first_where(User::name.eq(name)).await.unwrap().expect("the user exists");
+    bearer(&signed_in(&user).await)
 }
 
 // One test: the loaded extensions are a process-wide registry.
@@ -76,7 +76,7 @@ async fn an_extension_answers_its_routes_keeps_its_data_and_detects_segments(app
     assert_eq!((standby.error.as_deref(), standby.enabled), (None, false));
     extensions::set_enabled("standby", true).await?;
     assert!(extensions::get("standby").expect("loaded").enabled);
-    let (root, guest) = (token(&app, "root").await, token(&app, "guest").await);
+    let (root, guest) = (token("root").await, token("guest").await);
 
     // Its route runs as the caller, with the store and the settings' defaults.
     let first = app.get("/extensions/hello/api/echo?name=a%20b").header("authorization", &guest).await;
@@ -217,7 +217,7 @@ async fn a_secret_setting_is_never_sent_back_and_stays_when_left_empty(app: Appl
     extensions::unload_all().await;
     extensions::route_in_process(app.clone().into_router());
     extensions::load_all().await?;
-    let root = token(&app, "root").await;
+    let root = token("root").await;
     app.post("/extensions/hello").header("authorization", &root).json(json!({ "values": { "password": "s3cret" } })).await.assert_status(204);
     let listed = app.get("/extensions").header("authorization", &root).await.json();
     let hello = listed.as_array().unwrap().iter().find(|e| e["id"] == "hello").unwrap();
@@ -235,7 +235,7 @@ async fn the_client_list_carries_public_settings_only(app: Application) -> larav
     extensions::unload_all().await;
     extensions::route_in_process(app.clone().into_router());
     extensions::load_all().await?;
-    let root = token(&app, "root").await;
+    let root = token("root").await;
     app.post("/extensions/hello").header("authorization", &root).json(json!({ "values": { "password": "s3cret", "greeting": "yo" } })).await.assert_status(204);
     let listed = serde_json::to_value(extensions::clients(Some("en")).await?)?;
     let hello = listed.as_array().unwrap().iter().find(|c| c["id"] == "hello").unwrap();
@@ -255,7 +255,7 @@ async fn an_empty_tmdb_key_takes_the_servers_and_is_neither_shown_nor_saved(app:
     extensions::unload_all().await;
     extensions::route_in_process(app.clone().into_router());
     extensions::load_all().await?;
-    let root = token(&app, "root").await;
+    let root = token("root").await;
     let server_key = laravel::config().section::<larafin_settings::Tmdb>().key.clone();
     assert_eq!(extensions::host_settings("watch").await?["tmdb_key"], json!(server_key));
     let listed = app.get("/extensions").header("authorization", &root).await;
@@ -279,7 +279,7 @@ async fn a_route_sends_mail_to_a_valid_address_only(app: Application) -> laravel
     // The router is process-wide: point it at this test's app only once it holds the turn.
     extensions::route_in_process(app.clone().into_router());
     extensions::load_all().await?;
-    let guest = token(&app, "guest").await;
+    let guest = token("guest").await;
     let mail = laravel::mail::fake();
 
     // The testing app sends with the `log` mailer, which refuses: a valid address gets that refusal, an invalid one the address check first.
@@ -313,7 +313,7 @@ async fn json_answers_messagepack_only_in_process() {
     #[derive(serde::Serialize)]
     struct Shaped {
         id: laravel::str::Uuid,
-        stored: app::models::LazyJson<serde_json::Value>,
+        stored: larafin_db::LazyJson<serde_json::Value>,
     }
     let shaped = || Shaped { id: laravel::str::Uuid::nil(), stored: serde_json::from_str(r#"{"a":[1,2.5,"t",null,true]}"#).unwrap() };
     let answer = larafin_json::BINARY.scope(true, async { larafin_json::Json(shaped()).into_response() }).await.into_http();
@@ -331,7 +331,7 @@ async fn an_in_process_call_skips_the_layers_meant_for_the_network() {
     let outside = service.clone().oneshot(request()).await.unwrap();
     assert_eq!(outside.headers()["content-encoding"], "gzip");
     let mut inside = request();
-    inside.extensions_mut().insert(extensions::InProcess);
+    inside.extensions_mut().insert(larafin_in_process::InProcess);
     let inside = service.oneshot(inside).await.unwrap();
     assert!(inside.headers().get("content-encoding").is_none());
 }
@@ -358,7 +358,7 @@ async fn an_extension_calls_an_authenticated_route_as_its_caller(app: Applicatio
     extensions::unload_all().await;
     extensions::route_in_process(app.clone().into_router());
     extensions::load_all().await?;
-    let guest = token(&app, "guest").await;
+    let guest = token("guest").await;
 
     // Each authenticated call stamps LastActivityDate: the rest of the body is what must match.
     let without_activity = |mut body: serde_json::Value| {
@@ -379,7 +379,7 @@ async fn an_extension_calls_an_authenticated_route_as_its_caller(app: Applicatio
 async fn an_in_process_call_is_authenticated_like_any_other(app: Application) -> laravel::Result<()> {
     use tower::ServiceExt;
     create!(User { name: "guest", password: "password" }).await?;
-    let guest = token(&app, "guest").await;
+    let guest = token("guest").await;
     let inside = |authorization: Option<&str>| {
         let mut request = axum::extract::Request::get("/Users/Me");
         if let Some(value) = authorization {
@@ -435,7 +435,7 @@ async fn a_route_translates_its_texts_in_the_request_language(app: Application) 
     extensions::unload_all().await;
     extensions::route_in_process(app.clone().into_router());
     extensions::load_all().await?;
-    let guest = token(&app, "guest").await;
+    let guest = token("guest").await;
 
     let french = app.get("/extensions/hello/api/translate?name=Ana").header("authorization", &guest).header("accept-language", "fr-FR,fr;q=0.9").await;
     assert_eq!(french.text(), "Bonjour Ana|absent");
@@ -452,7 +452,7 @@ async fn a_mount_answers_its_extension_only_while_enabled(app: Application) -> l
     extensions::unload_all().await;
     extensions::route_in_process(app.clone().into_router());
     extensions::load_all().await?;
-    let guest = token(&app, "guest").await;
+    let guest = token("guest").await;
 
     // A kernel path, and the second holder of a mount, are refused; the first holder keeps it.
     let kernel = extensions::get("users-mount").expect("loaded");
@@ -484,7 +484,7 @@ async fn a_route_streams_its_body_and_the_extension_learns_when_the_client_left(
     extensions::unload_all().await;
     extensions::route_in_process(app.clone().into_router());
     extensions::load_all().await?;
-    let guest = token(&app, "guest").await;
+    let guest = token("guest").await;
     assert_eq!(app.get("/extensions/hello/api/stream").header("authorization", &guest).await.text(), "one\ntwo\nthree\n");
 
     // Nobody reads the chunks: the route waits, then its next write fails once the receiver is gone.
@@ -531,7 +531,7 @@ async fn a_route_streams_its_body_and_the_extension_learns_when_the_client_left(
 async fn the_brief_sent_to_a_hook_carries_the_genres_of_the_item(_app: Application) -> laravel::Result<()> {
     let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["movies".into()]) }).await?;
     let film = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat", path: "movies/heat.mkv" }).await?;
-    let drama = create!(app::models::Genre { name: "Drama" }).await?;
+    let drama = create!(larafin_db::Genre { name: "Drama" }).await?;
     film.genres().attach(&drama).await?;
     let brief = serde_json::to_value(extensions::calls::brief(&film).await?)?;
     assert_eq!(brief["Genres"], json!(["Drama"]));
@@ -594,7 +594,7 @@ async fn an_active_extension_links_the_provider_ids_it_declares_and_a_disabled_o
     let library = create!(Library { name: "Shows", kind: "tvshows", paths: laravel::db::Json(vec!["shows".into()]) }).await?;
     let ids = BTreeMap::from([("AniList".to_owned(), "145260".to_owned()), ("Tvmaze".to_owned(), "1".to_owned())]);
     let show = create!(Item { library_id: library.id, kind: "Series", name: "Frieren", sort_name: "Frieren", provider_ids: Some(LazyJson::from(ids)) }).await?;
-    let guest = token(&app, "guest").await;
+    let guest = token("guest").await;
     let item = app.get(format!("/Items/{}", show.id.simple())).header("authorization", &guest).await.assert_ok().json();
     assert_eq!(item["ExternalUrls"], json!([{ "Name": "AniList", "Url": "https://anilist.co/anime/145260" }]));
     Ok(())
@@ -616,7 +616,7 @@ async fn the_migration_turns_on_a_configured_extension_and_keeps_an_off_one_off(
     extensions::put("standby", extensions::SETTINGS, b"{}".to_vec()).await?;
     extensions::put("hello", extensions::SETTINGS, b"{}".to_vec()).await?;
     extensions::put("hello", ":enabled", b"0".to_vec()).await?;
-    laravel::db::transaction(async |tx| extensions::keep_configured_enabled(tx).await).await?;
+    laravel::db::transaction(async |tx| larafin_db::ExtensionValue::keep_configured_enabled(tx).await).await?;
     assert_eq!(extensions::value("standby", ":enabled").await?, Some(b"1".to_vec()));
     assert_eq!(extensions::value("hello", ":enabled").await?, Some(b"0".to_vec()));
     extensions::load_all().await?;

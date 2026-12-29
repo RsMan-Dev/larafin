@@ -1,17 +1,11 @@
-use app::models::{Item, Library, User, UserItem, Stored};
+use crate::session::signed_in;
+use larafin_db::{Item, Library, User, UserItem, Stored};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use serde_json::{Value, json};
 
 /// Keys of these maps are data (provider names, image kinds, hashes), so they are not checked.
 const DATA_KEYS: [&str; 3] = ["ProviderIds", "ImageTags", "ImageBlurHashes"];
-
-async fn token(app: &Application, user: &User) -> String {
-    let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d1", Version="1""#;
-    let login = app.post("/Users/AuthenticateByName").header("authorization", auth)
-        .json(json!({ "Username": user.name, "Pw": "password" })).await;
-    login.json()["AccessToken"].as_str().unwrap().to_owned()
-}
 
 /// Every key is PascalCase without `_`, at any depth.
 fn assert_pascal(value: &Value, path: &str) {
@@ -46,7 +40,7 @@ fn media() -> Value {
 #[laravel::test]
 async fn responses_are_pascal_case_on_the_wire(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
-    let t = token(&app, &user).await;
+    let t = signed_in(&user).await;
     let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
     let mut film = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat", runtime_seconds: 7020 }).await?;
     film.save_media(serde_json::from_value::<Stored>(media()).unwrap()).await?;
@@ -76,7 +70,7 @@ async fn responses_are_pascal_case_on_the_wire(app: Application) -> laravel::Res
     let one = app.get(format!("/Items/{fid}")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
     assert_pascal(&one, "item");
 
-    app::jellyfin::episode_order::rebuild(Item::kind.eq("Episode")).await?;
+    larafin_db::episode_order::rebuild(Item::kind.eq("Episode")).await?;
     let episodes = app.get(format!("/Shows/{sid}/Episodes")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
     assert_pascal(&episodes, "episodes");
     assert_eq!(episodes["Items"].as_array().unwrap().len(), 3);

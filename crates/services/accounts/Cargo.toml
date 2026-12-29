@@ -1,0 +1,27 @@
+[package]
+name = "larafin-accounts"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+larafin-macros = { path = "../../../macros" }
+hex = "0.4"
+larafin-db = { path = "../../db" }
+larafin-ids = { path = "../../core/ids" }
+larafin-in-process = { path = "../../core/in-process" }
+larafin-localization = { path = "../../core/localization" }
+larafin-preferences = { path = "../../services/preferences" }
+larafin-scoped = { path = "../../core/scoped" }
+larafin-server-text = { path = "../../services/server-text" }
+larafin-settings = { path = "../../core/settings" }
+laravel-rust = { version = "0.7.0", features = ["database-sqlite", "database-postgres", "search"] }
+percent-encoding = "2"
+ring = "0.17"
+schemars = { version = "1.2", default-features = false, features = ["std", "derive", "preserve_order", "raw_value", "uuid1"] }
+scoped-tls = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value"] }
+sha2 = "0.11"
+tracing = "0.1"

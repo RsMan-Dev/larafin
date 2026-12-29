@@ -1,4 +1,5 @@
-use app::models::{Item, SeriesProgress, User, UserItem};
+use crate::session::signed_in;
+use larafin_db::{Item, SeriesProgress, User, UserItem};
 use laravel::model::{create, update};
 use laravel::testing::prelude::*;
 use laravel::time::{Dates, ToSpan};
@@ -7,10 +8,7 @@ use laravel::time::Timestamp;
 #[laravel::test]
 async fn shows_list_seasons_episodes_and_next_up(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
-    let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d1", Version="1""#;
-    let login = app.post("/Users/AuthenticateByName").header("authorization", auth)
-        .json(json!({ "Username": user.name, "Pw": "password" })).await;
-    let token = login.json()["AccessToken"].as_str().unwrap().to_owned();
+    let token = signed_in(&user).await;
 
     let series = create!(Item {
         kind: "Series",
@@ -96,10 +94,7 @@ async fn shows_list_seasons_episodes_and_next_up(app: Application) -> laravel::R
 #[laravel::test]
 async fn a_started_episode_is_resumed_not_next_up(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
-    let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d1", Version="1""#;
-    let login = app.post("/Users/AuthenticateByName").header("authorization", auth)
-        .json(json!({ "Username": user.name, "Pw": "password" })).await;
-    let token = login.json()["AccessToken"].as_str().unwrap().to_owned();
+    let token = signed_in(&user).await;
 
     let series = create!(Item { kind: "Series", name: "La Voie du tablier", sort_name: "La Voie du tablier" }).await?;
     let season = create!(Item {
@@ -144,10 +139,7 @@ async fn a_started_episode_is_resumed_not_next_up(app: Application) -> laravel::
 #[laravel::test]
 async fn resume_picks_the_begun_episode_when_numbers_are_missing(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
-    let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d1", Version="1""#;
-    let login = app.post("/Users/AuthenticateByName").header("authorization", auth)
-        .json(json!({ "Username": user.name, "Pw": "password" })).await;
-    let token = login.json()["AccessToken"].as_str().unwrap().to_owned();
+    let token = signed_in(&user).await;
 
     let series = create!(Item { kind: "Series", name: "Cyberpunk: Edgerunners", sort_name: "Cyberpunk: Edgerunners" }).await?;
     let season = create!(Item {
@@ -195,10 +187,7 @@ async fn resume_picks_the_begun_episode_when_numbers_are_missing(app: Applicatio
 async fn an_admin_sets_a_series_status_by_hand(app: Application) -> laravel::Result<()> {
     let mut admin = User::factory().create().await?;
     update!(admin { is_admin: true }).await?;
-    let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d1", Version="1""#;
-    let login = app.post("/Users/AuthenticateByName").header("authorization", auth)
-        .json(json!({ "Username": admin.name, "Pw": "password" })).await;
-    let token = login.json()["AccessToken"].as_str().unwrap().to_owned();
+    let token = signed_in(&admin).await;
     let series = create!(Item { kind: "Series", name: "Severance", sort_name: "Severance" }).await?;
 
     app.post(format!("/items/{}", series.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token))
@@ -211,10 +200,7 @@ async fn an_admin_sets_a_series_status_by_hand(app: Application) -> laravel::Res
 #[laravel::test]
 async fn episodes_follow_their_numbers_and_an_unnumbered_one_comes_last(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
-    let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d1", Version="1""#;
-    let login = app.post("/Users/AuthenticateByName").header("authorization", auth)
-        .json(json!({ "Username": user.name, "Pw": "password" })).await;
-    let token = login.json()["AccessToken"].as_str().unwrap().to_owned();
+    let token = signed_in(&user).await;
 
     let series = create!(Item { kind: "Series", name: "Dark", sort_name: "Dark" }).await?;
     let season1 = create!(Item { parent_id: series.id, series_id: series.id, kind: "Season", name: "Season 1", sort_name: "Season 1", index_number: 1 }).await?;
@@ -226,7 +212,7 @@ async fn episodes_follow_their_numbers_and_an_unnumbered_one_comes_last(app: App
     create!(Item { parent_id: series.id, series_id: series.id, kind: "Season", name: "Season Unknown", sort_name: "season unknown" }).await?;
     create!(Item { parent_id: season1.id, series_id: series.id, kind: "Episode", name: "Bonus", sort_name: "Bonus" }).await?;
 
-    app::jellyfin::episode_order::rebuild(Item::kind.eq("Episode")).await?;
+    larafin_db::episode_order::rebuild(Item::kind.eq("Episode")).await?;
     app.get(format!("/Shows/{}/Episodes", series.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("Items.0.Name", "S1E1")
         .assert_json_path("Items.1.Name", "S1E2")
@@ -238,10 +224,7 @@ async fn episodes_follow_their_numbers_and_an_unnumbered_one_comes_last(app: App
 #[laravel::test]
 async fn next_up_without_a_limit_lists_every_show(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
-    let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d1", Version="1""#;
-    let login = app.post("/Users/AuthenticateByName").header("authorization", auth)
-        .json(json!({ "Username": user.name, "Pw": "password" })).await;
-    let token = login.json()["AccessToken"].as_str().unwrap().to_owned();
+    let token = signed_in(&user).await;
 
     for n in 0..25 {
         let title = format!("Show {n:02}");
@@ -269,19 +252,13 @@ async fn show(name: &str, count: i32) -> laravel::Result<(Item, Vec<Item>)> {
     for number in 1..=count {
         episodes.push(create!(Item { parent_id: season.id, series_id: series.id, kind: "Episode", name: format!("Episode {number}"), sort_name: format!("Episode {number:02}"), index_number: number, parent_index_number: 1 }).await?);
     }
-    app::jellyfin::episode_order::rebuild(Item::kind.eq("Episode")).await?;
+    larafin_db::episode_order::rebuild(Item::kind.eq("Episode")).await?;
     Ok((series, episodes))
 }
 
 /// A moment `seconds` away from now.
 fn at(seconds: i64) -> laravel::Result<Timestamp> {
     Ok(Timestamp::from_second(laravel::now().timestamp().as_second() + seconds)?)
-}
-
-async fn token(app: &Application, user: &User) -> String {
-    let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d1", Version="1""#;
-    let login = app.post("/Users/AuthenticateByName").header("authorization", auth).json(json!({ "Username": user.name, "Pw": "password" })).await;
-    login.json()["AccessToken"].as_str().unwrap().to_owned()
 }
 
 fn auth(token: &str) -> String {
@@ -291,7 +268,7 @@ fn auth(token: &str) -> String {
 #[laravel::test]
 async fn a_show_started_many_times_is_one_resume_card(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
-    let token = token(&app, &user).await;
+    let token = signed_in(&user).await;
     let (_, episodes) = show("Severance", 8).await?;
     for (n, episode) in episodes.iter().enumerate() {
         create!(UserItem { user_id: user.id, item_id: episode.id, position_ms: 120_000, last_played_at: at(n as i64)? }).await?;
@@ -309,7 +286,7 @@ async fn a_show_started_many_times_is_one_resume_card(app: Application) -> larav
 #[laravel::test]
 async fn the_episode_after_a_finished_one_is_resumed_and_next_up(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
-    let token = token(&app, &user).await;
+    let token = signed_in(&user).await;
     let (_, episodes) = show("Severance", 3).await?;
     app.post(format!("/UserPlayedItems/{}", episodes[0].id.simple())).header("authorization", auth(&token)).await.assert_ok();
 
@@ -323,7 +300,7 @@ async fn the_episode_after_a_finished_one_is_resumed_and_next_up(app: Applicatio
 #[laravel::test]
 async fn a_show_finished_leaves_resume_and_next_up(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
-    let token = token(&app, &user).await;
+    let token = signed_in(&user).await;
     let (_, episodes) = show("Severance", 2).await?;
     for episode in &episodes {
         app.post(format!("/UserPlayedItems/{}", episode.id.simple())).header("authorization", auth(&token)).await.assert_ok();
@@ -339,7 +316,7 @@ async fn a_show_finished_leaves_resume_and_next_up(app: Application) -> laravel:
 #[laravel::test]
 async fn rewatching_an_earlier_episode_moves_resume_back_to_it(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
-    let token = token(&app, &user).await;
+    let token = signed_in(&user).await;
     let (_, episodes) = show("Severance", 3).await?;
     create!(UserItem { user_id: user.id, item_id: episodes[0].id, position_ms: 100_000, last_played_at: at(-600)? }).await?;
     create!(UserItem { user_id: user.id, item_id: episodes[1].id, played: true, last_played_at: at(-300)? }).await?;
@@ -358,7 +335,7 @@ async fn rewatching_an_earlier_episode_moves_resume_back_to_it(app: Application)
 #[laravel::test]
 async fn marking_a_show_or_a_season_marks_its_episodes(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
-    let token = token(&app, &user).await;
+    let token = signed_in(&user).await;
     let (series, episodes) = show("Severance", 3).await?;
     let season = episodes[0].parent_id.unwrap();
     create!(UserItem { user_id: user.id, item_id: episodes[0].id, position_ms: 100_000, last_played_at: at(-60)? }).await?;
@@ -390,7 +367,7 @@ async fn marking_a_show_or_a_season_marks_its_episodes(app: Application) -> lara
 #[laravel::test]
 async fn next_up_pages_and_counts_as_asked(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
-    let token = token(&app, &user).await;
+    let token = signed_in(&user).await;
     for n in 0..5i64 {
         let (_, episodes) = show(&format!("Show {n}"), 2).await?;
         create!(UserItem { user_id: user.id, item_id: episodes[0].id, played: true, last_played_at: at(n)? }).await?;
@@ -415,7 +392,7 @@ async fn next_up_pages_and_counts_as_asked(app: Application) -> laravel::Result<
 #[laravel::test]
 async fn resume_mixes_a_movie_and_a_show_by_date(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
-    let token = token(&app, &user).await;
+    let token = signed_in(&user).await;
     let movie = create!(Item { kind: "Movie", name: "Heat", sort_name: "Heat", runtime_seconds: 5400 }).await?;
     create!(UserItem { user_id: user.id, item_id: movie.id, position_ms: 120_000, last_played_at: at(-3600)? }).await?;
     let (_, episodes) = show("Severance", 2).await?;
@@ -432,7 +409,7 @@ async fn resume_mixes_a_movie_and_a_show_by_date(app: Application) -> laravel::R
 #[laravel::test]
 async fn adjacent_to_keeps_the_episode_and_its_neighbours(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
-    let token = token(&app, &user).await;
+    let token = signed_in(&user).await;
     let (series, eps) = show("Adjacent", 4).await?;
     let url = |at: &Item| format!("/Shows/{}/Episodes?adjacentTo={}", series.id.simple(), at.id.simple());
     app.get(url(&eps[0])).header("authorization", auth(&token)).await.assert_ok().assert_json_count_at("Items", 2).assert_json_path("TotalRecordCount", 2);
@@ -444,7 +421,7 @@ async fn adjacent_to_keeps_the_episode_and_its_neighbours(app: Application) -> l
 #[laravel::test]
 async fn episodes_start_item_id(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
-    let token = token(&app, &user).await;
+    let token = signed_in(&user).await;
     let (series, eps) = show("Start", 5).await?;
     let url = |start: &Item| format!("/Shows/{}/Episodes?startItemId={}", series.id.simple(), start.id.simple());
     app.get(url(&eps[1])).header("authorization", auth(&token)).await.assert_ok()
@@ -458,9 +435,7 @@ async fn episodes_start_item_id(app: Application) -> laravel::Result<()> {
 #[laravel::test]
 async fn upcoming_starts_yesterday_pages_and_scopes_to_the_parent(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
-    let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d1", Version="1""#;
-    let token = app.post("/Users/AuthenticateByName").header("authorization", auth)
-        .json(json!({ "Username": user.name, "Pw": "password" })).await.json()["AccessToken"].as_str().unwrap().to_owned();
+    let token = signed_in(&user).await;
     let series = create!(Item { kind: "Series", name: "Severance", sort_name: "Severance", original_language: "en" }).await?;
     let today = laravel::time::today();
     let yesterday = today.minus(1.days());
@@ -478,9 +453,7 @@ async fn upcoming_starts_yesterday_pages_and_scopes_to_the_parent(app: Applicati
 #[laravel::test]
 async fn episodes_by_unknown_season_id_are_not_found_and_missing_ones_are_none(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
-    let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d1", Version="1""#;
-    let token = app.post("/Users/AuthenticateByName").header("authorization", auth)
-        .json(json!({ "Username": user.name, "Pw": "password" })).await.json()["AccessToken"].as_str().unwrap().to_owned();
+    let token = signed_in(&user).await;
     let series = create!(Item { kind: "Series", name: "Severance", sort_name: "Severance", original_language: "en" }).await?;
     create!(Item { parent_id: series.id, series_id: series.id, kind: "Episode", name: "One", sort_name: "One", listing_position: Some(1) }).await?;
     let get = |path: String| app.get(path).header("authorization", format!("MediaBrowser Token=\"{}\"", token));
@@ -494,9 +467,7 @@ async fn episodes_by_unknown_season_id_are_not_found_and_missing_ones_are_none(a
 #[laravel::test]
 async fn seasons_filter_specials_missing_and_adjacency(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
-    let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d1", Version="1""#;
-    let token = app.post("/Users/AuthenticateByName").header("authorization", auth)
-        .json(json!({ "Username": user.name, "Pw": "password" })).await.json()["AccessToken"].as_str().unwrap().to_owned();
+    let token = signed_in(&user).await;
     let series = create!(Item { kind: "Series", name: "Severance", sort_name: "Severance", original_language: "en" }).await?;
     let mut seasons = Vec::new();
     for number in [0, 1, 2] {

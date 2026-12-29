@@ -29,8 +29,6 @@ export const Users_authenticateByName = <ThrowOnError extends boolean = false>(o
     }
 });
 export const Users_me = <ThrowOnError extends boolean = false>(options?: Options<UsersMeData, ThrowOnError>): RequestResult<UsersMeResponses, unknown, ThrowOnError> => (options?.client ?? client).get<UsersMeResponses, unknown, ThrowOnError>({ url: '/Users/Me', ...options });
-export const Users_destroy = <ThrowOnError extends boolean = false>(options: Options<UsersDestroyData, ThrowOnError>): RequestResult<UsersDestroyResponses, unknown, ThrowOnError> => (options.client ?? client).delete<UsersDestroyResponses, unknown, ThrowOnError>({ url: '/Users/{userId}', ...options });
-export const Users_show = <ThrowOnError extends boolean = false>(options: Options<UsersShowData, ThrowOnError>): RequestResult<UsersShowResponses, unknown, ThrowOnError> => (options.client ?? client).get<UsersShowResponses, unknown, ThrowOnError>({ url: '/Users/{userId}', ...options });
 export const Users_password = <ThrowOnError extends boolean = false>(options: Options<UsersPasswordData, ThrowOnError>): RequestResult<UsersPasswordResponses, unknown, ThrowOnError> => (options.client ?? client).post<UsersPasswordResponses, unknown, ThrowOnError>({
     url: '/Users/Password',
     ...options,
@@ -56,6 +54,8 @@ export const Users_store = <ThrowOnError extends boolean = false>(options: Optio
         ...options.headers
     }
 });
+export const Users_destroy = <ThrowOnError extends boolean = false>(options: Options<UsersDestroyData, ThrowOnError>): RequestResult<UsersDestroyResponses, unknown, ThrowOnError> => (options.client ?? client).delete<UsersDestroyResponses, unknown, ThrowOnError>({ url: '/Users/{userId}', ...options });
+export const Users_show = <ThrowOnError extends boolean = false>(options: Options<UsersShowData, ThrowOnError>): RequestResult<UsersShowResponses, unknown, ThrowOnError> => (options.client ?? client).get<UsersShowResponses, unknown, ThrowOnError>({ url: '/Users/{userId}', ...options });
 export const Users_policy = <ThrowOnError extends boolean = false>(options: Options<UsersPolicyData, ThrowOnError>): RequestResult<UsersPolicyResponses, unknown, ThrowOnError> => (options.client ?? client).post<UsersPolicyResponses, unknown, ThrowOnError>({
     url: '/Users/{userId}/Policy',
     ...options,

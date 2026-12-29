@@ -1,12 +1,6 @@
-use app::models::{Item, Library, User};
+use crate::session::signed_in;
+use larafin_db::{Item, Library, User};
 use laravel::testing::prelude::*;
-
-async fn login(app: &Application, user: &User) -> String {
-    let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d1", Version="1""#;
-    let login = app.post("/Users/AuthenticateByName").header("authorization", auth)
-        .json(serde_json::json!({ "Username": user.name, "Pw": "password" })).await;
-    login.json()["AccessToken"].as_str().unwrap().to_owned()
-}
 
 #[laravel::test]
 async fn an_unknown_route_outside_web_is_an_empty_404(app: Application) -> laravel::Result<()> {
@@ -19,10 +13,10 @@ async fn an_unknown_route_outside_web_is_an_empty_404(app: Application) -> larav
 async fn startup_is_open_to_an_admin_only_once_a_user_exists(app: Application) -> laravel::Result<()> {
     let mut user = User::factory().create().await?;
     app.get("/Startup/Configuration").await.assert_status(401);
-    let token = login(&app, &user).await;
+    let token = signed_in(&user).await;
     app.get("/Startup/Configuration").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_forbidden();
     laravel::model::update!(user { is_admin: true }).await?;
-    let token = login(&app, &user).await;
+    let token = signed_in(&user).await;
     app.get("/Startup/Configuration").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok();
     app.get("/Startup/User").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok();
     Ok(())
@@ -31,7 +25,7 @@ async fn startup_is_open_to_an_admin_only_once_a_user_exists(app: Application) -
 #[laravel::test]
 async fn timer_defaults_without_a_program_are_the_series_defaults(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
-    let token = login(&app, &user).await;
+    let token = signed_in(&user).await;
     app.get("/LiveTv/Timers/Defaults").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("RecordNewOnly", true)
         .assert_json_path("PrePaddingSeconds", 0)
@@ -42,7 +36,7 @@ async fn timer_defaults_without_a_program_are_the_series_defaults(app: Applicati
 #[laravel::test]
 async fn live_tv_setup_lists_follow_jellyfin(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
-    let token = login(&app, &user).await;
+    let token = signed_in(&user).await;
     let auth = format!("MediaBrowser Token=\"{}\"", token);
     app.get("/LiveTv/TunerHosts/Types").header("authorization", &auth).await.assert_ok().assert_json_path("1.Name", "HD Homerun");
     let provider = app.get("/LiveTv/ListingProviders/Default").header("authorization", &auth).await.assert_ok().json();
@@ -54,7 +48,7 @@ async fn live_tv_setup_lists_follow_jellyfin(app: Application) -> laravel::Resul
 #[laravel::test]
 async fn the_user_root_folder_is_the_root_folder(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
-    let token = login(&app, &user).await;
+    let token = signed_in(&user).await;
     let root = app.get("/Items/Root").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok().json();
     let user_root = app.get(format!("/Users/{}/Items/Root", user.id)).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok().json();
     assert_eq!(root, user_root);
@@ -64,7 +58,7 @@ async fn the_user_root_folder_is_the_root_folder(app: Application) -> laravel::R
 #[laravel::test]
 async fn instant_mix_without_an_id_is_400_and_of_an_unknown_id_404(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
-    let token = login(&app, &user).await;
+    let token = signed_in(&user).await;
     app.get("/Artists/InstantMix").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_bad_request();
     app.get("/Songs/00000000000000000000000000000001/InstantMix").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_status(404);
     Ok(())
@@ -73,7 +67,7 @@ async fn instant_mix_without_an_id_is_400_and_of_an_unknown_id_404(app: Applicat
 #[laravel::test]
 async fn an_unknown_fallback_font_is_200_with_no_body(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
-    let token = login(&app, &user).await;
+    let token = signed_in(&user).await;
     let font = app.get("/FallbackFont/Fonts/missing.ttf").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await;
     font.assert_ok();
     assert!(font.text().is_empty());
@@ -83,7 +77,7 @@ async fn an_unknown_fallback_font_is_200_with_no_body(app: Application) -> larav
 #[laravel::test]
 async fn similar_artists_and_albums_of_an_unknown_id_are_404(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
-    let token = login(&app, &user).await;
+    let token = signed_in(&user).await;
     app.get("/Artists/00000000000000000000000000000001/Similar").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_status(404);
     app.get("/Albums/00000000000000000000000000000001/Similar").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_status(404);
     Ok(())
@@ -92,7 +86,7 @@ async fn similar_artists_and_albums_of_an_unknown_id_are_404(app: Application) -
 #[laravel::test]
 async fn an_api_error_is_a_problem_details_body(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
-    let token = login(&app, &user).await;
+    let token = signed_in(&user).await;
     let body = app.get("/Songs/00000000000000000000000000000001/InstantMix").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_status(404).json();
     assert_eq!(body["title"], "Not Found");
     assert_eq!(body["status"], 404);
@@ -113,7 +107,7 @@ async fn a_known_path_with_the_wrong_method_is_405_with_no_body(app: Application
 #[laravel::test]
 async fn routes_jellyfin_12_no_longer_serves_are_404_with_no_body(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
-    let token = login(&app, &user).await;
+    let token = signed_in(&user).await;
     for path in ["/Environment/NetworkShares", "/Items/00000000000000000000000000000001/CriticReviews"] {
         let response = app.get(path).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await;
         response.assert_status(404);
@@ -133,7 +127,7 @@ async fn routes_jellyfin_12_no_longer_serves_are_404_with_no_body(app: Applicati
 #[laravel::test]
 async fn a_failed_validation_is_a_400_listing_the_fields(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
-    let token = login(&app, &user).await;
+    let token = signed_in(&user).await;
     let body = app.post("/Playlists").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).json(serde_json::json!({ "Ids": 5 })).await.assert_status(400).json();
     assert_eq!(body["title"], "One or more validation errors occurred.");
     assert!(body["errors"].as_object().is_some_and(|e| !e.is_empty()), "{body}");
@@ -158,7 +152,7 @@ async fn seed_library() -> laravel::Result<(User, [String; 3])> {
 #[laravel::test]
 async fn display_preferences_without_a_client_are_400(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
-    let auth = format!("MediaBrowser Token=\"{}\"", login(&app, &user).await);
+    let auth = format!("MediaBrowser Token=\"{}\"", signed_in(&user).await);
     app.get("/DisplayPreferences/home").header("authorization", &auth).await.assert_bad_request();
     app.get("/DisplayPreferences/home?client=web").header("authorization", &auth).await.assert_ok();
     Ok(())
@@ -167,7 +161,7 @@ async fn display_preferences_without_a_client_are_400(app: Application) -> larav
 #[laravel::test]
 async fn channels_and_lineups_are_400_or_404_and_a_library_id_is_a_live_tv_item(app: Application) -> laravel::Result<()> {
     let (user, [movie, ..]) = seed_library().await?;
-    let auth = format!("MediaBrowser Token=\"{}\"", login(&app, &user).await);
+    let auth = format!("MediaBrowser Token=\"{}\"", signed_in(&user).await);
     // No channel plugin: the id names no channel, which Jellyfin's ArgumentException makes a 400.
     app.get(format!("/Channels/{movie}/Features")).header("authorization", &auth).await.assert_bad_request();
     app.get(format!("/Channels/{movie}/Items")).header("authorization", &auth).await.assert_bad_request();
@@ -183,7 +177,7 @@ async fn channels_and_lineups_are_400_or_404_and_a_library_id_is_a_live_tv_item(
 #[laravel::test]
 async fn items_without_media_or_of_another_kind_follow_jellyfins_lookups(app: Application) -> laravel::Result<()> {
     let (user, [movie, series, season]) = seed_library().await?;
-    let auth = format!("MediaBrowser Token=\"{}\"", login(&app, &user).await);
+    let auth = format!("MediaBrowser Token=\"{}\"", signed_in(&user).await);
     // A series or a season has no media sources: ArgumentException, a 400.
     for id in [&series, &season] {
         app.get(format!("/Audio/{id}/universal")).header("authorization", &auth).await.assert_bad_request();
@@ -197,7 +191,7 @@ async fn items_without_media_or_of_another_kind_follow_jellyfins_lookups(app: Ap
 #[laravel::test]
 async fn trailers_answer_200_where_jellyfin_fails_on_a_null_user(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
-    let auth = format!("MediaBrowser Token=\"{}\"", login(&app, &user).await);
+    let auth = format!("MediaBrowser Token=\"{}\"", signed_in(&user).await);
     app.get("/Trailers").header("authorization", &auth).await.assert_ok();
     Ok(())
 }
@@ -208,7 +202,7 @@ async fn a_fallback_font_is_found_ignoring_case_and_typed_by_its_extension(app: 
     laravel::storage::disk("local")?.put("fonts/Arial.TTF", b"font".to_vec()).await?;
     laravel::storage::disk("local")?.put("fonts/empty.ttf", Vec::new()).await?;
     let user = User::factory().create().await?;
-    let token = login(&app, &user).await;
+    let token = signed_in(&user).await;
     let auth = format!("MediaBrowser Token=\"{}\"", token);
     app.get("/FallbackFont/Fonts/arial.ttf").header("authorization", &auth).await.assert_ok().assert_header_contains("content-type", "font/ttf");
     assert_eq!(app.get("/FallbackFont/Fonts/Arial.TTF").header("authorization", &auth).await.text(), "font");

@@ -1,8 +1,3 @@
-pub mod api_token;
-mod built_assets;
-mod framed;
-mod handle_inertia_requests;
-
 use laravel::http::{Next, middleware};
 use laravel::prelude::*;
 
@@ -10,11 +5,17 @@ pub use built_assets::built_assets;
 pub use framed::{framed_cookies, framed_token};
 pub use handle_inertia_requests::HandleInertiaRequests;
 
+pub mod base_url;
+mod built_assets;
+mod framed;
+mod handle_inertia_requests;
+pub mod response_time;
+
 /// The framework's security headers but `X-Frame-Options`: the webOS app shows our pages inside its own frame.
 #[middleware]
 pub async fn security_headers(request: Request, next: Next) -> Response {
     // An extension's call: its own route already went through this.
-    if request.extension::<crate::extensions::InProcess>().is_some() {
+    if request.extension::<larafin_in_process::InProcess>().is_some() {
         return next.run(request).await;
     }
     let mut response = next.run(request).await;

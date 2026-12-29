@@ -1,0 +1,17 @@
+[package]
+name = "larafin-live-playback"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+larafin-media-answers = { path = "../../core/media-answers" }
+larafin-db = { path = "../../db" }
+larafin-hls = { path = "../../streaming/hls" }
+larafin-link = { path = "../../services/link" }
+larafin-live-tv = { path = "../../services/live-tv" }
+larafin-openapi = { path = "../../core/openapi" }
+larafin-playback = { path = "../../services/playback" }
+larafin-settings = { path = "../../core/settings" }
+laravel-rust = { version = "0.7.0", features = ["database-sqlite", "database-postgres", "search"] }

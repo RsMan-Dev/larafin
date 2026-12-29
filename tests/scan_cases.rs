@@ -1,14 +1,9 @@
-use app::models::{Item, Library, User};
-use app::scan::scan;
+use crate::session::signed_in;
+use larafin_db::{Item, Library, User};
+use larafin_scan::scan;
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use serde_json::json;
-
-async fn token(app: &Application, user: &User) -> String {
-    let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d1", Version="1""#;
-    let login = app.post("/Users/AuthenticateByName").header("authorization", auth).json(json!({ "Username": user.name, "Pw": "password" })).await;
-    login.json()["AccessToken"].as_str().unwrap().to_owned()
-}
 
 fn root(name: &str) -> std::path::PathBuf {
     std::env::temp_dir().join(format!("scan-cases-{}-{name}", std::process::id()))
@@ -67,7 +62,7 @@ fn source_names(item: &serde_json::Value) -> Vec<String> {
 #[laravel::test(app = films_app)]
 async fn versions_parts_and_nfo_make_one_item_each(app: Application) -> laravel::Result<()> {
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
-    let t = token(&app, &admin).await;
+    let t = signed_in(&admin).await;
     let films = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["movies".into()]) }).await?;
 
     assert_eq!(scan(&films, "/nonexistent/ffprobe").await?.added, 4);
@@ -77,12 +72,12 @@ async fn versions_parts_and_nfo_make_one_item_each(app: Application) -> laravel:
     // A movie in its own folder is named by it, year included, as Jellyfin's resolver does; an NFO title wins.
     let alien = Item::query().filter(Item::name.eq("Alien (1979)") & Item::primary_version_id.is_null()).first_or_fail().await?;
     // Its id is the one Jellyfin gives the same file, so switching servers keeps it.
-    assert_eq!(Some(alien.id), app::jellyfin::name_id::item_id("Movie", alien.path.as_deref().unwrap()));
+    assert_eq!(Some(alien.id), larafin_db::name_id::item_id("Movie", alien.path.as_deref().unwrap()));
     let shown = app.get(format!("/Items/{}", alien.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().json();
     assert_eq!(shown["MediaSourceCount"], 2);
     assert_eq!((shown["SortName"].as_str(), shown["ProductionYear"].as_i64()), (Some("alien (0000001979)"), Some(1979)));
     // Its parent is the library's physical folder, which lists it and has the library then the root for ancestors.
-    let folder = app::jellyfin::name_id::folder_id("movies").simple().to_string();
+    let folder = larafin_db::name_id::folder_id("movies").simple().to_string();
     assert_eq!(shown["ParentId"], folder.as_str());
     let auth = format!("MediaBrowser Token=\"{}\"", t);
     let page = app.get(format!("/Items?ParentId={folder}")).header("authorization", auth.as_str()).await.assert_ok().json();
@@ -120,7 +115,7 @@ async fn versions_parts_and_nfo_make_one_item_each(app: Application) -> laravel:
 #[laravel::test(app = shows_app)]
 async fn episode_versions_and_parts_join_their_item(app: Application) -> laravel::Result<()> {
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
-    let t = token(&app, &admin).await;
+    let t = signed_in(&admin).await;
     let shows = create!(Library { name: "Shows", kind: "tvshows", paths: laravel::db::Json(vec!["tv".into()]) }).await?;
 
     assert_eq!(scan(&shows, "/nonexistent/ffprobe").await?.added, 6);
@@ -154,7 +149,7 @@ async fn episode_versions_and_parts_join_their_item(app: Application) -> laravel
 #[laravel::test(app = dune_app)]
 async fn removed_primary_hands_its_versions_over(app: Application) -> laravel::Result<()> {
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
-    let t = token(&app, &admin).await;
+    let t = signed_in(&admin).await;
     let films = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["movies".into()]) }).await?;
 
     assert_eq!(scan(&films, "/nonexistent/ffprobe").await?.added, 2);
@@ -176,7 +171,7 @@ async fn removed_primary_hands_its_versions_over(app: Application) -> laravel::R
 #[laravel::test(app = ranges_app)]
 async fn a_file_of_several_episodes_has_an_index_range(app: Application) -> laravel::Result<()> {
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
-    let t = token(&app, &admin).await;
+    let t = signed_in(&admin).await;
     let shows = create!(Library { name: "Shows", kind: "tvshows", paths: laravel::db::Json(vec!["tv".into()]) }).await?;
 
     assert_eq!(scan(&shows, "/nonexistent/ffprobe").await?.added, 2);

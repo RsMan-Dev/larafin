@@ -12,4 +12,4 @@ pub use display::stream_labels;
 pub use language::{LANGUAGES, english_name, terminology_code};
 pub use list::csv;
 pub use source::{MediaAttachmentJson, MediaSourceJson};
-pub use stream::MediaStreamJson;
+pub use stream::{MediaStreamJson, opt_f32};

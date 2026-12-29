@@ -1,0 +1,33 @@
+[package]
+name = "larafin-extensions"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+axum = { version = "0.8", default-features = false, features = ["ws"] }
+http = "1"
+larafin-accounts = { path = "../../services/accounts" }
+larafin-db = { path = "../../db" }
+larafin-disc = { path = "../../formats/disc" }
+larafin-in-process = { path = "../../core/in-process" }
+larafin-item-resources = { path = "../../services/item-resources" }
+larafin-preferences = { path = "../../services/preferences" }
+larafin-settings = { path = "../../core/settings" }
+larafin-sockets = { path = "../../services/sockets" }
+larafin-task-progress = { path = "../../core/task-progress" }
+laravel-rust = { version = "0.7.0", features = ["database-sqlite", "database-postgres", "search"] }
+notify = "9"
+pin-project-lite = "0.2"
+rmp-serde = "1"
+schemars = { version = "1.2", default-features = false, features = ["std", "derive", "preserve_order", "raw_value", "uuid1"] }
+serde = { version = "1", features = ["derive"] }
+serde-transcode = "1"
+serde_json = { version = "1", features = ["raw_value"] }
+serde_yaml_ng = "0.10"
+tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "sync", "time"] }
+tower = { version = "0.5", features = ["util"] }
+tracing = "0.1"
+wasmtime = { version = "51", default-features = false, features = ["runtime", "cranelift", "component-model", "async", "std", "parallel-compilation", "pooling-allocator"] }
+wasmtime-wasi = { version = "51", default-features = false, features = ["p2"] }

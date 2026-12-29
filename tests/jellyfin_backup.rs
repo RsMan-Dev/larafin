@@ -1,14 +1,9 @@
-use app::jellyfin::api::backup::{Target, restore_into};
-use app::models::{User, disk_file};
+use crate::session::signed_in;
+use larafin_api_backup::{Target, restore_into};
+use larafin_db::{User, disk_file};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use serde_json::json;
-
-async fn token(app: &Application, user: &User) -> String {
-    let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d1", Version="1""#;
-    let login = app.post("/Users/AuthenticateByName").header("authorization", auth).json(json!({ "Username": user.name, "Pw": "password" })).await;
-    login.json()["AccessToken"].as_str().unwrap().to_owned()
-}
 
 fn root() -> std::path::PathBuf {
     std::env::temp_dir().join(format!("backup-base-{}", std::process::id()))
@@ -24,7 +19,7 @@ fn base_app() -> Application {
 async fn a_backup_archive_is_listed_and_restores_its_folders(app: Application) -> laravel::Result<()> {
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
     let viewer = User::factory().create().await?;
-    let (t, v) = (token(&app, &admin).await, token(&app, &viewer).await);
+    let (t, v) = (signed_in(&admin).await, signed_in(&viewer).await);
     for (file, bytes) in [("trickplay/abc/320/0.jpg", "tile"), ("subtitles/uploaded/abc-2.srt", "sub")] {
         let path = disk_file("local", file)?;
         std::fs::create_dir_all(path.parent().unwrap())?;
@@ -37,7 +32,7 @@ async fn a_backup_archive_is_listed_and_restores_its_folders(app: Application) -
     let name = made["Path"].as_str().unwrap().to_owned();
     assert_eq!(made["Options"], json!({ "Metadata": false, "Trickplay": true, "Subtitles": false, "Database": false }));
     app.get("/Backup").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("0.Path", name.as_str());
-    app.get(format!("/Backup/Manifest?path={name}")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("ServerVersion", app::jellyfin::VERSION);
+    app.get(format!("/Backup/Manifest?path={name}")).header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_ok().assert_json_path("ServerVersion", larafin_server_info::VERSION);
     app.get("/Backup/Manifest?path=../database.sqlite").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).await.assert_not_found();
     app.post("/Backup/Restore").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(json!({ "ArchiveFileName": "nope.tar.gz" })).await.assert_not_found();
     std::fs::write(disk_file("local", "backups/broken.tar.gz")?, b"not a tar")?;

@@ -1,7 +1,6 @@
 import { createMemo, createResource, For } from 'solid-js';
 import { Browse_albumArtists, Browse_artists, Browse_genres, Browse_studios } from '../../../api/apis/Browse';
-import { Items_indexUsersByUserId } from '../../../api/apis/Items';
-import { Latest_latestUsersByUserId, Latest_resumeUsersByUserIdItems } from '../../../api/apis/Latest';
+import { Items_indexUsersByUserId, Items_latestUsersByUserId, Items_resumeUsersByUserIdItems } from '../../../api/apis/Items';
 import { Shows_upcoming } from '../../../api/apis/Shows';
 import type { View, ItemsIndexUsersByUserIdData } from '../../../api/types.gen';
 import { FIELDS, IMAGE_QUERY, userId } from '../../../lib/api';
@@ -19,10 +18,10 @@ const rowFamily = (view: View): Family => (view.CollectionType === 'music' ? 'wi
 
 export function Suggestions(props: Props) {
     const [resume] = createResource(() =>
-        list(Latest_resumeUsersByUserIdItems({ path: { userId: userId() }, query: { parentId: props.view.Id, limit: 12, fields: FIELDS, ...IMAGE_QUERY } })),
+        list(Items_resumeUsersByUserIdItems({ path: { userId: userId() }, query: { parentId: props.view.Id, limit: 12, fields: FIELDS, ...IMAGE_QUERY } })),
     );
     const [latest] = createResource(() =>
-        Latest_latestUsersByUserId({ path: { userId: userId() }, query: { parentId: props.view.Id, limit: 16, fields: FIELDS, ...IMAGE_QUERY } }).catch((e) => (fail(e), [])),
+        Items_latestUsersByUserId({ path: { userId: userId() }, query: { parentId: props.view.Id, limit: 16, fields: FIELDS, ...IMAGE_QUERY } }).catch((e) => (fail(e), [])),
     );
 
     return (

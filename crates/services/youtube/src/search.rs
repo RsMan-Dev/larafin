@@ -70,11 +70,7 @@ impl YouTube {
             Err(error) => tracing::info!(%error, "YouTube's search API failed, yt-dlp"),
         }
         let search = format!("ytsearch5:{search}");
-        let results = self
-            .yt_dlp(|command| {
-                command.args(["--no-config", "--no-warnings", "--flat-playlist", "--print", "%(id)s\t%(duration)s\t%(title)s"]).arg(&search);
-            })
-            .await?;
+        let results = self.yt_dlp(&["--no-config", "--no-warnings", "--flat-playlist", "--print", "%(id)s\t%(duration)s\t%(title)s", &search]).await?;
         Ok(pick(&results, titles))
     }
 }

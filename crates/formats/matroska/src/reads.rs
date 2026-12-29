@@ -32,9 +32,10 @@ pub(crate) fn pread(f: &File, at: u64, len: usize) -> Option<Vec<u8>> {
     (bytes.len() == len).then_some(bytes)
 }
 
-/// The id, body size and body start of the element at `at`.
+/// The id, body size and body start of the element at `at`. The header is at most 12 bytes, and an element in the file's
+/// last bytes has fewer: the read stops at the end of the file, so that element still has its header.
 pub(crate) fn head(f: &File, at: u64) -> Option<(u32, u64, u64)> {
-    let bytes = pread(f, at, 12)?;
+    let bytes = pread_upto(f, at, 12)?;
     let (id, size, len) = header(&bytes)?;
     Some((id, size, at.checked_add(len as u64)?))
 }
@@ -114,6 +115,14 @@ mod tests {
         let f = TempFile::new("reads-head", &element(TIMESTAMP, &[7, 7, 7]));
         let file = File::open(f.path()).unwrap();
         assert_eq!(head(&file, 0), Some((TIMESTAMP, 3, 9)));
+    }
+
+    #[test]
+    fn head_reads_an_element_whose_header_ends_the_file() {
+        // Ten bytes in all: the element's header is shorter than the 12 bytes read.
+        let f = TempFile::new("reads-head-tail", &element(TIMESTAMP, &[7]));
+        let file = File::open(f.path()).unwrap();
+        assert_eq!(head(&file, 0), Some((TIMESTAMP, 1, 9)));
     }
 
     #[test]

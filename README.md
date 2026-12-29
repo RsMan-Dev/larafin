@@ -21,7 +21,7 @@ Larafin speaks the [Jellyfin](https://github.com/jellyfin/jellyfin) 12.4 API, so
 
 A slow route is a bug, a broken app is a bug, a shortcut around the framework is a bug.
 
-- **Jellyfin 12.4 compatible.** Same routes, JSON and auth; all Jellyfin-specific code sits in `src/jellyfin/`.
+- **Jellyfin 12.4 compatible.** Same routes, JSON and auth; one crate per module of its API, in `crates/api/`.
 - **Fast and light.** 7× to 185× Jellyfin's requests per second, about a third of its memory on SQLite; a web interface that shows its first card 9× sooner than jellyfin-web ([Results](#results)).
 - **Small, safe code.** ORM only, no `unsafe`, no file over 1,000 lines; about 75,000 lines with web interface and tests.
 - **Extensions** in WebAssembly, sandboxed by permissions, reloaded live ([Extensions](#extensions)).
@@ -696,46 +696,46 @@ A device is offered the file as it is, then the film converted to H.264 and AAC,
 
 | Area | Status | Notes |
 | --- | --- | --- |
-| Setup wizard and first account | Done | `src/jellyfin/api/startup.rs`, `resources/js/pages/Wizard` |
-| Sign-in, device tokens, API keys | Done | `src/jellyfin/auth.rs`, `src/jellyfin/api/users.rs` |
-| Quick Connect | Done | `src/jellyfin/api/quick_connect.rs` |
+| Setup wizard and first account | Done | `crates/api/startup`, `resources/js/pages/Wizard` |
+| Sign-in, device tokens, API keys | Done | `crates/services/accounts`, `crates/api/users` |
+| Quick Connect | Done | `crates/api/quick-connect` |
 | Forgotten password | Done | PIN file on the server, local network only, as in Jellyfin |
-| Users and policies | Done | `src/jellyfin/api/users.rs`, `src/policies/` |
-| Libraries, scan, real-time folder monitoring | Done | `src/scan.rs`, `src/monitor.rs`, `library:scan` |
+| Users and policies | Done | `crates/api/users`, `crates/db` |
+| Libraries, scan, real-time folder monitoring | Done | `crates/services/scan`, `crates/services/monitor`, `library:scan` |
 | DVD and Blu-ray folders | Done | `VIDEO_TS` and `BDMV`: the main title as one film, with its chapters and languages (`crates/formats/disc`). No menus, no encrypted discs, no `.iso` files |
-| Browse, search and filters | Done | `src/jellyfin/api/browse.rs`, `src/jellyfin/api/search.rs` |
+| Browse, search and filters | Done | `crates/api/browse`, `crates/services/item-search` |
 | Images | Partial | Items and users; genre, studio and music genre images return none |
 | Direct play | Done | `/Videos/{id}/stream`, `/Audio/{id}/stream` |
-| HLS transcoding | Done | `src/hls.rs`, ffmpeg through `FFMPEG` |
-| Hardware encoding | Partial | NVENC, VAAPI, QSV and AMF: decoding, scaling and encoding on the card (`src/hls/hardware.rs`, `crates/streaming/encoder/src/gpu.rs`), and back to software when it fails. Not run on a real card yet: reports welcome. RKMPP, VideoToolbox and V4L2M2M not implemented |
-| Live TV: M3U, XMLTV, HDHomeRun | Done | `src/jellyfin/live_tv/` |
-| DVR: timers, series timers, recordings | Done | `src/jellyfin/live_tv/recorder.rs`, `src/jellyfin/api/recordings.rs` |
-| Sessions, playstate, remote control | Done | `src/jellyfin/api/remote.rs`, `GET /socket` in `src/jellyfin/socket.rs` |
+| HLS transcoding | Done | `crates/streaming/hls`, ffmpeg through `FFMPEG` |
+| Hardware encoding | Partial | NVENC, VAAPI, QSV and AMF: decoding, scaling and encoding on the card (`crates/streaming/hls/src/hardware`, `crates/streaming/encoder/src/gpu.rs`), and back to software when it fails. Not run on a real card yet: reports welcome. RKMPP, VideoToolbox and V4L2M2M not implemented |
+| Live TV: M3U, XMLTV, HDHomeRun | Done | `crates/services/live-tv` |
+| DVR: timers, series timers, recordings | Done | `crates/services/live-tv/src/recorder.rs`, `crates/api/recordings` |
+| Sessions, playstate, remote control | Done | `crates/api/remote`, `GET /socket` in `crates/api/socket` |
 | SyncPlay | Done | `crates/services/syncplay`; groups live in memory, as in Jellyfin |
-| Trickplay | Done | `src/jellyfin/api/trickplay.rs`, `src/jobs/trickplay.rs` |
-| Subtitles: external, uploaded, downloaded | Done | `src/jellyfin/api/subtitles.rs`; remote search through `opensubtitles` |
+| Trickplay | Done | `crates/api/trickplay`, `crates/services/jobs` |
+| Subtitles: external, uploaded, downloaded | Done | `crates/api/subtitles`; remote search through `opensubtitles` |
 | Lyrics | Done | `.lrc` or `.txt` beside the track, uploaded, or from `lrclib` |
-| Chapters | Partial | Chapter images from `src/jobs/chapter_images.rs`; the chapter list is not verified |
+| Chapters | Partial | Chapter images from `crates/services/jobs`; the chapter list is not verified |
 | Media segments (intros, credits) | Done | Through the `segments` extension |
-| Music: artists, albums, songs | Done | `src/scan/music.rs`, `src/jellyfin/api/music.rs` |
-| Music metadata: TheAudioDB, MusicBrainz | Done | `src/jellyfin/api/music_providers.rs` |
-| Movie metadata: TMDB, OMDb | Done | `src/config/services.rs`, `src/jellyfin/api/metadata.rs` |
+| Music: artists, albums, songs | Done | `crates/services/scan/src/music.rs`, `crates/api/music` |
+| Music metadata: TheAudioDB, MusicBrainz | Done | `crates/services/metadata/src/music_providers` |
+| Movie metadata: TMDB, OMDb | Done | `crates/core/settings`, `crates/services/metadata` |
 | Metadata: TheTVDB, fanart.tv, AniList, TVmaze | Done | Extensions `tvdb`, `fanart`, `anilist`, `tvmaze` |
-| Local metadata: NFO, sidecar images, OPF | Done | `src/scan/nfo.rs`, `src/scan/sidecar.rs`, `src/scan/opf.rs`, `src/xml.rs` |
-| Photos and books | Done | `src/scan/photos.rs`, `src/scan/books.rs`, `Slideshow` and `Reader` pages |
-| Playlists and collections | Done | `src/jellyfin/api/playlists.rs`, `src/jellyfin/api/collections.rs` |
-| Scheduled tasks | Done | `src/jellyfin/api/tasks.rs`; the library scan runs every 12 hours |
-| Backup and restore | Done | `src/jellyfin/api/backup.rs` |
-| Jellyfin import and export | Done | `src/jellyfin/import/`, `src/jellyfin/export/` |
-| Extensions (WebAssembly) | Done | `src/extensions/`, `wit/extension.wit`, `extensions/` |
+| Local metadata: NFO, sidecar images, OPF | Done | `crates/formats/nfo`, `crates/services/scan/src/sidecar.rs`, `crates/formats/ebook`, `crates/formats/xml` |
+| Photos and books | Done | `crates/services/scan/src/photos.rs`, `crates/services/scan/src/books.rs`, `Slideshow` and `Reader` pages |
+| Playlists and collections | Done | `crates/api/playlists`, `crates/api/collections` |
+| Scheduled tasks | Done | `crates/api/tasks`; the library scan runs every 12 hours |
+| Backup and restore | Done | `crates/api/backup` |
+| Jellyfin import and export | Done | `crates/services/import`, `crates/services/export` |
+| Extensions (WebAssembly) | Done | `crates/services/extensions`, `wit/extension.wit`, `extensions/` |
 | Jellyfin .NET plugins | Not yet | `/Plugins` answers an empty list; extensions take their place |
 | LDAP and OpenID Connect sign-in | Done | Extensions `ldap`, `oidc` |
-| DLNA media server | Done | `src/jellyfin/dlna/`, off until `DLNA_USER` is set ([DLNA](#dlna)). Sending a film to a television from Larafin (PlayTo) is not done |
-| Auto-discovery on port 7359 | Done | `src/jellyfin/discovery.rs` |
+| DLNA media server | Done | `crates/servers/dlna`, off until `DLNA_USER` is set ([DLNA](#dlna)). Sending a film to a television from Larafin (PlayTo) is not done |
+| Auto-discovery on port 7359 | Done | `crates/servers/discovery` |
 
 </details>
 
-`/Plugins`, `/Packages`, `/Repositories`, `/web/ConfigurationPages` and `/Channels/Features` answer empty lists. Routes: [`src/jellyfin/routes.rs`](src/jellyfin/routes.rs).
+`/Plugins`, `/Packages`, `/Repositories`, `/web/ConfigurationPages` and `/Channels/Features` answer empty lists. Routes: the `routes.rs` of each crate of [`crates/api`](crates/api).
 
 ## Observability
 
@@ -743,24 +743,26 @@ Logs go to stderr: `LOG_LEVEL` (default `info`, filters like `info,app=debug`), 
 
 ## Architecture
 
-One crate, `larafin`, following the framework's conventions (handlers, models, migrations, jobs, commands). Jellyfin-specific code stays in `src/jellyfin/`; the rest has its own domain model. Migrations run on SQLite and PostgreSQL.
+The application, `larafin`, only assembles: each responsibility is a crate of `crates/`, in a folder per family, that registers its services, jobs, listeners and routes through its service provider, as Laravel packages do. Migrations run on SQLite and PostgreSQL.
 
 <details>
 <summary>Folders</summary>
 
 ```
-src/             server: app.rs, routes/, http/, models/, config/
-src/jellyfin/    Jellyfin adapter: API, auth, import, export, live TV
-src/scan/        library scanning: files, NFO, artwork, music, photos, books
-src/hls/         HLS transcoding and hardware encoders
-src/extensions/  WebAssembly extension host
-src/jobs/        queued jobs
-resources/js/    SolidJS pages and components
-database/        migrations and seeders
-extensions/      bundled extensions and the Rust SDK
-wit/             extension contract
-patches/         local fixes to laravel-rust (patches/README.md)
-tools/           fidelity bench, charts, OpenAPI client, i18n check
+src/              the application: providers, middleware, ticks, the web client's pages
+crates/api/       Jellyfin's API, one crate per module
+crates/services/  what the API, the jobs and the pages share: accounts, items, playback, scan, live TV, metadata
+crates/streaming/ HLS, the rules that follow the link, the encoder
+crates/servers/   DLNA and auto-discovery
+crates/core/      settings, JSON, OpenAPI, Jellyfin's configuration documents
+crates/formats/   XML, NFO, M3U, subtitles, Matroska, discs, books
+crates/drivers/   the search engine and the mail transport given to the framework
+crates/db/        models and migrations
+resources/js/     SolidJS pages and components
+extensions/       bundled extensions and the Rust SDK
+wit/              extension contract
+patches/          local fixes to laravel-rust (patches/README.md)
+tools/            fidelity bench, charts, OpenAPI client, i18n check
 ```
 
 </details>

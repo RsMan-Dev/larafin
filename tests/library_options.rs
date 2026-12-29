@@ -1,5 +1,5 @@
-use app::models::{Item, Library};
-use app::scan::scan;
+use larafin_db::{Item, Library};
+use larafin_scan::scan;
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use serde_json::json;

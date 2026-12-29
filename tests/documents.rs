@@ -1,4 +1,4 @@
-use app::models::{Document, Item, Library, Media, Stored};
+use larafin_db::{Document, Item, Library, Media, Stored};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 

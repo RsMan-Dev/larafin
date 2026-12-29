@@ -1,13 +1,7 @@
-use app::models::{Item, Library, User, UserPolicy};
+use crate::session::signed_in;
+use larafin_db::{Item, Library, User, UserPolicy};
 use laravel::model::{create, update};
 use laravel::testing::prelude::*;
-
-async fn token(app: &Application, user: &User) -> String {
-    let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d1", Version="1""#;
-    let login = app.post("/Users/AuthenticateByName").header("authorization", auth)
-        .json(serde_json::json!({ "Username": user.name, "Pw": "password" })).await;
-    login.json()["AccessToken"].as_str().unwrap().to_owned()
-}
 
 #[laravel::test]
 async fn an_admin_groups_movies_into_a_collection(app: Application) -> laravel::Result<()> {
@@ -18,7 +12,7 @@ async fn an_admin_groups_movies_into_a_collection(app: Application) -> laravel::
     let films = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec![]) }).await?;
     let heat = create!(Item { library_id: films.id, kind: "Movie", name: "Heat", sort_name: "Heat" }).await?;
     let thief = create!(Item { kind: "Movie", name: "Thief", sort_name: "Thief" }).await?;
-    let (admin_token, viewer_token) = (token(&app, &admin).await, token(&app, &viewer).await);
+    let (admin_token, viewer_token) = (signed_in(&admin).await, signed_in(&viewer).await);
     let ids = format!("{},{}", heat.id.simple(), thief.id.simple());
 
     app.post(format!("/collections?name=Mann&ids={ids}")).header("authorization", format!("MediaBrowser Token=\"{}\"", viewer_token)).await.assert_forbidden();
@@ -41,7 +35,7 @@ async fn a_new_collection_gets_a_collections_view(app: Application) -> laravel::
     let mut admin = User::factory().create().await?;
     update!(admin { is_admin: true, policy: Some(UserPolicy { enable_collection_management: true, ..Default::default() }) }).await?;
     let heat = create!(Item { kind: "Movie", name: "Heat", sort_name: "Heat" }).await?;
-    let admin_token = token(&app, &admin).await;
+    let admin_token = signed_in(&admin).await;
 
     app.post(format!("/collections?name=Mann&ids={}", heat.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", admin_token)).await.assert_ok();
     let views = app.get("/user_views").header("authorization", format!("MediaBrowser Token=\"{}\"", admin_token)).await.json();
@@ -58,7 +52,7 @@ async fn only_an_admin_manages_collections(app: Application) -> laravel::Result<
     update!(admin { is_admin: true, policy: Some(UserPolicy { enable_collection_management: true, ..Default::default() }) }).await?;
     let viewer = User::factory().create().await?;
     let heat = create!(Item { kind: "Movie", name: "Heat", sort_name: "Heat" }).await?;
-    let (admin_token, viewer_token) = (token(&app, &admin).await, token(&app, &viewer).await);
+    let (admin_token, viewer_token) = (signed_in(&admin).await, signed_in(&viewer).await);
 
     app.post(format!("/collections?name=Mann&ids={}", heat.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", viewer_token)).await.assert_forbidden();
     app.post(format!("/collections?name=Mann&ids={}", heat.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", admin_token)).await.assert_ok();
@@ -70,7 +64,7 @@ async fn an_admin_without_the_collection_flag_is_refused(app: Application) -> la
     let mut admin = User::factory().create().await?;
     update!(admin { is_admin: true }).await?;
     let heat = create!(Item { kind: "Movie", name: "Heat", sort_name: "Heat" }).await?;
-    let admin_token = token(&app, &admin).await;
+    let admin_token = signed_in(&admin).await;
 
     app.post(format!("/collections?name=Mann&ids={}", heat.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", admin_token)).await.assert_forbidden();
     Ok(())
@@ -82,7 +76,7 @@ async fn a_user_with_the_flag_manages_collections_and_locks_them(app: Applicatio
     update!(user { policy: Some(UserPolicy { enable_collection_management: true, ..Default::default() }) }).await?;
     let heat = create!(Item { kind: "Movie", name: "Heat", sort_name: "Heat" }).await?;
     let thief = create!(Item { kind: "Movie", name: "Thief", sort_name: "Thief" }).await?;
-    let token = token(&app, &user).await;
+    let token = signed_in(&user).await;
 
     app.post(format!("/collections?name=Mann&ids={}&isLocked=true", heat.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok();
     let set = Item::first_where(Item::kind.eq("BoxSet")).await?.unwrap();

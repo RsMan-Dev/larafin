@@ -1,5 +1,5 @@
-use app::jellyfin::discovery::{DiscoveryInfo, reply};
-use app::models::User;
+use larafin_discovery::{DiscoveryInfo, reply};
+use larafin_db::User;
 use laravel::testing::prelude::*;
 
 fn info() -> DiscoveryInfo {

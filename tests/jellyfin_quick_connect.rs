@@ -1,4 +1,5 @@
-use app::models::User;
+use crate::session::signed_in;
+use larafin_db::User;
 use laravel::testing::prelude::*;
 use serde_json::json;
 
@@ -7,8 +8,7 @@ const AUTH: &str = r#"MediaBrowser Client="Tv", Device="Salon", DeviceId="tv1", 
 #[laravel::test]
 async fn a_code_approved_by_a_user_signs_the_new_client_in(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
-    let login = app.post("/Users/AuthenticateByName").header("authorization", AUTH).json(json!({ "Username": user.name, "Pw": "password" })).await.json();
-    let token = login["AccessToken"].as_str().unwrap().to_owned();
+    let token = signed_in(&user).await;
 
     app.get("/QuickConnect/Enabled").await.assert_ok();
     let started = app.post("/QuickConnect/Initiate").header("authorization", AUTH).await.assert_ok().json();
@@ -25,7 +25,7 @@ async fn a_code_approved_by_a_user_signs_the_new_client_in(app: Application) -> 
 #[laravel::test]
 async fn the_web_login_page_signs_in_with_an_approved_code(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
-    let token = app.post("/Users/AuthenticateByName").header("authorization", AUTH).json(json!({ "Username": user.name, "Pw": "password" })).await.json()["AccessToken"].as_str().unwrap().to_owned();
+    let token = signed_in(&user).await;
     let started = app.post("/QuickConnect/Initiate").header("authorization", AUTH).await.assert_ok().json();
     let (secret, code) = (started["Secret"].as_str().unwrap().to_owned(), started["Code"].as_str().unwrap().to_owned());
     app.post("/web/login/quick").form([("secret", secret.as_str())]).await.assert_guest();

@@ -1,0 +1,21 @@
+[package]
+name = "larafin-metadata"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+larafin-db = { path = "../../db" }
+larafin-extensions = { path = "../../services/extensions" }
+larafin-images = { path = "../../services/images" }
+larafin-item-resources = { path = "../../services/item-resources" }
+larafin-preferences = { path = "../../services/preferences" }
+larafin-settings = { path = "../../core/settings" }
+larafin-xml = { path = "../../formats/xml" }
+laravel-rust = { version = "0.7.0", features = ["database-sqlite", "database-postgres", "search"] }
+schemars = { version = "1.2", default-features = false, features = ["std", "derive", "preserve_order", "raw_value", "uuid1"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value"] }
+tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "sync", "time"] }
+tracing = "0.1"

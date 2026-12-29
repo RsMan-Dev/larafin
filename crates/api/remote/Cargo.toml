@@ -1,0 +1,23 @@
+[package]
+name = "larafin-api-remote"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+larafin-defaults = { path = "../../core/defaults" }
+larafin-accounts = { path = "../../services/accounts" }
+larafin-db = { path = "../../db" }
+larafin-device-profiles = { path = "../../services/device-profiles" }
+larafin-ids = { path = "../../core/ids" }
+larafin-openapi = { path = "../../core/openapi" }
+larafin-media-source = { path = "../../core/media-source" }
+larafin-preferences = { path = "../../services/preferences" }
+larafin-sessions = { path = "../../services/sessions" }
+larafin-sockets = { path = "../../services/sockets" }
+larafin-stream-decision = { path = "../../services/stream-decision" }
+laravel-rust = { version = "0.7.0", features = ["database-sqlite", "database-postgres", "search"] }
+schemars = { version = "1.2", default-features = false, features = ["std", "derive", "preserve_order", "raw_value", "uuid1"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value"] }

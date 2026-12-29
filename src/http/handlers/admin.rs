@@ -4,8 +4,7 @@ use laravel::auth::Authenticated;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 
-use crate::models::User;
-use crate::policies::AdminPolicy;
+use larafin_db::{AdminPolicy, User};
 
 /// Section in the URL, then the page that shows it.
 const PAGES: [(&str, &str); 16] = [

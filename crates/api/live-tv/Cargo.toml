@@ -1,0 +1,32 @@
+[package]
+name = "larafin-api-live-tv"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+larafin-defaults = { path = "../../core/defaults" }
+larafin-accounts = { path = "../../services/accounts" }
+larafin-configuration = { path = "../../core/configuration" }
+larafin-db = { path = "../../db" }
+larafin-ids = { path = "../../core/ids" }
+larafin-item-detail = { path = "../../services/item-detail" }
+larafin-item-query = { path = "../../services/item-query" }
+larafin-item-resources = { path = "../../services/item-resources" }
+larafin-jobs = { path = "../../services/jobs" }
+larafin-json = { path = "../../core/json" }
+larafin-link = { path = "../../services/link" }
+larafin-live-tv = { path = "../../services/live-tv" }
+larafin-media-source = { path = "../../core/media-source" }
+larafin-names = { path = "../../services/names" }
+larafin-openapi = { path = "../../core/openapi" }
+larafin-playback = { path = "../../services/playback" }
+larafin-preferences = { path = "../../services/preferences" }
+larafin-scoped = { path = "../../core/scoped" }
+larafin-settings = { path = "../../core/settings" }
+laravel-rust = { version = "0.7.0", features = ["database-sqlite", "database-postgres", "search"] }
+schemars = { version = "1.2", default-features = false, features = ["std", "derive", "preserve_order", "raw_value", "uuid1"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value"] }
+tracing = "0.1"

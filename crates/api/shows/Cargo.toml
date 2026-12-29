@@ -1,0 +1,22 @@
+[package]
+name = "larafin-api-shows"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+larafin-defaults = { path = "../../core/defaults" }
+larafin-accounts = { path = "../../services/accounts" }
+larafin-db = { path = "../../db" }
+larafin-ids = { path = "../../core/ids" }
+larafin-item-query = { path = "../../services/item-query" }
+larafin-item-resources = { path = "../../services/item-resources" }
+larafin-openapi = { path = "../../core/openapi" }
+larafin-preferences = { path = "../../services/preferences" }
+larafin-scoped = { path = "../../core/scoped" }
+larafin-settings = { path = "../../core/settings" }
+laravel-rust = { version = "0.7.0", features = ["database-sqlite", "database-postgres", "search"] }
+ring = "0.17"
+schemars = { version = "1.2", default-features = false, features = ["std", "derive", "preserve_order", "raw_value", "uuid1"] }
+tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "sync", "time"] }

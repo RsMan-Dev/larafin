@@ -1,0 +1,25 @@
+[package]
+name = "larafin-api-system"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+http = "1"
+larafin-accounts = { path = "../../services/accounts" }
+larafin-casing = { path = "../../core/casing" }
+larafin-configuration = { path = "../../core/configuration" }
+larafin-db = { path = "../../db" }
+larafin-defaults = { path = "../../core/defaults" }
+larafin-jobs = { path = "../../services/jobs" }
+larafin-json = { path = "../../core/json" }
+larafin-media-answers = { path = "../../core/media-answers" }
+larafin-openapi = { path = "../../core/openapi" }
+larafin-preferences = { path = "../../services/preferences" }
+larafin-server-info = { path = "../../services/server-info" }
+larafin-settings = { path = "../../core/settings" }
+laravel-rust = { version = "0.7.0", features = ["database-sqlite", "database-postgres", "search"] }
+schemars = { version = "1.2", default-features = false, features = ["std", "derive", "preserve_order", "raw_value", "uuid1"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value"] }

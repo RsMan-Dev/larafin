@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use app::extensions;
+use larafin_extensions as extensions;
 use laravel::testing::prelude::*;
 
 fn watched_app() -> Application {

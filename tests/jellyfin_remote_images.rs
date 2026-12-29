@@ -1,16 +1,11 @@
+use crate::session::signed_in;
 use std::collections::BTreeMap;
 
-use app::models::{Item, User, LazyJson};
+use larafin_db::{Item, User, LazyJson};
 use laravel::http::client;
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use serde_json::{Value, json};
-
-async fn token(app: &Application, user: &User) -> String {
-    let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d1", Version="1""#;
-    let login = app.post("/Users/AuthenticateByName").header("authorization", auth).json(json!({ "Username": user.name, "Pw": "password" })).await;
-    login.json()["AccessToken"].as_str().unwrap().to_owned()
-}
 
 fn tmdb_app() -> Application {
     app::testing::configure().with_envs([("TMDB_API_KEY", "k"), ("TMDB_URL", "https://tmdb.test/3")]).create()
@@ -39,7 +34,7 @@ async fn tmdb_pictures_are_filtered_sorted_and_typed(app: Application) -> larave
         .with("omdbapi.com*", json!({ "Response": "False" }))
         .prevent_stray_requests();
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
-    let t = token(&app, &admin).await;
+    let t = signed_in(&admin).await;
     app.post("/Startup/Configuration").header("authorization", auth(&t)).json(json!({ "PreferredMetadataLanguage": "fr" })).await.assert_no_content();
     let movie = create!(Item { kind: "Movie", name: "Alien", sort_name: "alien", provider_ids: Some(LazyJson::from(BTreeMap::from([("Tmdb".to_owned(), "348".to_owned()), ("Imdb".to_owned(), "tt0078748".to_owned())]))) }).await?;
     let id = movie.id.simple().to_string();
@@ -75,7 +70,7 @@ async fn a_provider_filter_skips_the_others_and_a_failing_provider_gives_none(ap
         .with("omdbapi.com*", json!({ "Response": "False" }))
         .prevent_stray_requests();
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
-    let t = token(&app, &admin).await;
+    let t = signed_in(&admin).await;
     let movie = create!(Item { kind: "Movie", name: "Alien", sort_name: "alien", provider_ids: Some(LazyJson::from(BTreeMap::from([("Tmdb".to_owned(), "348".to_owned()), ("Imdb".to_owned(), "tt0078748".to_owned())]))) }).await?;
     let id = movie.id.simple().to_string();
 
@@ -92,7 +87,7 @@ async fn a_provider_filter_skips_the_others_and_a_failing_provider_gives_none(ap
 #[laravel::test(app = tmdb_app)]
 async fn external_id_infos_follow_the_kind_of_item(app: Application) -> laravel::Result<()> {
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
-    let t = token(&app, &admin).await;
+    let t = signed_in(&admin).await;
     let series = create!(Item { kind: "Series", name: "Show", sort_name: "show" }).await?;
     let artist = create!(Item { kind: "MusicArtist", name: "Band", sort_name: "band" }).await?;
     let boxset = create!(Item { kind: "BoxSet", name: "Set", sort_name: "set" }).await?;
@@ -111,7 +106,7 @@ async fn external_id_infos_follow_the_kind_of_item(app: Application) -> laravel:
 #[laravel::test(app = tmdb_app)]
 async fn music_artist_providers_are_listed_for_any_user(app: Application) -> laravel::Result<()> {
     let viewer = User::factory().create().await?;
-    let t = token(&app, &viewer).await;
+    let t = signed_in(&viewer).await;
     let artist = create!(Item { kind: "MusicArtist", name: "Band", sort_name: "band" }).await?;
 
     app.get(format!("/Items/{}/RemoteImages/Providers", artist.id.simple())).header("authorization", auth(&t)).await.assert_ok()

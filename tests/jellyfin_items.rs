@@ -1,13 +1,7 @@
-use app::models::{Item, ItemPerson, Library, Person, SeriesProgress, Stored, User, UserItem, LazyJson};
+use crate::session::signed_in;
+use larafin_db::{Item, ItemPerson, Library, Person, SeriesProgress, Stored, User, UserItem, LazyJson};
 use laravel::model::{create, joined};
 use laravel::testing::prelude::*;
-
-async fn token(app: &Application, user: &User) -> String {
-    let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d1", Version="1""#;
-    let login = app.post("/Users/AuthenticateByName").header("authorization", auth)
-        .json(serde_json::json!({ "Username": user.name, "Pw": "password" })).await;
-    login.json()["AccessToken"].as_str().unwrap().to_owned()
-}
 
 /// A movie, and a series with a season and an episode, in one library; the user has started the movie.
 async fn seed() -> laravel::Result<(User, Library, Item, Item, Item)> {
@@ -24,7 +18,7 @@ async fn seed() -> laravel::Result<(User, Library, Item, Item, Item)> {
 #[laravel::test]
 async fn user_views_lists_each_library_once(app: Application) -> laravel::Result<()> {
     let (user, library, ..) = seed().await?;
-    let token = token(&app, &user).await;
+    let token = signed_in(&user).await;
     app.get("/user_views").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_count_at("Items", 1)
         .assert_json_path("Items.0.CollectionType", "movies")
@@ -39,9 +33,9 @@ async fn user_views_lists_each_library_once(app: Application) -> laravel::Result
 async fn a_user_limited_to_other_folders_sees_none_of_the_library(app: Application) -> laravel::Result<()> {
     let (mut user, library, movie, series, _) = seed().await?;
     let other = create!(Library { name: "Shows", kind: "tvshows", paths: laravel::db::Json(vec!["/media/shows".into()]) }).await?;
-    let policy = app::models::UserPolicy { enable_all_folders: false, enabled_folders: vec![other.id.simple().to_string()], ..Default::default() };
+    let policy = larafin_db::UserPolicy { enable_all_folders: false, enabled_folders: vec![other.id.simple().to_string()], ..Default::default() };
     laravel::model::update!(user { policy: Some(policy) }).await?;
-    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
+    let auth = format!("MediaBrowser Token=\"{}\"", signed_in(&user).await);
     app.get("/user_views").header("authorization", &auth).await.assert_ok()
         .assert_json_count_at("Items", 1)
         .assert_json_path("Items.0.Id", other.id.simple().to_string().as_str());
@@ -65,9 +59,9 @@ async fn a_limited_user_sees_collections_of_their_libraries_and_counts_them(app:
     mine.members().attach(vec![movie.id]).await?;
     theirs.members().attach(vec![foreign.id]).await?;
     Item::refresh_members(vec![mine.id, theirs.id]).await?;
-    let policy = app::models::UserPolicy { enable_all_folders: false, enabled_folders: vec![library.id.simple().to_string()], enable_collection_management: true, ..Default::default() };
+    let policy = larafin_db::UserPolicy { enable_all_folders: false, enabled_folders: vec![library.id.simple().to_string()], enable_collection_management: true, ..Default::default() };
     laravel::model::update!(user { policy: Some(policy) }).await?;
-    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
+    let auth = format!("MediaBrowser Token=\"{}\"", signed_in(&user).await);
     app.get(format!("/items/{}", mine.id.simple())).header("authorization", &auth).await.assert_ok();
     app.get(format!("/items/{}", theirs.id.simple())).header("authorization", &auth).await.assert_not_found();
     // As Jellyfin 12.4, a collection opens by its id through its members but, outside the user's libraries, is neither counted nor listed:
@@ -84,15 +78,15 @@ async fn a_limited_user_sees_collections_of_their_libraries_and_counts_them(app:
 async fn blocked_and_allowed_tags_follow_the_series_down(app: Application) -> laravel::Result<()> {
     let (mut user, _library, movie, mut series, episode) = seed().await?;
     laravel::model::update!(series { tags: Some(LazyJson::from(vec!["adult".into()])) }).await?;
-    let policy = app::models::UserPolicy { blocked_tags: vec!["adult".into()], ..Default::default() };
+    let policy = larafin_db::UserPolicy { blocked_tags: vec!["adult".into()], ..Default::default() };
     laravel::model::update!(user { policy: Some(policy) }).await?;
-    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
+    let auth = format!("MediaBrowser Token=\"{}\"", signed_in(&user).await);
     app.get("/items?recursive=true").header("authorization", &auth).await.assert_ok()
         .assert_json_count_at("Items", 1)
         .assert_json_path("Items.0.Id", movie.id.simple().to_string().as_str());
     app.get(format!("/items/{}", episode.id.simple())).header("authorization", &auth).await.assert_not_found();
     app.get(format!("/shows/{}/seasons", series.id.simple())).header("authorization", &auth).await.assert_not_found();
-    let policy = app::models::UserPolicy { allowed_tags: vec!["adult".into()], ..Default::default() };
+    let policy = larafin_db::UserPolicy { allowed_tags: vec!["adult".into()], ..Default::default() };
     laravel::model::update!(user { policy: Some(policy) }).await?;
     app.get("/items?recursive=true").header("authorization", &auth).await.assert_ok().assert_json_count_at("Items", 3);
     app.get(format!("/items/{}", movie.id.simple())).header("authorization", &auth).await.assert_not_found();
@@ -102,14 +96,14 @@ async fn blocked_and_allowed_tags_follow_the_series_down(app: Application) -> la
 #[laravel::test]
 async fn tag_added_by_metadata_update_hides_the_movie(app: Application) -> laravel::Result<()> {
     let (mut user, _library, movie, _series, _episode) = seed().await?;
-    let policy = app::models::UserPolicy { blocked_tags: vec!["adult".into()], ..Default::default() };
+    let policy = larafin_db::UserPolicy { blocked_tags: vec!["adult".into()], ..Default::default() };
     laravel::model::update!(user { policy: Some(policy) }).await?;
-    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
+    let auth = format!("MediaBrowser Token=\"{}\"", signed_in(&user).await);
     app.get("/items?recursive=true&includeItemTypes=Movie").header("authorization", &auth).await.assert_ok()
         .assert_json_count_at("Items", 1)
         .assert_json_path("Items.0.Id", movie.id.simple().to_string().as_str());
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
-    let admin_auth = format!("MediaBrowser Token=\"{}\"", token(&app, &admin).await);
+    let admin_auth = format!("MediaBrowser Token=\"{}\"", signed_in(&admin).await);
     app.post(format!("/Items/{}", movie.id.simple())).header("authorization", &admin_auth).json(serde_json::json!({ "Tags": ["adult"] })).await.assert_no_content();
     app.get("/items?recursive=true&includeItemTypes=Movie").header("authorization", &auth).await.assert_ok().assert_json_count_at("Items", 0);
     Ok(())
@@ -118,12 +112,12 @@ async fn tag_added_by_metadata_update_hides_the_movie(app: Application) -> larav
 #[laravel::test]
 async fn tag_added_to_a_series_hides_its_episodes(app: Application) -> laravel::Result<()> {
     let (mut user, _library, _movie, series, _episode) = seed().await?;
-    let policy = app::models::UserPolicy { blocked_tags: vec!["adult".into()], ..Default::default() };
+    let policy = larafin_db::UserPolicy { blocked_tags: vec!["adult".into()], ..Default::default() };
     laravel::model::update!(user { policy: Some(policy) }).await?;
-    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
+    let auth = format!("MediaBrowser Token=\"{}\"", signed_in(&user).await);
     app.get("/items?recursive=true&includeItemTypes=Episode").header("authorization", &auth).await.assert_ok().assert_json_count_at("Items", 1);
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
-    let admin_auth = format!("MediaBrowser Token=\"{}\"", token(&app, &admin).await);
+    let admin_auth = format!("MediaBrowser Token=\"{}\"", signed_in(&admin).await);
     app.post(format!("/Items/{}", series.id.simple())).header("authorization", &admin_auth).json(serde_json::json!({ "Tags": ["adult"] })).await.assert_no_content();
     app.get("/items?recursive=true&includeItemTypes=Episode").header("authorization", &auth).await.assert_ok().assert_json_count_at("Items", 0);
     Ok(())
@@ -134,11 +128,11 @@ async fn blocked_tags_ignore_case_and_accents(app: Application) -> laravel::Resu
     let (mut user, library, mut movie, ..) = seed().await?;
     laravel::model::update!(movie { tags: Some(LazyJson::from(vec!["horreur".into()])) }).await?;
     create!(Item { library_id: library.id, kind: "Movie", name: "Alien", sort_name: "Alien", tags: Some(LazyJson::from(vec!["Hôrreur".into()])) }).await?;
-    let free = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
+    let free = format!("MediaBrowser Token=\"{}\"", signed_in(&user).await);
     app.get("/items?recursive=true&tags=HORREUR!|Western").header("authorization", &free).await.assert_ok().assert_json_count_at("Items", 2);
-    let policy = app::models::UserPolicy { blocked_tags: vec!["Horreur".into()], ..Default::default() };
+    let policy = larafin_db::UserPolicy { blocked_tags: vec!["Horreur".into()], ..Default::default() };
     laravel::model::update!(user { policy: Some(policy) }).await?;
-    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
+    let auth = format!("MediaBrowser Token=\"{}\"", signed_in(&user).await);
     app.get("/items?recursive=true&includeItemTypes=Movie").header("authorization", &auth).await.assert_ok().assert_json_count_at("Items", 0);
     Ok(())
 }
@@ -155,14 +149,14 @@ async fn blocked_tags_follow_music_and_photo_albums_down(app: Application) -> la
     let day = create!(Item { library_id: photos.id, parent_id: trip.id, kind: "PhotoAlbum", name: "Day 1", sort_name: "Day 1" }).await?;
     let photo = create!(Item { library_id: photos.id, parent_id: day.id, kind: "Photo", name: "Beach", sort_name: "Beach" }).await?;
     let chains = [artist.id, album.id, track.id, trip.id, day.id, photo.id];
-    let policy = app::models::UserPolicy { blocked_tags: vec!["adult".into()], ..Default::default() };
+    let policy = larafin_db::UserPolicy { blocked_tags: vec!["adult".into()], ..Default::default() };
     laravel::model::update!(user { policy: Some(policy) }).await?;
-    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
+    let auth = format!("MediaBrowser Token=\"{}\"", signed_in(&user).await);
     for id in chains {
         app.get(format!("/items/{}", id.simple())).header("authorization", &auth).await.assert_not_found();
     }
     app.get(format!("/items/{}", movie.id.simple())).header("authorization", &auth).await.assert_ok();
-    let policy = app::models::UserPolicy { allowed_tags: vec!["adult".into()], ..Default::default() };
+    let policy = larafin_db::UserPolicy { allowed_tags: vec!["adult".into()], ..Default::default() };
     laravel::model::update!(user { policy: Some(policy) }).await?;
     for id in chains {
         app.get(format!("/items/{}", id.simple())).header("authorization", &auth).await.assert_ok();
@@ -174,11 +168,11 @@ async fn blocked_tags_follow_music_and_photo_albums_down(app: Application) -> la
 #[laravel::test]
 async fn tags_nobody_carries(app: Application) -> laravel::Result<()> {
     let (mut user, ..) = seed().await?;
-    let policy = app::models::UserPolicy { blocked_tags: vec!["absent".into()], ..Default::default() };
+    let policy = larafin_db::UserPolicy { blocked_tags: vec!["absent".into()], ..Default::default() };
     laravel::model::update!(user { policy: Some(policy) }).await?;
-    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
+    let auth = format!("MediaBrowser Token=\"{}\"", signed_in(&user).await);
     app.get("/items?recursive=true").header("authorization", &auth).await.assert_ok().assert_json_count_at("Items", 4);
-    let policy = app::models::UserPolicy { allowed_tags: vec!["absent".into()], ..Default::default() };
+    let policy = larafin_db::UserPolicy { allowed_tags: vec!["absent".into()], ..Default::default() };
     laravel::model::update!(user { policy: Some(policy) }).await?;
     app.get("/items?recursive=true").header("authorization", &auth).await.assert_ok().assert_json_count_at("Items", 0);
     Ok(())
@@ -189,15 +183,15 @@ async fn ratings_above_the_maximum_and_blocked_unrated_kinds_are_hidden(app: App
     let (mut user, _library, mut movie, mut series, episode) = seed().await?;
     laravel::model::update!(movie { official_rating: Some("PG-13".to_string()) }).await?;
     laravel::model::update!(series { official_rating: Some("TV-MA".to_string()) }).await?;
-    let policy = app::models::UserPolicy { max_parental_rating: Some(13), ..Default::default() };
+    let policy = larafin_db::UserPolicy { max_parental_rating: Some(13), ..Default::default() };
     laravel::model::update!(user { policy: Some(policy) }).await?;
-    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
+    let auth = format!("MediaBrowser Token=\"{}\"", signed_in(&user).await);
     app.get("/items?recursive=true").header("authorization", &auth).await.assert_ok()
         .assert_json_count_at("Items", 1)
         .assert_json_path("Items.0.Id", movie.id.simple().to_string().as_str());
     app.get(format!("/items/{}", episode.id.simple())).header("authorization", &auth).await.assert_not_found();
     laravel::model::update!(movie { official_rating: None::<String> }).await?;
-    let policy = app::models::UserPolicy { block_unrated_items: vec!["Movie".into()], ..Default::default() };
+    let policy = larafin_db::UserPolicy { block_unrated_items: vec!["Movie".into()], ..Default::default() };
     laravel::model::update!(user { policy: Some(policy) }).await?;
     app.get("/items?recursive=true").header("authorization", &auth).await.assert_ok().assert_json_count_at("Items", 3);
     app.get(format!("/items/{}", movie.id.simple())).header("authorization", &auth).await.assert_not_found();
@@ -212,11 +206,11 @@ async fn collections_and_playlists_without_an_allowed_member_are_hidden(app: App
     hidden.members().attach(vec![movie.id]).await?;
     let empty = create!(Item { kind: "BoxSet", name: "Empty", sort_name: "Empty" }).await?;
     let playlist = create!(Item { kind: "Playlist", name: "Mix", sort_name: "Mix", open_access: true }).await?;
-    create!(app::models::PlaylistEntry { playlist_id: playlist.id, item_id: movie.id, position: 0 }).await?;
+    create!(larafin_db::PlaylistEntry { playlist_id: playlist.id, item_id: movie.id, position: 0 }).await?;
     Item::refresh_members(vec![hidden.id, playlist.id]).await?;
-    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
+    let auth = format!("MediaBrowser Token=\"{}\"", signed_in(&user).await);
     app.get("/items?recursive=true&includeItemTypes=BoxSet,Playlist").header("authorization", &auth).await.assert_ok().assert_json_count_at("Items", 3);
-    let policy = app::models::UserPolicy { max_parental_rating: Some(13), ..Default::default() };
+    let policy = larafin_db::UserPolicy { max_parental_rating: Some(13), ..Default::default() };
     laravel::model::update!(user { policy: Some(policy) }).await?;
     app.get("/items?recursive=true&includeItemTypes=BoxSet,Playlist").header("authorization", &auth).await.assert_ok()
         .assert_json_count_at("Items", 1)
@@ -232,9 +226,9 @@ async fn a_collection_shows_while_one_of_its_members_passes_the_rating(app: Appl
     let (mut user, library, mut movie, ..) = seed().await?;
     laravel::model::update!(movie { official_rating: Some("TV-MA".to_string()) }).await?;
     let plain = create!(Item { library_id: library.id, kind: "Movie", name: "Plain", sort_name: "Plain" }).await?;
-    let policy = app::models::UserPolicy { max_parental_rating: Some(13), enable_all_folders: true, enable_collection_management: true, ..Default::default() };
+    let policy = larafin_db::UserPolicy { max_parental_rating: Some(13), enable_all_folders: true, enable_collection_management: true, ..Default::default() };
     laravel::model::update!(user { is_admin: true, policy: Some(policy) }).await?;
-    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
+    let auth = format!("MediaBrowser Token=\"{}\"", signed_in(&user).await);
     let set = app.post(format!("/Collections?name=Set&ids={}", movie.id.simple())).header("authorization", &auth).await.assert_ok().json()["Id"].as_str().unwrap().to_owned();
     app.get(format!("/items/{set}")).header("authorization", &auth).await.assert_not_found();
     app.post(format!("/Collections/{set}/Items?ids={}", plain.id.simple())).header("authorization", &auth).await.assert_no_content();
@@ -251,9 +245,9 @@ async fn a_collection_hides_once_its_only_member_is_rated_above_the_maximum(app:
     let set = create!(Item { kind: "BoxSet", name: "Kids", sort_name: "Kids" }).await?;
     set.members().attach(vec![movie.id]).await?;
     Item::refresh_members(vec![set.id]).await?;
-    let policy = app::models::UserPolicy { max_parental_rating: Some(13), enable_all_folders: true, ..Default::default() };
+    let policy = larafin_db::UserPolicy { max_parental_rating: Some(13), enable_all_folders: true, ..Default::default() };
     laravel::model::update!(user { policy: Some(policy) }).await?;
-    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
+    let auth = format!("MediaBrowser Token=\"{}\"", signed_in(&user).await);
     app.get(format!("/items/{}", set.id.simple())).header("authorization", &auth).await.assert_ok();
     laravel::model::update!(movie { official_rating: Some("R".to_string()) }).await?;
     app.get(format!("/items/{}", set.id.simple())).header("authorization", &auth).await.assert_not_found();
@@ -266,11 +260,11 @@ async fn an_empty_collection_shows_and_a_playlist_of_a_rated_member_does_not(app
     laravel::model::update!(movie { official_rating: Some("TV-MA".to_string()) }).await?;
     let empty = create!(Item { kind: "BoxSet", name: "Empty", sort_name: "Empty" }).await?;
     let playlist = create!(Item { kind: "Playlist", name: "Mix", sort_name: "Mix", open_access: true }).await?;
-    create!(app::models::PlaylistEntry { playlist_id: playlist.id, item_id: movie.id, position: 0 }).await?;
+    create!(larafin_db::PlaylistEntry { playlist_id: playlist.id, item_id: movie.id, position: 0 }).await?;
     Item::refresh_members(vec![playlist.id]).await?;
-    let policy = app::models::UserPolicy { max_parental_rating: Some(13), enable_all_folders: true, ..Default::default() };
+    let policy = larafin_db::UserPolicy { max_parental_rating: Some(13), enable_all_folders: true, ..Default::default() };
     laravel::model::update!(user { policy: Some(policy) }).await?;
-    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
+    let auth = format!("MediaBrowser Token=\"{}\"", signed_in(&user).await);
     app.get(format!("/items/{}", empty.id.simple())).header("authorization", &auth).await.assert_ok();
     app.get(format!("/items/{}", playlist.id.simple())).header("authorization", &auth).await.assert_not_found();
     Ok(())
@@ -283,12 +277,12 @@ async fn a_collection_is_not_hidden_by_the_blocked_tags_of_its_members(app: Appl
     let set = create!(Item { kind: "BoxSet", name: "Set", sort_name: "Set" }).await?;
     set.members().attach(vec![movie.id]).await?;
     Item::refresh_members(vec![set.id]).await?;
-    let policy = app::models::UserPolicy { blocked_tags: vec!["adult".into()], enable_all_folders: true, ..Default::default() };
+    let policy = larafin_db::UserPolicy { blocked_tags: vec!["adult".into()], enable_all_folders: true, ..Default::default() };
     laravel::model::update!(user { policy: Some(policy) }).await?;
-    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
+    let auth = format!("MediaBrowser Token=\"{}\"", signed_in(&user).await);
     app.get(format!("/items/{}", set.id.simple())).header("authorization", &auth).await.assert_ok();
     app.get(format!("/items/{}", movie.id.simple())).header("authorization", &auth).await.assert_not_found();
-    let policy = app::models::UserPolicy { blocked_tags: vec!["adult".into()], max_parental_rating: Some(13), enable_all_folders: true, ..Default::default() };
+    let policy = larafin_db::UserPolicy { blocked_tags: vec!["adult".into()], max_parental_rating: Some(13), enable_all_folders: true, ..Default::default() };
     laravel::model::update!(user { policy: Some(policy) }).await?;
     app.get(format!("/items/{}", set.id.simple())).header("authorization", &auth).await.assert_ok();
     Ok(())
@@ -297,7 +291,7 @@ async fn a_collection_is_not_hidden_by_the_blocked_tags_of_its_members(app: Appl
 #[laravel::test]
 async fn items_filter_by_ancestor_and_episode_number(app: Application) -> laravel::Result<()> {
     let (user, library, _movie, series, _episode) = seed().await?;
-    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
+    let auth = format!("MediaBrowser Token=\"{}\"", signed_in(&user).await);
     let base = format!("/items?recursive=true&include_item_types=Episode&ancestor_ids={}", series.id.simple());
     app.get(format!("{base}&parent_index_number=1&index_number=1")).header("authorization", &auth).await.assert_ok()
         .assert_json_path("TotalRecordCount", 1)
@@ -311,7 +305,7 @@ async fn items_filter_by_ancestor_and_episode_number(app: Application) -> larave
 #[laravel::test]
 async fn items_filter_by_type_and_parent_with_total(app: Application) -> laravel::Result<()> {
     let (user, library, _movie, series, _episode) = seed().await?;
-    let token = token(&app, &user).await;
+    let token = signed_in(&user).await;
     app.get("/items?include_item_types=Movie&recursive=true").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("TotalRecordCount", 1)
         .assert_json_path("Items.0.Name", "Heat");
@@ -343,7 +337,7 @@ async fn an_item_by_id_carries_its_runtime_people_and_parents(app: Application) 
     let (user, _library, movie, series, episode) = seed().await?;
     let (mann, pacino) = (create!(Person { name: "Michael Mann" }).await?, create!(Person { name: "Al Pacino" }).await?);
     movie.people().attach([(&mann, joined!(ItemPerson { kind: "Director" })), (&pacino, joined!(ItemPerson { kind: "Actor", role: "Hanna" }))]).await?;
-    let token = token(&app, &user).await;
+    let token = signed_in(&user).await;
     app.get(format!("/items/{}", movie.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("Type", "Movie")
         .assert_json_path("Id", movie.id.simple().to_string().as_str())
@@ -368,7 +362,7 @@ async fn an_item_by_id_carries_its_runtime_people_and_parents(app: Application) 
 async fn latest_and_resume_list_the_user_items(app: Application) -> laravel::Result<()> {
     let (user, library, _, _, episode) = seed().await?;
     create!(UserItem { user_id: user.id, item_id: episode.id, position_ms: 60_000, played: true }).await?;
-    let token = token(&app, &user).await;
+    let token = signed_in(&user).await;
     let latest = app.get(format!("/items/latest?parent_id={}", library.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await;
     latest.assert_ok();
     // HidePlayedInLatest, on by default, leaves the played episode out.
@@ -395,7 +389,7 @@ async fn resume_follows_user_id_for_an_admin_only(app: Application) -> laravel::
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
     create!(UserItem { user_id: admin.id, item_id: movie.id, position_ms: 120_000 }).await?;
     let other = User::factory().create().await?;
-    let (token, admin_token) = (token(&app, &user).await, token(&app, &admin).await);
+    let (token, admin_token) = (signed_in(&user).await, signed_in(&admin).await);
     let for_other = format!("/user_items/resume?userId={}", other.id.simple());
     app.get("/user_items/resume").header("authorization", format!("MediaBrowser Token=\"{}\"", admin_token)).await.assert_ok()
         .assert_json_path("TotalRecordCount", 1);
@@ -409,7 +403,7 @@ async fn resume_follows_user_id_for_an_admin_only(app: Application) -> laravel::
 async fn a_list_carries_only_the_fields_asked_for(app: Application) -> laravel::Result<()> {
     let (user, library, ..) = seed().await?;
     let alien = create!(Item { library_id: library.id, kind: "Movie", name: "Alien", sort_name: "Alien", overview: "A crew wakes up." }).await?;
-    let token = token(&app, &user).await;
+    let token = signed_in(&user).await;
     let films = format!("/items?parent_id={}&include_item_types=Movie", library.id.simple());
     app.get(&films).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("Items.0.Name", "Alien")
@@ -438,7 +432,7 @@ async fn a_list_carries_only_the_fields_asked_for(app: Application) -> laravel::
 async fn a_root_listing_shows_the_libraries_and_the_playlists_folder(app: Application) -> laravel::Result<()> {
     let (user, ..) = seed().await?;
     create!(Library { name: "Shows", kind: "tvshows", paths: laravel::db::Json(vec!["/media/shows".into()]) }).await?;
-    let token = token(&app, &user).await;
+    let token = signed_in(&user).await;
     app.get("/Items").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_count_at("Items", 3)
         .assert_json_path("TotalRecordCount", 3)
@@ -481,7 +475,7 @@ async fn latest_in_a_tv_library_shows_a_season_a_series_or_an_episode_as_jellyfi
     }
     let days_ago = laravel::time::Timestamp::from_second(laravel::time::Timestamp::now().as_second() - 3 * 86_400).unwrap();
     laravel::db::table("items").filter(laravel::db::col("id").is_in(old)).update(laravel::db::values! { created_at: days_ago }).await?;
-    let token = token(&app, &user).await;
+    let token = signed_in(&user).await;
     for url in [format!("/items/latest?parent_id={}", tv.id.simple()), "/items/latest".to_owned()] {
         let latest = app.get(url).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.json();
         let mut shown: Vec<(String, String)> = latest.as_array().unwrap().iter().map(|i| (i["Type"].as_str().unwrap().to_owned(), i["Name"].as_str().unwrap().to_owned())).collect();
@@ -494,7 +488,7 @@ async fn latest_in_a_tv_library_shows_a_season_a_series_or_an_episode_as_jellyfi
 #[laravel::test]
 async fn items_sort_by_every_field_given(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
-    let token = token(&app, &user).await;
+    let token = signed_in(&user).await;
     let music = create!(Library { name: "Music", kind: "music", paths: laravel::db::Json(vec!["/media/music".into()]) }).await?;
     let zulu = create!(Item { library_id: music.id, kind: "MusicAlbum", name: "Zulu", sort_name: "zulu", year: 2001, album_artist_list: Some(LazyJson::from(vec!["Abba".to_owned()])) }).await?;
     let alpha = create!(Item { library_id: music.id, kind: "MusicAlbum", name: "Alpha", sort_name: "alpha", year: 2001, album_artist_list: Some(LazyJson::from(vec!["Muse".to_owned()])) }).await?;
@@ -524,7 +518,7 @@ async fn runtime_sorts_by_exact_ticks(app: Application) -> laravel::Result<()> {
     let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
     create!(Item { library_id: library.id, kind: "Movie", name: "Zed", sort_name: "Zed", runtime_seconds: 90, duration_ticks: 900_000_000i64 }).await?;
     create!(Item { library_id: library.id, kind: "Movie", name: "Abe", sort_name: "Abe", runtime_seconds: 90, duration_ticks: 900_230_000i64 }).await?;
-    let token = token(&app, &user).await;
+    let token = signed_in(&user).await;
     let list = app.get("/Items?Recursive=true&IncludeItemTypes=Movie&SortBy=Runtime&SortOrder=Descending").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.json();
     assert_eq!(list["Items"][0]["Name"], "Abe", "{list}");
     Ok(())
@@ -537,7 +531,7 @@ fn stream_media(streams: serde_json::Value) -> Stored {
 #[laravel::test]
 async fn an_episode_track_reaches_its_season_and_series_until_it_goes(app: Application) -> laravel::Result<()> {
     let (user, _, _, series, mut episode) = seed().await?;
-    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
+    let auth = format!("MediaBrowser Token=\"{}\"", signed_in(&user).await);
     episode.save_media(stream_media(serde_json::json!([{ "index": 0, "type": "Audio", "language": "jpn" }]))).await?;
     app.get("/Items?AudioLanguages=jpn&IncludeItemTypes=Series&Recursive=true").header("authorization", &auth).await.assert_json_count_at("Items", 1);
     app.get("/Items?AudioLanguages=jpn&IncludeItemTypes=Season&Recursive=true").header("authorization", &auth).await.assert_json_count_at("Items", 1);
@@ -552,7 +546,7 @@ async fn an_episode_track_reaches_its_season_and_series_until_it_goes(app: Appli
 #[laravel::test]
 async fn an_alternate_version_track_counts_for_its_primary(app: Application) -> laravel::Result<()> {
     let (user, library, mut movie, _, _) = seed().await?;
-    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
+    let auth = format!("MediaBrowser Token=\"{}\"", signed_in(&user).await);
     let mut version = create!(Item { library_id: library.id, primary_version_id: Some(movie.id), kind: "Movie", name: "Heat (ger)", sort_name: "Heat" }).await?;
     version.save_media(stream_media(serde_json::json!([{ "index": 0, "type": "Audio", "language": "ger" }]))).await?;
     movie.save_media(stream_media(serde_json::json!([{ "index": 0, "type": "Subtitle" }]))).await?;
@@ -564,7 +558,7 @@ async fn an_alternate_version_track_counts_for_its_primary(app: Application) -> 
 #[laravel::test]
 async fn a_moved_episode_takes_its_tracks_to_its_new_series(app: Application) -> laravel::Result<()> {
     let (user, library, _, series, mut episode) = seed().await?;
-    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
+    let auth = format!("MediaBrowser Token=\"{}\"", signed_in(&user).await);
     episode.save_media(stream_media(serde_json::json!([{ "index": 0, "type": "Audio", "language": "jpn" }]))).await?;
     let other = create!(Item { library_id: library.id, kind: "Series", name: "Other", sort_name: "Other" }).await?;
     laravel::model::update!(episode { parent_id: Some(other.id), series_id: Some(other.id) }).await?;
@@ -586,7 +580,7 @@ async fn child_counts_of_the_libraries_follow_a_new_library(app: Application) ->
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
     let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
     create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat" }).await?;
-    let token = token(&app, &admin).await;
+    let token = signed_in(&admin).await;
     let films_children = || async { app.get("/UserViews").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok().json()["Items"].as_array().unwrap().iter().find(|v| v["Name"] == "Films").unwrap()["ChildCount"].as_u64() };
     assert_eq!(films_children().await, Some(1));
     create!(Item { library_id: library.id, kind: "Movie", name: "Alien", sort_name: "Alien" }).await?;
@@ -603,7 +597,7 @@ async fn total(app: &Application, auth: &str, query: &str) -> u64 {
 #[laravel::test]
 async fn likes_favorites_and_locations_filter_as_jellyfin(app: Application) -> laravel::Result<()> {
     let (user, _, movie, series, _) = seed().await?;
-    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
+    let auth = format!("MediaBrowser Token=\"{}\"", signed_in(&user).await);
     app.post(format!("/UserFavoriteItems/{}", movie.id.simple())).header("authorization", &auth).await.assert_ok();
     app.post(format!("/UserItems/{}/Rating?likes=true", series.id.simple())).header("authorization", &auth).await.assert_ok();
     let all = total(&app, &auth, "").await;
@@ -623,7 +617,7 @@ async fn likes_favorites_and_locations_filter_as_jellyfin(app: Application) -> l
 #[laravel::test]
 async fn resolution_filters_follow_jellyfin(app: Application) -> laravel::Result<()> {
     let (user, library, ..) = seed().await?;
-    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
+    let auth = format!("MediaBrowser Token=\"{}\"", signed_in(&user).await);
     create!(Item { library_id: library.id, kind: "Movie", name: "Sd", sort_name: "Sd", width: Some(720), height: Some(480) }).await?;
     create!(Item { library_id: library.id, kind: "Movie", name: "Hd", sort_name: "Hd", width: Some(1920), height: Some(1080) }).await?;
     create!(Item { library_id: library.id, kind: "Movie", name: "Uhd", sort_name: "Uhd", width: Some(3840), height: Some(2160) }).await?;

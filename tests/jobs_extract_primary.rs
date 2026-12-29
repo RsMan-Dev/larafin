@@ -1,5 +1,5 @@
-use app::models::LazyJson;
-use app::models::{Image, Item, Library};
+use larafin_db::LazyJson;
+use larafin_db::{Image, Item, Library};
 use laravel::db;
 use laravel::model::create;
 use laravel::testing::prelude::*;
@@ -15,8 +15,8 @@ async fn a_video_with_a_primary_image_and_an_album_are_left_alone(_app: Applicat
     let film = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat", path: "/media/films/heat.mkv", runtime_seconds: 5400, images: Some(LazyJson::from(vec![cover()])) }).await?;
     let album = create!(Item { library_id: library.id, kind: "MusicAlbum", name: "Live", sort_name: "Live", runtime_seconds: 600 }).await?;
 
-    app::jobs::ExtractPrimary { item_id: film.id }.dispatch_sync().await?;
-    app::jobs::ExtractPrimary { item_id: album.id }.dispatch_sync().await?;
+    larafin_jobs::ExtractPrimary { item_id: film.id }.dispatch_sync().await?;
+    larafin_jobs::ExtractPrimary { item_id: album.id }.dispatch_sync().await?;
 
     let film = Item::find(film.id).await?.unwrap();
     assert_eq!(film.images.as_deref().map(|i| i.len()), Some(1));

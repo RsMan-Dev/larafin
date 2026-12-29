@@ -4,7 +4,7 @@ use laravel::auth::Authenticate;
 use laravel::http::Next;
 use laravel::prelude::*;
 
-use crate::jellyfin::auth::DeviceTokens;
+use larafin_accounts::DeviceTokens;
 
 /// Marks a browser whose pages were first opened in another site's frame.
 const MARK: &str = "larafin_framed";
@@ -15,7 +15,7 @@ const MARK: &str = "larafin_framed";
 #[laravel::http::middleware]
 pub async fn framed_cookies(request: Request, next: Next) -> Response {
     // An extension's call: its own route already went through this.
-    if request.extension::<crate::extensions::InProcess>().is_some() {
+    if request.extension::<larafin_in_process::InProcess>().is_some() {
         return next.run(request).await;
     }
     let framed = request.is_secure()
@@ -37,7 +37,7 @@ pub async fn framed_cookies(request: Request, next: Next) -> Response {
 #[laravel::http::middleware]
 pub async fn framed_token(request: Request, next: Next) -> laravel::Result<Response> {
     // shortcut: a valid token is looked up twice (here, then by the guard); only framed pages send one.
-    if crate::jellyfin::auth::user_of(&request).await?.is_none() {
+    if larafin_accounts::user_of(&request).await?.is_none() {
         return Ok(next.run(request).await);
     }
     Authenticate::via::<DeviceTokens>().handle(request, next).await

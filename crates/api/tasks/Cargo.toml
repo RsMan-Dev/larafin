@@ -1,0 +1,22 @@
+[package]
+name = "larafin-api-tasks"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+larafin-defaults = { path = "../../core/defaults" }
+larafin-accounts = { path = "../../services/accounts" }
+larafin-db = { path = "../../db" }
+larafin-extensions = { path = "../../services/extensions" }
+larafin-jobs = { path = "../../services/jobs" }
+larafin-json = { path = "../../core/json" }
+larafin-openapi = { path = "../../core/openapi" }
+larafin-preferences = { path = "../../services/preferences" }
+larafin-server-text = { path = "../../services/server-text" }
+larafin-task-progress = { path = "../../core/task-progress" }
+laravel-rust = { version = "0.7.0", features = ["database-sqlite", "database-postgres", "search"] }
+schemars = { version = "1.2", default-features = false, features = ["std", "derive", "preserve_order", "raw_value", "uuid1"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value"] }

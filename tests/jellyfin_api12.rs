@@ -1,17 +1,11 @@
+use crate::session::{sign_in, signed_in};
 use std::collections::BTreeMap;
 
-use app::models::{Activity, Item, ItemPerson, Library, Person, Stored, User, UserItem, LazyJson};
+use larafin_db::{Activity, Item, ItemPerson, Library, Person, Stored, User, UserItem, LazyJson};
 use laravel::db;
 use laravel::model::{create, joined, update};
 use laravel::testing::prelude::*;
 use serde_json::json;
-
-async fn token(app: &Application, user: &User) -> String {
-    let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d1", Version="1""#;
-    let login = app.post("/Users/AuthenticateByName").header("authorization", auth)
-        .json(json!({ "Username": user.name, "Pw": "password" })).await;
-    login.json()["AccessToken"].as_str().unwrap().to_owned()
-}
 
 async fn film(library: &Library, name: &str, streams: serde_json::Value) -> laravel::Result<Item> {
     let media = json!({ "container": "mkv", "streams": streams });
@@ -23,10 +17,10 @@ async fn film(library: &Library, name: &str, streams: serde_json::Value) -> lara
 #[laravel::test]
 async fn an_item_lists_the_collections_holding_it(app: Application) -> laravel::Result<()> {
     let mut admin = User::factory().create().await?;
-    laravel::model::update!(admin { is_admin: true, policy: Some(app::models::UserPolicy { enable_collection_management: true, ..Default::default() }) }).await?;
+    laravel::model::update!(admin { is_admin: true, policy: Some(larafin_db::UserPolicy { enable_collection_management: true, ..Default::default() }) }).await?;
     let heat = create!(Item { kind: "Movie", name: "Heat", sort_name: "Heat" }).await?;
     let thief = create!(Item { kind: "Movie", name: "Thief", sort_name: "Thief" }).await?;
-    let token = token(&app, &admin).await;
+    let token = signed_in(&admin).await;
     app.post(format!("/collections?name=Mann&ids={}", heat.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok();
     app.post(format!("/collections?name=Other&ids={}", thief.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok();
 
@@ -43,7 +37,7 @@ async fn an_item_lists_the_collections_holding_it(app: Application) -> laravel::
 #[laravel::test]
 async fn persons_filter_by_letter_case_insensitively(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
-    let token = token(&app, &user).await;
+    let token = signed_in(&user).await;
     create!(Person { name: "Al Pacino" }).await?;
     create!(Person { name: "Michael Mann" }).await?;
     create!(Person { name: "ben Kingsley" }).await?;
@@ -63,7 +57,7 @@ async fn persons_filter_by_letter_case_insensitively(app: Application) -> larave
 #[laravel::test]
 async fn persons_filter_by_credit_type_and_item(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
-    let token = token(&app, &user).await;
+    let token = signed_in(&user).await;
     let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
     let heat = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat" }).await?;
     let alien = create!(Item { library_id: library.id, kind: "Movie", name: "Alien", sort_name: "Alien" }).await?;
@@ -92,7 +86,7 @@ async fn a_playlist_item_is_inserted_at_its_position(app: Application) -> larave
     let owner = User::factory().create().await?;
     let heat = create!(Item { kind: "Movie", name: "Heat", sort_name: "Heat" }).await?;
     let thief = create!(Item { kind: "Movie", name: "Thief", sort_name: "Thief" }).await?;
-    let token = token(&app, &owner).await;
+    let token = signed_in(&owner).await;
     let created = app.post("/playlists").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).json(json!({ "Name": "Friday", "Ids": [heat.id.simple().to_string()] })).await;
     let list = created.json()["Id"].as_str().unwrap().to_owned();
 
@@ -114,7 +108,7 @@ async fn the_activity_log_returns_the_limit_asked_for_beyond_500(app: Applicatio
     for n in 0..501 {
         create!(Activity { name: format!("Entry {n}"), kind: "PlaybackStart", user_id: Some(admin.id), item_id: None }).await?;
     }
-    let token = token(&app, &admin).await;
+    let token = signed_in(&admin).await;
 
     app.get("/System/ActivityLog/Entries?type=PlaybackStart&limit=600").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("TotalRecordCount", 501)
@@ -129,7 +123,7 @@ async fn the_activity_log_filters_by_text_and_sorts(app: Application) -> laravel
     create!(Activity { name: "Heat was played", kind: "PlaybackStart", user_id: Some(admin.id), item_id: None }).await?;
     create!(Activity { name: "Thief was played", kind: "PlaybackStart", user_id: Some(admin.id), item_id: None }).await?;
     create!(Activity { name: "Login failed", kind: "AuthenticationFailed", user_id: None, item_id: None }).await?;
-    let token = token(&app, &admin).await;
+    let token = sign_in(&app, &admin).await;
 
     app.get("/System/ActivityLog/Entries?name=played").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("TotalRecordCount", 2);
@@ -152,7 +146,7 @@ async fn items_filter_by_exact_audio_and_subtitle_languages(app: Application) ->
     let mut thief = film(&library, "Thief", json!([{ "index": 0, "type": "Video" }, { "index": 1, "type": "Audio", "language": "eng" }])).await?;
     update!(thief { tags: Some(LazyJson::from(vec!["Néo-noir".into(), "heist".into(), "Heist".into()])) }).await?;
     film(&library, "Collateral", json!([{ "index": 0, "type": "Video" }, { "index": 1, "type": "Audio", "language": "und" }])).await?;
-    let token = token(&app, &user).await;
+    let token = signed_in(&user).await;
 
     app.get("/Items?audioLanguages=fre&recursive=true").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok()
         .assert_json_path("TotalRecordCount", 1)
@@ -171,7 +165,7 @@ async fn items_expose_the_new_language_fields(app: Application) -> laravel::Resu
     let user = User::factory().create().await?;
     let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
     let heat = film(&library, "Heat", json!([{ "index": 0, "type": "Video" }, { "index": 1, "type": "Audio", "language": "fre" }])).await?;
-    let token = token(&app, &user).await;
+    let token = signed_in(&user).await;
 
     let item = app.get(format!("/Items/{}", heat.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok().json();
     assert!(item.get("OriginalLanguage").is_none() && item.get("AlbumNormalizationGain").is_none());
@@ -224,7 +218,7 @@ async fn streams_carry_float32_rates_and_the_localized_labels(app: Application) 
     ]);
     let mut heat = film(&library, "Heat", streams).await?;
     update!(heat { community_rating: 7.272_f32 as f64 }).await?;
-    let token = token(&app, &user).await;
+    let token = signed_in(&user).await;
 
     let item = app.get(format!("/Items/{}", heat.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok().json();
     assert_eq!(item["CommunityRating"], 7.272);
@@ -258,7 +252,7 @@ async fn an_item_sends_its_links_and_empty_lists_and_a_series_only_a_stored_stat
     let ids = BTreeMap::from([("Imdb".to_owned(), "tt0113277".to_owned()), ("Tmdb".to_owned(), "949".to_owned())]);
     update!(heat { provider_ids: Some(LazyJson::from(ids)) }).await?;
     let series = create!(Item { library_id: library.id, kind: "Series", name: "Severance", sort_name: "Severance" }).await?;
-    let token = token(&app, &user).await;
+    let token = signed_in(&user).await;
 
     let item = app.get(format!("/Items/{}", heat.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok().json();
     assert_eq!(item["ExternalUrls"][0], json!({ "Name": "IMDb", "Url": "https://www.imdb.com/title/tt0113277" }));
@@ -285,7 +279,7 @@ async fn the_user_data_of_a_series_counts_its_unplayed_episodes(app: Application
             sort_name: format!("Episode {number}"), index_number: number, parent_index_number: 1, runtime_seconds: 3000 }).await?);
     }
     create!(UserItem { user_id: user.id, item_id: episodes[0].id, played: true }).await?;
-    let token = token(&app, &user).await;
+    let token = signed_in(&user).await;
 
     let path = format!("/UserItems/{}/UserData", series.id.simple());
     app.get(&path).header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok().assert_json_path("UnplayedItemCount", 1);
@@ -299,7 +293,7 @@ async fn the_user_data_of_a_series_counts_its_unplayed_episodes(app: Application
 #[laravel::test]
 async fn hidden_user_routes_still_answer(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
-    let (id, auth) = (user.id.simple().to_string(), format!("MediaBrowser Token=\"{}\"", token(&app, &user).await));
+    let (id, auth) = (user.id.simple().to_string(), format!("MediaBrowser Token=\"{}\"", signed_in(&user).await));
     app.post(format!("/Users/{id}/Configuration")).header("authorization", auth.as_str()).json(json!({ "SubtitleMode": "Always" })).await.assert_no_content();
     app.get("/Users/Me").header("authorization", auth.as_str()).await.assert_ok().assert_json_path("Configuration.SubtitleMode", "Always");
     app.get(format!("/Users/{id}/Suggestions")).header("authorization", auth.as_str()).await.assert_ok();
@@ -311,7 +305,7 @@ async fn hidden_user_routes_still_answer(app: Application) -> laravel::Result<()
 #[laravel::test]
 async fn movie_suggestions_follow_what_was_watched(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
-    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
+    let auth = format!("MediaBrowser Token=\"{}\"", signed_in(&user).await);
     let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
     let heat = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat" }).await?;
     let collateral = create!(Item { library_id: library.id, kind: "Movie", name: "Collateral", sort_name: "Collateral" }).await?;
@@ -344,7 +338,7 @@ async fn lists_carry_each_video_default_tracks(app: Application) -> laravel::Res
         episodes.push(episode);
     }
     create!(UserItem { user_id: user.id, item_id: episodes[1].id, audio_stream_index: 1 }).await?;
-    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
+    let auth = format!("MediaBrowser Token=\"{}\"", signed_in(&user).await);
     app.post("/Users/Configuration").header("authorization", &auth)
         .json(json!({ "AudioLanguagePreference": "OriginalLanguage", "PlayDefaultAudioTrack": false, "RememberAudioSelections": true })).await.assert_status(204);
     // The series' original language picks the first episode's track; the second keeps the one chosen while watching.
@@ -359,7 +353,7 @@ async fn lists_carry_each_video_default_tracks(app: Application) -> laravel::Res
 #[laravel::test]
 async fn seasons_and_episodes_send_an_empty_series_studio(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
-    let token = token(&app, &user).await;
+    let token = signed_in(&user).await;
     let series = create!(Item { kind: "Series", name: "Show", sort_name: "Show" }).await?;
     let season = create!(Item { parent_id: series.id, series_id: series.id, kind: "Season", name: "Season 1", sort_name: "Season 1", index_number: 1 }).await?;
     for item in [&season, &series] {
@@ -372,7 +366,7 @@ async fn seasons_and_episodes_send_an_empty_series_studio(app: Application) -> l
 #[laravel::test]
 async fn name_details_views_and_folders_have_chapters_and_genres_user_data(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
-    let user_token = token(&app, &user).await;
+    let user_token = signed_in(&user).await;
     let get = |path: &str| app.get(path).header("authorization", format!("MediaBrowser Token=\"{}\"", user_token));
     let genre = get("/Genres/Drama").await.assert_ok().json();
     assert_eq!((&genre["Chapters"], &genre["UserData"]["Key"]), (&json!([]), &json!("Genre-Drama")));
@@ -387,7 +381,7 @@ async fn name_details_views_and_folders_have_chapters_and_genres_user_data(app: 
     // As Jellyfin's RequiresElevation: the media folders are the administrators' alone.
     let mut admin = User::factory().create().await?;
     update!(admin { is_admin: true }).await?;
-    let admin_token = token(&app, &admin).await;
+    let admin_token = signed_in(&admin).await;
     let folders = app.get("/Library/MediaFolders").header("authorization", format!("MediaBrowser Token=\"{}\"", admin_token)).await.assert_ok().json();
     assert!(folders.get("Items").is_some());
     get("/Library/MediaFolders").await.assert_status(403);
@@ -402,10 +396,10 @@ async fn name_details_views_and_folders_have_chapters_and_genres_user_data(app: 
 #[laravel::test]
 async fn users_omit_a_missing_image_tag_and_record_the_login_activity(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
-    let _ = token(&app, &user).await;
+    let _ = sign_in(&app, &user).await;
     let me = User::find(user.id).await?.unwrap();
     assert!(me.last_activity_at.is_some());
-    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
+    let auth = format!("MediaBrowser Token=\"{}\"", sign_in(&app, &user).await);
     let shown = app.get(format!("/Users/{}", user.id.simple())).header("authorization", auth).await.assert_ok().json();
     assert!(shown.get("PrimaryImageTag").is_none());
     assert!(shown["LastActivityDate"].is_string());
@@ -415,7 +409,7 @@ async fn users_omit_a_missing_image_tag_and_record_the_login_activity(app: Appli
 #[laravel::test]
 async fn display_preferences_answer_the_guid_of_their_id(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
-    let auth = format!("MediaBrowser Token=\"{}\"", token(&app, &user).await);
+    let auth = format!("MediaBrowser Token=\"{}\"", signed_in(&user).await);
     app.get("/DisplayPreferences/usersettings?client=emby").header("authorization", &auth).await.assert_ok().assert_json_path("Id", "3ce5b65d-e116-d731-65d1-efc4a30ec35c");
     Ok(())
 }
@@ -433,7 +427,7 @@ async fn director_rows_list_one_title_per_imdb_id(app: Application) -> laravel::
         movie.people().attach([(&mann, joined!(ItemPerson { kind: "Director" }))]).await?;
     }
     create!(UserItem { user_id: user.id, item_id: heat.id, played: true, last_played_at: Some(laravel::now().timestamp()) }).await?;
-    let token = token(&app, &user).await;
+    let token = signed_in(&user).await;
     let rows = app.get("/Movies/Recommendations?categoryLimit=3").header("authorization", format!("MediaBrowser Token=\"{}\"", token)).await.assert_ok().json();
     let director = rows.as_array().unwrap().iter().find(|r| r["RecommendationType"] == "HasDirectorFromRecentlyPlayed").unwrap();
     assert_eq!(director["Items"].as_array().unwrap().len(), 2);

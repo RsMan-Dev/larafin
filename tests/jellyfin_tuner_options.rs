@@ -1,14 +1,13 @@
-use app::jellyfin::live_tv::input;
-use app::models::{TunerHost, User};
+use crate::session::{bearer, signed_in};
+use larafin_live_tv::input;
+use larafin_db::{TunerHost, User};
 use laravel::http::client;
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use serde_json::json;
 
-async fn token(app: &Application, user: &User) -> String {
-    let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d1", Version="1""#;
-    let login = app.post("/Users/AuthenticateByName").header("authorization", auth).json(json!({ "Username": user.name, "Pw": "password" })).await;
-    format!("MediaBrowser Token=\"{}\"", login.json()["AccessToken"].as_str().unwrap())
+async fn token(user: &User) -> String {
+    bearer(&signed_in(user).await)
 }
 
 #[laravel::test]
@@ -16,7 +15,7 @@ async fn a_tuner_keeps_its_options_and_jellyfins_defaults_otherwise(app: Applica
     let _local = laravel::storage::fake("local")?;
     let _http = client::fake().with("tuner.test/*", client::response().body(b"#EXTM3U\n".to_vec())).prevent_stray_requests();
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
-    let auth = token(&app, &admin).await;
+    let auth = token(&admin).await;
 
     let plain = app.post("/LiveTv/TunerHosts").header("authorization", &auth).json(json!({ "Type": "m3u", "Url": "https://tuner.test/a.m3u" })).await.assert_ok().json();
     assert_eq!((plain["ReadAtNativeFramerate"].clone(), plain["IgnoreDts"].clone(), plain["AllowStreamSharing"].clone(), plain["FallbackMaxStreamingBitrate"].clone()), (json!(false), json!(true), json!(true), json!(30_000_000)), "{plain}");

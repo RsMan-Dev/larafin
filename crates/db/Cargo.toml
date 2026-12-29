@@ -1,0 +1,28 @@
+[package]
+name = "larafin-db"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+# The pure database: the models, their relations, events and factories. It knows no HTTP, HLS, scan or API.
+[dependencies]
+larafin-macros = { path = "../../macros" }
+larafin-media-source = { path = "../core/media-source" }
+async-trait = "0.1"
+hex = "0.4"
+laravel-rust = { version = "0.7.0", features = ["database-sqlite", "database-postgres", "search"] }
+larafin-disc = { path = "../formats/disc" }
+larafin-json = { path = "../core/json" }
+larafin-localization = { path = "../core/localization" }
+larafin-search-index = { path = "../drivers/search-index" }
+larafin-settings = { path = "../core/settings" }
+md-5 = "0.11"
+percent-encoding = "2"
+schemars = { version = "1.2", default-features = false, features = ["std", "derive", "preserve_order", "raw_value", "uuid1"] }
+serde = { version = "1", features = ["derive"] }
+serde-transcode = "1"
+serde_json = { version = "1", features = ["raw_value"] }
+sha2 = "0.11"
+tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "sync", "time"] }
+tracing = "0.1"

@@ -12,8 +12,9 @@ const BLOCK_LIMIT: u64 = 16 << 20;
 
 /// The id of the element at `at`, the offset just past it, and for a SimpleBlock or BlockGroup its track number and
 /// timecode (relative to its cluster). One read of the element's first bytes: a BlockGroup's Block must come within them.
+/// The read stops at the end of the file: a block in its last bytes is shorter than the read, and still a block.
 pub(crate) fn probe(f: &File, at: u64) -> Option<(u32, u64, u64, i64)> {
-    let bytes = pread(f, at, 80)?;
+    let bytes = pread_upto(f, at, 80)?;
     let (id, size, len) = header(&bytes)?;
     let next = at.checked_add(len as u64)?.checked_add(size)?;
     let block: &[u8] = match id {
@@ -120,6 +121,15 @@ mod tests {
     fn probe_gives_the_track_and_the_timecode_of_a_simple_block() {
         let (_f, file) = open("blocks-probe-simple", &padded(block(2, -5, b"abc")));
         assert_eq!(probe(&file, 0), Some((SIMPLE_BLOCK, 16, 2, -5)));
+    }
+
+    #[test]
+    fn probe_finds_a_block_in_the_last_bytes_of_the_file() {
+        // Fewer than 80 bytes follow the block: the probe reads what is there, as the walk of a cluster's last block needs.
+        let bytes = block(2, -5, b"abc");
+        assert!(bytes.len() < 80);
+        let (_f, file) = open("blocks-probe-tail", &bytes);
+        assert_eq!(probe(&file, 0), Some((SIMPLE_BLOCK, bytes.len() as u64, 2, -5)));
     }
 
     #[test]

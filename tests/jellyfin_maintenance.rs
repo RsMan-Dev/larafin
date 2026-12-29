@@ -1,16 +1,9 @@
-use larafin_settings::Server;
-use app::jellyfin::api::dashboard::section;
-use app::jellyfin::api::tasks::{Trigger, due};
-use app::models::{Item, Library, User, UserPolicy};
+use crate::session::signed_in;
+use larafin_api_tasks::{Trigger, due};
+use larafin_db::{Item, Library, User, UserPolicy};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use serde_json::json;
-
-async fn token(app: &Application, user: &User) -> String {
-    let auth = r#"MediaBrowser Client="Test", Device="Box", DeviceId="d1", Version="1""#;
-    let login = app.post("/Users/AuthenticateByName").header("authorization", auth).json(json!({ "Username": user.name, "Pw": "password" })).await;
-    login.json()["AccessToken"].as_str().unwrap().to_owned()
-}
 
 fn media_app() -> Application {
     media_in("maintenance-media")
@@ -47,7 +40,7 @@ async fn a_movie_alone_in_its_folder_takes_the_folder_not_the_library(app: Appli
     let deleter = create!(User { name: "del", password: "password", policy: Some(UserPolicy { enable_content_deletion: true, ..UserPolicy::default() }) }).await?;
     let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["movies".into()]) }).await?;
     let film = create!(Item { library_id: library.id, kind: "Movie", name: "Heat", sort_name: "Heat", path: "movies/Heat (1995)/heat.mkv" }).await?;
-    let deleter = token(&app, &deleter).await;
+    let deleter = signed_in(&deleter).await;
     app.delete(format!("/Items?ids={}", film.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", deleter)).await.assert_no_content();
     assert!(Item::find(film.id).await?.is_none());
     let root = std::env::temp_dir().join(format!("maintenance-lone-{}", std::process::id()));
@@ -60,12 +53,11 @@ async fn a_movie_alone_in_its_folder_takes_the_folder_not_the_library(app: Appli
 async fn a_startup_trigger_runs_its_task_when_the_server_boots(app: Application) -> laravel::Result<()> {
     let _local = laravel::storage::fake("local")?;
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
-    let admin = token(&app, &admin).await;
+    let admin = signed_in(&admin).await;
     app.post("/ScheduledTasks/scan/Triggers").header("authorization", format!("MediaBrowser Token=\"{}\"", admin)).json(json!([{ "Type": "StartupTrigger" }])).await.assert_no_content();
-    let config = laravel::config();
-    assert!(section("tasks", config.section::<Server>()).await?["last_run"]["scan"].is_null());
+    assert!(laravel::resolve::<larafin_preferences::Preferences>().await?.section("tasks").await?["last_run"]["scan"].is_null());
     app.tick("startup-tasks").await?;
-    assert!(section("tasks", config.section::<Server>()).await?["last_run"]["scan"].is_i64());
+    assert!(laravel::resolve::<larafin_preferences::Preferences>().await?.section("tasks").await?["last_run"]["scan"].is_i64());
     Ok(())
 }
 
@@ -77,7 +69,7 @@ async fn deleting_items_follows_the_content_deletion_policy(app: Application) ->
     let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["movies".into()]) }).await?;
     let film = create!(Item { library_id: library.id, kind: "Movie", name: "Alien", sort_name: "Alien", path: "movies/Alien (1979)/alien.mkv" }).await?;
     let id = film.id.simple().to_string();
-    let (viewer, deleter) = (token(&app, &viewer).await, token(&app, &deleter).await);
+    let (viewer, deleter) = (signed_in(&viewer).await, signed_in(&deleter).await);
     app.get(format!("/Items/{id}")).header("authorization", format!("MediaBrowser Token=\"{}\"", viewer)).await.assert_ok().assert_json_path("CanDelete", false);
     app.get(format!("/Items/{id}")).header("authorization", format!("MediaBrowser Token=\"{}\"", deleter)).await.assert_ok().assert_json_path("CanDelete", true);
     app.delete(format!("/Items/{id}")).header("authorization", format!("MediaBrowser Token=\"{}\"", viewer)).await.assert_status(401);
@@ -95,7 +87,7 @@ async fn admin_tasks_devices_logs_and_library_notices(app: Application) -> larav
     let _local = laravel::storage::fake("local")?;
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
     let viewer = User::factory().create().await?;
-    let (t, v) = (token(&app, &admin).await, token(&app, &viewer).await);
+    let (t, v) = (signed_in(&admin).await, signed_in(&viewer).await);
     let daily = json!([{ "Type": "DailyTrigger", "TimeOfDayTicks": 108_000_000_000_i64 }]);
     app.post("/ScheduledTasks/scan/Triggers").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(json!([{ "Type": "Hourly" }])).await.assert_bad_request();
     app.post("/ScheduledTasks/scan/Triggers").header("authorization", format!("MediaBrowser Token=\"{}\"", t)).json(daily.clone()).await.assert_no_content();
@@ -146,7 +138,7 @@ fn triggers_fire_at_their_time() {
 async fn scan_runs_every_twelve_hours_until_the_admin_saves_triggers(app: Application) -> laravel::Result<()> {
     let _local = laravel::storage::fake("local")?;
     let admin = create!(User { name: "root", password: "password", is_admin: true }).await?;
-    let admin = token(&app, &admin).await;
+    let admin = signed_in(&admin).await;
     let task = app.get("/ScheduledTasks/scan").header("authorization", format!("MediaBrowser Token=\"{}\"", admin)).await.assert_ok().json();
     assert_eq!(task["Triggers"][0]["Type"], "IntervalTrigger");
     assert_eq!(task["Triggers"][0]["IntervalTicks"], 432_000_000_000_i64);
@@ -175,7 +167,7 @@ async fn deleting_an_episode_keeps_the_double_episode_sharing_its_name(app: Appl
     let deleter = create!(User { name: "del", password: "password", policy: Some(UserPolicy { enable_content_deletion: true, ..UserPolicy::default() }) }).await?;
     let library = create!(Library { name: "Séries", kind: "tvshows", paths: laravel::db::Json(vec!["tv".into()]) }).await?;
     let episode = create!(Item { library_id: library.id, kind: "Episode", name: "Pilot", sort_name: "Pilot", path: "tv/Show/Season 1/S01E01.mkv" }).await?;
-    let deleter = token(&app, &deleter).await;
+    let deleter = signed_in(&deleter).await;
     app.delete(format!("/Items/{}", episode.id.simple())).header("authorization", format!("MediaBrowser Token=\"{}\"", deleter)).await.assert_no_content();
     let dir = std::env::temp_dir().join(format!("maintenance-episodes-{}/tv/Show/Season 1", std::process::id()));
     let left: Vec<String> = std::fs::read_dir(&dir)?.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();

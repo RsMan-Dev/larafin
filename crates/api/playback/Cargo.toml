@@ -1,0 +1,30 @@
+[package]
+name = "larafin-api-playback"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+larafin-media-answers = { path = "../../core/media-answers" }
+larafin-accounts = { path = "../../services/accounts" }
+larafin-db = { path = "../../db" }
+larafin-extensions = { path = "../../services/extensions" }
+larafin-hls = { path = "../../streaming/hls" }
+larafin-ids = { path = "../../core/ids" }
+larafin-item-query = { path = "../../services/item-query" }
+larafin-item-resources = { path = "../../services/item-resources" }
+larafin-json = { path = "../../core/json" }
+larafin-link = { path = "../../services/link" }
+larafin-live-playback = { path = "../../services/live-playback" }
+larafin-openapi = { path = "../../core/openapi" }
+larafin-playback = { path = "../../services/playback" }
+larafin-sessions = { path = "../../services/sessions" }
+larafin-settings = { path = "../../core/settings" }
+larafin-subtitles = { path = "../../formats/subtitles" }
+larafin-timing = { path = "../../streaming/timing" }
+laravel-rust = { version = "0.7.0", features = ["database-sqlite", "database-postgres", "search"] }
+laravel_core = { package = "laravel-rust-core", version = "0.7.0" }
+schemars = { version = "1.2", default-features = false, features = ["std", "derive", "preserve_order", "raw_value", "uuid1"] }
+serde = { version = "1", features = ["derive"] }
+tracing = "0.1"

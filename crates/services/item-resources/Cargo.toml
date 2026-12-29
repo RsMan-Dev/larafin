@@ -1,0 +1,25 @@
+[package]
+name = "larafin-item-resources"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+larafin-macros = { path = "../../../macros" }
+hex = "0.4"
+larafin-db = { path = "../../db" }
+larafin-disc = { path = "../../formats/disc" }
+larafin-ids = { path = "../../core/ids" }
+larafin-in-process = { path = "../../core/in-process" }
+larafin-localization = { path = "../../core/localization" }
+larafin-media-source = { path = "../../core/media-source" }
+larafin-preferences = { path = "../../services/preferences" }
+larafin-scoped = { path = "../../core/scoped" }
+laravel-rust = { version = "0.7.0", features = ["database-sqlite", "database-postgres", "search"] }
+scoped-tls = "1"
+schemars = { version = "1.2", default-features = false, features = ["std", "derive", "preserve_order", "raw_value", "uuid1"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value"] }
+sha2 = "0.11"
+tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "sync", "time"] }
