@@ -12,8 +12,9 @@ const SEARCH: &str = "https://www.youtube.com/youtubei/v1/search?prettyPrint=fal
 const MAX_STREAM: u64 = 1 << 30;
 const VISITOR_AGE: Duration = Duration::from_secs(12 * 3600);
 
-/// The visitor id of the web page, kept for hours: a fresh one is asked for when the player refuses.
-static VISITOR: Mutex<Option<(Instant, String)>> = Mutex::new(None);
+/// The visitor id of the web page, kept for hours: a fresh one is asked for when the player refuses. The service holds one.
+#[derive(Default)]
+pub struct Visitor(Mutex<Option<(Instant, String)>>);
 
 /// One track of a trailer as googlevideo serves it, to this server's address only: its type for the client's MediaSource.
 #[derive(Clone)]
@@ -34,8 +35,8 @@ impl Track {
 }
 
 /// The video and audio tracks of `key`; a new visitor's player answer when `renew`.
-pub async fn tracks(key: &str, renew: bool) -> Result<(Track, Track), String> {
-    formats(&player(key, renew).await?)
+pub async fn tracks(cache: &Visitor, key: &str, renew: bool) -> Result<(Track, Track), String> {
+    formats(&player(cache, key, renew).await?)
 }
 
 /// Bytes `start..=end` of `track`: the answer must be 2xx and as long as the range asked for.
@@ -68,8 +69,8 @@ pub async fn search(query: &str) -> Result<String, String> {
     Ok(lines)
 }
 
-async fn visitor(renew: bool) -> Result<String, String> {
-    let cached = VISITOR.lock().unwrap().clone();
+async fn visitor(cache: &Visitor, renew: bool) -> Result<String, String> {
+    let cached = cache.0.lock().unwrap().clone();
     if let Some((at, id)) = cached
         && !renew
         && at.elapsed() < VISITOR_AGE
@@ -78,7 +79,7 @@ async fn visitor(renew: bool) -> Result<String, String> {
     }
     let page = laravel::http::client::get("https://www.youtube.com/sw.js_data").header("User-Agent", UA).timeout(30.seconds()).ensure_successful().await.map_err(|e| e.to_string())?;
     let id = visitor_of(&page.text()).ok_or("no visitor id in sw.js_data")?;
-    *VISITOR.lock().unwrap() = Some((Instant::now(), id.clone()));
+    *cache.0.lock().unwrap() = Some((Instant::now(), id.clone()));
     Ok(id)
 }
 
@@ -88,12 +89,12 @@ fn visitor_of(sw: &str) -> Option<String> {
 }
 
 /// The player answer for `key`; a refusal for a bot check or a login gets one retry with a new visitor.
-async fn player(key: &str, renew: bool) -> Result<Value, String> {
-    let first = request_player(key, &visitor(renew).await?).await?;
+async fn player(cache: &Visitor, key: &str, renew: bool) -> Result<Value, String> {
+    let first = request_player(key, &visitor(cache, renew).await?).await?;
     if !blocked(&first) {
         return Ok(first);
     }
-    request_player(key, &visitor(true).await?).await
+    request_player(key, &visitor(cache, true).await?).await
 }
 
 async fn request_player(key: &str, visitor: &str) -> Result<Value, String> {

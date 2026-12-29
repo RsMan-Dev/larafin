@@ -36,7 +36,7 @@ larafin-naming = { path = "crates/library/naming" }
 larafin-search-index = { path = "crates/library/search-index" }
 larafin-subtitles = { path = "crates/formats/subtitles" }
 larafin-xml = { path = "crates/formats/xml" }
-larafin-youtube = { path = "crates/extensions/youtube" }
+larafin-youtube = { path = "crates/services/youtube" }
 laravel-rust = { version = "0.7.0", features = ["database-sqlite", "database-postgres", "search"] }
 laravel_core = { package = "laravel-rust-core", version = "0.7.0" }
 schemars = { version = "1.2", default-features = false, features = ["std", "derive", "preserve_order", "raw_value", "uuid1"] }
