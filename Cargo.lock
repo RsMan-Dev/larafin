@@ -2491,13 +2491,13 @@ dependencies = [
  "larafin-macros",
  "larafin-matroska",
  "larafin-naming",
+ "larafin-search-index",
  "larafin-subtitles",
  "larafin-xml",
  "larafin-youtube",
  "laravel-rust",
  "laravel-rust-core",
  "lettre",
- "levenshtein_automata",
  "md-5",
  "notify",
  "percent-encoding",
@@ -2514,8 +2514,6 @@ dependencies = [
  "serde_yaml_ng",
  "sha2 0.11.3",
  "socket2",
- "tantivy",
- "tantivy-fst",
  "thiserror",
  "tikv-jemallocator",
  "tokio",
@@ -2582,6 +2580,19 @@ name = "larafin-naming"
 version = "0.2.0"
 dependencies = [
  "fancy-regex",
+]
+
+[[package]]
+name = "larafin-search-index"
+version = "0.2.0"
+dependencies = [
+ "laravel-rust",
+ "levenshtein_automata",
+ "serde_json",
+ "tantivy",
+ "tantivy-fst",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]

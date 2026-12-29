@@ -15,7 +15,9 @@ path = "tests/main.rs"
 name = "app"
 
 [workspace]
-members = ["crates/abr", "crates/casing", "crates/configuration", "crates/disc", "crates/m3u", "crates/matroska", "crates/naming", "crates/search-index", "crates/subtitles", "crates/xml", "crates/youtube"]
+members = ["crates/*/*"]
+# Linked to FFmpeg, and built alone.
+exclude = ["crates/streaming/encoder"]
 
 [workspace.package]
 version = "0.2.0"
@@ -23,17 +25,17 @@ edition = "2024"
 rust-version = "1.99"
 
 [dependencies]
-larafin-abr = { path = "crates/abr" }
-larafin-casing = { path = "crates/casing" }
-larafin-configuration = { path = "crates/configuration" }
-larafin-disc = { path = "crates/disc" }
-larafin-m3u = { path = "crates/m3u" }
-larafin-matroska = { path = "crates/matroska" }
-larafin-naming = { path = "crates/naming" }
-larafin-search-index = { path = "crates/search-index" }
-larafin-subtitles = { path = "crates/subtitles" }
-larafin-xml = { path = "crates/xml" }
-larafin-youtube = { path = "crates/youtube" }
+larafin-abr = { path = "crates/streaming/abr" }
+larafin-casing = { path = "crates/core/casing" }
+larafin-configuration = { path = "crates/core/configuration" }
+larafin-disc = { path = "crates/formats/disc" }
+larafin-m3u = { path = "crates/formats/m3u" }
+larafin-matroska = { path = "crates/formats/matroska" }
+larafin-naming = { path = "crates/library/naming" }
+larafin-search-index = { path = "crates/library/search-index" }
+larafin-subtitles = { path = "crates/formats/subtitles" }
+larafin-xml = { path = "crates/formats/xml" }
+larafin-youtube = { path = "crates/extensions/youtube" }
 laravel-rust = { version = "0.7.0", features = ["database-sqlite", "database-postgres", "search"] }
 laravel_core = { package = "laravel-rust-core", version = "0.7.0" }
 schemars = { version = "1.2", default-features = false, features = ["std", "derive", "preserve_order", "raw_value", "uuid1"] }

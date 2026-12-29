@@ -1,4 +1,4 @@
-//! The encoder without restarts (`crates/encoder`): one process per playback, whose rate, picture size and audio change at a
+//! The encoder without restarts (`crates/streaming/encoder`): one process per playback, whose rate, picture size and audio change at a
 //! segment boundary on a command, where `job` restarts ffmpeg. It takes every copied video, in MPEG-TS or fMP4, and the H.264
 //! streams it can make, in software or on a card (`Setting::of`); a copied H.264 one in MPEG-TS turns into an encoding, and back,
 //! in the same process; anything else, and any failure, goes to `job`. Off when the program is not configured.

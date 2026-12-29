@@ -7,7 +7,12 @@ A media server that speaks Jellyfin's API, built on Laravel for Rust, with an In
 - `src/app.rs`: the application: migrations, middleware, ticks, routes.
 - `src/jellyfin/`: Jellyfin's API, sign-in, import and export, live TV, DLNA. `src/hls/`: streams. `src/scan/`: library scanning.
 - `src/models/`, `src/jobs/`, `src/config/`, `src/http/`, `database/migrations/`: as in any Laravel for Rust application.
-- `crates/encoder`: the program that copies and encodes the streams, a workspace of its own linked to FFmpeg. `crates/abr`: the rules that follow the link.
+- `crates/`: one crate per responsibility, in a folder per family. A crate never depends on the application.
+  - `core/`: Jellyfin's own ground: the casing of its routes, its configuration documents.
+  - `formats/`: files read without FFmpeg: XML, M3U, subtitles, Matroska's index, DVD and Blu-ray folders.
+  - `library/`: the names of the files, and the search index.
+  - `streaming/`: `abr`, the rules that follow the link; `encoder`, the program that copies and encodes the streams, a workspace of its own linked to FFmpeg.
+  - `extensions/`: what the extensions ask of the server, such as YouTube's trailers.
 - `patches/`: copies of laravel-rust crates with fixes upstream does not have. `patches/README.md` says why each is there; port them at each upgrade.
 - `extensions/`: the WebAssembly extensions and their SDK. `resources/js/`: the web client. `tests/`: feature tests.
 

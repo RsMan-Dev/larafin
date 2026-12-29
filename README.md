@@ -702,12 +702,12 @@ A device is offered the file as it is, then the film converted to H.264 and AAC,
 | Forgotten password | Done | PIN file on the server, local network only, as in Jellyfin |
 | Users and policies | Done | `src/jellyfin/api/users.rs`, `src/policies/` |
 | Libraries, scan, real-time folder monitoring | Done | `src/scan.rs`, `src/monitor.rs`, `library:scan` |
-| DVD and Blu-ray folders | Done | `VIDEO_TS` and `BDMV`: the main title as one film, with its chapters and languages (`crates/disc`). No menus, no encrypted discs, no `.iso` files |
+| DVD and Blu-ray folders | Done | `VIDEO_TS` and `BDMV`: the main title as one film, with its chapters and languages (`crates/formats/disc`). No menus, no encrypted discs, no `.iso` files |
 | Browse, search and filters | Done | `src/jellyfin/api/browse.rs`, `src/jellyfin/api/search.rs` |
 | Images | Partial | Items and users; genre, studio and music genre images return none |
 | Direct play | Done | `/Videos/{id}/stream`, `/Audio/{id}/stream` |
 | HLS transcoding | Done | `src/hls.rs`, ffmpeg through `FFMPEG` |
-| Hardware encoding | Partial | NVENC, VAAPI, QSV and AMF: decoding, scaling and encoding on the card (`src/hls/hardware.rs`, `crates/encoder/src/gpu.rs`), and back to software when it fails. Not run on a real card yet: reports welcome. RKMPP, VideoToolbox and V4L2M2M not implemented |
+| Hardware encoding | Partial | NVENC, VAAPI, QSV and AMF: decoding, scaling and encoding on the card (`src/hls/hardware.rs`, `crates/streaming/encoder/src/gpu.rs`), and back to software when it fails. Not run on a real card yet: reports welcome. RKMPP, VideoToolbox and V4L2M2M not implemented |
 | Live TV: M3U, XMLTV, HDHomeRun | Done | `src/jellyfin/live_tv/` |
 | DVR: timers, series timers, recordings | Done | `src/jellyfin/live_tv/recorder.rs`, `src/jellyfin/api/recordings.rs` |
 | Sessions, playstate, remote control | Done | `src/jellyfin/api/remote.rs`, `GET /socket` in `src/jellyfin/socket.rs` |

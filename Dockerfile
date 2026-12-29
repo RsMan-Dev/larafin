@@ -37,7 +37,7 @@ FROM rust:1-trixie AS encoder
 RUN apt-get update && apt-get install -y --no-install-recommends clang libclang-dev pkg-config libavcodec-dev libavformat-dev \
     libavfilter-dev libavdevice-dev libswscale-dev libswresample-dev libavutil-dev
 WORKDIR /src
-COPY crates/encoder .
+COPY crates/streaming/encoder .
 RUN --mount=type=cache,target=/usr/local/cargo/registry cargo build --release --locked
 
 FROM rust:1-trixie AS extensions

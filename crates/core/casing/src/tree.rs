@@ -3,7 +3,7 @@ use std::sync::LazyLock;
 
 use crate::names::{camel, canon};
 
-pub(crate) static TREE: LazyLock<Tree> = LazyLock::new(|| Tree::new(include_str!("../../../resources/jellyfin/routes.txt")));
+pub(crate) static TREE: LazyLock<Tree> = LazyLock::new(|| Tree::new(include_str!("../../../../resources/jellyfin/routes.txt")));
 
 #[derive(Default)]
 struct Node {
