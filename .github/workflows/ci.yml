@@ -37,11 +37,11 @@ jobs:
       - run: npm ci
       # Some tests make clips and fingerprint them with the real ffmpeg.
       - run: sudo apt-get update -q && sudo apt-get install -yq ffmpeg
-      - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo clippy --all-targets --locked -p larafin -p 'larafin-*' -- -D warnings
       # Tests load the bundled extensions from storage/extensions.
       - run: sh extensions/build.sh --locked
       # Tests and migrations run on SQLite files: no external service.
-      - run: cargo test --locked
+      - run: cargo test --locked -p larafin -p 'larafin-*'
       # The committed client must be the one the spec gives: run `npm run api` with every API change.
       - run: npm run api && git status --porcelain resources/js/api && test -z "$(git status --porcelain resources/js/api)"
 

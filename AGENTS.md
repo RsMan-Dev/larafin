@@ -18,8 +18,9 @@ A media server that speaks Jellyfin's API, built on Laravel for Rust, with an In
 
 ## Commands
 
-- Tests: `cargo test` (a PostgreSQL server is needed for most), or one with `cargo test NAME`.
-- Lint: `cargo clippy --all-targets --locked -- -D warnings`, as the CI does.
+- Tests: `cargo test` for the application, on the database `.env` names (`.env.example`: SQLite); one with `cargo test NAME`, one crate with `cargo test -p larafin-NAME`.
+- All of it, as the CI does: `cargo test --locked -p larafin -p 'larafin-*'` and `cargo clippy --all-targets --locked -p larafin -p 'larafin-*' -- -D warnings`.
+- An API change: `npm run api`, and commit the client it writes.
 - Web client: `npm run types:check`, `npm run check`, `npm run build`.
 
 ## Conventions
