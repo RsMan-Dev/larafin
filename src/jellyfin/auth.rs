@@ -6,10 +6,11 @@ use std::time::{Duration, Instant};
 use laravel::auth::RequestGuard;
 use laravel::container::singleton;
 use laravel::prelude::*;
+use laravel::event::{Event, listener};
 use sha2::{Digest, Sha256};
 
 use crate::jellyfin::api::dashboard;
-use crate::models::{Device, User};
+use crate::models::{AccountChanging, Device, User};
 
 /// When each token's device last had its date written, in seconds.
 static TOUCHED: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<String, i64>>> = std::sync::LazyLock::new(Default::default);
@@ -140,6 +141,13 @@ pub async fn forget_around_write() -> laravel::Result<()> {
         Ok(())
     })
     .await
+}
+
+/// The models' hooks dispatch `AccountChanging` before their write: the listener runs inside that dispatch, so
+/// the cache is dropped before the write, and its error stops the write.
+#[listener(at_dispatch)]
+pub async fn forget_tokens_around_write(_: Event<AccountChanging>) -> laravel::Result<()> {
+    forget_around_write().await
 }
 
 pub fn hash(token: &str) -> String {

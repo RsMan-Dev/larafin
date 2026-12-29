@@ -5,7 +5,7 @@ use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use serde_json::{Map, Value};
 
-use crate::models::{Image, LazyJson, UserConfiguration, UserPolicy};
+use crate::models::{AccountChanging, Image, LazyJson, UserConfiguration, UserPolicy};
 
 /// The snake_case keys of the policy and configuration documents, and the name each one has now.
 const RENAMES: [(&str, &str); 58] = [
@@ -26,6 +26,11 @@ const RENAMES: [(&str, &str); 58] = [
     ("remember_subtitle_selections", "RememberSubtitleSelections"), ("enable_next_episode_auto_play", "EnableNextEpisodeAutoPlay")
 ];
 
+
+/// The token cache keeps the user; the guard's own activity stamps leave it alone.
+fn cuts_access(column: &str) -> bool {
+    !matches!(column, "last_activity_at" | "updated_at")
+}
 
 #[larafin_macros::extend_serialize]
 #[model(hooks)]
@@ -70,15 +75,14 @@ pub struct UserFactory;
 
 impl Hooks for User {
     async fn updating(&mut self, changes: &Changes<Self>) -> laravel::Result<()> {
-        // The token cache keeps the user; the guard's own activity stamps leave it alone.
-        if changes.columns().any(|column| !matches!(column, "last_activity_at" | "updated_at")) {
-            crate::jellyfin::auth::forget_around_write().await?;
+        if changes.columns().any(cuts_access) {
+            AccountChanging.dispatch().await?;
         }
         Ok(())
     }
 
     async fn deleting(&self) -> laravel::Result<()> {
-        crate::jellyfin::auth::forget_around_write().await
+        AccountChanging.dispatch().await
     }
 }
 
@@ -106,5 +110,23 @@ impl User {
                 document.entry(new).or_insert(value);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::cuts_access;
+
+    #[test]
+    fn a_write_of_the_guard_stamps_does_not_cut_access() {
+        assert!(!cuts_access("last_activity_at"));
+        assert!(!cuts_access("updated_at"));
+    }
+
+    #[test]
+    fn a_write_of_any_other_column_cuts_access() {
+        assert!(cuts_access("is_disabled"));
+        assert!(cuts_access("password"));
+        assert!(cuts_access("last_login_at"));
     }
 }

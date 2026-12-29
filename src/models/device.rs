@@ -3,15 +3,15 @@ use laravel::model::{BelongsTo, Changes, Hooks, model};
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
 
-use crate::models::User;
+use crate::models::{AccountChanging, User};
 
 impl Hooks for Device {
     async fn updating(&mut self, _: &Changes<Self>) -> laravel::Result<()> {
-        crate::jellyfin::auth::forget_around_write().await
+        AccountChanging.dispatch().await
     }
 
     async fn deleting(&self) -> laravel::Result<()> {
-        crate::jellyfin::auth::forget_around_write().await
+        AccountChanging.dispatch().await
     }
 }
 

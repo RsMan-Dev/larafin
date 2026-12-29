@@ -1,3 +1,4 @@
+mod account_changing;
 mod activity;
 mod channel;
 mod channel_rating;
@@ -33,6 +34,7 @@ mod user_policy;
 pub mod name_id;
 pub mod wire;
 
+pub use account_changing::AccountChanging;
 pub use activity::Activity;
 pub use channel::Channel;
 pub use channel_rating::ChannelRating;
