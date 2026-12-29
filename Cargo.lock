@@ -2492,6 +2492,7 @@ dependencies = [
  "larafin-macros",
  "larafin-matroska",
  "larafin-naming",
+ "larafin-nfo",
  "larafin-search-index",
  "larafin-subtitles",
  "larafin-xml",
@@ -2590,6 +2591,14 @@ name = "larafin-naming"
 version = "0.2.0"
 dependencies = [
  "fancy-regex",
+]
+
+[[package]]
+name = "larafin-nfo"
+version = "0.2.0"
+dependencies = [
+ "larafin-xml",
+ "laravel-rust",
 ]
 
 [[package]]

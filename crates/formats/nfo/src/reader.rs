@@ -1,5 +1,3 @@
-//! Kodi-style NFO files (`movie.nfo`, `tvshow.nfo`, `<episode>.nfo`): what they name overrides the file name.
-
 use std::path::Path;
 
 use laravel::time::civil::Date;
@@ -148,5 +146,59 @@ mod tests {
     fn broken_xml_gives_nothing() {
         assert_eq!(parse("<movie><title>Alien</title>"), Nfo::default());
         assert_eq!(parse("not xml"), Nfo::default());
+    }
+
+    #[test]
+    fn empty_file_gives_nothing() {
+        assert_eq!(parse(""), Nfo::default());
+    }
+
+    #[test]
+    fn empty_fields_stay_unset() {
+        let nfo = parse("<movie><title></title><plot/><genre></genre></movie>");
+        assert_eq!((nfo.title, nfo.overview), (None, None));
+        assert!(nfo.genres.is_empty());
+    }
+
+    #[test]
+    fn text_before_the_root_is_ignored() {
+        let nfo = parse("Watch at https://example.com/page\n<movie><title>Sample Film</title></movie>");
+        assert_eq!(nfo.title.as_deref(), Some("Sample Film"));
+    }
+
+    #[test]
+    fn address_alone_gives_nothing() {
+        assert_eq!(parse("https://www.themoviedb.org/movie/348"), Nfo::default());
+    }
+
+    #[test]
+    fn truncated_inside_a_tag_gives_nothing() {
+        assert_eq!(parse("<movie><title>Sample Film</ti"), Nfo::default());
+    }
+
+    #[test]
+    fn first_episode_of_a_two_episode_file_is_read() {
+        let nfo = parse("<episodedetails><title>First</title></episodedetails>\n<episodedetails><title>Second</title></episodedetails>");
+        assert_eq!(nfo.title.as_deref(), Some("First"));
+    }
+
+    #[test]
+    fn malformed_dates_give_no_date() {
+        let nfo = parse("<movie><year>19x9</year><premiered>1979-13-45</premiered></movie>");
+        assert_eq!((nfo.year, nfo.premiere), (None, None));
+    }
+
+    #[test]
+    fn missing_file_gives_nothing() {
+        assert_eq!(read_nfo(Path::new("missing-sample.nfo")), None);
+    }
+
+    #[test]
+    fn file_is_read_from_disk() {
+        let path = std::env::temp_dir().join("larafin-nfo-file-is-read-from-disk.nfo");
+        std::fs::write(&path, "<movie><title>Sample Film</title></movie>").unwrap();
+        let nfo = read_nfo(&path);
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(nfo.unwrap().title.as_deref(), Some("Sample Film"));
     }
 }

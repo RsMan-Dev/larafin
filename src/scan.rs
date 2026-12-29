@@ -28,13 +28,12 @@ pub mod extras;
 pub mod music;
 mod moved;
 mod music_videos;
-pub mod nfo;
 mod opf;
 pub mod peaks;
 pub mod photos;
 pub mod probe;
 pub mod sidecar;
-use nfo::{Nfo, read_nfo};
+use larafin_nfo::{Nfo, read_nfo};
 pub use probe::{Probe, media_from_probe, probe};
 
 

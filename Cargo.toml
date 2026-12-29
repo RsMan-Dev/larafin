@@ -33,6 +33,7 @@ larafin-localization = { path = "crates/core/localization" }
 larafin-m3u = { path = "crates/formats/m3u" }
 larafin-matroska = { path = "crates/formats/matroska" }
 larafin-naming = { path = "crates/library/naming" }
+larafin-nfo = { path = "crates/formats/nfo" }
 larafin-search-index = { path = "crates/library/search-index" }
 larafin-subtitles = { path = "crates/formats/subtitles" }
 larafin-xml = { path = "crates/formats/xml" }

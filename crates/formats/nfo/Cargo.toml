@@ -1,0 +1,11 @@
+[package]
+name = "larafin-nfo"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+# The fields of a Kodi-style NFO file, read from the standard XML reader of the workspace. No database, no HTTP.
+[dependencies]
+laravel-rust = { version = "0.7.0", features = ["database-sqlite", "database-postgres", "search"] }
+larafin-xml = { path = "../xml" }

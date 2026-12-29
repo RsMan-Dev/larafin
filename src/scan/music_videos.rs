@@ -2,12 +2,12 @@
 
 use std::collections::HashSet;
 
+use larafin_nfo::read_nfo;
 use laravel::model::update;
 use serde_json::Value;
 
 use super::music::tags;
 use super::probe::Probe;
-use super::nfo::read_nfo;
 use super::is_video;
 use crate::models::{Item, LazyJson, Library, media_file};
 
