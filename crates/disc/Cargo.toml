@@ -1,0 +1,11 @@
+[package]
+name = "larafin-disc"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+# The main title of a DVD or Blu-ray folder, read from its index files: no framework and no database, so it tests in milliseconds.
+[dependencies]
+hex = "0.4"
+sha2 = "0.11"

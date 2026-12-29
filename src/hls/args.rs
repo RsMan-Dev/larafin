@@ -405,7 +405,7 @@ fn audio_input(args: &mut Vec<OsString>, file: &Path, start: f64) {
 
 /// `file` as an input.
 fn input(args: &mut Vec<OsString>, file: &Path) {
-    args.extend(crate::scan::disc::opening(file).iter().map(OsString::from));
+    args.extend(larafin_disc::opening(file).iter().map(OsString::from));
     args.extend(["-i".into(), file.into()]);
 }
 

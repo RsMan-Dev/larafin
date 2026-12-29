@@ -466,7 +466,7 @@ pub fn media_source(item: &Item, culture: &str) -> MediaSourceJson {
 pub fn server_path(item: &Item) -> Option<String> {
     let file = crate::models::disk_file("media", item.path.as_deref()?).ok()?;
     // A disc is its film's folder, as Jellyfin names it.
-    let film = item.disc().and_then(|_| crate::scan::disc::folder(&file).or(Some(&file))?.parent());
+    let film = item.disc().and_then(|_| larafin_disc::folder(&file).or(Some(&file))?.parent());
     let path = film.unwrap_or(&file).to_string_lossy().into_owned();
     Some(substituted(&path, &path_substitutions()))
 }

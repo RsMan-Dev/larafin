@@ -29,7 +29,7 @@ impl ExtractPrimary {
         let out = dir.join("primary.jpg");
         let head = [transcoding.ffmpeg.as_str(), "-nostdin", "-v", "error", "-ss", instant.as_str()];
         let tail = ["-frames:v", "1", "-an", "-sn", "-q:v", "3"];
-        let args: Vec<&std::ffi::OsStr> = head.iter().chain(crate::scan::disc::opening(&file)).chain(&["-i"]).map(|a| a.as_ref())
+        let args: Vec<&std::ffi::OsStr> = head.iter().chain(larafin_disc::opening(&file)).chain(&["-i"]).map(|a| a.as_ref())
             .chain([file.as_os_str()])
             .chain(tail.iter().map(|a| a.as_ref()))
             .chain([out.as_os_str()])

@@ -980,7 +980,7 @@ async fn fingerprint(start: f64, end: f64, file: &std::path::Path) -> Result<Vec
 async fn ffmpeg(start: f64, end: f64, file: &std::path::Path, output: &[&str]) -> Result<Vec<u8>, String> {
     let window = [String::from("-ss"), format!("{start:.3}"), String::from("-t"), format!("{:.3}", (end - start).max(0.0))];
     let mut args: Vec<OsString> = window.into_iter().map(OsString::from).collect();
-    args.extend(crate::scan::disc::opening(file).iter().chain(&["-i"]).map(OsString::from));
+    args.extend(larafin_disc::opening(file).iter().chain(&["-i"]).map(OsString::from));
     args.push(file.into());
     args.extend(output.iter().map(OsString::from));
     Ok(run(args, Vec::new()).await?.stdout)

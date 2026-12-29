@@ -75,7 +75,7 @@ impl RefreshItem {
             media.other_trickplays = old.other_trickplays.clone();
             media.additional_parts = old.additional_parts.clone();
             let whole = match item.disc() {
-                Some(_) => Some(scan::disc::size(&crate::models::disk_file("media", &path)?)),
+                Some(_) => Some(larafin_disc::size(&crate::models::disk_file("media", &path)?)),
                 None => std::fs::metadata(&file).map(|m| m.len() as i64).ok(),
             };
             let (mut runtime, mut size) = (runtime, whole);

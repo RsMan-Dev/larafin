@@ -76,7 +76,7 @@ pub(crate) async fn remove(item: Item, files: bool) -> laravel::Result<()> {
         let Some(path) = item.path.as_deref().filter(|_| files) else { continue };
         let file = disk_file("media", path)?;
         // A disc goes whole: its structure's folder, which holds nothing else.
-        let disc = crate::scan::disc::kind(path).and_then(|_| crate::scan::disc::folder(&file));
+        let disc = larafin_disc::kind(path).and_then(|_| larafin_disc::folder(&file));
         if let Some(disc) = disc {
             tokio::fs::remove_dir_all(disc).await?;
             // The film's folder goes too when only what came with the disc is left in it.

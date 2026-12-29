@@ -70,7 +70,7 @@ async fn frame(ffmpeg: &str, file: &Path, seek: f64, key: &str) -> laravel::Resu
     let seek = format!("{seek:.3}");
     let head = [ffmpeg, "-nostdin", "-v", "error", "-ss", seek.as_str()];
     let tail = ["-frames:v", "1", "-an", "-sn", "-q:v", "4"];
-    let args: Vec<&OsStr> = head.iter().chain(crate::scan::disc::opening(file)).chain(&["-i"]).map(|a| a.as_ref())
+    let args: Vec<&OsStr> = head.iter().chain(larafin_disc::opening(file)).chain(&["-i"]).map(|a| a.as_ref())
         .chain([file.as_os_str()])
         .chain(tail.iter().map(|a| a.as_ref()))
         .chain([out.as_os_str()])
