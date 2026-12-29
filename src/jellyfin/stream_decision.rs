@@ -7,7 +7,7 @@ use std::fmt::Write;
 const QUERY_VALUE: &percent_encoding::AsciiSet = &percent_encoding::CONTROLS.add(b' ').add(b'"').add(b'#').add(b'%').add(b'&').add(b'+').add(b'/').add(b'=').add(b'?');
 
 use crate::jellyfin::device_profile::{self as dp, CodecProfile, DeviceProfile, DirectPlayProfile, ProfileCondition, SubtitleProfile, TranscodingProfile};
-use crate::jellyfin::resources::{self, MediaSourceJson, MediaStreamJson};
+use larafin_media_source::{MediaSourceJson, MediaStreamJson};
 
 const HLS_VIDEO: [&str; 4] = ["h264", "hevc", "vp9", "av1"];
 pub(crate) const HLS_AUDIO_TS: [&str; 4] = ["aac", "ac3", "eac3", "mp3"];
@@ -358,7 +358,7 @@ fn single_container(container: Option<&str>, profile: &DeviceProfile, chosen: Op
         return Some(input.to_owned());
     }
     let profiles = chosen.map_or(profile.direct_play_profiles.iter().flatten().collect::<Vec<_>>(), |p| vec![p]);
-    let found = resources::csv(input).into_iter().find(|f| profiles.iter().any(|p| p.kind.eq_ignore_ascii_case("Video") && p.supports_container(Some(f))));
+    let found = larafin_media_source::csv(input).into_iter().find(|f| profiles.iter().any(|p| p.kind.eq_ignore_ascii_case("Video") && p.supports_container(Some(f))));
     Some(found.unwrap_or_else(|| input.to_owned()))
 }
 
@@ -409,7 +409,7 @@ pub fn decide(source: &mut MediaSourceJson, c: &Choice) -> Plan {
                 }
             } else {
                 plan.audio_stream_index = audio.as_ref().and_then(|a| a.index);
-                plan.audio_codecs = resources::csv(chosen.and_then(|d| d.audio_codec.as_deref()).unwrap_or_default());
+                plan.audio_codecs = larafin_media_source::csv(chosen.and_then(|d| d.audio_codec.as_deref()).unwrap_or_default());
                 source.transcoding_container = plan.container.clone();
                 source.transcoding_sub_protocol = "http".to_owned();
                 plan.protocol = Some("http".to_owned());
@@ -527,7 +527,7 @@ fn transcode_profile<'p>(c: &Choice<'p>, source: &MediaSourceJson, video: Option
         }
         rank.1 = !(eq(container, Some("ts")) && eq(t.protocol.as_deref(), Some("hls")) && dp::contains_container(t.video_codec.as_deref(), Some("h264")));
         if let Some(a) = audio.filter(|_| c.allow_audio_stream_copy) {
-            for codec in resources::csv(t.audio_codec.as_deref().unwrap_or_default()).iter().map(String::as_str) {
+            for codec in larafin_media_source::csv(t.audio_codec.as_deref().unwrap_or_default()).iter().map(String::as_str) {
                 let same = eq(a.codec.as_deref(), Some(codec));
                 let r = if dp::video_audio_failures(p, container, Some(codec), a, Some(false)) != 0 { 3 } else if same { 1 } else { 2 };
                 rank.2 = rank.2.min(r);
@@ -565,7 +565,7 @@ fn build_stream(
 ) {
     let p = c.profile;
     let hls = eq(plan.protocol.as_deref(), Some("hls"));
-    let mut video_codecs = resources::csv(video_codec.unwrap_or_default());
+    let mut video_codecs = larafin_media_source::csv(video_codec.unwrap_or_default());
     if video_codecs.is_empty() {
         video_codecs.extend(video.and_then(|v| v.codec.clone()));
     }
@@ -586,7 +586,7 @@ fn build_stream(
             plan.set_option(q, "profile", profile.to_lowercase());
         }
     }
-    let mut audio_codecs = resources::csv(audio_codec.unwrap_or_default());
+    let mut audio_codecs = larafin_media_source::csv(audio_codec.unwrap_or_default());
     if audio_codecs.is_empty() {
         audio_codecs.extend(audio.as_ref().and_then(|a| a.codec.clone()));
     }

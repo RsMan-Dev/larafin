@@ -7,7 +7,6 @@ use laravel::str::Uuid;
 
 use super::{DAYS, created, instant, now, read};
 use crate::jellyfin::auth::hash;
-use crate::jellyfin::resources;
 use crate::models::{AccessSchedule, UserConfiguration, UserPolicy};
 
 #[allow(non_snake_case)]
@@ -223,5 +222,5 @@ fn configuration(u: &UserRow, list: impl Fn(i64) -> Vec<String>) -> UserConfigur
 
 /// A preference value as Jellyfin stores it: comma-separated, ids with dashes; the API sends ids without.
 fn preference(value: Option<&String>) -> Vec<String> {
-    value.map_or_else(Vec::new, |v| resources::csv(v).iter().map(|x| Uuid::parse_str(x).map_or_else(|_| x.to_string(), |id| id.simple().to_string())).collect())
+    value.map_or_else(Vec::new, |v| larafin_media_source::csv(v).iter().map(|x| Uuid::parse_str(x).map_or_else(|_| x.to_string(), |id| id.simple().to_string())).collect())
 }

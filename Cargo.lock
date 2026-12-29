@@ -2493,6 +2493,7 @@ dependencies = [
  "larafin-m3u",
  "larafin-macros",
  "larafin-matroska",
+ "larafin-media-source",
  "larafin-naming",
  "larafin-nfo",
  "larafin-openapi",
@@ -2611,6 +2612,15 @@ dependencies = [
 [[package]]
 name = "larafin-matroska"
 version = "0.2.0"
+
+[[package]]
+name = "larafin-media-source"
+version = "0.2.0"
+dependencies = [
+ "schemars",
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "larafin-naming"

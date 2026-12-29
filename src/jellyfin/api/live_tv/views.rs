@@ -10,8 +10,9 @@ use crate::jellyfin::api::browse::name_user_data;
 use crate::jellyfin::api::live_tv::logo_tag;
 use crate::jellyfin::item_attributes::ticks_text;
 use crate::jellyfin::base_item::BaseItem;
-use crate::jellyfin::media_stream::MediaStreamJson;
-use crate::jellyfin::resources::{ChapterJson, MediaAttachmentJson, UserDataResource};
+use larafin_media_source::MediaStreamJson;
+use crate::jellyfin::resources::{ChapterJson, UserDataResource};
+use larafin_media_source::MediaAttachmentJson;
 use crate::models::{Channel, Program, SeriesTimer, Text, Timer};
 
 /// What a channel response knows beyond the channels: the server, the favorites of the user (`None` without one), the programmes on air.

@@ -617,7 +617,7 @@ pub(crate) async fn channel_page(me: &User, start_index: u64, limit: Option<u64>
 fn order_channels(channels: &mut [Channel], favorites: &HashSet<String>, q: &ChannelQuery) {
     let favorite = |c: &Channel| favorites.contains(&c.id.simple().to_string());
     let desc = q.sort_order.as_deref() == Some("Descending");
-    let fields = resources::csv(&q.sort_by);
+    let fields = larafin_media_source::csv(&q.sort_by);
     channels.sort_by(|a, b| {
         let by_favorite = if q.enable_favorite_sorting { favorite(b).cmp(&favorite(a)) } else { Ordering::Equal };
         let by_fields = fields.iter().fold(Ordering::Equal, |acc, field| acc.then_with(|| if desc { channel_field(field, b, a) } else { channel_field(field, a, b) }));
@@ -771,8 +771,8 @@ async fn list(q: ProgramQuery, server_id: &str) -> laravel::Result<Scoped<Progra
     let counted = base.clone();
     let start_index = q.start_index;
     // As Jellyfin's `GetOrderBy`: the n-th order goes with the n-th field, the others take the first one.
-    let orders = resources::csv(&q.sort_order);
-    let fields: Vec<(String, bool)> = resources::csv(&q.sort_by).into_iter().enumerate().map(|(i, f)| (f, orders.get(i).or(orders.first()).is_some_and(|o| o == "Descending"))).collect();
+    let orders = larafin_media_source::csv(&q.sort_order);
+    let fields: Vec<(String, bool)> = larafin_media_source::csv(&q.sort_by).into_iter().enumerate().map(|(i, f)| (f, orders.get(i).or(orders.first()).is_some_and(|o| o == "Descending"))).collect();
     let mut ordered = base;
     if fields.is_empty() {
         ordered = ordered.order_by(Program::start_date.asc());
@@ -805,7 +805,7 @@ async fn list(q: ProgramQuery, server_id: &str) -> laravel::Result<Scoped<Progra
         .await?
     };
     let total_record_count = if !q.enable_total_record_count { start_index + programs.len() as u64 } else { super::listing::total(&counted, start_index, q.limit, programs.len()).await? };
-    let hide_genres = !resources::csv(&q.fields).iter().any(|f| f.eq_ignore_ascii_case("Genres"));
+    let hide_genres = !larafin_media_source::csv(&q.fields).iter().any(|f| f.eq_ignore_ascii_case("Genres"));
     let view = ProgramView::of(server_id, &programs, hide_genres).await?;
     Ok(Scoped(view, Page { items: programs, total_record_count, start_index, owner_id: None }))
 }
@@ -850,7 +850,7 @@ pub async fn recommended(Authenticated(me): Authenticated<User>, Query(who): Que
     if let Some(limit) = limit {
         programs.truncate(limit as usize);
     }
-    let hide_genres = !resources::csv(&q.fields).iter().any(|f| f.eq_ignore_ascii_case("Genres"));
+    let hide_genres = !larafin_media_source::csv(&q.fields).iter().any(|f| f.eq_ignore_ascii_case("Genres"));
     let view = ProgramView::of(server_id(), &programs, hide_genres).await?;
     Ok(Scoped(view, Page { items: programs, total_record_count, start_index: q.start_index, owner_id: None }))
 }

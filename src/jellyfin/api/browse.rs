@@ -143,7 +143,7 @@ fn favorite_uuids(favorites: &HashSet<String>) -> Vec<Uuid> {
 /// Holds for a genre of at least one of the `matching` items. EXISTS stops at each genre's first video (0.05 ms for movies,
 /// where IN walks them all, 0.7 ms); tracks and albums are rarer, so IN walks only them (2.4 to 0.02 ms without music).
 pub(crate) fn tagging(matching: db::Builder<Item>, query: &ItemQuery) -> db::Condition {
-    let music = query.include_item_types.as_deref().is_some_and(|kinds| { let kinds = resources::csv(kinds); !kinds.is_empty() && kinds.iter().all(|k| k.eq_ignore_ascii_case("Audio") || k.eq_ignore_ascii_case("MusicAlbum")) });
+    let music = query.include_item_types.as_deref().is_some_and(|kinds| { let kinds = larafin_media_source::csv(kinds); !kinds.is_empty() && kinds.iter().all(|k| k.eq_ignore_ascii_case("Audio") || k.eq_ignore_ascii_case("MusicAlbum")) });
     if music {
         return Genre::id.is_in(db::table("genre_item").select(["genre_id"]).filter(col("item_id").is_in(matching.select_column(Item::id))));
     }
@@ -390,7 +390,7 @@ async fn genres_of(Authenticated(user): Authenticated<User>, Query(query): Query
         base = base.filter(Genre::id.is_in(ids));
     }
     // Only the name is sorted on; the other SortBy fields do not order genres.
-    let descending = resources::csv(query.sort_order.as_deref().unwrap_or_default()).first().is_some_and(|o| o == "Descending");
+    let descending = larafin_media_source::csv(query.sort_order.as_deref().unwrap_or_default()).first().is_some_and(|o| o == "Descending");
     let counted = base.clone();
     let start_index = page.start_index;
     let found = base.order_by(if descending { col("genres.name").desc() } else { col("genres.name").asc() }).offset(start_index);
@@ -545,7 +545,7 @@ pub async fn persons(Authenticated(me): Authenticated<User>, Query(choice): Quer
     let favorites = favorite_names(&user).await?;
     let mut base = Person::query();
     let credited = |c: db::Condition| Person::id.is_in(db::table("item_person").select(["person_id"]).filter(c));
-    let (types, excluded) = (resources::csv(&filter.person_types), resources::csv(&filter.exclude_person_types));
+    let (types, excluded) = (larafin_media_source::csv(&filter.person_types), larafin_media_source::csv(&filter.exclude_person_types));
     if !types.is_empty() {
         base = base.filter(credited(col("kind").is_in(types)));
     }
@@ -555,7 +555,7 @@ pub async fn persons(Authenticated(me): Authenticated<User>, Query(choice): Quer
     if let Some(item) = filter.appears_in_item_id.as_deref().and_then(parse_id) {
         base = base.filter(credited(col("item_id").eq(item)));
     }
-    let favorite = filter.is_favorite.or(resources::csv(&filter.filters).iter().any(|f| f == "IsFavorite").then_some(true));
+    let favorite = filter.is_favorite.or(larafin_media_source::csv(&filter.filters).iter().any(|f| f == "IsFavorite").then_some(true));
     if let Some(favorite) = favorite {
         let ids = favorite_uuids(&favorites);
         base = base.filter(if favorite { Person::id.is_in(ids) } else { Person::id.is_not_in(ids) });

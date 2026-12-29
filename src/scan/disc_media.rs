@@ -6,7 +6,7 @@ use crate::models::{Chapter, Media};
 
 /// The code ffprobe would give: a DVD has the two-letter one.
 fn three_letters(code: &str) -> &str {
-    let known = crate::jellyfin::media_stream::LANGUAGES.iter().map(|(codes, ..)| codes);
+    let known = larafin_media_source::LANGUAGES.iter().map(|(codes, ..)| codes);
     known.clone().find(|codes| codes.split(' ').any(|c| c.eq_ignore_ascii_case(code))).and_then(|codes| codes.split(' ').next()).unwrap_or(code)
 }
 

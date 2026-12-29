@@ -5,7 +5,7 @@ use std::str::FromStr;
 
 use serde::{Deserialize, Serialize};
 
-use crate::jellyfin::resources::{self, MediaSourceJson, MediaStreamJson};
+use larafin_media_source::{MediaSourceJson, MediaStreamJson};
 
 #[derive(Clone, Default, Deserialize, Serialize, laravel::validation::Validate, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase", default)]
@@ -200,8 +200,8 @@ fn contains_list(list: Option<&str>, negative: bool, input: Option<&str>) -> boo
     let Some(list) = list.filter(|s| !s.is_empty()) else {
         return true;
     };
-    let list = resources::csv(list);
-    let found = resources::csv(input)
+    let list = larafin_media_source::csv(list);
+    let found = larafin_media_source::csv(input)
         .iter()
         .any(|i| list.iter().any(|p| p.eq_ignore_ascii_case(i)));
     found != negative

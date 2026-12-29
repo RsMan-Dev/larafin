@@ -3,7 +3,7 @@
 use laravel::db::{Condition, col};
 use laravel::str::Uuid;
 
-use crate::jellyfin::resources::{self, parse_id};
+use crate::jellyfin::resources::parse_id;
 use crate::models::{Item, Library, PlaylistUser, User, UserItem};
 
 /// Playlists show only to their owner, the users they are shared with, or everyone when open.
@@ -145,7 +145,7 @@ pub(crate) fn library_allowed(user: &User, library: Option<Uuid>) -> bool {
 /// Items with a track of `kind` (`Audio` or `Subtitle`) in one of the comma-separated languages, from the stored columns, which hold
 /// an alternate version's tracks on its primary and the tracks of what is under a folder. `und` stands for a track without language.
 pub(crate) fn with_languages(kind: &str, list: &str, engine: bool) -> Condition {
-    let codes = resources::csv(list);
+    let codes = larafin_media_source::csv(list);
     if codes.is_empty() {
         return Item::id.is_in(Vec::<Uuid>::new());
     }

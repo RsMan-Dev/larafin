@@ -2,7 +2,7 @@
 use laravel::stream::TryStreamExt;
 use laravel::storage;
 
-use crate::jellyfin::media_stream::{terminology_code, LANGUAGES};
+use larafin_media_source::{terminology_code, LANGUAGES};
 use crate::models::{media_file, Media, MediaStream};
 
 /// Jellyfin's `SubtitleFileExtensions`, plus the VobSub index it probes in place of the `.sub`.

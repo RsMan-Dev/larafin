@@ -1,6 +1,5 @@
 //! The properties of an item a request asks for, as Jellyfin's item options: `Fields` and the image and user data switches.
 
-use crate::jellyfin::resources;
 
 /// Every property gated by `Fields`: what Jellyfin's default options give an item detail.
 const ALL: &str = "Chapters,MediaStreams,Overview,Taglines,Genres,Tags,Studios,ProviderIds,DateCreated,ParentId,SortName,OriginalTitle,People,Trickplay,PrimaryImageAspectRatio,Width,Height,IsHD,CanDelete,CanDownload,PlayAccess,DisplayPreferencesId,EnableMediaSourceDisplay,Settings,LocalTrailerCount,ChildCount,RecursiveItemCount,ExternalUrls,RemoteTrailers,ProductionLocations,SpecialFeatureCount,Etag,DateLastMediaAdded,SeriesStudio";
@@ -36,7 +35,7 @@ impl Shape {
 
     /// Whether the client asked for `field` in `Fields` (a comma list, any case).
     pub fn has(&self, field: &str) -> bool {
-        let fields = self.parsed.get_or_init(|| resources::csv(&self.fields));
+        let fields = self.parsed.get_or_init(|| larafin_media_source::csv(&self.fields));
         fields.iter().any(|f| f.eq_ignore_ascii_case(field))
     }
 

@@ -140,7 +140,7 @@ const ANONYMOUS_STATIC_CLIENTS: &[&str] = &["Jellyfin for Android TV"];
 #[derive(Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
 pub struct PlaybackInfo {
-    media_sources: Vec<resources::MediaSourceJson>,
+    media_sources: Vec<larafin_media_source::MediaSourceJson>,
     play_session_id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     error_code: Option<&'static str>,
@@ -242,7 +242,7 @@ pub async fn info_for(item: Option<Item>, user: User, choice: StreamChoice, inpu
                 Some(profile) if item.media_type() != "Audio" => decided(source, profile, &choice, &body, &config, &ids, asked.as_deref(), asked_max),
                 Some(_) => source_for(source, &version, &choice, &body, &play_session_id, &token),
                 // As Jellyfin: without a DeviceProfile the stored source is returned untouched.
-                None => resources::MediaSourceJson { required_http_headers: Some(HashMap::new()), formats: Some(Vec::new()), ..source },
+                None => larafin_media_source::MediaSourceJson { required_http_headers: Some(HashMap::new()), formats: Some(Vec::new()), ..source },
             };
             sources.push(permitted(source, &user, item.media_type() == "Audio"));
         }
@@ -255,7 +255,7 @@ pub async fn info_for(item: Option<Item>, user: User, choice: StreamChoice, inpu
 
 /// Jellyfin's MediaInfoHelper: a user without audio transcoding gets no transcode of audio, and a video needs one of
 /// video transcoding, audio transcoding or remuxing; without one, nothing but direct play is offered.
-fn permitted(mut source: resources::MediaSourceJson, user: &User, audio: bool) -> resources::MediaSourceJson {
+fn permitted(mut source: larafin_media_source::MediaSourceJson, user: &User, audio: bool) -> larafin_media_source::MediaSourceJson {
     let p = resources::policy(user);
     if !p.enable_audio_playback_transcoding && (audio || (!p.enable_video_playback_transcoding && !p.enable_playback_remuxing)) {
         source.supports_transcoding = false;
@@ -268,7 +268,7 @@ fn permitted(mut source: resources::MediaSourceJson, user: &User, audio: bool) -
 }
 
 /// One version's media source, made playable; its HLS URL names the version itself, so segments need no lookup.
-fn source_for(mut source: resources::MediaSourceJson, item: &Item, choice: &StreamChoice, body: &PlaybackInfoBody, play_session_id: &str, token: &str) -> resources::MediaSourceJson {
+fn source_for(mut source: larafin_media_source::MediaSourceJson, item: &Item, choice: &StreamChoice, body: &PlaybackInfoBody, play_session_id: &str, token: &str) -> larafin_media_source::MediaSourceJson {
     source.required_http_headers = Some(HashMap::new());
     source.formats = Some(Vec::new());
     let chosen = |key: Option<i64>, query: Option<u32>| query.or_else(|| key.and_then(|i| u32::try_from(i).ok()));
@@ -337,7 +337,7 @@ fn direct_cap(link: i64, avg: i64, p30: Option<i64>) -> Option<i64> {
 /// A video source decided against the client's `DeviceProfile`, as Jellyfin's `SetDeviceSpecificData`.
 // `asked_max` is the device's own max, before a stall cap lowered the body's: the audio is sized to it.
 #[allow(clippy::too_many_arguments)]
-fn decided(mut source: resources::MediaSourceJson, profile: &DeviceProfile, choice: &StreamChoice, body: &PlaybackInfoBody, config: &UserConfiguration, ids: &Ids, asked: Option<&str>, asked_max: Option<i64>) -> resources::MediaSourceJson {
+fn decided(mut source: larafin_media_source::MediaSourceJson, profile: &DeviceProfile, choice: &StreamChoice, body: &PlaybackInfoBody, config: &UserConfiguration, ids: &Ids, asked: Option<&str>, asked_max: Option<i64>) -> larafin_media_source::MediaSourceJson {
     source.required_http_headers = Some(HashMap::new());
     source.formats = Some(Vec::new());
     let flag = |value: Option<bool>, query: Option<bool>, default: bool| value.or(query).unwrap_or(default);
@@ -414,7 +414,7 @@ fn decided(mut source: resources::MediaSourceJson, profile: &DeviceProfile, choi
 pub(crate) fn direct_playable(profile: Option<&DeviceProfile>, item: &Item) -> bool {
     let Some(profiles) = profile.and_then(|p| p.direct_play_profiles.as_deref()) else { return item.browser_playable() };
     let container = item.media_data().and_then(|m| m.container.as_deref()).unwrap_or("");
-    let lists = |list: Option<&str>, value: &str| list.is_none_or(|l| l.is_empty() || value.is_empty() || resources::csv(l).iter().any(|v| v.eq_ignore_ascii_case(value)));
+    let lists = |list: Option<&str>, value: &str| list.is_none_or(|l| l.is_empty() || value.is_empty() || larafin_media_source::csv(l).iter().any(|v| v.eq_ignore_ascii_case(value)));
     let audio = item.media_type() == "Audio";
     let kind = if audio { "Audio" } else { "Video" };
     profiles.iter().any(|p| {

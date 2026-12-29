@@ -14,7 +14,6 @@ use serde_json::{Map, Value};
 
 use crate::jellyfin::api::startup::open;
 use larafin_configuration::LibraryOptions;
-use crate::jellyfin::resources;
 use crate::jobs::scan_library;
 use crate::models::{Library, User};
 use crate::policies::AdminPolicy;
@@ -243,7 +242,7 @@ pub async fn store(Authenticated(me): Authenticated<User>, Query(q): Query<Virtu
     let mut options = body.library_options.unwrap_or_default();
     let infos = options.path_infos.take().unwrap_or_default();
     let mut paths: Vec<String> = Vec::new();
-    for path in q.paths.iter().flat_map(|p| resources::csv(p)).chain(infos.into_iter().filter_map(|i| i.path)) {
+    for path in q.paths.iter().flat_map(|p| larafin_media_source::csv(p)).chain(infos.into_iter().filter_map(|i| i.path)) {
         let path = folder(&path).await?;
         if !paths.contains(&path) {
             paths.push(path);

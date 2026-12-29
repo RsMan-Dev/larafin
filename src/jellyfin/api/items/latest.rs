@@ -11,7 +11,7 @@ use crate::jellyfin::api::items::{self, ItemQuery, conditions, conditions_and_en
 use crate::jellyfin::api::listing::{self, Page};
 use crate::jellyfin::api::search::engine_driver;
 use crate::jellyfin::item_attributes::ItemView;
-use crate::jellyfin::resources::{self, parse_id};
+use crate::jellyfin::resources::parse_id;
 use crate::jellyfin::scoped::Scoped;
 use crate::jellyfin::shape::Shape;
 use crate::models::{Device, Item, Library, SeriesProgress, User};
@@ -220,11 +220,11 @@ async fn latest_shows(user: &User, conds: &[Condition], limit: usize) -> laravel
 pub async fn resume(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Query(query): Query<ItemQuery>, Query(shape): Query<Shape>) -> laravel::Result<Scoped<ItemView, Page<Item>>> {
     let user = choice.user(me).await?;
     // Every playable item here is a video: an audio or book row is empty.
-    let videos = query.media_types.as_deref().is_none_or(|types| types.is_empty() || resources::csv(types).iter().any(|t| t.eq_ignore_ascii_case("Video")));
+    let videos = query.media_types.as_deref().is_none_or(|types| types.is_empty() || larafin_media_source::csv(types).iter().any(|t| t.eq_ignore_ascii_case("Video")));
     if !videos {
         return Ok(Scoped(listing::view(&mut [], &user, server_id(), shape).await?, Page { items: Vec::<Item>::new(), total_record_count: 0, start_index: 0, owner_id: None }));
     }
-    let types = |list: Option<&str>| resources::csv(list.unwrap_or_default());
+    let types = |list: Option<&str>| larafin_media_source::csv(list.unwrap_or_default());
     let (include, exclude) = (types(query.include_item_types.as_deref()), types(query.exclude_item_types.as_deref()));
     let keeps = |kind: &str| (include.is_empty() || include.iter().any(|t| t == kind)) && !exclude.iter().any(|t| t == kind);
     let limited = restricted(&user);

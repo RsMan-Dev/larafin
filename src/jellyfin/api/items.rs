@@ -129,7 +129,7 @@ impl View {
 pub struct MediaDetail {
     #[serde(skip_serializing_if = "Option::is_none")]
     media_source_count: Option<usize>,
-    media_sources: Vec<resources::MediaSourceJson>,
+    media_sources: Vec<larafin_media_source::MediaSourceJson>,
 }
 
 #[derive(Serialize, schemars::JsonSchema)]
@@ -264,8 +264,8 @@ impl ItemQuery {
     /// The favorite flag the query asks for, if any, and the query without it: a favorite is kept on a person, genre or
     /// studio, not on the items they carry, so `conditions` must not see it.
     pub(crate) fn take_favorite(&self) -> (Option<bool>, Self) {
-        let favorite = self.is_favorite.or(resources::csv(self.filters.as_deref().unwrap_or_default()).iter().any(|f| f == "IsFavorite").then_some(true));
-        let filters = self.filters.as_deref().map(|f| resources::csv(f).into_iter().filter(|t| t != "IsFavorite").collect::<Vec<_>>().join(","));
+        let favorite = self.is_favorite.or(larafin_media_source::csv(self.filters.as_deref().unwrap_or_default()).iter().any(|f| f == "IsFavorite").then_some(true));
+        let filters = self.filters.as_deref().map(|f| larafin_media_source::csv(f).into_iter().filter(|t| t != "IsFavorite").collect::<Vec<_>>().join(","));
         (favorite, Self { is_favorite: None, filters, ..self.clone() })
     }
 }
@@ -565,7 +565,7 @@ fn initial_of(bound: &str) -> Option<i64> {
 /// The SQL conditions, the ones the search engine runs too, and whether the engine's are all of the SQL ones but `visible`.
 /// Whether the `IncludeItemTypes` and `ExcludeItemTypes` of `query` let items of `kind` through.
 fn lists_kind(query: &ItemQuery, kind: &str) -> bool {
-    let named = |kinds: Option<&str>| kinds.is_some_and(|kinds| resources::csv(kinds).iter().any(|k| k == kind));
+    let named = |kinds: Option<&str>| kinds.is_some_and(|kinds| larafin_media_source::csv(kinds).iter().any(|k| k == kind));
     (query.include_item_types.is_none() || named(query.include_item_types.as_deref())) && !named(query.exclude_item_types.as_deref())
 }
 
@@ -626,14 +626,14 @@ async fn split_conditions(user: &User, query: &ItemQuery, parent: Option<Parent>
         }
     }
     if let Some(kinds) = query.include_item_types.as_deref() {
-        both(&mut conds, &mut engine, Item::kind.is_in(resources::csv(kinds)));
+        both(&mut conds, &mut engine, Item::kind.is_in(larafin_media_source::csv(kinds)));
     }
     if let Some(kinds) = query.exclude_item_types.as_deref() {
-        both(&mut conds, &mut engine, Item::kind.is_not_in(resources::csv(kinds)));
+        both(&mut conds, &mut engine, Item::kind.is_not_in(larafin_media_source::csv(kinds)));
     }
     if let Some(types) = query.media_types.as_deref().filter(|t| !t.is_empty()) {
         // Only movies and episodes carry a media type here, and it is Video.
-        let video = resources::csv(types).iter().any(|t| t.eq_ignore_ascii_case("Video"));
+        let video = larafin_media_source::csv(types).iter().any(|t| t.eq_ignore_ascii_case("Video"));
         both(&mut conds, &mut engine, Item::kind.is_in(if video { vec!["Movie", "Episode", "Video", "MusicVideo"] } else { Vec::new() }));
     }
     if let Some(ids) = query.person_ids.as_deref() {
@@ -678,7 +678,7 @@ async fn split_conditions(user: &User, query: &ItemQuery, parent: Option<Parent>
     }
     let mut studios: Vec<String> = query.studios.as_deref().map(|s| s.split('|').map(String::from).collect()).unwrap_or_default();
     if let Some(ids) = query.studio_ids.as_deref() {
-        let wanted = resources::csv(ids);
+        let wanted = larafin_media_source::csv(ids);
         studios.extend(crate::jellyfin::api::browse::all_studio_names().await?.into_iter().filter(|n| wanted.contains(&resources::studio_id(n))));
     }
     if query.studios.is_some() || query.studio_ids.is_some() {
@@ -723,11 +723,11 @@ async fn split_conditions(user: &User, query: &ItemQuery, parent: Option<Parent>
         }
     }
     if let Some(list) = query.years.as_deref() {
-        both(&mut conds, &mut engine, Item::year.is_in(resources::csv(list).iter().filter_map(|y| y.parse().ok()).collect::<Vec<i32>>()));
+        both(&mut conds, &mut engine, Item::year.is_in(larafin_media_source::csv(list).iter().filter_map(|y| y.parse().ok()).collect::<Vec<i32>>()));
     }
     // As Jellyfin, these flags describe programmes: other items are neither, unless a movie query asks for movies.
     let types = query.include_item_types.as_deref().unwrap_or("");
-    let movie_types = resources::csv(types).iter().any(|t| t == "Movie" || t == "Trailer");
+    let movie_types = larafin_media_source::csv(types).iter().any(|t| t == "Movie" || t == "Trailer");
     if query.is_series == Some(true) || (query.is_movie == Some(true) && !types.is_empty() && !movie_types) {
         both(&mut conds, &mut engine, Item::id.is_in(Vec::<Uuid>::new()));
     }
@@ -744,7 +744,7 @@ async fn split_conditions(user: &User, query: &ItemQuery, parent: Option<Parent>
     }
     // Every item is a file on disk, none virtual nor missing. Jellyfin reads one to three location types as
     // `IsVirtualItem = types.Contains(Virtual)`, so a list naming `Virtual` matches none.
-    let locations = query.location_types.as_deref().map(resources::csv).unwrap_or_default();
+    let locations = query.location_types.as_deref().map(larafin_media_source::csv).unwrap_or_default();
     if query.is_missing == Some(true) || ((1..4).contains(&locations.len()) && locations.iter().any(|l| l == "Virtual")) {
         both(&mut conds, &mut engine, Item::id.is_in(Vec::<Uuid>::new()));
     }
@@ -787,7 +787,7 @@ async fn split_conditions(user: &User, query: &ItemQuery, parent: Option<Parent>
         }
         conds.push(Item::id.is_in(found));
     }
-    let mut flags = resources::csv(query.filters.as_deref().unwrap_or_default());
+    let mut flags = larafin_media_source::csv(query.filters.as_deref().unwrap_or_default());
     match query.is_favorite {
         Some(true) => flags.push("IsFavorite".to_owned()),
         Some(false) => {
@@ -947,7 +947,7 @@ pub async fn index(Authenticated(me): Authenticated<User>, Query(choice): Query<
     }
     let base = conditions(&user, &query).await?.into_iter().fold(Item::query(), |q, c| q.filter(c));
     let counted = base.clone();
-    let descending = resources::csv(query.sort_order.as_deref().unwrap_or_default()).first().is_some_and(|o| o == "Descending");
+    let descending = larafin_media_source::csv(query.sort_order.as_deref().unwrap_or_default()).first().is_some_and(|o| o == "Descending");
     let start_index = query.start_index;
     let items = order_by_sort(base, query.sort_by.as_deref(), query.sort_order.as_deref(), &user);
     // SortName settles ties, then the id, as the engine does, so that the pages never overlap.
@@ -1016,8 +1016,8 @@ async fn engine_page(user: &User, query: &ItemQuery, shape: &Shape) -> laravel::
     // Without a limit the whole list comes from the engine, which caps the window at its size.
     let limit = query.limit.unwrap_or(u64::MAX);
     let Some(conds) = engine_conditions(user, query).await? else { return Ok(None) };
-    let fields = resources::csv(query.sort_by.as_deref().unwrap_or_default());
-    let orders = resources::csv(query.sort_order.as_deref().unwrap_or_default());
+    let fields = larafin_media_source::csv(query.sort_by.as_deref().unwrap_or_default());
+    let orders = larafin_media_source::csv(query.sort_order.as_deref().unwrap_or_default());
     let descending = |i: usize| orders.get(i).or(orders.first()).is_some_and(|o| o == "Descending");
     let mut sorts = Vec::new();
     for (i, field) in fields.iter().enumerate() {
@@ -1090,9 +1090,9 @@ pub(crate) async fn in_key_order(query: db::Builder<Item>, keys: Vec<Uuid>) -> l
 
 /// Orders `items` by Jellyfin's `SortBy` and `SortOrder` lists; a later field takes the first order when SortOrder has fewer.
 pub(crate) fn order_by_sort(mut items: db::Builder<Item>, sort_by: Option<&str>, sort_order: Option<&str>, user: &User) -> db::Builder<Item> {
-    let orders = resources::csv(sort_order.unwrap_or_default());
+    let orders = larafin_media_source::csv(sort_order.unwrap_or_default());
     let descending = |i: usize| orders.get(i).or(orders.first()).is_some_and(|o| o == "Descending");
-    for (i, field) in resources::csv(sort_by.unwrap_or_default()).iter().enumerate() {
+    for (i, field) in larafin_media_source::csv(sort_by.unwrap_or_default()).iter().enumerate() {
         if *field == "Random" {
             items = items.order_by(db::random());
         } else {
@@ -1187,7 +1187,7 @@ pub async fn show(Authenticated(me): Authenticated<User>, Query(choice): Query<U
     }
     let media = if item.media_data().is_some() {
         let versions = super::versions::loaded(&item);
-        let mut sources: Vec<resources::MediaSourceJson> = versions.iter().map(|v| resources::listed_media_source(v, &view.culture)).collect();
+        let mut sources: Vec<larafin_media_source::MediaSourceJson> = versions.iter().map(|v| resources::listed_media_source(v, &view.culture)).collect();
         crate::jellyfin::tracks::with(&item, &view.config, item.user_data.try_loaded().and_then(Option::as_ref), item.series.try_loaded().and_then(Option::as_ref).or_else(|| item.owner.try_loaded().and_then(Option::as_ref)), &mut sources);
         if user.is_admin {
             sources.iter_mut().zip(&versions).for_each(|(s, v)| s.path = resources::server_path(v));

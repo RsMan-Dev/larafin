@@ -280,7 +280,7 @@ async fn reported_session(me: &User, id: Option<String>, request: &Request) -> l
 
 /// `POST /sessions/capabilities`: the session reports its capabilities as comma lists.
 pub async fn capabilities(Authenticated(me): Authenticated<User>, Query(q): Query<CapabilitiesQuery>, Query(id): Query<IdQuery>, request: Request) -> laravel::Result<NoContent> {
-    let list = |text: Option<String>| text.map(|t| resources::csv(&t)).unwrap_or_default();
+    let list = |text: Option<String>| text.map(|t| larafin_media_source::csv(&t)).unwrap_or_default();
     let commands = list(q.supported_commands);
     commands.iter().try_for_each(|c| known(&GENERAL_COMMANDS, c))?;
     let reported = Capabilities {

@@ -30,7 +30,7 @@ pub async fn can_delete(user: &User, item: &Item) -> laravel::Result<bool> {
 
 /// `DELETE /Items?ids=`: 404 for an item the user cannot see, 401 for one they may not delete, as Jellyfin.
 pub async fn destroy_many(Authenticated(user): Authenticated<User>, Query(q): Query<Ids>) -> laravel::Result<NoContent> {
-    let ids: Vec<Uuid> = resources::csv(&q.ids).iter().map(|i| resources::parse_id(i).or_abort(404)).collect::<laravel::Result<_>>()?;
+    let ids: Vec<Uuid> = larafin_media_source::csv(&q.ids).iter().map(|i| resources::parse_id(i).or_abort(404)).collect::<laravel::Result<_>>()?;
     let items = Item::query().filter(Item::id.is_in(&ids)).get().await?;
     if items.len() != ids.len() {
         return Err(laravel::abort(404));

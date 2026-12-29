@@ -1,7 +1,6 @@
 //! Jellyfin's `DynamicHlsHelper.GetMasterHlsPlaylist`: the variants a client picks from, each pointing to `main.m3u8`.
 
 use super::{Output, Plan, hardware, ladder, network, plan_view, text, video_bitrate};
-use crate::jellyfin::resources::MediaStreamJson;
 use crate::models::video_color_range;
 use crate::models::{Item, MediaStream};
 
@@ -81,7 +80,7 @@ fn build(
             let index = s.index.unwrap_or_default();
             format!(
                 "#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"subs\",NAME=\"{}\",DEFAULT={},FORCED={},AUTOSELECT=YES,URI=\"{source}/Subtitles/{index}/subtitles.m3u8?SegmentLength=30&ApiKey={token}&VttTimestampMapMpegts={mpegts}\",LANGUAGE=\"{}\"",
-                MediaStreamJson::new(s, culture).display_title,
+                crate::jellyfin::media_stream::from_model(s, culture).display_title,
                 yes(selected == s.index),
                 yes(s.is_forced),
                 s.language.as_deref().unwrap_or("Unknown"),

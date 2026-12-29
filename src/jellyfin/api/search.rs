@@ -44,7 +44,7 @@ pub(crate) fn score(name: &str, key: &str) -> u8 {
 
 /// Whether the request lets in results of this kind (genres, people and studios are never under a parent).
 fn wants(query: &ItemQuery, kind: &str) -> bool {
-    let listed = |list: &Option<String>| list.as_deref().is_some_and(|l| resources::csv(l).iter().any(|k| k.eq_ignore_ascii_case(kind)));
+    let listed = |list: &Option<String>| list.as_deref().is_some_and(|l| larafin_media_source::csv(l).iter().any(|k| k.eq_ignore_ascii_case(kind)));
     query.parent_id.is_none() && query.media_types.as_deref().is_none_or(str::is_empty) && !listed(&query.exclude_item_types)
         && query.include_item_types.as_deref().is_none_or(|_| listed(&query.include_item_types))
 }

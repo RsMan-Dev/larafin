@@ -315,7 +315,7 @@ pub async fn filters2(Authenticated(me): Authenticated<User>, Query(choice): Que
     let genres = genres.into_iter().map(|g| GenreRef { name: g.name, id: g.id.simple().to_string() }).collect();
     // Jellyfin names languages from its ISO 639-2 table in English, only for video types; "und" stands for none.
     let kinds = query.include_item_types.as_deref().unwrap_or("");
-    let with_languages = ["Movie", "Series", "Season", "Episode"].iter().any(|k| resources::csv(kinds).iter().any(|t| t == *k));
+    let with_languages = ["Movie", "Series", "Season", "Episode"].iter().any(|k| larafin_media_source::csv(kinds).iter().any(|t| t == *k));
     let languages = |mut codes: Vec<String>| {
         if !with_languages {
             return Vec::new();
@@ -323,7 +323,7 @@ pub async fn filters2(Authenticated(me): Authenticated<User>, Query(choice): Que
         codes.sort_unstable();
         codes.dedup();
         let mut found: Vec<LanguageRef> = codes.into_iter().map(|code| {
-            let name = crate::jellyfin::media_stream::english_name(&code).map_or_else(|| code.clone(), |n| format!("{n} ({code})"));
+            let name = larafin_media_source::english_name(&code).map_or_else(|| code.clone(), |n| format!("{n} ({code})"));
             LanguageRef { name, value: code }
         }).collect();
         found.sort_by(|a, b| a.name.cmp(&b.name));

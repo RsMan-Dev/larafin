@@ -14,9 +14,9 @@ use larafin_settings::Server;
 use crate::extensions;
 use crate::jellyfin::api::dashboard;
 use crate::jellyfin::shape::Shape;
-pub use crate::jellyfin::media_stream::MediaStreamJson;
-pub(crate) use crate::jellyfin::media_stream::LANGUAGES;
+use crate::jellyfin::media_stream::from_model;
 use crate::models::{Image, Item, ItemPerson, Media, MediaStream, Person, UserItem};
+use larafin_media_source::{MediaAttachmentJson, MediaSourceJson, MediaStreamJson};
 
 pub const TICKS: i64 = 10_000_000;
 pub(crate) use crate::models::TEXT_SUBTITLE_CODECS;
@@ -26,11 +26,6 @@ pub use crate::models::policy;
 /// Jellyfin sends ids with or without dashes, in any case.
 pub fn parse_id(id: &str) -> Option<Uuid> {
     Uuid::parse_str(id).ok()
-}
-
-/// A comma-separated list: its trimmed, non-empty entries.
-pub fn csv(s: &str) -> Vec<String> {
-    s.split(',').map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned).collect()
 }
 
 /// A comma-separated list of ids; the entries that are not ids are left out.
@@ -339,65 +334,6 @@ fn source_name(item: &Item) -> String {
 
 #[derive(Clone, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "PascalCase")]
-pub struct MediaSourceJson {
-    pub protocol: &'static str,
-    pub id: String,
-    #[serde(rename = "Type")]
-    pub kind: &'static str,
-    pub container: Option<String>,
-    pub size: Option<i64>,
-    pub name: String,
-    pub is_remote: bool,
-    /// The file on the server, which Jellyfin shows administrators only.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub path: Option<String>,
-    pub run_time_ticks: Option<i64>,
-    pub supports_direct_play: bool,
-    pub supports_direct_stream: bool,
-    pub supports_transcoding: bool,
-    pub video_type: &'static str,
-    pub transcoding_sub_protocol: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub bitrate: Option<i64>,
-    pub e_tag: String,
-    pub gen_pts_input: bool,
-    pub has_segments: bool,
-    pub ignore_dts: bool,
-    pub ignore_index: bool,
-    pub is_infinite_stream: bool,
-    pub read_at_native_framerate: bool,
-    pub requires_closing: bool,
-    pub requires_looping: bool,
-    pub requires_opening: bool,
-    pub supports_probing: bool,
-    pub use_most_compatible_transcoding_profile: bool,
-    pub default_audio_stream_index: i64,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub default_subtitle_stream_index: Option<i64>,
-    pub media_streams: Vec<MediaStreamJson>,
-    pub media_attachments: Vec<MediaAttachmentJson>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub required_http_headers: Option<HashMap<String, String>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub formats: Option<Vec<String>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub transcoding_url: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub transcoding_container: Option<String>,
-}
-
-#[derive(Clone, Serialize, schemars::JsonSchema)]
-#[serde(rename_all = "PascalCase")]
-pub struct MediaAttachmentJson {
-    pub index: Option<i64>,
-    pub codec: Option<String>,
-    pub file_name: Option<String>,
-    pub mime_type: Option<String>,
-    pub delivery_url: String,
-}
-
-#[derive(Clone, Serialize, schemars::JsonSchema)]
-#[serde(rename_all = "PascalCase")]
 pub struct ChapterJson {
     pub name: Option<String>,
     pub start_position_ticks: i64,
@@ -516,7 +452,7 @@ pub fn listed_container(container: &str, path: Option<&str>) -> String {
 
 /// The tracks of a file other than its attachments, labelled in `culture`.
 pub fn media_streams(media: &Media, culture: &str) -> Vec<MediaStreamJson> {
-    media.streams.iter().filter(|s| s.file_name.is_none()).map(|s| MediaStreamJson::new(s, culture)).collect()
+    media.streams.iter().filter(|s| s.file_name.is_none()).map(|s| from_model(s, culture)).collect()
 }
 
 pub fn chapters(media: &Media) -> Vec<ChapterJson> {

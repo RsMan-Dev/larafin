@@ -2,7 +2,7 @@
 
 use std::cmp::Reverse;
 
-use crate::jellyfin::resources::{MediaSourceJson, MediaStreamJson, LANGUAGES};
+use larafin_media_source::{LANGUAGES, MediaSourceJson, MediaStreamJson};
 use crate::models::{Item, User, UserConfiguration, UserItem};
 
 /// Sets the default tracks of a video's sources for this user, from their choice on `item` and its original language.

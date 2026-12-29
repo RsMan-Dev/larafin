@@ -34,6 +34,7 @@ larafin-json = { path = "crates/core/json" }
 larafin-localization = { path = "crates/core/localization" }
 larafin-m3u = { path = "crates/formats/m3u" }
 larafin-matroska = { path = "crates/formats/matroska" }
+larafin-media-source = { path = "crates/core/media-source" }
 larafin-naming = { path = "crates/library/naming" }
 larafin-nfo = { path = "crates/formats/nfo" }
 larafin-openapi = { path = "crates/core/openapi" }

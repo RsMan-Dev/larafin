@@ -157,7 +157,7 @@ fn as_stored(item: &Item, q: &Universal) -> Option<String> {
 
 /// The query's `Container` entries as Jellyfin's direct play profiles: `container|codec,codec`.
 fn direct_play_profiles(containers: &str) -> Vec<DirectPlayProfile> {
-    resources::csv(containers)
+    larafin_media_source::csv(containers)
         .iter()
         .map(|entry| {
             let mut parts = entry.split('|').filter(|p| !p.is_empty());

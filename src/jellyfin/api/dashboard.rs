@@ -657,8 +657,8 @@ pub async fn activity(Authenticated(me): Authenticated<User>, Query(q): Query<Ac
     let total = query.clone().count().await?;
     let mut ordered = query;
     // Each field takes its order from sortOrder at its position, or the first one.
-    let orders = resources::csv(&q.sort_order);
-    for (i, field) in resources::csv(&q.sort_by).iter().enumerate() {
+    let orders = larafin_media_source::csv(&q.sort_order);
+    for (i, field) in larafin_media_source::csv(&q.sort_by).iter().enumerate() {
         let column = match field.as_str() {
             "Name" => "name",
             "ShortOverview" => "short_overview",
