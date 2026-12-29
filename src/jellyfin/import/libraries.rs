@@ -30,7 +30,7 @@ pub(super) async fn libraries(config_dir: &Path, base: &[Base]) -> laravel::Resu
         let boxsets = xml.contains("%AppDataPath%/collections");
         let kind = if boxsets { "boxsets" } else { collection_type(&config_dir.join("root/default").join(&name)).await? };
         let defaults = serde_json::to_value(LibraryOptions::default())?;
-        let options = crate::xml::tree(&xml).map(|root| settings::xml_value(&root, Some(&defaults)));
+        let options = larafin_xml::tree(&xml).map(|root| settings::xml_value(&root, Some(&defaults)));
         // Paths are the library's own column, as `POST /Library/VirtualFolders` keeps them.
         let options = options.map(|mut o| { if let Some(o) = o.as_object_mut() { o.remove("PathInfos"); } serde_json::from_value::<LibraryOptions>(o) }).transpose()?;
         if !paths.is_empty() || boxsets {

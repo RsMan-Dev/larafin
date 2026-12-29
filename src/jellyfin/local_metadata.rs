@@ -10,7 +10,7 @@ use serde_json::Value;
 
 use crate::jellyfin::resources;
 use crate::models::{Image, Item, Library, disk_file};
-use crate::xml::escape;
+use larafin_xml::escape;
 
 /// Extensions of the files beside a movie that are not another video: such a folder holds the movie alone.
 const SIDECARS: [&str; 10] = ["nfo", "jpg", "jpeg", "png", "webp", "gif", "srt", "ass", "ssa", "vtt"];

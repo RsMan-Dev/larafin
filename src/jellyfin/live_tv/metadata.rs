@@ -5,7 +5,7 @@ use laravel::time::tz::TimeZone;
 
 use crate::jellyfin::live_tv::options::Show;
 use crate::models::{Image, Program, disk_file};
-use crate::xml::escape;
+use larafin_xml::escape;
 
 /// What the guide says of the recorded programme; a timer without one has only its name.
 pub struct Facts<'a> {

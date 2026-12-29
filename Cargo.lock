@@ -2485,6 +2485,7 @@ dependencies = [
  "kamadak-exif",
  "larafin-abr",
  "larafin-macros",
+ "larafin-xml",
  "laravel-rust",
  "laravel-rust-core",
  "lettre",
@@ -2533,6 +2534,10 @@ dependencies = [
  "quote",
  "syn 2.0.119",
 ]
+
+[[package]]
+name = "larafin-xml"
+version = "0.2.0"
 
 [[package]]
 name = "laravel-rust"

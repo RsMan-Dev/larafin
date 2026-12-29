@@ -11,7 +11,7 @@ use zip::ZipArchive;
 use super::covers::{member, package_path};
 use super::music::split_names;
 use super::probe::Probe;
-use crate::xml::tree;
+use larafin_xml::tree;
 
 /// What a book file says about its book: the fields an Item keeps, and the people, genres and identifiers it links.
 #[derive(Debug, Default, PartialEq)]

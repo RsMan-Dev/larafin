@@ -18,6 +18,5 @@ pub mod search;
 #[path = "../database/seeders/mod.rs"]
 pub mod seeders;
 pub mod testing;
-pub mod xml;
 
 pub use app::{configure, create};

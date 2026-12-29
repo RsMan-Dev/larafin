@@ -1,0 +1,8 @@
+[package]
+name = "larafin-xml"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+# No dependencies: a reader for the few XML documents larafin reads, in the standard library only.

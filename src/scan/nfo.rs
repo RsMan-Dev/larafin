@@ -4,7 +4,7 @@ use std::path::Path;
 
 use laravel::time::civil::Date;
 
-use crate::xml::tree;
+use larafin_xml::tree;
 
 /// The fields of a NFO file; a field it does not name stays None or empty.
 #[derive(Debug, Default, PartialEq)]

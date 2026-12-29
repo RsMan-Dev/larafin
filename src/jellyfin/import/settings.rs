@@ -11,7 +11,7 @@ use serde_json::{Map, Number, Value};
 
 use super::{created, instant, now, read};
 use crate::models::{Device, User};
-use crate::xml::{Node, tree};
+use larafin_xml::{Node, tree};
 
 /// Each `*.xml` of Jellyfin's settings folder as the dashboard section of the same name.
 pub(super) async fn sections(dir: &Path) -> laravel::Result<Vec<(String, Value)>> {

@@ -4,7 +4,7 @@ use laravel::time::Timestamp;
 use laravel::time::fmt::strtime;
 
 use crate::models::GuideChannel;
-use crate::xml::{Node, tree};
+use larafin_xml::{Node, tree};
 
 /// The flags a programme shows in the guide; each provider reads them its own way.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]

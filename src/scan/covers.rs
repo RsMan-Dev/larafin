@@ -6,7 +6,7 @@ use std::path::Path;
 
 use zip::ZipArchive;
 
-use crate::xml::{Node, tree};
+use larafin_xml::{Node, tree};
 
 /// Larger entries are refused: a cover is a picture, not a book.
 const MAX_ENTRY: u64 = 64 << 20;

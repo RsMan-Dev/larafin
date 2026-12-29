@@ -1,7 +1,7 @@
 //! The items as DLNA describes them (DIDL-Lite): what a device shows, and the addresses and forms it may play each in.
 
 use crate::models::{Item, MediaStream};
-use crate::xml::escape;
+use larafin_xml::escape;
 
 /// The file: from any byte (`OP=01`), as stored (`CI=0`), streamed in the background or not, from DLNA 1.5 on (`FLAGS`).
 pub const DIRECT: &str = "DLNA.ORG_OP=01;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000";

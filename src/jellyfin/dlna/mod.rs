@@ -19,7 +19,7 @@ use crate::hls;
 use crate::jellyfin::{access, resources};
 use crate::models::{Item, User};
 use crate::prelude::*;
-use crate::xml::{self, escape};
+use larafin_xml::escape;
 
 const DEVICE: &str = "urn:schemas-upnp-org:device:MediaServer:1";
 const DIRECTORY: &str = "urn:schemas-upnp-org:service:ContentDirectory:1";
@@ -152,7 +152,7 @@ async fn control(Params(name): Params<String>, request: Request) -> laravel::Res
     let base = base(&request);
     let body = request.content().or_abort(400)?.to_vec();
     let body = String::from_utf8_lossy(&body);
-    let tree = xml::tree(&body).or_abort(400)?;
+    let tree = larafin_xml::tree(&body).or_abort(400)?;
     // The action is the only child of the SOAP body, under whatever prefix the device chose.
     let local = |name: &str| name.rsplit(':').next().unwrap_or_default().to_owned();
     let asked = tree.kids.iter().find(|kid| local(&kid.name) == "Body").and_then(|body| body.kids.first()).or_abort(400)?;

@@ -1,5 +1,4 @@
-//! A small XML reader for the documents the library reads: NFO files, XMLTV guides and HDHomeRun lineups.
-//! No namespaces or CDATA; comments are skipped, the five predefined entities and character references unescaped.
+use crate::text::unescape;
 
 /// An element: its name, its attributes, its text and its child elements.
 #[derive(Debug, Default)]
@@ -82,49 +81,6 @@ fn attributes(tag: &str) -> Vec<(String, String)> {
     pairs
 }
 
-pub fn escape(text: &str) -> String {
-    text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
-}
-
-pub fn unescape(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    let mut rest = text;
-    while let Some(at) = rest.find('&') {
-        out.push_str(&rest[..at]);
-        let reference = rest[at + 1..].split_once(';').and_then(|(name, after)| Some((entity(name)?, after)));
-        match reference {
-            Some((c, after)) => {
-                out.push(c);
-                rest = after;
-            }
-            None => {
-                out.push('&');
-                rest = &rest[at + 1..];
-            }
-        }
-    }
-    out + rest
-}
-
-/// The character of `&name;`: a predefined entity, `#233` or `#xE9`.
-fn entity(name: &str) -> Option<char> {
-    match name {
-        "lt" => Some('<'),
-        "gt" => Some('>'),
-        "quot" => Some('"'),
-        "apos" => Some('\''),
-        "amp" => Some('&'),
-        _ => {
-            let number = name.strip_prefix('#')?;
-            let code = match number.strip_prefix(['x', 'X']) {
-                Some(hex) => u32::from_str_radix(hex, 16).ok()?,
-                None => number.parse().ok()?,
-            };
-            char::from_u32(code)
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::tree;
@@ -141,5 +97,63 @@ mod tests {
     fn skips_comments_and_reads_character_references() {
         let root = tree("<a><!-- 1 < 2 --><b>l&#39;&#xE9;t&#233; &amp;lt; &bogus; &</b></a>").unwrap();
         assert_eq!(root.kids[0].text, "l'été &lt; &bogus; &");
+    }
+
+    #[test]
+    fn comment_before_the_root_holds_a_less_than_sign() {
+        let root = tree("<!-- 1 < 2 --><r>x</r>").unwrap();
+        assert_eq!((root.name.as_str(), root.text.as_str()), ("r", "x"));
+    }
+
+    #[test]
+    fn empty_elements_have_no_text_and_no_children() {
+        let root = tree("<a><b></b><c/></a>").unwrap();
+        assert_eq!(root.kids.len(), 2);
+        assert_eq!((root.kids[0].name.as_str(), root.kids[0].text.as_str()), ("b", ""));
+        assert!(root.kids[1].kids.is_empty());
+    }
+
+    #[test]
+    fn attribute_values_keep_the_other_kind_of_quote() {
+        let root = tree(r#"<a x='it&apos;s "q"' y="a'b"/>"#).unwrap();
+        assert_eq!((root.attr("x"), root.attr("y")), (Some("it's \"q\""), Some("a'b")));
+    }
+
+    #[test]
+    fn all_lists_descendants_in_document_order() {
+        let root = tree(r#"<a><b n="1"><b n="2"/></b><c><b n="3"/></c></a>"#).unwrap();
+        let numbers: Vec<_> = root.all("b").iter().filter_map(|node| node.attr("n")).collect();
+        assert_eq!(numbers, ["1", "2", "3"]);
+    }
+
+    #[test]
+    fn all_is_empty_when_no_element_has_the_name() {
+        let root = tree("<a><b/></a>").unwrap();
+        assert!(root.all("x").is_empty());
+    }
+
+    #[test]
+    fn empty_document_has_no_root() {
+        assert!(tree("").is_none());
+    }
+
+    #[test]
+    fn blank_document_has_no_root() {
+        assert!(tree("   \n").is_none());
+    }
+
+    #[test]
+    fn comment_only_document_has_no_root() {
+        assert!(tree("<!-- nothing here -->").is_none());
+    }
+
+    #[test]
+    fn truncated_document_has_no_root() {
+        assert!(tree("<a><b>x</b>").is_none());
+    }
+
+    #[test]
+    fn unfinished_start_tag_has_no_root() {
+        assert!(tree("<a").is_none());
     }
 }

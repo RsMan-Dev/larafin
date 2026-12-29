@@ -18,7 +18,7 @@ fn soap(action: &str, arguments: &[(&str, &str)]) -> String {
 async fn browse(app: &Application, id: &str, start: &str, count: &str) -> String {
     let body = soap("Browse", &[("ObjectID", id), ("BrowseFlag", "BrowseDirectChildren"), ("Filter", "*"), ("StartingIndex", start), ("RequestedCount", count), ("SortCriteria", "")]);
     let answer = app.post("/dlna/directory/control").header("content-type", "text/xml").body(body).await.assert_ok().text();
-    app::xml::unescape(&answer)
+    larafin_xml::unescape(&answer)
 }
 
 async fn library() -> laravel::Result<Uuid> {
