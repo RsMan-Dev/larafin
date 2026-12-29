@@ -1,0 +1,11 @@
+[package]
+name = "larafin-casing"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+# The route table is read at build time, so the crate builds with the application's own resources.
+[dependencies]
+axum = { version = "0.8", default-features = false, features = ["original-uri"] }
+http = "1"

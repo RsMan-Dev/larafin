@@ -474,7 +474,7 @@ pub async fn legacy_playlist(Authenticated(user): Authenticated<User>, Params((i
 }
 
 fn client_query(request: &Request) -> String {
-    request.extension::<crate::jellyfin::case::ClientQuery>().map_or_else(|| request.uri().query().unwrap_or_default().to_owned(), |q| q.0.clone())
+    request.extension::<larafin_casing::ClientQuery>().map_or_else(|| request.uri().query().unwrap_or_default().to_owned(), |q| q.0.clone())
 }
 
 /// The session a client names in its queries: its device and its play session.

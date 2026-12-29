@@ -131,7 +131,7 @@ pub struct Output {
     pub device_id: Option<String>,
     /// The max the device asked for itself, total bit/s (PlaybackInfo's `ClientMaxBitrate`, carried in every URL of the
     /// stream, so that a restart keeps it). Absent or not positive: no max is known. Read under the exact name the URL has:
-    /// `case::rewrite` only knows Jellyfin's own names, and left this one unread in camelCase.
+    /// `larafin_casing::rewrite` only knows Jellyfin's own names, and left this one unread in camelCase.
     #[serde(rename = "ClientMaxBitrate")]
     pub client_max_bitrate: Option<i64>,
     /// The user may not transcode video: copied when the source has one, whatever the client asked.

@@ -9,10 +9,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
+use larafin_casing::snake;
+
 use crate::config::server::{Server, server_id};
 use crate::jellyfin::configuration::{ScrollDirection, SortOrder};
 use crate::jellyfin::VERSION;
-use crate::jellyfin::case::snake;
 use crate::jellyfin::media;
 use crate::jobs::scan_library;
 use crate::models::{DisplayPreference, Library, User};

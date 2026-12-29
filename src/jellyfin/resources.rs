@@ -560,7 +560,7 @@ pub async fn content_language(request: laravel::prelude::Request, next: laravel:
     next.run(request).await.with_header("content-language", culture)
 }
 
-/// Lets a client count pages: `page` (from 1) and `per_page` (camelCased by `case::rewrite`) become Jellyfin's `StartIndex` and `Limit`
+/// Lets a client count pages: `page` (from 1) and `per_page` (camelCased by `larafin_casing::rewrite`) become Jellyfin's `StartIndex` and `Limit`
 /// in every list, unless the request already gives them.
 #[laravel::http::middleware]
 pub async fn page_numbers(mut request: laravel::prelude::Request, next: laravel::http::Next) -> laravel::prelude::Response {

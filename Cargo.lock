@@ -2484,6 +2484,7 @@ dependencies = [
  "jpeg-encoder",
  "kamadak-exif",
  "larafin-abr",
+ "larafin-casing",
  "larafin-macros",
  "larafin-xml",
  "laravel-rust",
@@ -2524,6 +2525,14 @@ name = "larafin-abr"
 version = "0.2.0"
 dependencies = [
  "tracing",
+]
+
+[[package]]
+name = "larafin-casing"
+version = "0.2.0"
+dependencies = [
+ "axum",
+ "http",
 ]
 
 [[package]]

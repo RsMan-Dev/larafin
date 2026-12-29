@@ -4,7 +4,6 @@ pub mod api;
 pub mod auth;
 pub mod base_item;
 pub mod base_url;
-pub mod case;
 pub mod client;
 pub mod device_profile;
 pub mod discovery;
