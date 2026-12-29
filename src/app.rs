@@ -1,6 +1,8 @@
 use laravel::foundation::ApplicationBuilder;
 use crate::prelude::*;
 use laravel::{Application, inertia, model};
+// The linker drops a crate's service registrations unless the application refers to the crate.
+use larafin_syncplay as _;
 use tower_http::compression::predicate::{Predicate, SizeAbove};
 use tower_http::compression::CompressionLayer;
 
@@ -11,8 +13,6 @@ use crate::routes;
 laravel::db::migrations!(fn migrations = "database/migrations");
 
 pub fn configure() -> ApplicationBuilder {
-    // SyncPlay's group messages go out over the sockets, so the sender is installed before any request.
-    larafin_syncplay::install(crate::jellyfin::socket::SyncplaySender);
     Application::configure()
         .with_migrations(migrations())
         .with_schema(laravel::db::schema!("database/schema"))
@@ -20,6 +20,8 @@ pub fn configure() -> ApplicationBuilder {
             config.mail.add_mailer("smtp", laravel::config::mail::MailerConfig::custom("smtp"));
         })
         .with_services(|app| {
+            // The framework looks for `#[singleton]` in this library alone: a crate that registers a service is named here.
+            app.discover("larafin_syncplay");
             app.search().extend("embedded", crate::search::engine);
             app.mail().extend("smtp", async |_, _| crate::mail::smtp::SmtpTransport::new(laravel::config().section::<crate::mail::smtp::Smtp>().clone()));
         })

@@ -1,12 +1,8 @@
-//! What the groups send to their members: the shapes on the wire, and the sender the application installs.
-
-use std::sync::OnceLock;
-
 use laravel::str::Uuid;
 use serde::Serialize;
 use serde_json::value::RawValue;
 
-/// Where the messages go: the application's sockets. Its bodies are already serialised.
+/// The contract the application's sockets implement: where the messages go. Its bodies are already serialised.
 pub trait Sender: Send + Sync {
     /// Sends `body` as the message `kind` to the session.
     fn send(&self, session: i64, kind: &str, body: &RawValue);
@@ -14,38 +10,10 @@ pub trait Sender: Send + Sync {
     fn connected(&self, session: i64) -> bool;
 }
 
-static SENDER: OnceLock<Box<dyn Sender>> = OnceLock::new();
-
-/// Installs the sender at start. The first one stays: `false` tells that another was installed before.
-pub fn install(sender: impl Sender + 'static) -> bool {
-    SENDER.set(Box::new(sender)).is_ok()
-}
-
-/// Until a sender is installed, nothing is sent and no session is connected: a server without sockets.
-struct Unset;
-
-impl Sender for Unset {
-    fn send(&self, _: i64, _: &str, _: &RawValue) {}
-    fn connected(&self, _: i64) -> bool {
-        false
-    }
-}
-
-fn sender() -> &'static dyn Sender {
-    match SENDER.get() {
-        Some(sender) => sender.as_ref(),
-        None => &Unset,
-    }
-}
-
-pub(crate) fn connected(session: i64) -> bool {
-    sender().connected(session)
-}
-
 /// Sends `data` as the message `kind`. None of these messages fails to serialise, so one that did is not sent.
-pub(crate) fn deliver(session: i64, kind: &str, data: impl Serialize) {
+pub(crate) fn deliver(sender: &dyn Sender, session: i64, kind: &str, data: impl Serialize) {
     if let Ok(body) = serde_json::value::to_raw_value(&data) {
-        sender().send(session, kind, &body);
+        sender.send(session, kind, &body);
     }
 }
 
@@ -59,8 +27,8 @@ struct GroupUpdate<T: Serialize> {
     data: T,
 }
 
-pub(crate) fn update(session: i64, group: Uuid, kind: &str, data: impl Serialize) {
-    deliver(session, "SyncPlayGroupUpdate", GroupUpdate { group_id: group.simple().to_string(), kind: kind.to_owned(), data });
+pub(crate) fn update(sender: &dyn Sender, session: i64, group: Uuid, kind: &str, data: impl Serialize) {
+    deliver(sender, session, "SyncPlayGroupUpdate", GroupUpdate { group_id: group.simple().to_string(), kind: kind.to_owned(), data });
 }
 
 #[derive(Serialize, schemars::JsonSchema)]

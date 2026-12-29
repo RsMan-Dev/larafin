@@ -6,7 +6,9 @@ use std::time::Duration;
 
 use laravel::axum::extract::ws::{Message as Frame, WebSocket, WebSocketUpgrade};
 use crate::prelude::*;
+use laravel::container::{Inject, singleton};
 use laravel::str::Uuid;
+use larafin_syncplay::{Sender, SyncPlay};
 use serde::Serialize;
 use serde_json::Value;
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
@@ -71,10 +73,10 @@ pub fn connected(session: i64) -> bool {
     OPEN.lock().unwrap_or_else(PoisonError::into_inner).contains_key(&session)
 }
 
-/// SyncPlay's group messages go out over these sockets.
+/// The sockets as SyncPlay's groups send through them: the contract `SyncPlay` takes.
 pub struct SyncplaySender;
 
-impl larafin_syncplay::Sender for SyncplaySender {
+impl Sender for SyncplaySender {
     fn send(&self, session: i64, kind: &str, body: &serde_json::value::RawValue) {
         send(session, kind, body);
     }
@@ -84,8 +86,13 @@ impl larafin_syncplay::Sender for SyncplaySender {
     }
 }
 
+#[singleton(as = dyn Sender)]
+async fn syncplay_sender() -> laravel::Result<SyncplaySender> {
+    Ok(SyncplaySender)
+}
+
 /// `GET /socket?ApiKey=`: the token may also come in the `Authorization` header (see `auth::token`).
-pub async fn open(upgrade: WebSocketUpgrade, request: Request) -> laravel::Result<Response> {
+pub async fn open(upgrade: WebSocketUpgrade, syncplay: Inject<SyncPlay>, request: Request) -> laravel::Result<Response> {
     let device = match crate::jellyfin::auth::device(&request).await {
         Ok(device) => device,
         Err(error) => {
@@ -102,13 +109,13 @@ pub async fn open(upgrade: WebSocketUpgrade, request: Request) -> laravel::Resul
     let (hand, socket) = tokio::sync::oneshot::channel();
     laravel::task::spawn(async move {
         if let Ok(socket) = socket.await {
-            serve(socket, device, web).await;
+            serve(socket, device, web, &syncplay).await;
         }
     });
     Ok(Response::from_http(upgrade.on_upgrade(move |socket| async move { drop(hand.send(socket)) })))
 }
 
-async fn serve(mut socket: WebSocket, device: Device, web: bool) {
+async fn serve(mut socket: WebSocket, device: Device, web: bool, syncplay: &SyncPlay) {
     let (out, mut outbox) = unbounded_channel::<String>();
     OPEN.lock().unwrap_or_else(PoisonError::into_inner).insert(device.id, Open { user: device.user_id, web, out: out.clone() });
     let mut sessions: Option<tokio::task::JoinHandle<()>> = None;
@@ -135,11 +142,16 @@ async fn serve(mut socket: WebSocket, device: Device, web: bool) {
     }
     if let Some(t) = sessions { t.abort() }
     // A reconnection of the same device has replaced this socket: its entry and its group stay.
-    let mut open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
-    if open.get(&device.id).is_some_and(|known| known.out.same_channel(&out)) {
-        open.remove(&device.id);
-        drop(open);
-        larafin_syncplay::leave(device.id);
+    let left = {
+        let mut open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
+        let same = open.get(&device.id).is_some_and(|known| known.out.same_channel(&out));
+        if same {
+            open.remove(&device.id);
+        }
+        same
+    };
+    if left {
+        syncplay.leave(device.id);
     }
 }
 

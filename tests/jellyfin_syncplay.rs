@@ -43,31 +43,33 @@ async fn joining_an_unknown_group_answers_no_content(app: Application) -> larave
 
 #[laravel::test]
 async fn a_jump_while_paused_plays_the_new_item(_app: Application) -> laravel::Result<()> {
+    let syncplay = laravel::resolve::<larafin_syncplay::SyncPlay>().await?;
     let session = 7_701;
-    larafin_syncplay::create(session, "tester", "Jump".into());
-    larafin_syncplay::with(session, |g| g.set_queue(vec!["a".into(), "b".into()], 0, 0));
-    larafin_syncplay::with(session, |g| g.ignore_wait(session, true));
-    larafin_syncplay::with(session, |g| g.pause());
-    larafin_syncplay::with(session, |g| g.go_to(1, true, "NextItem"));
-    larafin_syncplay::with(session, |g| g.ignore_wait(session, true));
-    assert_eq!(larafin_syncplay::with(session, |g| serde_json::to_value(g.info())).unwrap()?["State"], "Playing");
-    larafin_syncplay::leave(session);
+    syncplay.create(session, "tester", "Jump".into());
+    syncplay.with(session, |g| g.set_queue(vec!["a".into(), "b".into()], 0, 0));
+    syncplay.with(session, |g| g.ignore_wait(session, true));
+    syncplay.with(session, |g| g.pause());
+    syncplay.with(session, |g| g.go_to(1, true, "NextItem"));
+    syncplay.with(session, |g| g.ignore_wait(session, true));
+    assert_eq!(syncplay.with(session, |g| serde_json::to_value(g.info())).unwrap()?["State"], "Playing");
+    syncplay.leave(session);
     Ok(())
 }
 
 
 #[laravel::test]
 async fn a_member_ready_far_from_the_group_is_sought_back(_app: Application) -> laravel::Result<()> {
+    let syncplay = laravel::resolve::<larafin_syncplay::SyncPlay>().await?;
     let session = 7_702;
-    larafin_syncplay::create(session, "tester", "Seek".into());
-    larafin_syncplay::with(session, |g| g.set_queue(vec!["a".into()], 0, 0));
-    let item = larafin_syncplay::with(session, |g| g.current().map(|e| e.playlist_item_id.clone())).flatten();
-    larafin_syncplay::with(session, |g| g.ping(session, 40));
+    syncplay.create(session, "tester", "Seek".into());
+    syncplay.with(session, |g| g.set_queue(vec!["a".into()], 0, 0));
+    let item = syncplay.with(session, |g| g.current().map(|e| e.playlist_item_id.clone())).flatten();
+    syncplay.with(session, |g| g.ping(session, 40));
     // Ten seconds ahead of the group: sent a Seek, not counted as ready, so the group keeps waiting.
-    larafin_syncplay::with(session, |g| g.ready(session, item.as_deref(), None, 100_000_000, false));
-    assert_eq!(larafin_syncplay::with(session, |g| serde_json::to_value(g.info())).unwrap()?["State"], "Waiting");
-    larafin_syncplay::with(session, |g| g.ready(session, item.as_deref(), None, 0, false));
-    assert_eq!(larafin_syncplay::with(session, |g| serde_json::to_value(g.info())).unwrap()?["State"], "Playing");
-    larafin_syncplay::leave(session);
+    syncplay.with(session, |g| g.ready(session, item.as_deref(), None, 100_000_000, false));
+    assert_eq!(syncplay.with(session, |g| serde_json::to_value(g.info())).unwrap()?["State"], "Waiting");
+    syncplay.with(session, |g| g.ready(session, item.as_deref(), None, 0, false));
+    assert_eq!(syncplay.with(session, |g| serde_json::to_value(g.info())).unwrap()?["State"], "Playing");
+    syncplay.leave(session);
     Ok(())
 }

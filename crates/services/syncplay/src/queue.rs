@@ -95,38 +95,38 @@ impl Group {
 
 #[cfg(test)]
 mod tests {
-    use crate::fixtures::group;
+    use crate::fixtures::{Recorder, group};
 
     use super::*;
 
     #[laravel::test(app = crate::fixtures::create)]
     fn repeat_one_steps_onto_the_same_item() {
-        let group = group("Playing", "RepeatOne", Some(0));
+        let group = group("Playing", "RepeatOne", Some(0), Recorder::new(&[]));
         assert_eq!(group.neighbour(true), Some(0));
         assert_eq!(group.neighbour(false), Some(0));
     }
 
     #[laravel::test(app = crate::fixtures::create)]
     fn forward_and_back_step_to_the_adjacent_entries() {
-        assert_eq!(group("Playing", "RepeatNone", Some(0)).neighbour(true), Some(1));
-        assert_eq!(group("Playing", "RepeatNone", Some(1)).neighbour(false), Some(0));
+        assert_eq!(group("Playing", "RepeatNone", Some(0), Recorder::new(&[])).neighbour(true), Some(1));
+        assert_eq!(group("Playing", "RepeatNone", Some(1), Recorder::new(&[])).neighbour(false), Some(0));
     }
 
     #[laravel::test(app = crate::fixtures::create)]
     fn the_end_of_the_queue_has_no_next_entry_without_repeat() {
-        assert_eq!(group("Playing", "RepeatNone", Some(1)).neighbour(true), None);
-        assert_eq!(group("Playing", "RepeatNone", Some(0)).neighbour(false), None);
+        assert_eq!(group("Playing", "RepeatNone", Some(1), Recorder::new(&[])).neighbour(true), None);
+        assert_eq!(group("Playing", "RepeatNone", Some(0), Recorder::new(&[])).neighbour(false), None);
     }
 
     #[laravel::test(app = crate::fixtures::create)]
     fn repeat_all_wraps_around_both_ways() {
-        assert_eq!(group("Playing", "RepeatAll", Some(1)).neighbour(true), Some(0));
-        assert_eq!(group("Playing", "RepeatAll", Some(0)).neighbour(false), Some(1));
+        assert_eq!(group("Playing", "RepeatAll", Some(1), Recorder::new(&[])).neighbour(true), Some(0));
+        assert_eq!(group("Playing", "RepeatAll", Some(0), Recorder::new(&[])).neighbour(false), Some(1));
     }
 
     #[laravel::test(app = crate::fixtures::create)]
     fn an_empty_queue_has_no_neighbour() {
-        let mut group = group("Idle", "RepeatAll", None);
+        let mut group = group("Idle", "RepeatAll", None, Recorder::new(&[]));
         group.playlist.clear();
         assert_eq!(group.neighbour(true), None);
         assert_eq!(group.neighbour(false), None);
@@ -134,7 +134,7 @@ mod tests {
 
     #[laravel::test(app = crate::fixtures::create)]
     fn reindex_without_the_playing_entry_in_an_empty_queue_stops_the_group() {
-        let mut group = group("Playing", "RepeatNone", Some(0));
+        let mut group = group("Playing", "RepeatNone", Some(0), Recorder::new(&[]));
         group.playlist.clear();
         let gone = Entry { item_id: "a".into(), playlist_item_id: "pa".into() };
         group.reindex(Some(gone), "Remove");
@@ -144,7 +144,7 @@ mod tests {
 
     #[laravel::test(app = crate::fixtures::create)]
     fn reindex_after_the_playing_entry_is_removed_plays_the_first_one() {
-        let mut group = group("Playing", "RepeatNone", Some(0));
+        let mut group = group("Playing", "RepeatNone", Some(0), Recorder::new(&[]));
         let gone = group.playlist.remove(0);
         group.reindex(Some(gone), "Remove");
         assert_eq!(group.index, Some(0));
@@ -153,7 +153,7 @@ mod tests {
 
     #[laravel::test(app = crate::fixtures::create)]
     fn shuffle_off_restores_the_order_the_queue_had() {
-        let mut group = group("Paused", "RepeatNone", Some(0));
+        let mut group = group("Paused", "RepeatNone", Some(0), Recorder::new(&[]));
         let before = group.playlist.clone();
         group.set_shuffle(true);
         group.set_shuffle(false);
@@ -164,7 +164,7 @@ mod tests {
 
     #[laravel::test(app = crate::fixtures::create)]
     fn shuffle_on_an_empty_queue_leaves_nothing_playing() {
-        let mut group = group("Idle", "RepeatNone", None);
+        let mut group = group("Idle", "RepeatNone", None, Recorder::new(&[]));
         group.playlist.clear();
         group.set_shuffle(true);
         assert_eq!((group.index, group.shuffle), (None, "Shuffle"));

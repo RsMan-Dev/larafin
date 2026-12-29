@@ -1,4 +1,4 @@
-//! SyncPlay: the groups that watch one queue together, kept in memory as Jellyfin keeps them. Every change goes to the members through the `Sender` the application installs.
+//! SyncPlay: the service that keeps the groups which watch one queue together, in memory as Jellyfin keeps them. Every change goes to the members through the `Sender` the application's sockets implement.
 
 mod clock;
 mod group;
@@ -10,6 +10,6 @@ mod registry;
 mod fixtures;
 
 pub use group::{Group, GroupInfo};
-pub use messages::{Sender, install};
+pub use messages::Sender;
 pub use queue::Entry;
-pub use registry::{create, find, is_member, join, leave, list, with};
+pub use registry::SyncPlay;

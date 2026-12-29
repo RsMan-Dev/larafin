@@ -1,12 +1,13 @@
 //! One group and its state: who is in it, and whether it waits, plays or is paused. Each change is sent to the members.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use laravel::str::Uuid;
 use serde::Serialize;
 
 use crate::clock::{iso, now_ms};
-use crate::messages::{self, Command, StateUpdate, connected};
+use crate::messages::{self, Command, Sender, StateUpdate};
 use crate::queue::Entry;
 
 const TICKS_PER_MS: i64 = 10_000;
@@ -21,6 +22,8 @@ const TIME_SYNC_MS: i64 = 2_000;
 
 pub struct Group {
     pub(crate) id: Uuid,
+    /// Where the group's messages go: the same sender as its service's.
+    pub(crate) sender: Arc<dyn Sender>,
     pub(crate) name: String,
     pub(crate) state: &'static str,
     pub(crate) members: HashMap<i64, String>,
@@ -68,7 +71,7 @@ impl Group {
     }
 
     pub(crate) fn to_all(&self, kind: &str, data: impl Serialize) {
-        self.members.keys().for_each(|s| messages::update(*s, self.id, kind, &data));
+        self.members.keys().for_each(|s| messages::update(&*self.sender, *s, self.id, kind, &data));
     }
 
     fn command(&self, command: &str, when: i64) {
@@ -78,7 +81,7 @@ impl Group {
     fn command_to(&self, session: i64, command: &str, when: i64) {
         let data = Command { group_id: self.id.simple().to_string(), playlist_item_id: self.current().map_or_else(|| laravel::str::Uuid::nil().simple().to_string(), |e| e.playlist_item_id.clone()),
             when: iso(when), position_ticks: self.position, command: command.to_owned(), emitted_at: iso(now_ms()) };
-        messages::deliver(session, "SyncPlayCommand", &data);
+        messages::deliver(&*self.sender, session, "SyncPlayCommand", &data);
     }
 
     pub(crate) fn state_changed(&mut self, reason: &str) {
@@ -112,7 +115,7 @@ impl Group {
 
     /// Leaves the wait once no connected member is still loading.
     pub(crate) fn check_ready(&mut self, reason: &str) {
-        let pending = self.members.keys().any(|s| connected(*s) && !self.ready.contains(s) && !self.ignore_wait.contains(s));
+        let pending = self.members.keys().any(|s| self.sender.connected(*s) && !self.ready.contains(s) && !self.ignore_wait.contains(s));
         if self.state != "Waiting" || pending {
             return;
         }
@@ -172,7 +175,7 @@ impl Group {
             return false;
         }
         self.ready.remove(&session);
-        messages::update(session, self.id, "PlayQueue", self.queue_data("SetCurrentItem"));
+        messages::update(&*self.sender, session, self.id, "PlayQueue", self.queue_data("SetCurrentItem"));
         true
     }
 
@@ -230,11 +233,11 @@ impl Group {
 
 #[cfg(test)]
 mod tests {
-    use crate::fixtures::{group, types};
+    use crate::fixtures::{Recorder, group};
 
     #[laravel::test(app = crate::fixtures::create)]
     fn only_the_playing_item_counts_as_playing() {
-        let group = group("Playing", "RepeatNone", Some(0));
+        let group = group("Playing", "RepeatNone", Some(0), Recorder::new(&[]));
         assert!(group.plays(Some("pa")));
         assert!(!group.plays(Some("pb")));
         assert!(!group.plays(None));
@@ -242,27 +245,27 @@ mod tests {
 
     #[laravel::test(app = crate::fixtures::create)]
     fn a_missing_item_plays_only_when_nothing_does() {
-        assert!(group("Idle", "RepeatNone", None).plays(None));
-        assert!(!group("Idle", "RepeatNone", None).plays(Some("pa")));
+        assert!(group("Idle", "RepeatNone", None, Recorder::new(&[])).plays(None));
+        assert!(!group("Idle", "RepeatNone", None, Recorder::new(&[])).plays(Some("pa")));
     }
 
     #[laravel::test(app = crate::fixtures::create)]
     fn a_stop_on_an_empty_group_leaves_it_idle_at_zero() {
-        let mut group = group("Paused", "RepeatNone", None);
+        let mut group = group("Paused", "RepeatNone", None, Recorder::new(&[]));
         group.stop();
         assert_eq!((group.state, group.position), ("Idle", 0));
     }
 
     #[laravel::test(app = crate::fixtures::create)]
     fn unpause_with_nothing_queued_changes_nothing() {
-        let mut group = group("Idle", "RepeatNone", None);
+        let mut group = group("Idle", "RepeatNone", None, Recorder::new(&[]));
         group.unpause();
         assert_eq!(group.state, "Idle");
     }
 
     #[laravel::test(app = crate::fixtures::create)]
     fn a_seek_sends_the_negative_position_as_zero() {
-        let mut group = group("Paused", "RepeatNone", Some(0));
+        let mut group = group("Paused", "RepeatNone", Some(0), Recorder::new(&[]));
         group.seek(-5);
         assert_eq!(group.position, 0);
         assert_eq!(group.state, "Waiting");
@@ -270,10 +273,8 @@ mod tests {
 
     #[laravel::test(app = crate::fixtures::create)]
     fn a_connected_member_that_is_not_ready_keeps_the_group_waiting() {
-        crate::fixtures::setup();
-        let (first, second) = (9_201, 9_202);
-        crate::fixtures::connect(second);
-        let mut group = group("Waiting", "RepeatNone", Some(0));
+        let (first, second) = (1, 2);
+        let mut group = group("Waiting", "RepeatNone", Some(0), Recorder::new(&[second]));
         group.members.insert(first, "a".into());
         group.members.insert(second, "b".into());
         group.resume = true;
@@ -283,10 +284,8 @@ mod tests {
 
     #[laravel::test(app = crate::fixtures::create)]
     fn ignoring_the_wait_releases_a_connected_member_that_is_not_ready() {
-        crate::fixtures::setup();
-        let (first, second) = (9_203, 9_204);
-        crate::fixtures::connect(second);
-        let mut group = group("Waiting", "RepeatNone", Some(0));
+        let (first, second) = (1, 2);
+        let mut group = group("Waiting", "RepeatNone", Some(0), Recorder::new(&[second]));
         group.members.insert(first, "a".into());
         group.members.insert(second, "b".into());
         group.resume = true;
@@ -296,26 +295,25 @@ mod tests {
 
     #[laravel::test(app = crate::fixtures::create)]
     fn a_pause_while_waiting_stays_paused_once_the_members_are_ready() {
-        crate::fixtures::setup();
-        let session = 9_205;
-        crate::fixtures::connect(session);
-        let mut group = group("Waiting", "RepeatNone", Some(0));
+        let session = 1;
+        let recorder = Recorder::new(&[session]);
+        let mut group = group("Waiting", "RepeatNone", Some(0), recorder.clone());
         group.members.insert(session, "a".into());
         group.resume = true;
         group.pause();
         assert_eq!(group.state, "Waiting");
         group.ready(session, Some("pa"), None, 0, false);
         assert_eq!(group.state, "Paused");
-        assert_eq!(types(session).last().map(String::as_str), Some("StateUpdate"));
+        assert_eq!(recorder.types(session).last().map(String::as_str), Some("StateUpdate"));
     }
 
     #[laravel::test(app = crate::fixtures::create)]
     fn a_pause_is_sent_to_the_members_before_the_state_changes() {
-        crate::fixtures::setup();
-        let session = 9_206;
-        let mut group = group("Playing", "RepeatNone", Some(0));
+        let session = 1;
+        let recorder = Recorder::new(&[session]);
+        let mut group = group("Playing", "RepeatNone", Some(0), recorder.clone());
         group.members.insert(session, "a".into());
         group.pause();
-        assert_eq!(types(session), ["Pause", "StateUpdate"]);
+        assert_eq!(recorder.types(session), ["Pause", "StateUpdate"]);
     }
 }
