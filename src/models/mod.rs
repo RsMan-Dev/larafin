@@ -52,7 +52,7 @@ pub use library::Library;
 pub use library_notice::LibraryNotice;
 pub use listing_provider::{GuideChannel, ListingProvider};
 pub use name_favorite::NameFavorite;
-pub use media::{TEXT_SUBTITLE_CODECS, video_color_range, Chapter, Media, MediaStream, file_index, Stored, Trickplay};
+pub use media::{INTERVAL_MS, TEXT_SUBTITLE_CODECS, TILES, video_color_range, Chapter, Media, MediaStream, file_index, Stored, Trickplay};
 pub use person::Person;
 pub use playlist_entry::PlaylistEntry;
 pub use playlist_user::PlaylistUser;

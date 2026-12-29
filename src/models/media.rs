@@ -3,8 +3,11 @@
 use laravel::db;
 use serde::{Deserialize, Serialize};
 
-use crate::jobs::trickplay::{INTERVAL_MS, TILES};
 use crate::models::LazyJson;
+
+/// Defaults of Jellyfin's `TrickplayOptions`, which a stored `Trickplay` falls back to when it keeps no grid of its own.
+pub const TILES: i64 = 10;
+pub const INTERVAL_MS: i64 = 10_000;
 
 /// The container, streams and chapters of a file, its stacked parts and its seek thumbnails.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, db::Json, schemars::JsonSchema)]

@@ -9,11 +9,7 @@ use laravel::str::Uuid;
 use serde_json::Value;
 
 use larafin_settings::Transcoding;
-use crate::models::{Item, Trickplay};
-
-/// Defaults of Jellyfin's `TrickplayOptions`; the models read them for rows made before the grid was kept.
-pub const TILES: i64 = 10;
-pub const INTERVAL_MS: i64 = 10_000;
+use crate::models::{INTERVAL_MS, Item, TILES, Trickplay};
 
 /// The `TrickplayOptions` of the dashboard, read as Jellyfin names them.
 pub struct Settings {
