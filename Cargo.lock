@@ -2475,6 +2475,7 @@ name = "larafin"
 version = "0.2.0"
 dependencies = [
  "aide",
+ "async-trait",
  "axum",
  "base64 0.22.1",
  "fancy-regex",

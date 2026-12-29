@@ -134,6 +134,7 @@ fn alternative_titles(found: &Value, name: &str, original_title: Option<&str>) -
 /// With `keep` (a local NFO file), the item's own values win and its name is kept.
 // Value: a TMDB response read field by field, most of them optional.
 pub(crate) async fn apply_details(item: &mut Item, tmdb: &Tmdb, path: &str, tmdb_id: &str, language: String, replace_images: bool, keep: bool) -> laravel::Result<()> {
+    let rules = crate::models::current_sort_rules().await?;
     let lang2: String = language.chars().take(2).collect();
     let query = [("language", language), ("append_to_response", "external_ids,credits,videos,alternative_titles,translations".into()), ("include_video_language", format!("{lang2},en,null"))];
     let found = fetch(tmdb, &format!("{path}/{tmdb_id}"), &query).await?;
@@ -148,7 +149,7 @@ pub(crate) async fn apply_details(item: &mut Item, tmdb: &Tmdb, path: &str, tmdb
     let studios: Vec<String> = found.get("production_companies").or(found.get("networks")).and_then(Value::as_array).into_iter().flatten().filter_map(|c| c["name"].as_str().map(str::to_owned)).collect();
     let studios = if item.locked("Studios") || (keep && item.studios.as_ref().is_some_and(|s| !s.is_empty())) { item.studios.clone() } else { Some(LazyJson::from(studios)) };
     let runtime = if item.locked("Runtime") { item.runtime_seconds } else { item.runtime_seconds.or(found["runtime"].as_i64().map(|m| m as i32 * 60)) };
-    let sort_name = if keep || item.locked("Name") { item.sort_name.clone() } else { Item::sort_key_of(&item.kind, &name, item.parent_index_number, item.index_number) };
+    let sort_name = if keep || item.locked("Name") { item.sort_name.clone() } else { rules.key_of(&item.kind, &name, item.parent_index_number, item.index_number) };
     let original_title = kept(keep, item.original_title.clone(), found.get("original_title").or(found.get("original_name")).and_then(Value::as_str).map(str::to_owned));
     let original_language = kept(keep, item.original_language.clone(), found["original_language"].as_str().filter(|l| !l.is_empty()).map(str::to_owned));
     let overview = if item.locked("Overview") { item.overview.clone() } else { kept(keep, item.overview.clone(), found["overview"].as_str().filter(|o| !o.is_empty()).map(str::to_owned)) };
@@ -218,6 +219,7 @@ pub(crate) async fn season_details(item: &mut Item, tmdb: &Tmdb, series_tmdb_id:
 /// An episode's name, overview, air date, rating, TMDB id and still from its series' TMDB id.
 // Value: a TMDB response read field by field, most of them optional.
 pub(crate) async fn episode_details(item: &mut Item, tmdb: &Tmdb, series_tmdb_id: &str, language: String, keep: bool) -> laravel::Result<()> {
+    let rules = crate::models::current_sort_rules().await?;
     let (Some(season), Some(number)) = (item.parent_index_number, item.index_number) else { return Ok(()) };
     let found = fetch(tmdb, &format!("tv/{series_tmdb_id}/season/{season}/episode/{number}"), &[("language", language)]).await?;
     let date = &found["air_date"];
@@ -226,7 +228,7 @@ pub(crate) async fn episode_details(item: &mut Item, tmdb: &Tmdb, series_tmdb_id
         Some(name) if !keep && !item.locked("Name") => name.to_owned(),
         _ => item.name.clone(),
     };
-    let sort_name = if keep || item.locked("Name") { item.sort_name.clone() } else { Item::sort_key_of("Episode", &name, item.parent_index_number, item.index_number) };
+    let sort_name = if keep || item.locked("Name") { item.sort_name.clone() } else { rules.key_of("Episode", &name, item.parent_index_number, item.index_number) };
     let overview = kept(keep, item.overview.clone(), found["overview"].as_str().filter(|o| !o.is_empty()).map(str::to_owned));
     let mut ids = item.provider_ids.clone().map(|ids| ids.value().clone()).unwrap_or_default();
     if let Some(id) = found["id"].as_i64() {

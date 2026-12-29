@@ -68,11 +68,12 @@ async fn enabled(id: Uuid) -> laravel::Result<Option<(Item, Value, Option<String
 }
 
 async fn try_save(id: Uuid) -> laravel::Result<()> {
+    let rules = crate::models::current_sort_rules().await?;
     let Some((item, options, series)) = enabled(id).await? else { return Ok(()) };
     let savers = &options["MetadataSavers"];
     if (savers.is_null() || savers.as_array().is_some_and(|list| list.iter().any(|s| s.as_str() == Some("Nfo"))))
         && let Some(path) = nfo_path(&item, series.as_deref()).await? {
-            write(&path, document(&item).into_bytes()).await;
+            write(&path, document(&item, &rules).into_bytes()).await;
         }
     let alone = item.kind == "Movie" && alone(&item);
     let mut kinds = HashSet::new();
@@ -119,7 +120,7 @@ async fn nfo_path(item: &Item, series: Option<&str>) -> laravel::Result<Option<S
 }
 
 /// Jellyfin's NFO of `item`: the root named after its kind, then the fields its NFO reader takes back.
-fn document(item: &Item) -> String {
+fn document(item: &Item, rules: &crate::models::SortRules) -> String {
     let root = match item.kind.as_str() {
         "Movie" => "movie",
         "Series" => "tvshow",
@@ -130,7 +131,7 @@ fn document(item: &Item) -> String {
     element(&mut out, "title", Some(&item.name));
     element(&mut out, "originaltitle", item.original_title.as_deref());
     // The stored sort name is a key; it is written only when a forced one replaced the key of the name.
-    let key = Item::sort_key_of(&item.kind, &item.name, item.parent_index_number, item.index_number);
+    let key = rules.key_of(&item.kind, &item.name, item.parent_index_number, item.index_number);
     element(&mut out, "sorttitle", Some(item.sort_name.as_str()).filter(|s| *s != key));
     element(&mut out, "plot", item.overview.as_deref());
     element(&mut out, "tagline", item.tagline.as_deref());

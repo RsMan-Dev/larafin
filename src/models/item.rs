@@ -16,10 +16,9 @@ use laravel::time::Timestamp;
 use laravel::time::civil::Date;
 use serde::{Deserialize, Serialize};
 
-use crate::jellyfin::api::localization::rating_country;
 use larafin_localization::rating_score;
 use crate::models::search_document::ItemDocument;
-use crate::models::{Document, Genre, Image, LazyJson, Library, Media, Person, PlaylistEntry, Stored, UserItem};
+use crate::models::{Document, Genre, Image, LazyJson, Library, LibrarySettings, Media, Person, PlaylistEntry, Stored, UserItem};
 
 #[larafin_macros::extend_serialize]
 #[model(searchable(document = ItemDocument), hooks)]
@@ -335,6 +334,7 @@ impl laravel::search::Searchable for Item {
 
 impl Hooks for Item {
     async fn creating(item: &mut Draft<Self>) -> laravel::Result<()> {
+        let settings = laravel::resolve::<dyn LibrarySettings>().await?;
         // Jellyfin's own id for a file or folder, so a switch to Jellyfin and back keeps every link and reading state;
         // a second library over the same file (Jellyfin shares one item) keeps a fresh id.
         if item.get(Item::id).is_none()
@@ -354,7 +354,7 @@ impl Hooks for Item {
             tags = clean.iter().cloned().collect();
         }
         let link = Link { parent: item.get(Item::parent_id).copied().flatten(), series: item.get(Item::series_id).copied().flatten(), rating: item.get(Item::official_rating).cloned().flatten(), tags };
-        let own = link.inherit(&country_for(&link).await?, inherited(link.parent, &HashMap::new()).await?.as_ref(), inherited(link.series, &HashMap::new()).await?.as_ref());
+        let own = link.inherit(&country_for(&link, &*settings).await?, inherited(link.parent, &HashMap::new()).await?.as_ref(), inherited(link.series, &HashMap::new()).await?.as_ref());
         item.set(Item::inherited_rating_value, own.rating.map(|r| r.0));
         item.set(Item::inherited_rating_sub_value, own.rating.map(|r| r.1));
         item.set(Item::inherited_tags, own.stored_tags());
@@ -362,6 +362,7 @@ impl Hooks for Item {
     }
 
     async fn updating(&mut self, changes: &Changes<Self>) -> laravel::Result<()> {
+        let settings = laravel::resolve::<dyn LibrarySettings>().await?;
         if changes.has(Item::name) {
             self.search_name = Item::search_key(&self.name);
         }
@@ -374,7 +375,7 @@ impl Hooks for Item {
         if changes.has(Item::tags) || changes.has(Item::official_rating) || changes.has(Item::parent_id) || changes.has(Item::series_id) {
             let before = Inherited::of(self);
             let link = Link::of(self);
-            let own = link.inherit(&country_for(&link).await?, inherited(link.parent, &HashMap::new()).await?.as_ref(), inherited(link.series, &HashMap::new()).await?.as_ref());
+            let own = link.inherit(&country_for(&link, &*settings).await?, inherited(link.parent, &HashMap::new()).await?.as_ref(), inherited(link.series, &HashMap::new()).await?.as_ref());
             self.inherited_rating_value = own.rating.map(|r| r.0);
             self.inherited_rating_sub_value = own.rating.map(|r| r.1);
             self.inherited_tags = own.stored_tags();
@@ -515,8 +516,8 @@ fn inherit_of(id: Uuid, links: &HashMap<Uuid, Link>, country: &str, memo: &mut H
 }
 
 /// The country a rating is scored in, read only for an item that has one: most writes carry none, and the file is slow to read.
-async fn country_for(link: &Link) -> laravel::Result<String> {
-    if link.rating.as_deref().is_some_and(|r| !r.is_empty()) { rating_country().await } else { Ok(String::new()) }
+async fn country_for(link: &Link, settings: &dyn LibrarySettings) -> laravel::Result<String> {
+    if link.rating.as_deref().is_some_and(|r| !r.is_empty()) { settings.rating_country().await } else { Ok(String::new()) }
 }
 
 /// The inherited values of `id`: `known` first, else the stored ones.
@@ -530,12 +531,13 @@ async fn inherited(id: Option<Uuid>, known: &HashMap<Uuid, Inherited>) -> larave
 
 /// Writes the new values of the items below `level`, level by level, and below each one that changes; `known` holds the values computed so far.
 async fn propagate(known: &mut HashMap<Uuid, Inherited>, mut level: Vec<Uuid>) -> laravel::Result<()> {
+        let settings = laravel::resolve::<dyn LibrarySettings>().await?;
     let mut changed = Vec::new();
     while !level.is_empty() {
         let mut next = Vec::new();
         for child in Item::query().filter(Item::parent_id.is_in(&level) | Item::series_id.is_in(&level)).get().await? {
             let link = Link::of(&child);
-            let own = link.inherit(&country_for(&link).await?, inherited(link.parent, known).await?.as_ref(), inherited(link.series, known).await?.as_ref());
+            let own = link.inherit(&country_for(&link, &*settings).await?, inherited(link.parent, known).await?.as_ref(), inherited(link.series, known).await?.as_ref());
             if own == Inherited::of(&child) {
                 continue;
             }
@@ -573,7 +575,8 @@ impl Item {
     pub async fn rebuild_inherited() -> laravel::Result<()> {
         let items = Item::query().get().await?;
         let links: HashMap<Uuid, Link> = items.iter().map(|item| (item.id, Link::of(item))).collect();
-        let values = inherit_all(&links, &rating_country().await?);
+        let country = laravel::resolve::<dyn LibrarySettings>().await?.rating_country().await?;
+        let values = inherit_all(&links, &country);
         let mut changed = Vec::new();
         for item in &items {
             let own = values.get(&item.id).cloned().unwrap_or_default();
@@ -670,57 +673,6 @@ impl Item {
     /// space, spaces collapsed.
     pub fn search_key(text: &str) -> String {
         larafin_search_index::search_key(text)
-    }
-
-    /// Jellyfin's `CreateSortName`: lowercase, the dashboard's `SortRemoveWords` dropped, then [`Item::sort_filter`].
-    pub fn sort_key(name: &str) -> String {
-        let mut key = name.trim().to_lowercase();
-        for word in &crate::jellyfin::sorting::rules().sort_remove_words {
-            if let Some(rest) = key.strip_prefix(&format!("{word} ")) {
-                key = rest.to_owned();
-            }
-            key = key.replace(&format!(" {word} "), " ");
-            if let Some(rest) = key.strip_suffix(&format!(" {word}")) {
-                key = rest.to_owned();
-            }
-        }
-        Self::sort_filter(&key)
-    }
-
-    /// The sort name of an item of `kind`: a season by its number, an episode by season and number, as Jellyfin's overrides.
-    pub fn sort_key_of(kind: &str, name: &str, season: Option<i32>, number: Option<i32>) -> String {
-        match (kind, season, number) {
-            ("Season", _, Some(n)) => format!("{n:04}"),
-            ("Audio", ..) => format!("{}{}{name}", season.map(|s| format!("{s:04} - ")).unwrap_or_default(), number.map(|n| format!("{n:04} - ")).unwrap_or_default()),
-            ("Episode", ..) => format!("{}{}{name}", season.map(|s| format!("{s:03} - ")).unwrap_or_default(), number.map(|n| format!("{n:04} - ")).unwrap_or_default()),
-            _ => Self::sort_key(name),
-        }
-    }
-
-    /// Jellyfin's `NormalizeSortNameFilter`, lowercased: the dashboard's `SortRemoveCharacters` removed and
-    /// `SortReplaceCharacters` as spaces (by default `,&-{}'` and `.+%`), digit runs padded to ten, no diacritics.
-    // shortcut: non-Latin scripts are not transliterated as Jellyfin's `Transliterated()`, add it if such names sort wrong.
-    pub fn sort_filter(text: &str) -> String {
-        let rules = crate::jellyfin::sorting::rules();
-        let mut cleaned = text.to_lowercase();
-        for gone in rules.sort_remove_characters.iter().filter(|c| !c.is_empty()) {
-            cleaned = cleaned.replace(gone.as_str(), "");
-        }
-        for spaced in rules.sort_replace_characters.iter().filter(|c| !c.is_empty()) {
-            cleaned = cleaned.replace(spaced.as_str(), " ");
-        }
-        let mut out = String::with_capacity(cleaned.len() + 9);
-        let mut rest = cleaned.as_str();
-        while !rest.is_empty() {
-            let digits = rest.starts_with(|c: char| c.is_ascii_digit());
-            let end = rest.find(|c: char| c.is_ascii_digit() != digits).unwrap_or(rest.len());
-            if digits && end < 10 {
-                out.extend(std::iter::repeat_n('0', 10 - end));
-            }
-            out.push_str(&rest[..end]);
-            rest = &rest[end..];
-        }
-        Self::remove_diacritics(&out)
     }
 
     /// Latin diacritics removed, case kept: Jellyfin's `RemoveDiacritics()`.
@@ -854,18 +806,9 @@ mod tests {
     use laravel::str::Uuid;
 
     #[test]
-    fn sort_keys_follow_jellyfin() {
-        assert_eq!(Item::sort_key("The Matrix"), "matrix");
-        assert_eq!(Item::sort_key("Pirates of the Caribbean: At World's End"), "pirates of caribbean: at worlds end");
-        assert_eq!(Item::sort_key("Alien 3"), "alien 0000000003");
-        assert_eq!(Item::sort_key("Amélie"), "amelie");
+    fn search_keys_follow_jellyfin() {
         assert_eq!(Item::search_key(" Spider-Man : Été "), "spider man ete");
         assert_eq!(Item::search_key("Æon  Flux/Œuvre ½"), Item::remove_diacritics("Æon  Flux/Œuvre ½").to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" "));
-        assert_eq!(Item::sort_key("Mr. & Mrs. Smith"), "mr   mrs  smith");
-        assert_eq!(Item::sort_key_of("Season", "Saison 2", None, Some(2)), "0002");
-        assert_eq!(Item::sort_key_of("Episode", "Pilot", Some(1), Some(3)), "001 - 0003 - Pilot");
-        assert_eq!(Item::sort_key_of("Audio", "Piste Un", None, Some(1)), "0001 - Piste Un");
-        assert_eq!(Item::sort_filter("Alien 3"), "alien 0000000003");
     }
 
     #[test]

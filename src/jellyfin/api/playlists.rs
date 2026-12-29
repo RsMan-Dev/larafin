@@ -184,9 +184,10 @@ async fn append(user: &User, list: &Item, ids: Vec<Uuid>, position: Option<i32>)
 
 /// `POST /playlists`: the caller owns the new playlist; `Ids`, `Users` and `IsPublic` are optional.
 pub async fn store(Authenticated(me): Authenticated<User>, Query(query): Query<PlaylistQuery>, Valid(input): Valid<PlaylistInput>) -> laravel::Result<Json<Created>> {
+    let rules = crate::models::current_sort_rules().await?;
     let user = target(&me, input.user_id.as_deref().or(query.user_id.as_deref())).await?;
     let name = input.name.or(query.name).filter(|n| !n.trim().is_empty()).or_abort(400)?;
-    let list = create!(Item { kind: "Playlist", sort_name: Item::sort_key(&name), name: name, open_access: input.is_public.unwrap_or(false) }).await?;
+    let list = create!(Item { kind: "Playlist", sort_name: rules.key(&name), name: name, open_access: input.is_public.unwrap_or(false) }).await?;
     create!(PlaylistUser { playlist_id: list.id, user_id: user.id, can_edit: true, is_owner: true }).await?;
     for share in input.users.unwrap_or_default() {
         set_share(&list, parse_id(&share.user_id).or_abort(404)?, share.can_edit).await?;
@@ -198,9 +199,10 @@ pub async fn store(Authenticated(me): Authenticated<User>, Query(query): Query<P
 
 /// `POST /playlists/{id}`: `Ids` replaces every entry; sharing needs the owner.
 pub async fn update(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Valid(input): Valid<PlaylistInput>) -> laravel::Result<NoContent> {
+    let rules = crate::models::current_sort_rules().await?;
     let mut list = editable(&user, &id).await?;
     if let Some(name) = input.name.filter(|n| !n.trim().is_empty()) {
-        let sort_name = Item::sort_key(&name);
+        let sort_name = rules.key(&name);
         update!(list { name: name, sort_name: sort_name }).await?;
     }
     if let Some(public) = input.is_public {

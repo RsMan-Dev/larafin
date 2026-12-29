@@ -324,6 +324,7 @@ pub struct NameDetail<T> {
 
 /// `resource` as Jellyfin's `CreateItemByName` item named `name`, which exists for any name once asked for.
 pub(crate) async fn name_detail<T>(resource: T, name: &str) -> laravel::Result<NameDetail<T>> {
+    let rules = crate::models::current_sort_rules().await?;
     // Jellyfin dates a name by its metadata folder, made during the first scan: the oldest item here.
     // The oldest item costs a scan of the items: cached a minute.
     // shortcut: a name dated by a scan that adds an older item shows the old date up to a minute late.
@@ -331,7 +332,7 @@ pub(crate) async fn name_detail<T>(resource: T, name: &str) -> laravel::Result<N
         laravel::cache::store("memory")?.remember("jellyfin.first_created", 1.minutes(), || async { db::table("items").min("created_at").await }).await?;
     let date_created = first.map_or_else(|| resources::NEVER.to_owned(), |d| d.to_string());
     Ok(NameDetail { resource, etag: crate::jellyfin::name_id::etag(&format!("{name}{date_created}")), date_created, can_delete: false, can_download: false,
-        sort_name: Item::sort_key(name), chapters: Vec::new(), external_urls: Vec::new(), enable_media_source_display: true, provider_ids: HashMap::new(), parent_id: None,
+        sort_name: rules.key(name), chapters: Vec::new(), external_urls: Vec::new(), enable_media_source_display: true, provider_ids: HashMap::new(), parent_id: None,
         people: Vec::new(), studios: Vec::new(), genre_items: Vec::new(), genres: Vec::new(), remote_trailers: Vec::new(), taglines: Vec::new(), tags: Vec::new(),
         locked_fields: Vec::new(), local_trailer_count: 0, special_feature_count: 0, play_access: "Full", lock_data: false })
 }
@@ -349,26 +350,27 @@ pub async fn genres(Authenticated(me): Authenticated<User>, Query(choice): Query
 }
 
 /// Whether a name passes the name bounds of `page`, compared by sort key as Jellyfin compares a name's SortName.
-fn within_bounds(name: &str, page: &Paging) -> bool {
-    let sort = Item::sort_key(name);
-    page.name_starts_with.as_deref().filter(|p| !p.is_empty()).is_none_or(|p| sort.starts_with(&Item::sort_filter(p)) || sort.starts_with(&p.to_lowercase()))
-        && page.name_starts_with_or_greater.as_deref().filter(|b| !b.is_empty()).is_none_or(|b| sort >= Item::sort_filter(b))
-        && page.name_less_than.as_deref().filter(|b| !b.is_empty()).is_none_or(|b| sort < Item::sort_filter(b))
+fn within_bounds(name: &str, page: &Paging, rules: &crate::models::SortRules) -> bool {
+    let sort = rules.key(name);
+    page.name_starts_with.as_deref().filter(|p| !p.is_empty()).is_none_or(|p| sort.starts_with(&rules.filter(p)) || sort.starts_with(&p.to_lowercase()))
+        && page.name_starts_with_or_greater.as_deref().filter(|b| !b.is_empty()).is_none_or(|b| sort >= rules.filter(b))
+        && page.name_less_than.as_deref().filter(|b| !b.is_empty()).is_none_or(|b| sort < rules.filter(b))
 }
 
 /// Whether a genre name passes the term and the bounds of `page`: the term by search key.
-fn named_by(name: &str, page: &Paging) -> bool {
+fn named_by(name: &str, page: &Paging, rules: &crate::models::SortRules) -> bool {
     page.search_term.as_deref().map(str::trim).filter(|t| !t.is_empty()).is_none_or(|t| Item::search_key(name).contains(&Item::search_key(t)))
-        && within_bounds(name, page)
+        && within_bounds(name, page, rules)
 }
 
 /// The ids of the genres named by `page`'s term or bounds, when it has any: the genres are filtered by name, not their items.
 async fn named_genres(page: &Paging) -> laravel::Result<Option<Vec<Uuid>>> {
+    let rules = crate::models::current_sort_rules().await?;
     let filtered = page.search_term.is_some() || page.name_starts_with.is_some() || page.name_starts_with_or_greater.is_some() || page.name_less_than.is_some();
     if !filtered {
         return Ok(None);
     }
-    Ok(Some(all_genres().await?.into_iter().filter(|(_, name)| named_by(name, page)).map(|(id, _)| id).collect()))
+    Ok(Some(all_genres().await?.into_iter().filter(|(_, name)| named_by(name, page, &rules)).map(|(id, _)| id).collect()))
 }
 
 /// Genres of `kind` ("Genre" or "MusicGenre") with an item matching the filters, by name, as Jellyfin's GetGenres lists them.
@@ -783,6 +785,7 @@ pub(crate) async fn all_genres() -> laravel::Result<Vec<(Uuid, String)>> {
 
 /// `GET /studios`: studios of the items matching the filters, by name.
 pub async fn studios(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Query(query): Query<ItemQuery>, Query(page): Query<Paging>, Query(shape): Query<Shape>) -> laravel::Result<Json<Page<Named>>> {
+    let rules = crate::models::current_sort_rules().await?;
     let user = choice.user(me).await?;
     let (favorite, query) = query.take_favorite();
     let studios = match engine_facets(&user, &query, &["studios"]).await? {
@@ -791,7 +794,7 @@ pub async fn studios(Authenticated(me): Authenticated<User>, Query(choice): Quer
     };
     let favorites = favorite_names(&user).await?;
     let term = page.search_term.as_deref().map(str::to_lowercase);
-    let names: Vec<String> = studios.into_iter().filter(|n| term.as_ref().is_none_or(|t| n.to_lowercase().contains(t)) && within_bounds(n, &page))
+    let names: Vec<String> = studios.into_iter().filter(|n| term.as_ref().is_none_or(|t| n.to_lowercase().contains(t)) && within_bounds(n, &page, &rules))
         .filter(|n| favorite.is_none_or(|f| favorites.contains(&resources::studio_id(n)) == f)).collect();
     let start_index = page.start_index;
     let window: Vec<String> = names.iter().skip(start_index as usize).take(page.limit.unwrap_or(u64::MAX) as usize).cloned().collect();

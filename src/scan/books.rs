@@ -52,6 +52,7 @@ pub async fn scan_books(library: &Library, ffprobe: &str, found: &[(&str, String
 
 /// A book file as a Book, with the metadata of its sidecar or its own package, and its cover when the file has one.
 async fn add_book(library: &Library, listed: &HashSet<&str>, file: &str) -> laravel::Result<Item> {
+    let rules = crate::models::current_sort_rules().await?;
     let size = storage::disk("media")?.size(file).await? as i64;
     let created = super::modified_at(file).await;
     let sidecar = sidecar_of(file, listed).map(|p| media_file(&p)).transpose()?;
@@ -59,7 +60,7 @@ async fn add_book(library: &Library, listed: &HashSet<&str>, file: &str) -> lara
     // Reading a zip is blocking; a book that cannot be read keeps its file name and no metadata.
     let meta = tokio::task::spawn_blocking(move || larafin_ebook::book_meta(&path, sidecar.as_deref())).await.unwrap_or_default();
     let name = super::stem_of(file).to_owned();
-    let item = create!(Item { library_id: library.id, kind: "Book", name: name.clone(), sort_name: Item::sort_key(&name), path: file.to_owned(), size: size, created_at: created }).await?;
+    let item = create!(Item { library_id: library.id, kind: "Book", name: name.clone(), sort_name: rules.key(&name), path: file.to_owned(), size: size, created_at: created }).await?;
     let mut book = apply(item, &meta).await?;
     sync_genres(&book, &meta.genres).await?;
     attach_people(&book, &people(&meta)).await?;
@@ -76,6 +77,7 @@ async fn add_book(library: &Library, listed: &HashSet<&str>, file: &str) -> lara
 
 /// An audio file of a book library as an AudioBook, its runtime and chapters from the probe.
 async fn add_audiobook(library: &Library, ffprobe: &str, root: &str, file: &str, alone: bool) -> laravel::Result<Item> {
+    let rules = crate::models::current_sort_rules().await?;
     let size = storage::disk("media")?.size(file).await? as i64;
     let created = super::modified_at(file).await;
     let ext = file.rsplit_once('.').map_or(String::new(), |(_, e)| e.to_lowercase());
@@ -83,7 +85,7 @@ async fn add_audiobook(library: &Library, ffprobe: &str, root: &str, file: &str,
     let (media, runtime) = media_from_probe(&info, &ext);
     let meta = audio_meta(&info);
     let name = audio_name(root, file, alone).to_owned();
-    let item = create!(Item { library_id: library.id, kind: "AudioBook", name: name.clone(), sort_name: Item::sort_key(&name), path: file.to_owned(), size: size, created_at: created, runtime_seconds: runtime }).await?;
+    let item = create!(Item { library_id: library.id, kind: "AudioBook", name: name.clone(), sort_name: rules.key(&name), path: file.to_owned(), size: size, created_at: created, runtime_seconds: runtime }).await?;
     let mut item = apply(item, &meta).await?;
     item.save_media(media).await?;
     sync_genres(&item, &meta.genres).await?;
@@ -93,8 +95,9 @@ async fn add_audiobook(library: &Library, ffprobe: &str, root: &str, file: &str,
 
 /// Writes the fields the metadata fills; the name and sort name the metadata lacks keep the file's.
 async fn apply(mut item: Item, meta: &Book) -> laravel::Result<Item> {
+    let rules = crate::models::current_sort_rules().await?;
     let name = meta.name.clone().unwrap_or_else(|| item.name.clone());
-    let sort_name = meta.sort_name.clone().unwrap_or_else(|| Item::sort_key(&name));
+    let sort_name = meta.sort_name.clone().unwrap_or_else(|| rules.key(&name));
     let studios = (!meta.studios.is_empty()).then(|| LazyJson::from(meta.studios.clone()));
     let provider_ids = (!meta.provider_ids.is_empty()).then(|| LazyJson::from(meta.provider_ids.clone()));
     update!(item { name: name, sort_name: sort_name, year: meta.year, premiere_date: meta.premiere, overview: meta.overview.clone(), original_language: meta.original_language.clone(), original_title: meta.original_title.clone(), index_number: meta.index_number, community_rating: meta.community_rating, studios: studios, provider_ids: provider_ids }).await?;

@@ -146,6 +146,7 @@ async fn start(mut timer: Timer, now: Timestamp) -> laravel::Result<()> {
 /// The item of a recording in the recordings library holding its folder: an episode named after the episode, or a movie.
 /// The NFO files and guide image written beside it first, as Jellyfin's `RecordingsMetadataManager`, give its genres.
 async fn add_item(options: &Options, path: &str, facts: &Facts<'_>) -> laravel::Result<()> {
+    let rules = crate::models::current_sort_rules().await?;
     let show = facts.show;
     let libraries = options.ensure_libraries().await?;
     let Some(library) = libraries.iter().find(|l| l.paths.iter().any(|p| path.starts_with(&format!("{p}/")))) else {
@@ -162,7 +163,7 @@ async fn add_item(options: &Options, path: &str, facts: &Facts<'_>) -> laravel::
     let id = scan::add_recording(library, &ffprobe, path, series_root.as_deref(), &nfos).await?;
     let mut item = Item::find(id).await?.or_abort(500)?;
     let name = if show.series { show.episode_title.unwrap_or(show.name).to_owned() } else { item.name.clone() };
-    let sort_name = Item::sort_key_of(&item.kind, &name, item.parent_index_number, item.index_number);
+    let sort_name = rules.key_of(&item.kind, &name, item.parent_index_number, item.index_number);
     update!(item { name: name, sort_name: sort_name, overview: facts.program.and_then(|p| p.overview.clone()) }).await?;
     if options.save_recording_images != Some(false)
         && let Some(image) = metadata::save_image(facts, path).await {

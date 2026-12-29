@@ -93,9 +93,10 @@ async fn editable(user: &User, id: &str) -> laravel::Result<Item> {
 
 /// `POST /items/{id}`: a `People` list replaces the item's people, as Jellyfin's `UpdatePeople` does.
 pub async fn update(Authenticated(user): Authenticated<User>, Params(id): Params<String>, Valid(input): Valid<ItemInput>) -> laravel::Result<NoContent> {
+    let rules = crate::models::current_sort_rules().await?;
     let mut item = editable(&user, &id).await?;
     let name = blank(input.name).unwrap_or_else(|| item.name.clone());
-    let sort_name = blank(input.forced_sort_name).map_or_else(|| Item::sort_key_of(&item.kind, &name, item.parent_index_number, item.index_number), |forced| Item::sort_key(&forced));
+    let sort_name = blank(input.forced_sort_name).map_or_else(|| rules.key_of(&item.kind, &name, item.parent_index_number, item.index_number), |forced| rules.key(&forced));
     let studios: Vec<String> = input.studios.into_iter().filter_map(|s| s.name).collect();
     let lock_data = input.lock_data.unwrap_or(false);
     let locked_fields = match input.locked_fields {

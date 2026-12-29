@@ -15,6 +15,7 @@ const EXTENSIONS: [&str; 9] = ["jpg", "jpeg", "png", "gif", "webp", "avif", "bmp
 /// Adds the albums, photos and videos of a photo library that have no item yet, then removes the photos and videos whose
 /// files are gone and the albums left empty.
 pub async fn scan_photos(library: &Library, ffprobe: &str, found: &[(&str, String)], items: &mut Vec<Item>) -> laravel::Result<Counts> {
+    let rules = crate::models::current_sort_rules().await?;
     let mut counts = Counts::default();
     let listed: HashSet<&str> = found.iter().map(|(_, f)| f.as_str()).collect();
     let known: HashSet<String> = items.iter().filter(|i| i.kind == "Photo" || i.kind == "Video").filter_map(|i| i.path.clone()).collect();
@@ -39,7 +40,7 @@ pub async fn scan_photos(library: &Library, ffprobe: &str, found: &[(&str, Strin
             up = above;
         }
         let name = dir.rsplit('/').next().unwrap_or(dir).to_owned();
-        let album = create!(Item { library_id: library.id, kind: "PhotoAlbum", parent_id: parent, name: name.clone(), sort_name: Item::sort_key(&name), path: dir.to_owned() }).await?;
+        let album = create!(Item { library_id: library.id, kind: "PhotoAlbum", parent_id: parent, name: name.clone(), sort_name: rules.key(&name), path: dir.to_owned() }).await?;
         ids.insert(dir.to_owned(), album.id);
         items.push(album);
     }
@@ -55,7 +56,7 @@ pub async fn scan_photos(library: &Library, ffprobe: &str, found: &[(&str, Strin
             Some(at) => at,
             None => super::modified_at(file).await,
         };
-        let photo = create!(Item { library_id: library.id, kind: "Photo", parent_id: ids.get(dir_of(file)).copied(), name: name.clone(), sort_name: Item::sort_key(&name), path: file.clone(), size: size, images: Some(LazyJson::from(vec![image])), overview: facts.comment, premiere_date: taken.as_ref().map(|z| z.date()), year: taken.as_ref().map(|z| i32::from(z.year())), created_at: created, photo: (facts.info != PhotoInfo::default()).then_some(LazyJson::from(facts.info)) }).await?;
+        let photo = create!(Item { library_id: library.id, kind: "Photo", parent_id: ids.get(dir_of(file)).copied(), name: name.clone(), sort_name: rules.key(&name), path: file.clone(), size: size, images: Some(LazyJson::from(vec![image])), overview: facts.comment, premiere_date: taken.as_ref().map(|z| z.date()), year: taken.as_ref().map(|z| i32::from(z.year())), created_at: created, photo: (facts.info != PhotoInfo::default()).then_some(LazyJson::from(facts.info)) }).await?;
         counts.added += 1;
         counts.added_ids.push(photo.id);
         items.push(photo);
@@ -65,7 +66,7 @@ pub async fn scan_photos(library: &Library, ffprobe: &str, found: &[(&str, Strin
         let (media, runtime, size, title, _) = super::media_of(ffprobe, library, &[file.as_str()]).await?;
         let name = title.unwrap_or_else(|| super::stem_of(file).to_owned());
         let created = super::modified_at(file).await;
-        let mut video = create!(Item { library_id: library.id, kind: "Video", parent_id: ids.get(dir_of(file)).copied(), name: name.clone(), sort_name: Item::sort_key(&name), path: file.clone(), size: size, runtime_seconds: runtime, created_at: created }).await?;
+        let mut video = create!(Item { library_id: library.id, kind: "Video", parent_id: ids.get(dir_of(file)).copied(), name: name.clone(), sort_name: rules.key(&name), path: file.clone(), size: size, runtime_seconds: runtime, created_at: created }).await?;
         video.save_media(media).await?;
         counts.added += 1;
         counts.added_ids.push(video.id);

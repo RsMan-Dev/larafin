@@ -326,7 +326,7 @@ async fn name_bounds_with_a_term_keep_their_results(app: Application) -> laravel
     let user = User::factory().create().await?;
     let library = create!(Library { name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
     for name in ["Star Wars", "Stargate", "The Star", "Alien Star", "2001 Star"] {
-        create!(Item { library_id: library.id, kind: "Movie", name: name, sort_name: Item::sort_key(name) }).await?;
+        create!(Item { library_id: library.id, kind: "Movie", name: name, sort_name: app::models::SortRules::default().key(name) }).await?;
     }
     let token = token(&app, &user).await;
     let names = |path: &str| {

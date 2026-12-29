@@ -60,13 +60,14 @@ pub struct Created {
 
 /// `POST /collections?name=&ids=`: a new BoxSet in the collections library.
 pub async fn store(Authenticated(user): Authenticated<User>, Query(query): Query<CollectionQuery>) -> laravel::Result<Json<Created>> {
+    let rules = crate::models::current_sort_rules().await?;
     user.authorize(AdminPolicy::manage_collections, ()).await?;
     let name = query.name.clone().filter(|n| !n.trim().is_empty()).or_abort(400)?;
     let library = match Library::first_where(Library::kind.eq("boxsets")).await? {
         Some(library) => library,
         None => create!(Library { name: "Collections", kind: "boxsets", paths: laravel::db::Json(vec![]) }).await?,
     };
-    let set = create!(Item { library_id: Some(library.id), kind: "BoxSet", sort_name: Item::sort_key(&name), name: name, lock_data: query.is_locked }).await?;
+    let set = create!(Item { library_id: Some(library.id), kind: "BoxSet", sort_name: rules.key(&name), name: name, lock_data: query.is_locked }).await?;
     let members = ids(&query);
     set.members().attach(members.clone()).await?;
     Item::refresh_members(vec![set.id]).await?;

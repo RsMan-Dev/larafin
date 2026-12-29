@@ -97,9 +97,9 @@ async fn episodes_are_numbered_as_jellyfin(_app: Application) -> laravel::Result
     // The dashboard's sort words, read again once the system section is saved.
     // Tests run side by side: the defaults stay, with one word no other test uses.
     app::jellyfin::api::dashboard::save("system", &serde_json::json!({ "SortRemoveWords": ["the", "a", "an", "zz"] })).await?;
-    assert_eq!(Item::sort_key("Zz Monde"), "monde");
+    assert_eq!(app::models::SortRules::default().key("Zz Monde"), "monde");
     app::jellyfin::api::dashboard::save("system", &serde_json::json!({})).await?;
-    assert_eq!(Item::sort_key("Zz Monde"), "zz monde");
+    assert_eq!(app::models::SortRules::default().key("Zz Monde"), "zz monde");
 
     assert_eq!(
         numbers("tv/Show (2020)/Season 2/05 - Title.mkv").await?,

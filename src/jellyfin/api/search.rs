@@ -87,6 +87,7 @@ async fn engine_items(user: &User, key: &str, engine: &[Condition], limit: u64) 
 
 /// The provider's `limit` best matches of every kind: by score, ties by id, as `SqlSearchProvider` takes them.
 pub(crate) async fn candidates(user: &User, query: &ItemQuery, term: &str, limit: u64) -> laravel::Result<Vec<Candidate>> {
+    let rules = crate::models::current_sort_rules().await?;
     let key = Item::search_key(term);
     if key.is_empty() {
         return Ok(Vec::new());
@@ -109,7 +110,7 @@ pub(crate) async fn candidates(user: &User, query: &ItemQuery, term: &str, limit
             Person::search(key.clone()).limit(limit).get().await?
         } else {
             Person::query()
-                .filter(Person::search_name.contains(&key) | Person::sort_name.contains(Item::sort_key(term)))
+                .filter(Person::search_name.contains(&key) | Person::sort_name.contains(rules.key(term)))
                 .order_by(db::expr(Person::search_name.eq(key.as_str())).desc())
                 .order_by(db::expr(Person::search_name.starts_with(&key)).desc())
                 .order_by(db::expr(Person::search_name.starts_with(&key) | Person::search_name.contains(format!("{key} "))).desc())
@@ -123,11 +124,11 @@ pub(crate) async fn candidates(user: &User, query: &ItemQuery, term: &str, limit
     }
     if !narrowed && wants(query, "Genre") {
         found.extend(all_genres().await?.into_iter().filter(|(_, name)| Item::search_key(name).contains(&key))
-            .map(|(id, name)| Candidate { score: score(&name, &key), rank: 0, id: id.simple().to_string(), sort: Item::sort_key(&name), hit: Hit::Genre(id, name) }));
+            .map(|(id, name)| Candidate { score: score(&name, &key), rank: 0, id: id.simple().to_string(), sort: rules.key(&name), hit: Hit::Genre(id, name) }));
     }
     if !narrowed && wants(query, "Studio") {
         found.extend(all_studio_names().await?.into_iter().filter(|name| Item::search_key(name).contains(&key))
-            .map(|name| Candidate { score: score(&name, &key), rank: 0, id: resources::studio_id(&name), sort: Item::sort_key(&name), hit: Hit::Studio(name) }));
+            .map(|name| Candidate { score: score(&name, &key), rank: 0, id: resources::studio_id(&name), sort: rules.key(&name), hit: Hit::Studio(name) }));
     }
     found.sort_by(|a, b| b.score.cmp(&a.score).then(a.rank.cmp(&b.rank)).then_with(|| a.id.cmp(&b.id)));
     found.truncate(limit as usize);

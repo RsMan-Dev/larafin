@@ -65,9 +65,9 @@ async fn matrix() -> laravel::Result<User> {
     let user = User::factory().create().await?;
     let films = uid(1);
     let names = |list: &[&str]| LazyJson::from(list.iter().map(|s| s.to_string()).collect::<Vec<_>>());
-    create!(Item { id: uid(101), library_id: films, kind: "Movie", name: "Matrix", sort_name: Item::sort_key("Matrix"), year: 1999, tags: names(&["Sci-Fi"]) }).await?;
-    create!(Item { id: uid(102), library_id: films, kind: "Movie", name: "The Matrix Reloaded", sort_name: Item::sort_key("The Matrix Reloaded"), year: 2003, tags: names(&["Sci-Fi", "Action"]) }).await?;
-    create!(Item { id: uid(104), library_id: films, kind: "Movie", name: "Unmatrixed", sort_name: Item::sort_key("Unmatrixed"), year: 2015, tags: names(&["Drama"]) }).await?;
+    create!(Item { id: uid(101), library_id: films, kind: "Movie", name: "Matrix", sort_name: app::models::SortRules::default().key("Matrix"), year: 1999, tags: names(&["Sci-Fi"]) }).await?;
+    create!(Item { id: uid(102), library_id: films, kind: "Movie", name: "The Matrix Reloaded", sort_name: app::models::SortRules::default().key("The Matrix Reloaded"), year: 2003, tags: names(&["Sci-Fi", "Action"]) }).await?;
+    create!(Item { id: uid(104), library_id: films, kind: "Movie", name: "Unmatrixed", sort_name: app::models::SortRules::default().key("Unmatrixed"), year: 2015, tags: names(&["Drama"]) }).await?;
     Ok(user)
 }
 
@@ -154,7 +154,7 @@ async fn sorted() -> laravel::Result<()> {
 
 /// A word one typo from `matrix` in its prefix, added after the checks above: it comes after the exact match.
 async fn matrimony() -> laravel::Result<()> {
-    create!(Item { id: uid(105), library_id: uid(1), kind: "Movie", name: "Matrimony", sort_name: Item::sort_key("Matrimony"), year: 2011, tags: LazyJson::from(vec!["Comedy".to_string()]) }).await?;
+    create!(Item { id: uid(105), library_id: uid(1), kind: "Movie", name: "Matrimony", sort_name: app::models::SortRules::default().key("Matrimony"), year: 2011, tags: LazyJson::from(vec!["Comedy".to_string()]) }).await?;
     Ok(())
 }
 
@@ -212,7 +212,7 @@ async fn seed_bench() -> laravel::Result<()> {
         let name = (0..count).map(|_| WORDS[next() % WORDS.len()]).collect::<Vec<_>>().join(" ");
         let year = 1950 + (next() % 75) as i32;
         let genre = GENRES[next() % GENRES.len()].to_string();
-        create!(Item { id: uid(10_000 + n), library_id: uid(1), kind: "Movie", name: name.clone(), sort_name: Item::sort_key(&name), year, tags: LazyJson::from(vec![genre]) }).await?;
+        create!(Item { id: uid(10_000 + n), library_id: uid(1), kind: "Movie", name: name.clone(), sort_name: app::models::SortRules::default().key(&name), year, tags: LazyJson::from(vec![genre]) }).await?;
     }
     Ok(())
 }
@@ -279,19 +279,19 @@ async fn listing() -> laravel::Result<User> {
     create!(Library { id: films, name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
     let titles = [("Alien", 1979), ("Blade Runner", 1982), ("Dune", 2021), ("Gladiator", 2000), ("Heat", 1995), ("Memento", 2000), ("Arrival", 2016), ("Matrix", 1999), ("Zodiac", 2007), ("The Thing", 1982)];
     for (n, (name, year)) in titles.into_iter().enumerate() {
-        create!(Item { id: uid(300 + n as u128), library_id: films, kind: "Movie", name: name.to_string(), sort_name: Item::sort_key(name), year }).await?;
+        create!(Item { id: uid(300 + n as u128), library_id: films, kind: "Movie", name: name.to_string(), sort_name: app::models::SortRules::default().key(name), year }).await?;
     }
     create!(UserItem { user_id: user.id, item_id: uid(300), played: true }).await?;
     create!(UserItem { user_id: user.id, item_id: uid(301), position_ms: 60_000 }).await?;
     create!(UserItem { user_id: user.id, item_id: uid(302), is_favorite: true }).await?;
     create!(UserItem { user_id: user.id, item_id: uid(304), played: true, is_favorite: true }).await?;
     create!(UserItem { user_id: user.id, item_id: uid(307), position_ms: 1_000 }).await?;
-    create!(Item { id: uid(400), library_id: films, kind: "Playlist", name: "Night", sort_name: Item::sort_key("Night"), open_access: true }).await?;
+    create!(Item { id: uid(400), library_id: films, kind: "Playlist", name: "Night", sort_name: app::models::SortRules::default().key("Night"), open_access: true }).await?;
     create!(PlaylistEntry { playlist_id: uid(400), item_id: uid(306), position: 1 }).await?;
     create!(PlaylistEntry { playlist_id: uid(400), item_id: uid(309), position: 2 }).await?;
     // A set kept in another library, which the films' library lists for its member.
     create!(Library { id: uid(2), name: "Sets", kind: "boxsets", paths: laravel::db::Json(vec!["/media/sets".into()]) }).await?;
-    let set = create!(Item { id: uid(500), library_id: uid(2), kind: "BoxSet", name: "Classics", sort_name: Item::sort_key("Classics") }).await?;
+    let set = create!(Item { id: uid(500), library_id: uid(2), kind: "BoxSet", name: "Classics", sort_name: app::models::SortRules::default().key("Classics") }).await?;
     set.members().attach(vec![uid(300)]).await?;
     Ok(user)
 }
@@ -385,7 +385,7 @@ async fn embedded_partial_titles(app: Application) -> laravel::Result<()> {
     app.scope(|| async {
         create!(Library { id: uid(1), name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
         for (n, name) in TITLES.iter().enumerate() {
-            create!(Item { id: uid(10 + n as u128), library_id: uid(1), kind: "Movie", name: name.to_string(), sort_name: Item::sort_key(name) }).await?;
+            create!(Item { id: uid(10 + n as u128), library_id: uid(1), kind: "Movie", name: name.to_string(), sort_name: app::models::SortRules::default().key(name) }).await?;
         }
         let names: std::collections::HashMap<Uuid, &str> = TITLES.iter().enumerate().map(|(n, name)| (uid(10 + n as u128), *name)).collect();
         let first = [
@@ -423,8 +423,8 @@ async fn embedded_user_flags(app: Application) -> laravel::Result<()> {
     app.scope(|| async {
         let user = User::factory().create().await?;
         create!(Library { id: uid(1), name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
-        create!(Item { id: uid(201), library_id: uid(1), kind: "Movie", name: "First", sort_name: Item::sort_key("First"), year: 1999 }).await?;
-        create!(Item { id: uid(202), library_id: uid(1), kind: "Movie", name: "Second", sort_name: Item::sort_key("Second"), year: 2003 }).await?;
+        create!(Item { id: uid(201), library_id: uid(1), kind: "Movie", name: "First", sort_name: app::models::SortRules::default().key("First"), year: 1999 }).await?;
+        create!(Item { id: uid(202), library_id: uid(1), kind: "Movie", name: "Second", sort_name: app::models::SortRules::default().key("Second"), year: 2003 }).await?;
         create!(UserItem { user_id: user.id, item_id: uid(201), played: true, is_favorite: true, .. }).await?;
         let found = |field: &str| Item::search("").filter(db::col(field).is_in(vec![user.id])).keys();
         assert_eq!(found("played_by").await?, [uid(201)]);
@@ -443,7 +443,7 @@ async fn embedded_orders_by_year(app: Application) -> laravel::Result<()> {
     app.scope(|| async {
         create!(Library { id: uid(1), name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
         for (n, name, year) in [(301, "Old", 1999), (302, "New", 2015), (303, "Mid", 2003)] {
-            create!(Item { id: uid(n), library_id: uid(1), kind: "Movie", name: name, sort_name: Item::sort_key(name), year: year }).await?;
+            create!(Item { id: uid(n), library_id: uid(1), kind: "Movie", name: name, sort_name: app::models::SortRules::default().key(name), year: year }).await?;
         }
         let keys = Item::search("").order_by(Item::year.desc()).keys().await?;
         assert_eq!(keys, [uid(302), uid(303), uid(301)]);
@@ -482,7 +482,7 @@ async fn embedded_deferred_writes_are_searchable(app: Application) -> laravel::R
     app.scope(|| async {
         create!(Library { id: uid(1), name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
         larafin_search_index::deferring(async {
-            create!(Item { id: uid(202), library_id: uid(1), kind: "Movie", name: "Deferred", sort_name: Item::sort_key("Deferred"), year: 2001 }).await?;
+            create!(Item { id: uid(202), library_id: uid(1), kind: "Movie", name: "Deferred", sort_name: app::models::SortRules::default().key("Deferred"), year: 2001 }).await?;
             assert_eq!(Item::search("deferred").keys().await?, [uid(202)]);
             Ok(())
         })
@@ -497,7 +497,7 @@ async fn embedded_deferred_writes_are_searchable(app: Application) -> laravel::R
 async fn embedded_index_is_shared_between_processes(app: Application) -> laravel::Result<()> {
     let folder = app.scope(|| async { laravel::config().section::<larafin_settings::EmbeddedSearch>().path.clone() }).await;
     let worker = app_with("embedded", vec![("SEARCH_EMBEDDED_PATH", folder)]);
-    let add = async |n: u128, name: &'static str| create!(Item { id: uid(n), library_id: uid(1), kind: "Movie", name: name, sort_name: Item::sort_key(name) }).await.map(|_| ());
+    let add = async |n: u128, name: &'static str| create!(Item { id: uid(n), library_id: uid(1), kind: "Movie", name: name, sort_name: app::models::SortRules::default().key(name) }).await.map(|_| ());
     let found = async || Item::search("").order_by(Item::sort_name.asc()).keys().await;
     for app in [&app, &worker] {
         app.scope(async || create!(Library { id: uid(1), name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await).await?;
@@ -519,7 +519,7 @@ async fn embedded_index_is_shared_between_processes(app: Application) -> laravel
     other?;
     assert_eq!((app.scope(found).await?.len(), worker.scope(found).await?.len()), (23, 23));
     worker.scope(async || {
-        create!(Item { id: uid(501), library_id: uid(1), kind: "Movie", name: "Alpha", sort_name: Item::sort_key("Alpha") }).await?.delete().await
+        create!(Item { id: uid(501), library_id: uid(1), kind: "Movie", name: "Alpha", sort_name: app::models::SortRules::default().key("Alpha") }).await?.delete().await
     }).await?;
     assert_eq!(app.scope(found).await?.len(), 22);
     Ok(())
@@ -532,10 +532,10 @@ async fn embedded_orders_by_name_across_segments(app: Application) -> laravel::R
     app.scope(|| async {
         create!(Library { id: uid(1), name: "Films", kind: "movies", paths: laravel::db::Json(vec!["/media/films".into()]) }).await?;
         for (n, name) in [(401, "Delta"), (402, "Bravo"), (403, "Echo")] {
-            create!(Item { id: uid(n), library_id: uid(1), kind: "Movie", name: name, sort_name: Item::sort_key(name) }).await?;
+            create!(Item { id: uid(n), library_id: uid(1), kind: "Movie", name: name, sort_name: app::models::SortRules::default().key(name) }).await?;
         }
         for (n, name) in [(404, "Charlie"), (405, "Bravo"), (406, "Alpha"), (407, "")] {
-            create!(Item { id: uid(n), library_id: uid(1), kind: "Movie", name: name, sort_name: Item::sort_key(name) }).await?;
+            create!(Item { id: uid(n), library_id: uid(1), kind: "Movie", name: name, sort_name: app::models::SortRules::default().key(name) }).await?;
         }
         let asc = Item::search("").order_by(Item::sort_name.asc()).keys().await?;
         assert_eq!(asc, [uid(407), uid(406), uid(402), uid(405), uid(404), uid(401), uid(403)]);
@@ -568,7 +568,7 @@ async fn shows_and_extras() -> laravel::Result<User> {
     create!(Item { id: uid(614), library_id: uid(3), parent_id: uid(602), series_id: show.id, kind: "Episode", name: "Fourth", sort_name: "Episode 04", index_number: Some(2), parent_index_number: Some(2), aired_position: Some(4), created_at: stamp(5)? }).await?;
     create!(Item { id: uid(615), library_id: uid(3), parent_id: uid(603), series_id: show.id, kind: "Episode", name: "Special", sort_name: "Episode 05", index_number: Some(1), parent_index_number: Some(0), airs_before_season: Some(2), listing_position: Some(4), created_at: stamp(4)? }).await?;
     create!(Item { id: uid(616), library_id: uid(3), parent_id: uid(602), series_id: show.id, kind: "Episode", name: "Fifth", sort_name: "Episode 06", index_number: Some(3), parent_index_number: Some(2), listing_position: Some(5), aired_position: Some(5), premiere_date: Some(later), created_at: stamp(6)? }).await?;
-    create!(Item { id: uid(620), library_id: uid(4), kind: "Movie", name: "Alien", sort_name: Item::sort_key("Alien"), year: 1979, created_at: stamp(0)? }).await?;
+    create!(Item { id: uid(620), library_id: uid(4), kind: "Movie", name: "Alien", sort_name: app::models::SortRules::default().key("Alien"), year: 1979, created_at: stamp(0)? }).await?;
     create!(Item { id: uid(621), library_id: uid(4), owner_id: uid(620), extra_type: "Featurette".to_owned(), kind: "Video", name: "Making of", sort_name: "making of", created_at: stamp(7)? }).await?;
     create!(Item { id: uid(622), library_id: uid(4), owner_id: uid(620), extra_type: "ThemeSong".to_owned(), kind: "Audio", name: "Main Theme", sort_name: "main theme", created_at: stamp(8)? }).await?;
     create!(Item { id: uid(623), library_id: uid(4), owner_id: uid(620), extra_type: "Trailer".to_owned(), kind: "Trailer", name: "Teaser", sort_name: "teaser", created_at: stamp(9)? }).await?;

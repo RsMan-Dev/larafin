@@ -367,13 +367,14 @@ pub async fn add_recording(library: &Library, ffprobe: &str, file: &str, series_
 
 /// The season `number` of a series, created when missing.
 async fn season_of(library: &Library, items: &mut Vec<Item>, series: Uuid, number: i32, images: Vec<Image>) -> laravel::Result<Uuid> {
+    let rules = crate::models::current_sort_rules().await?;
     if let Some(season) = items.iter().find(|i| i.kind == "Season" && i.parent_id == Some(series) && i.index_number == Some(number)) {
         return Ok(season.id);
     }
     // Jellyfin's SeasonResolver: the server's "Season {0}", and the library's season zero name (default "Specials").
     let zero = library.options.as_ref().and_then(|o| o["SeasonZeroDisplayName"].as_str()).filter(|n| !n.trim().is_empty());
     let name = if number == 0 { zero.unwrap_or("Specials").to_owned() } else { strings::server("NameSeasonNumber", &[&number.to_string()]).await? };
-    let season = create!(Item { library_id: library.id, kind: "Season", parent_id: series, series_id: series, sort_name: Item::sort_key_of("Season", &name, None, Some(number)), name: name, index_number: number, images: artwork::merge(images, None).map(LazyJson::from) }).await?;
+    let season = create!(Item { library_id: library.id, kind: "Season", parent_id: series, series_id: series, sort_name: rules.key_of("Season", &name, None, Some(number)), name: name, index_number: number, images: artwork::merge(images, None).map(LazyJson::from) }).await?;
     let id = season.id;
     items.push(season);
     Ok(id)
@@ -416,6 +417,7 @@ async fn folder_seasons(library: &Library, found: &[(&str, String)], videos: &[(
 /// Creates the item of `files[0]` (with `files[1..]` as its stacked parts) and writes its NFO. A show gets its
 /// series and season first, created when missing.
 async fn create_item(library: &Library, ffprobe: &str, listed: &HashSet<&str>, items: &mut Vec<Item>, root: &str, files: &[&str], (version, name): (Option<Uuid>, Option<String>)) -> laravel::Result<Uuid> {
+    let rules = crate::models::current_sort_rules().await?;
     let own = files[0];
     let shown = larafin_disc::shown(own);
     // What the item is named by; its own path stays the disc's index.
@@ -432,7 +434,7 @@ async fn create_item(library: &Library, ffprobe: &str, listed: &HashSet<&str>, i
             None => {
                 let (name, year) = larafin_naming::tv::resolve_series(&series_path);
                 let images = artwork::merge(artwork::folder_images(listed, &series_path, false), None).map(LazyJson::from);
-                let series = create!(Item { library_id: library.id, kind: "Series", sort_name: Item::sort_key(&name), name: name, year: year, path: series_path.clone(), images: images }).await?;
+                let series = create!(Item { library_id: library.id, kind: "Series", sort_name: rules.key(&name), name: name, year: year, path: series_path.clone(), images: images }).await?;
                 let series = Box::pin(apply_nfo(series, read_nfo_in(listed, &[format!("{series_path}/tvshow.nfo")]))).await?;
                 let id = series.id;
                 items.push(series);
@@ -448,7 +450,7 @@ async fn create_item(library: &Library, ffprobe: &str, listed: &HashSet<&str>, i
         let index = numbers.map(|(_, e)| e);
         let nfo_path = format!("{}.nfo", file.rsplit_once('.').map_or(file, |(stem, _)| stem));
         let created = modified_at(own).await;
-        let mut episode = create!(Item { library_id: library.id, kind: "Episode", parent_id: season, series_id: series, parent_index_number: number, index_number: index, index_number_end: ending_of(file, index), sort_name: Item::sort_key_of("Episode", &name, Some(number), index), name: name, path: own.to_owned(), size: size, runtime_seconds: runtime, primary_version_id: version, images: artwork::merge(artwork::file_images(listed, dir, stem), None).map(LazyJson::from), created_at: created }).await?;
+        let mut episode = create!(Item { library_id: library.id, kind: "Episode", parent_id: season, series_id: series, parent_index_number: number, index_number: index, index_number_end: ending_of(file, index), sort_name: rules.key_of("Episode", &name, Some(number), index), name: name, path: own.to_owned(), size: size, runtime_seconds: runtime, primary_version_id: version, images: artwork::merge(artwork::file_images(listed, dir, stem), None).map(LazyJson::from), created_at: created }).await?;
         episode.save_media(media).await?;
         return Ok(apply_nfo(episode, read_nfo_in(listed, &[nfo_path])).await?.id);
     }
@@ -463,7 +465,7 @@ async fn create_item(library: &Library, ffprobe: &str, listed: &HashSet<&str>, i
     let folder = if dir != root { artwork::folder_images(listed, dir, true) } else { Vec::new() };
     let images = artwork::merge(artwork::complete(folder, artwork::file_images(listed, dir, base)), None).map(LazyJson::from);
     let created = modified_at(own).await;
-    let mut item = create!(Item { library_id: library.id, kind: music_videos::kind(library, dir == root), sort_name: Item::sort_key(&name), name: name, year: year, path: own.to_owned(), size: size, runtime_seconds: runtime, primary_version_id: version, images: images, created_at: created }).await?;
+    let mut item = create!(Item { library_id: library.id, kind: music_videos::kind(library, dir == root), sort_name: rules.key(&name), name: name, year: year, path: own.to_owned(), size: size, runtime_seconds: runtime, primary_version_id: version, images: images, created_at: created }).await?;
     item.save_media(media).await?;
     Ok(music_videos::enrich(apply_nfo(item, nfo).await?, &info, library.options.as_ref().unwrap_or(&Value::Null), &format!("{dir}/{base}.nfo")).await?.id)
 }
@@ -539,14 +541,15 @@ fn extension(path: &str) -> String {
 
 /// Writes what a NFO says over an item, with its genres, studios and cast. Without a NFO the item is returned as it is.
 async fn apply_nfo(mut item: Item, nfo: Option<Nfo>) -> laravel::Result<Item> {
+    let rules = crate::models::current_sort_rules().await?;
     if item.lock_data {
         return Ok(item);
     }
     let Some(nfo) = nfo else { return Ok(item) };
     let name = nfo.title.clone().unwrap_or_else(|| item.name.clone());
     let sort_name = match &nfo.sort_title {
-        Some(forced) => Item::sort_key(forced),
-        None => Item::sort_key_of(&item.kind, &name, item.parent_index_number, item.index_number),
+        Some(forced) => rules.key(forced),
+        None => rules.key_of(&item.kind, &name, item.parent_index_number, item.index_number),
     };
     let year = nfo.year.or(item.year);
     let premiere = nfo.premiere.or(item.premiere_date);

@@ -272,20 +272,21 @@ impl ItemQuery {
 }
 
 /// A library as Jellyfin's `CollectionFolder`, under the user's root.
-pub(crate) fn view(library: &Library, children: i64, server_id: &str) -> View {
-    let folder = folder(library.id.simple().to_string(), &library.name, "CollectionFolder", Some(library.kind.as_str()).filter(|k| !k.is_empty()), library.created_at.to_string(), children, server_id);
+pub(crate) fn view(library: &Library, children: i64, server_id: &str, rules: &crate::models::SortRules) -> View {
+    let folder = folder(library.id.simple().to_string(), &library.name, "CollectionFolder", Some(library.kind.as_str()).filter(|k| !k.is_empty()), library.created_at.to_string(), children, server_id, rules);
     View { parent_id: Some(Some(super::extras::root_id())), etag: Some(crate::jellyfin::name_id::etag(&library.updated_at.to_string())), ..folder }
 }
 
 /// The physical folder of a library path, as Jellyfin's `Folder` an item's `ParentId` names.
-fn physical_folder(library: &Library, path: &str, children: i64, server_id: &str) -> View {
+fn physical_folder(library: &Library, path: &str, children: i64, server_id: &str, rules: &crate::models::SortRules) -> View {
     let name = path.trim_end_matches('/').rsplit('/').next().unwrap_or(path);
-    let folder = folder(crate::jellyfin::name_id::folder_id(path).simple().to_string(), name, "Folder", None, library.created_at.to_string(), children, server_id);
+    let folder = folder(crate::jellyfin::name_id::folder_id(path).simple().to_string(), name, "Folder", None, library.created_at.to_string(), children, server_id, rules);
     View { etag: Some(crate::jellyfin::name_id::etag(&library.updated_at.to_string())), ..folder }
 }
 
 /// A folder of the user's root: a library, the playlists folder, or the root itself.
-pub(crate) fn folder(id: String, name: &str, kind: &'static str, collection_type: Option<&str>, created_at: String, children: i64, server_id: &str) -> View {
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn folder(id: String, name: &str, kind: &'static str, collection_type: Option<&str>, created_at: String, children: i64, server_id: &str, rules: &crate::models::SortRules) -> View {
     let user_data = resources::UserDataResource::untouched(id.clone(), parse_id(&id).unwrap_or_default());
     let base = BaseItem { location_type: Some("FileSystem"), user_data: Some(user_data), child_count: Some(children.max(0) as u64),
         ..BaseItem::new(kind, id.clone(), name.to_owned(), server_id.to_owned(), "Unknown") };
@@ -293,7 +294,7 @@ pub(crate) fn folder(id: String, name: &str, kind: &'static str, collection_type
         base,
         date_created: Some(created_at),
         date_last_media_added: Some(resources::NEVER),
-        sort_name: Some(Item::sort_key(name)),
+        sort_name: Some(rules.key(name)),
         display_preferences_id: Some(id.clone()),
         chapters: Some([]),
         can_delete: Some(false),
@@ -331,6 +332,7 @@ pub async fn views(Authenticated(me): Authenticated<User>) -> laravel::Result<Js
 
 /// `GET /UserViews`: one entry per library the user may open, the grouped libraries merged by kind.
 pub async fn user_views(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>) -> laravel::Result<Json<Page<View>>> {
+    let rules = crate::models::current_sort_rules().await?;
     let user = choice.user(me).await?;
     // Independent reads, pipelined on the connection: one round trip for all of them.
     let (mut items, groups, kinds, live) = tokio::try_join!(
@@ -347,13 +349,13 @@ pub async fn user_views(Authenticated(me): Authenticated<User>, Query(choice): Q
         let members: Vec<String> = members.iter().map(|l| l.simple().to_string()).collect();
         let children = items.iter().filter(|v| members.contains(&v.base.id.to_string())).filter_map(|v| v.base.child_count).sum::<u64>();
         items.retain(|v| !members.contains(&v.base.id.to_string()));
-        merged.push(folder(id.simple().to_string(), group_name(&kind), "UserView", Some(kind.as_str()), user.created_at.to_string(), children as i64, server_id()));
+        merged.push(folder(id.simple().to_string(), group_name(&kind), "UserView", Some(kind.as_str()), user.created_at.to_string(), children as i64, server_id(), &rules));
     }
     // As Jellyfin 12, the collections and playlists views show once the user can see one of their items.
     items.retain(|v| boxsets || v.collection_type.as_deref() != Some("boxsets"));
-    let playlists = (playlists > 0).then(|| folder(playlists_view_id(&user).simple().to_string(), "Playlists", "UserView", Some("playlists"), user.created_at.to_string(), playlists, server_id()));
+    let playlists = (playlists > 0).then(|| folder(playlists_view_id(&user).simple().to_string(), "Playlists", "UserView", Some("playlists"), user.created_at.to_string(), playlists, server_id(), &rules));
     let folders = crate::jellyfin::access::saved("system")["EnableFolderView"].as_bool().unwrap_or(false)
-        .then(|| folder(folders_view_id().simple().to_string(), "Folders", "UserView", Some("folders"), user.created_at.to_string(), libraries, server_id()));
+        .then(|| folder(folders_view_id().simple().to_string(), "Folders", "UserView", Some("folders"), user.created_at.to_string(), libraries, server_id(), &rules));
     let extra = merged.into_iter().map(Some).chain([live, playlists, folders]).flatten();
     for view in extra {
         items.insert(items.partition_point(|v| v.sort_name < view.sort_name), view);
@@ -364,11 +366,12 @@ pub async fn user_views(Authenticated(me): Authenticated<User>, Query(choice): Q
 
 /// Jellyfin's internal Live TV folder: a view for the users with Live TV access, once a tuner exists.
 async fn live_tv_view(user: User, server_id: &str) -> laravel::Result<Option<View>> {
+    let rules = crate::models::current_sort_rules().await?;
     let first = TunerHost::query().order_by(TunerHost::created_at).first().await?;
     let Some(tuner) = first.filter(|_| resources::policy(&user).enable_live_tv_access) else { return Ok(None) };
     let id = crate::jellyfin::name_id::name_id("UserView", "livetv").simple().to_string();
     let name = crate::jellyfin::strings::server("HeaderLiveTV", &[]).await?;
-    Ok(Some(folder(id, &name, "UserView", Some("livetv"), crate::jellyfin::item_attributes::ticks_text(&tuner.created_at), 0, server_id)))
+    Ok(Some(folder(id, &name, "UserView", Some("livetv"), crate::jellyfin::item_attributes::ticks_text(&tuner.created_at), 0, server_id, &rules)))
 }
 
 /// The visible BoxSets and Playlists of the user, counted by kind in one query.
@@ -407,13 +410,14 @@ pub(crate) async fn forget_library_children() -> laravel::Result<()> {
 
 /// One `CollectionFolder` per library, by name.
 async fn library_views(server_id: &str, user: Option<User>) -> laravel::Result<Vec<View>> {
+    let rules = crate::models::current_sort_rules().await?;
     let (mut libraries, counts) = tokio::try_join!(libraries_by_name(), library_children())?;
     libraries.retain(|l| user.as_ref().is_none_or(|u| library_allowed(u, Some(l.id))));
     // One cover read per library, pipelined together rather than one after another.
     let ids: Vec<Uuid> = libraries.iter().map(|l| l.id).collect();
     let covers = laravel::stream::iter(ids.clone().into_iter().map(super::images::cover)).buffered(ids.len().max(1)).try_collect::<Vec<_>>().await?;
     Ok(libraries.iter().zip(covers).map(|(library, cover)| {
-        let mut folder = view(library, counts.get(&library.id).copied().unwrap_or(0), server_id);
+        let mut folder = view(library, counts.get(&library.id).copied().unwrap_or(0), server_id, &rules);
         if let Some(cover) = cover {
             folder.base.image_tags = Some([(Text::borrowed("Primary"), Image::cache_tag(&cover))].into_iter().collect());
         }
@@ -467,9 +471,10 @@ fn playlists_view_id(user: &User) -> Uuid {
 
 /// The user's playlists folder, the last root entry of a user's listing, as Jellyfin's `ManualPlaylistsFolder`.
 async fn playlists_folder(user: &User, server_id: &str) -> laravel::Result<View> {
+    let rules = crate::models::current_sort_rules().await?;
     let children = Item::query().filter(Item::kind.eq("Playlist") & visible(user).await?).count().await?;
     let id = playlists_id().simple().to_string();
-    Ok(View { parent_id: Some(Some(super::extras::root_id())), ..folder(id, "Playlists", "ManualPlaylistsFolder", Some("playlists"), user.created_at.to_string(), children as i64, server_id) })
+    Ok(View { parent_id: Some(Some(super::extras::root_id())), ..folder(id, "Playlists", "ManualPlaylistsFolder", Some("playlists"), user.created_at.to_string(), children as i64, server_id, &rules) })
 }
 
 /// The library `id` names, by its own id or by the id of one of its physical folders (then with that path).
@@ -556,8 +561,8 @@ pub(crate) async fn conditions_with(user: &User, query: &ItemQuery, parent: Opti
 
 /// The code of the one letter that a name bound compares as exactly as SQL does: the engine's `initial` is the
 /// first character's, and sort names compare by bytes (Postgres's column is "C"); `None` for any other bound.
-fn initial_of(bound: &str) -> Option<i64> {
-    let sort = Item::sort_filter(bound);
+fn initial_of(bound: &str, rules: &crate::models::SortRules) -> Option<i64> {
+    let sort = rules.filter(bound);
     let mut chars = sort.chars();
     let letter = chars.next().filter(|_| chars.next().is_none() && sort == bound.to_lowercase())?;
     Some(i64::from(u32::from(letter)))
@@ -571,6 +576,7 @@ fn lists_kind(query: &ItemQuery, kind: &str) -> bool {
 }
 
 async fn split_conditions(user: &User, query: &ItemQuery, parent: Option<Parent>) -> laravel::Result<(Vec<Condition>, Vec<Condition>, bool)> {
+    let rules = crate::models::current_sort_rules().await?;
     // `visible` is added by the callers, the engine's ones with their own (a second read of the playlists here).
     let mut conds = vec![Item::primary_version_id.is_null()];
     // The conditions the search engine runs itself, so that it returns only the keys that can pass.
@@ -703,22 +709,22 @@ async fn split_conditions(user: &User, query: &ItemQuery, parent: Option<Parent>
     if let Some(n) = query.index_number {
         conds.push(Item::index_number.eq(n));
     }
-    let letter =|bound: &str| initial_of(bound).filter(|_| dedicated);
+    let letter =|bound: &str| initial_of(bound, &rules).filter(|_| dedicated);
     if let Some(prefix) = query.name_starts_with.as_deref() {
-        conds.push(Item::sort_name.starts_with(Item::sort_filter(prefix)) | Item::sort_name.starts_with(prefix.to_lowercase()));
+        conds.push(Item::sort_name.starts_with(rules.filter(prefix)) | Item::sort_name.starts_with(prefix.to_lowercase()));
         if let Some(code) = letter(prefix) {
             engine.push(col("initial").eq(code));
         }
     }
     // Jellyfin compares these bounds, normalized as its SortName, with that SortName.
     if let Some(bound) = query.name_starts_with_or_greater.as_deref().filter(|n| !n.is_empty()) {
-        conds.push(Item::sort_name.ge(Item::sort_filter(bound)));
+        conds.push(Item::sort_name.ge(rules.filter(bound)));
         if let Some(code) = letter(bound) {
             engine.push(col("initial").ge(code));
         }
     }
     if let Some(bound) = query.name_less_than.as_deref().filter(|n| !n.is_empty()) {
-        conds.push(Item::sort_name.lt(Item::sort_filter(bound)));
+        conds.push(Item::sort_name.lt(rules.filter(bound)));
         if let Some(code) = letter(bound) {
             engine.push(col("initial").lt(code));
         }
@@ -782,7 +788,7 @@ async fn split_conditions(user: &User, query: &ItemQuery, parent: Option<Parent>
         let mut found = filters.iter().cloned().fold(Item::search(Item::search_key(term)), |search, c| search.filter(c)).keys().await?;
         // As 12.4's provider, the sort name also matches when it holds the term's sort shape ("a martinez" as "martinez");
         // read apart so that an empty match leaves the filtered query nothing to scan.
-        let shape = Item::sort_key(term);
+        let shape = rules.key(term);
         if !shape.is_empty() {
             found.extend(Item::query().filter(Item::sort_name.contains(shape)).pluck(Item::id).await?);
         }
@@ -1139,6 +1145,7 @@ fn sort_keys(field: &str, user: &User) -> Vec<db::Expr> {
 
 /// `GET /items/{id}`: one item with its genres.
 pub async fn show(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Params(id): Params<String>, request: Request) -> laravel::Result<UseApi<Response, Json<Detail>>> {
+    let rules = crate::models::current_sort_rules().await?;
     let user = choice.user(me).await?;
     let id = parse_id(&id).or_abort(404)?;
     // Ids are UUIDs, unique across tables: the item is looked up first, the library and person only on a miss.
@@ -1149,8 +1156,8 @@ pub async fn show(Authenticated(me): Authenticated<User>, Query(choice): Query<U
             if let Some((library, path)) = library_of(id).await?.filter(|(l, _)| library_allowed(&user, Some(l.id))) {
                 let children = Item::query().filter(Item::library_id.eq(library.id) & Item::parent_id.is_null() & Item::owner_id.is_null()).count().await? as i64;
                 return Ok(Json(Detail::Library(match path {
-                    Some(path) => physical_folder(&library, &path, children, server_id()),
-                    None => view(&library, children, server_id()),
+                    Some(path) => physical_folder(&library, &path, children, server_id(), &rules),
+                    None => view(&library, children, server_id(), &rules),
                 })).into_response().into());
             }
             if id == playlists_id() || id == user.id || id == playlists_view_id(&user) {

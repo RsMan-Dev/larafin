@@ -1,37 +1,44 @@
 //! The dashboard's sort rules (`SortRemoveWords`, `SortRemoveCharacters`, `SortReplaceCharacters`), which Jellyfin
-//! applies to every sort name it computes.
+//! applies to every sort name it computes, and the server's settings as the models read them.
 
 use std::sync::{Arc, RwLock};
 
-use serde::Deserialize;
+use async_trait::async_trait;
+use laravel::container::singleton;
 
-#[derive(Deserialize)]
-#[serde(rename_all = "PascalCase", default)]
-pub struct Sorting {
-    pub sort_remove_words: Vec<String>,
-    pub sort_remove_characters: Vec<String>,
-    pub sort_replace_characters: Vec<String>,
-}
+use crate::models::{LibrarySettings, SortRules};
 
-impl Default for Sorting {
-    fn default() -> Self {
-        let list = |items: &[&str]| items.iter().map(|s| (*s).to_owned()).collect();
-        Self { sort_remove_words: list(&["the", "a", "an"]), sort_remove_characters: list(&[",", "&", "-", "{", "}", "'"]), sort_replace_characters: list(&[".", "+", "%"]) }
-    }
-}
-
-static RULES: RwLock<Option<Arc<Sorting>>> = RwLock::new(None);
+static RULES: RwLock<Option<Arc<SortRules>>> = RwLock::new(None);
 
 /// The rules as saved, read once until the system section is saved again.
-pub fn rules() -> Arc<Sorting> {
+pub fn rules() -> Arc<SortRules> {
     if let Some(rules) = RULES.read().unwrap_or_else(|e| e.into_inner()).clone() {
         return rules;
     }
-    let rules: Arc<Sorting> = Arc::new(serde_json::from_value(crate::jellyfin::access::saved("system").as_ref().clone()).unwrap_or_default());
+    let rules: Arc<SortRules> = Arc::new(serde_json::from_value(crate::jellyfin::access::saved("system").as_ref().clone()).unwrap_or_default());
     *RULES.write().unwrap_or_else(|e| e.into_inner()) = Some(rules.clone());
     rules
 }
 
 pub fn forget() {
     *RULES.write().unwrap_or_else(|e| e.into_inner()) = None;
+}
+
+/// The server's settings, read by the models through `LibrarySettings`.
+pub struct ServerSettings;
+
+#[singleton(as = dyn LibrarySettings)]
+async fn server_settings() -> laravel::Result<ServerSettings> {
+    Ok(ServerSettings)
+}
+
+#[async_trait]
+impl LibrarySettings for ServerSettings {
+    async fn rating_country(&self) -> laravel::Result<String> {
+        crate::jellyfin::api::localization::rating_country().await
+    }
+
+    fn sort_rules(&self) -> Arc<SortRules> {
+        rules()
+    }
 }

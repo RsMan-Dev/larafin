@@ -121,6 +121,7 @@ pub async fn root(Authenticated(me): Authenticated<User>, Query(choice): Query<U
 }
 
 async fn root_folder(user: &User, server_id: &str) -> laravel::Result<View> {
+    let rules = crate::models::current_sort_rules().await?;
     let first = Library::query().order_by(Library::created_at).first().await?;
     let created = first.map(|l| l.created_at.to_string()).unwrap_or_default();
     // The children are the libraries the user may open.
@@ -129,7 +130,7 @@ async fn root_folder(user: &User, server_id: &str) -> laravel::Result<View> {
         Some((false, ids)) => Library::query().filter(Library::id.is_in(ids)),
         None => Library::query(),
     };
-    let mut root = items::folder(root_id(), "Media Folders", "UserRootFolder", None, created, libraries.count().await? as i64, server_id);
+    let mut root = items::folder(root_id(), "Media Folders", "UserRootFolder", None, created, libraries.count().await? as i64, server_id, &rules);
     root.parent_id = Some(None);
     Ok(root)
 }
@@ -144,6 +145,7 @@ pub enum Ancestor {
 
 /// `GET /items/{id}/ancestors`: parents up to the library then the root folder, nearest first.
 pub async fn ancestors(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>, Params(id): Params<String>) -> laravel::Result<Scoped<ItemView, Vec<Ancestor>>> {
+    let rules = crate::models::current_sort_rules().await?;
     let user = choice.user(me).await?;
     let mut item = crate::jellyfin::api::items::find_visible(parse_id(&id).or_abort(404)?, &user).await?.or_abort(404)?;
     let mut parents = Vec::new();
@@ -161,7 +163,7 @@ pub async fn ancestors(Authenticated(me): Authenticated<User>, Query(choice): Qu
     if let Some(library) = item.library_id.map(Library::find)
         && let Some(library) = library.await? {
             let children = Item::query().filter(Item::library_id.eq(library.id) & Item::parent_id.is_null() & Item::owner_id.is_null()).count().await?;
-            out.push(Ancestor::Folder(Box::new(items::view(&library, children as i64, server_id()))));
+            out.push(Ancestor::Folder(Box::new(items::view(&library, children as i64, server_id(), &rules))));
         }
     out.push(Ancestor::Folder(Box::new(root_folder(&user, server_id()).await?)));
     Ok(Scoped(view, out))

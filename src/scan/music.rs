@@ -18,6 +18,7 @@ const COVERS: [&str; 5] = ["cover.jpg", "folder.jpg", "front.jpg", "cover.png", 
 
 /// Adds the tracks of a music library that have no item yet, then removes the tracks whose files are gone.
 pub async fn scan_music(library: &Library, ffprobe: &str, found: &[(&str, String)], items: &mut Vec<Item>) -> laravel::Result<Counts> {
+    let rules = crate::models::current_sort_rules().await?;
     let mut counts = Counts::default();
     let mut touched = HashSet::new();
     let listed: HashSet<&str> = found.iter().map(|(_, f)| f.as_str()).collect();
@@ -41,7 +42,7 @@ pub async fn scan_music(library: &Library, ffprobe: &str, found: &[(&str, String
             Some(id) => id,
             None => {
                 let ids = tags.ids(&[("MusicBrainzArtist", &tags.artist_mbid)]);
-                let item = create!(Item { library_id: library.id, kind: "MusicArtist", name: album_artist.clone(), sort_name: Item::sort_key(&album_artist), provider_ids: ids }).await?;
+                let item = create!(Item { library_id: library.id, kind: "MusicArtist", name: album_artist.clone(), sort_name: rules.key(&album_artist), provider_ids: ids }).await?;
                 let id = item.id;
                 items.push(item);
                 id
@@ -66,7 +67,7 @@ pub async fn scan_music(library: &Library, ffprobe: &str, found: &[(&str, String
                     }
                     None => None,
                 };
-                let item = create!(Item { library_id: library.id, kind: "MusicAlbum", parent_id: artist, name: album_name.clone(), sort_name: Item::sort_key(&album_name), year: tags.year, artists: Some(LazyJson::from(vec![album_artist.clone()])), album_artist_list: Some(LazyJson::from(vec![album_artist.clone()])), images: cover.map(|c| LazyJson::from(vec![c])), normalization_gain: tags.album_gain, provider_ids: tags.ids(&[("MusicBrainzAlbum", &tags.album_mbid), ("MusicBrainzReleaseGroup", &tags.release_group_mbid)]) }).await?;
+                let item = create!(Item { library_id: library.id, kind: "MusicAlbum", parent_id: artist, name: album_name.clone(), sort_name: rules.key(&album_name), year: tags.year, artists: Some(LazyJson::from(vec![album_artist.clone()])), album_artist_list: Some(LazyJson::from(vec![album_artist.clone()])), images: cover.map(|c| LazyJson::from(vec![c])), normalization_gain: tags.album_gain, provider_ids: tags.ids(&[("MusicBrainzAlbum", &tags.album_mbid), ("MusicBrainzReleaseGroup", &tags.release_group_mbid)]) }).await?;
                 let id = item.id;
                 items.push(item);
                 id
@@ -77,12 +78,12 @@ pub async fn scan_music(library: &Library, ffprobe: &str, found: &[(&str, String
         let artists = if tags.artists.is_empty() { vec![album_artist] } else { tags.artists.clone() };
         for name in &artists {
             if !items.iter().any(|i| i.kind == "MusicArtist" && &i.name == name) {
-                let item = create!(Item { library_id: library.id, kind: "MusicArtist", name: name.clone(), sort_name: Item::sort_key(name) }).await?;
+                let item = create!(Item { library_id: library.id, kind: "MusicArtist", name: name.clone(), sort_name: rules.key(name) }).await?;
                 items.push(item);
             }
         }
         let created = super::modified_at(file).await;
-        let mut track = create!(Item { created_at: created, library_id: library.id, kind: "Audio", parent_id: album, name: title.clone(), sort_name: Item::sort_key_of("Audio", &title, tags.disc.or(place.disc), tags.track.or(place.track)), index_number: tags.track.or(place.track), parent_index_number: tags.disc.or(place.disc), year: tags.year, path: file.clone(), size: size, runtime_seconds: runtime, artists: Some(LazyJson::from(artists)), normalization_gain: tags.track_gain }).await?;
+        let mut track = create!(Item { created_at: created, library_id: library.id, kind: "Audio", parent_id: album, name: title.clone(), sort_name: rules.key_of("Audio", &title, tags.disc.or(place.disc), tags.track.or(place.track)), index_number: tags.track.or(place.track), parent_index_number: tags.disc.or(place.disc), year: tags.year, path: file.clone(), size: size, runtime_seconds: runtime, artists: Some(LazyJson::from(artists)), normalization_gain: tags.track_gain }).await?;
         track.save_media(media).await?;
         sync_genres(&track, &tags.genres).await?;
         touched.insert(album);

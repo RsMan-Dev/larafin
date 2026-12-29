@@ -87,11 +87,11 @@ async fn a_search_by_an_alternative_title_finds_the_item(app: Application) -> la
         library_id: films.id,
         kind: "Movie",
         name: "Spirited Away",
-        sort_name: Item::sort_key("Spirited Away"),
+        sort_name: app::models::SortRules::default().key("Spirited Away"),
         alternative_titles: Some(LazyJson::from(vec!["Le Voyage de Chihiro".to_owned()])),
     })
     .await?;
-    create!(Item { library_id: films.id, kind: "Movie", name: "Heat", sort_name: Item::sort_key("Heat") }).await?;
+    create!(Item { library_id: films.id, kind: "Movie", name: "Heat", sort_name: app::models::SortRules::default().key("Heat") }).await?;
 
     let t = token(&app, &admin).await;
     let body = app.get("/Items?SearchTerm=chihiro").header("authorization", format!("MediaBrowser Token=\"{t}\"")).await.assert_ok().json();

@@ -69,34 +69,34 @@ async fn seed() -> laravel::Result<(User, User)> {
     let music = create!(Library { id: uid(3), name: "Music", kind: "music", paths: laravel::db::Json(vec!["/media/music".into()]) }).await?;
     let (films, shows, music) = (films.id, shows.id, music.id);
     let names = |list: &[&str]| LazyJson::from(list.iter().map(|s| s.to_string()).collect::<Vec<_>>());
-    let heat = create!(Item { id: uid(10), library_id: films, kind: "Movie", name: "Heat", sort_name: Item::sort_key("Heat"), year: 1995, studios: names(&["Warner Bros."]), tags: names(&["Crime", "Classic"]) }).await?;
-    create!(Item { id: uid(11), library_id: films, kind: "Movie", name: "Heat 2", sort_name: Item::sort_key("Heat 2"), year: 2009, tags: names(&["Crime"]) }).await?;
-    create!(Item { id: uid(12), library_id: films, kind: "Movie", name: "Alien Heat", sort_name: Item::sort_key("Alien Heat"), year: 1979, studios: names(&["Universal"]), tags: names(&["Sci-Fi"]) }).await?;
-    create!(Item { id: uid(13), library_id: films, kind: "Movie", name: "Hot Star", sort_name: Item::sort_key("Hot Star"), year: 1995, studios: names(&["Warner Bros.", "Universal"]), tags: names(&["Classic"]) }).await?;
-    create!(Item { id: uid(20), library_id: shows, kind: "Series", name: "Severance", sort_name: Item::sort_key("Severance"), studios: names(&["Apple TV+"]), tags: names(&["Thriller"]) }).await?;
-    create!(Item { id: uid(21), library_id: shows, parent_id: uid(20), series_id: uid(20), kind: "Season", name: "Season 1", sort_name: Item::sort_key("Season 1"), index_number: 1 }).await?;
-    create!(Item { id: uid(22), library_id: shows, parent_id: uid(21), series_id: uid(20), kind: "Episode", name: "Heat Wave", sort_name: Item::sort_key("Heat Wave"), index_number: 1, parent_index_number: 1 }).await?;
-    create!(Item { id: uid(23), library_id: shows, parent_id: uid(21), series_id: uid(20), kind: "Episode", name: "Good News", sort_name: Item::sort_key("Good News"), index_number: 2, parent_index_number: 1 }).await?;
-    create!(Item { id: uid(24), library_id: shows, kind: "Series", name: "Heat Map", sort_name: Item::sort_key("Heat Map"), studios: names(&["Apple TV+"]) }).await?;
-    create!(Item { id: uid(25), library_id: shows, parent_id: uid(24), series_id: uid(24), kind: "Season", name: "Season 1", sort_name: Item::sort_key("Season 1"), index_number: 1 }).await?;
-    create!(Item { id: uid(26), library_id: shows, parent_id: uid(25), series_id: uid(24), kind: "Episode", name: "Heat Pump", sort_name: Item::sort_key("Heat Pump"), index_number: 1, parent_index_number: 1, tags: names(&["Thriller"]) }).await?;
-    create!(Item { id: uid(30), library_id: music, kind: "MusicArtist", name: "Miles Davis", sort_name: Item::sort_key("Miles Davis") }).await?;
-    create!(Item { id: uid(31), library_id: music, kind: "MusicArtist", name: "Joni Mitchell", sort_name: Item::sort_key("Joni Mitchell") }).await?;
-    create!(Item { id: uid(32), library_id: music, kind: "MusicAlbum", name: "Heat Kind", sort_name: Item::sort_key("Heat Kind"), artists: names(&["Miles Davis"]), album_artist_list: names(&["Miles Davis"]) }).await?;
-    create!(Item { id: uid(33), library_id: music, parent_id: uid(32), kind: "Audio", name: "So Heat", sort_name: Item::sort_key("So Heat"), index_number: 1, artists: names(&["Miles Davis"]) }).await?;
-    create!(Item { id: uid(34), library_id: music, parent_id: uid(32), kind: "Audio", name: "Heat Dub", sort_name: Item::sort_key("Heat Dub"), index_number: 2, artists: names(&["Joni Mitchell"]) }).await?;
-    create!(Item { id: uid(35), library_id: music, kind: "MusicAlbum", name: "Blue Star", sort_name: Item::sort_key("Blue Star"), artists: names(&["Joni Mitchell"]), album_artist_list: names(&["Joni Mitchell"]) }).await?;
-    create!(Item { id: uid(36), library_id: music, parent_id: uid(35), kind: "Audio", name: "Star Track", sort_name: Item::sort_key("Star Track"), artists: names(&["Joni Mitchell", "Miles Davis"]) }).await?;
+    let heat = create!(Item { id: uid(10), library_id: films, kind: "Movie", name: "Heat", sort_name: app::models::SortRules::default().key("Heat"), year: 1995, studios: names(&["Warner Bros."]), tags: names(&["Crime", "Classic"]) }).await?;
+    create!(Item { id: uid(11), library_id: films, kind: "Movie", name: "Heat 2", sort_name: app::models::SortRules::default().key("Heat 2"), year: 2009, tags: names(&["Crime"]) }).await?;
+    create!(Item { id: uid(12), library_id: films, kind: "Movie", name: "Alien Heat", sort_name: app::models::SortRules::default().key("Alien Heat"), year: 1979, studios: names(&["Universal"]), tags: names(&["Sci-Fi"]) }).await?;
+    create!(Item { id: uid(13), library_id: films, kind: "Movie", name: "Hot Star", sort_name: app::models::SortRules::default().key("Hot Star"), year: 1995, studios: names(&["Warner Bros.", "Universal"]), tags: names(&["Classic"]) }).await?;
+    create!(Item { id: uid(20), library_id: shows, kind: "Series", name: "Severance", sort_name: app::models::SortRules::default().key("Severance"), studios: names(&["Apple TV+"]), tags: names(&["Thriller"]) }).await?;
+    create!(Item { id: uid(21), library_id: shows, parent_id: uid(20), series_id: uid(20), kind: "Season", name: "Season 1", sort_name: app::models::SortRules::default().key("Season 1"), index_number: 1 }).await?;
+    create!(Item { id: uid(22), library_id: shows, parent_id: uid(21), series_id: uid(20), kind: "Episode", name: "Heat Wave", sort_name: app::models::SortRules::default().key("Heat Wave"), index_number: 1, parent_index_number: 1 }).await?;
+    create!(Item { id: uid(23), library_id: shows, parent_id: uid(21), series_id: uid(20), kind: "Episode", name: "Good News", sort_name: app::models::SortRules::default().key("Good News"), index_number: 2, parent_index_number: 1 }).await?;
+    create!(Item { id: uid(24), library_id: shows, kind: "Series", name: "Heat Map", sort_name: app::models::SortRules::default().key("Heat Map"), studios: names(&["Apple TV+"]) }).await?;
+    create!(Item { id: uid(25), library_id: shows, parent_id: uid(24), series_id: uid(24), kind: "Season", name: "Season 1", sort_name: app::models::SortRules::default().key("Season 1"), index_number: 1 }).await?;
+    create!(Item { id: uid(26), library_id: shows, parent_id: uid(25), series_id: uid(24), kind: "Episode", name: "Heat Pump", sort_name: app::models::SortRules::default().key("Heat Pump"), index_number: 1, parent_index_number: 1, tags: names(&["Thriller"]) }).await?;
+    create!(Item { id: uid(30), library_id: music, kind: "MusicArtist", name: "Miles Davis", sort_name: app::models::SortRules::default().key("Miles Davis") }).await?;
+    create!(Item { id: uid(31), library_id: music, kind: "MusicArtist", name: "Joni Mitchell", sort_name: app::models::SortRules::default().key("Joni Mitchell") }).await?;
+    create!(Item { id: uid(32), library_id: music, kind: "MusicAlbum", name: "Heat Kind", sort_name: app::models::SortRules::default().key("Heat Kind"), artists: names(&["Miles Davis"]), album_artist_list: names(&["Miles Davis"]) }).await?;
+    create!(Item { id: uid(33), library_id: music, parent_id: uid(32), kind: "Audio", name: "So Heat", sort_name: app::models::SortRules::default().key("So Heat"), index_number: 1, artists: names(&["Miles Davis"]) }).await?;
+    create!(Item { id: uid(34), library_id: music, parent_id: uid(32), kind: "Audio", name: "Heat Dub", sort_name: app::models::SortRules::default().key("Heat Dub"), index_number: 2, artists: names(&["Joni Mitchell"]) }).await?;
+    create!(Item { id: uid(35), library_id: music, kind: "MusicAlbum", name: "Blue Star", sort_name: app::models::SortRules::default().key("Blue Star"), artists: names(&["Joni Mitchell"]), album_artist_list: names(&["Joni Mitchell"]) }).await?;
+    create!(Item { id: uid(36), library_id: music, parent_id: uid(35), kind: "Audio", name: "Star Track", sort_name: app::models::SortRules::default().key("Star Track"), artists: names(&["Joni Mitchell", "Miles Davis"]) }).await?;
     let person = create!(Person { id: uid(40), name: "Jesse Heat" }).await?;
     heat.people().attach([(&person, joined!(ItemPerson { kind: "Actor" }))]).await?;
     let crime = create!(Genre { id: uid(60), name: "Crime" }).await?;
     heat.genres().attach([(&crime, joined!(ItemGenre { position: 0 }))]).await?;
-    let set = create!(Item { id: uid(54), library_id: films, kind: "BoxSet", name: "Heat Set", sort_name: Item::sort_key("Heat Set") }).await?;
+    let set = create!(Item { id: uid(54), library_id: films, kind: "BoxSet", name: "Heat Set", sort_name: app::models::SortRules::default().key("Heat Set") }).await?;
     set.members().attach(vec![uid(10), uid(12)]).await?;
-    create!(Item { id: uid(50), kind: "Playlist", name: "Heat Mix", sort_name: Item::sort_key("Heat Mix"), open_access: true }).await?;
-    create!(Item { id: uid(51), kind: "Playlist", name: "Heat Private A", sort_name: Item::sort_key("Heat Private A") }).await?;
-    create!(Item { id: uid(52), kind: "Playlist", name: "Heat Private B", sort_name: Item::sort_key("Heat Private B") }).await?;
-    create!(Item { id: uid(53), kind: "Playlist", name: "Heat Shared", sort_name: Item::sort_key("Heat Shared") }).await?;
+    create!(Item { id: uid(50), kind: "Playlist", name: "Heat Mix", sort_name: app::models::SortRules::default().key("Heat Mix"), open_access: true }).await?;
+    create!(Item { id: uid(51), kind: "Playlist", name: "Heat Private A", sort_name: app::models::SortRules::default().key("Heat Private A") }).await?;
+    create!(Item { id: uid(52), kind: "Playlist", name: "Heat Private B", sort_name: app::models::SortRules::default().key("Heat Private B") }).await?;
+    create!(Item { id: uid(53), kind: "Playlist", name: "Heat Shared", sort_name: app::models::SortRules::default().key("Heat Shared") }).await?;
     create!(PlaylistUser { playlist_id: uid(51), user_id: a.id, is_owner: true }).await?;
     create!(PlaylistUser { playlist_id: uid(52), user_id: b.id, is_owner: true }).await?;
     create!(PlaylistUser { playlist_id: uid(53), user_id: a.id }).await?;
@@ -215,19 +215,19 @@ async fn restricted_seed() -> laravel::Result<Vec<User>> {
     let music = create!(Library { id: uid(3), name: "Music", kind: "music", paths: laravel::db::Json(vec!["/media/music".into()]) }).await?;
     let (films, shows, music) = (films.id, shows.id, music.id);
     let names = |list: &[&str]| LazyJson::from(list.iter().map(|s| s.to_string()).collect::<Vec<_>>());
-    create!(Item { id: uid(10), library_id: films, kind: "Movie", name: "Rated", sort_name: Item::sort_key("Rated"), official_rating: Some("R".to_string()) }).await?;
-    create!(Item { id: uid(11), library_id: films, kind: "Movie", name: "Plain", sort_name: Item::sort_key("Plain") }).await?;
-    create!(Item { id: uid(12), library_id: shows, kind: "Series", name: "Grown", sort_name: Item::sort_key("Grown"), official_rating: Some("TV-MA".to_string()) }).await?;
-    create!(Item { id: uid(13), library_id: shows, parent_id: uid(12), series_id: uid(12), kind: "Season", name: "Season 1", sort_name: Item::sort_key("Season 1"), index_number: 1 }).await?;
-    create!(Item { id: uid(14), library_id: shows, parent_id: uid(13), series_id: uid(12), kind: "Episode", name: "Pilot", sort_name: Item::sort_key("Pilot"), index_number: 1, parent_index_number: 1 }).await?;
-    create!(Item { id: uid(20), library_id: music, kind: "MusicArtist", name: "Artist", sort_name: Item::sort_key("Artist"), tags: names(&["adult"]) }).await?;
-    create!(Item { id: uid(21), library_id: music, parent_id: uid(20), kind: "MusicAlbum", name: "Album", sort_name: Item::sort_key("Album") }).await?;
-    create!(Item { id: uid(22), library_id: music, parent_id: uid(21), kind: "Audio", name: "Track", sort_name: Item::sort_key("Track"), index_number: 1 }).await?;
-    let rated_set = create!(Item { id: uid(54), library_id: films, kind: "BoxSet", name: "Rated Set", sort_name: Item::sort_key("Rated Set") }).await?;
+    create!(Item { id: uid(10), library_id: films, kind: "Movie", name: "Rated", sort_name: app::models::SortRules::default().key("Rated"), official_rating: Some("R".to_string()) }).await?;
+    create!(Item { id: uid(11), library_id: films, kind: "Movie", name: "Plain", sort_name: app::models::SortRules::default().key("Plain") }).await?;
+    create!(Item { id: uid(12), library_id: shows, kind: "Series", name: "Grown", sort_name: app::models::SortRules::default().key("Grown"), official_rating: Some("TV-MA".to_string()) }).await?;
+    create!(Item { id: uid(13), library_id: shows, parent_id: uid(12), series_id: uid(12), kind: "Season", name: "Season 1", sort_name: app::models::SortRules::default().key("Season 1"), index_number: 1 }).await?;
+    create!(Item { id: uid(14), library_id: shows, parent_id: uid(13), series_id: uid(12), kind: "Episode", name: "Pilot", sort_name: app::models::SortRules::default().key("Pilot"), index_number: 1, parent_index_number: 1 }).await?;
+    create!(Item { id: uid(20), library_id: music, kind: "MusicArtist", name: "Artist", sort_name: app::models::SortRules::default().key("Artist"), tags: names(&["adult"]) }).await?;
+    create!(Item { id: uid(21), library_id: music, parent_id: uid(20), kind: "MusicAlbum", name: "Album", sort_name: app::models::SortRules::default().key("Album") }).await?;
+    create!(Item { id: uid(22), library_id: music, parent_id: uid(21), kind: "Audio", name: "Track", sort_name: app::models::SortRules::default().key("Track"), index_number: 1 }).await?;
+    let rated_set = create!(Item { id: uid(54), library_id: films, kind: "BoxSet", name: "Rated Set", sort_name: app::models::SortRules::default().key("Rated Set") }).await?;
     rated_set.members().attach(vec![uid(10)]).await?;
-    let shows_set = create!(Item { id: uid(56), library_id: films, kind: "BoxSet", name: "Shows Set", sort_name: Item::sort_key("Shows Set") }).await?;
+    let shows_set = create!(Item { id: uid(56), library_id: films, kind: "BoxSet", name: "Shows Set", sort_name: app::models::SortRules::default().key("Shows Set") }).await?;
     shows_set.members().attach(vec![uid(12)]).await?;
-    create!(Item { id: uid(55), library_id: films, kind: "BoxSet", name: "Empty Set", sort_name: Item::sort_key("Empty Set") }).await?;
+    create!(Item { id: uid(55), library_id: films, kind: "BoxSet", name: "Empty Set", sort_name: app::models::SortRules::default().key("Empty Set") }).await?;
     let policies = [
         UserPolicy { blocked_tags: vec!["adult".into()], ..Default::default() },
         UserPolicy { allowed_tags: vec!["adult".into()], ..Default::default() },
@@ -242,9 +242,9 @@ async fn restricted_seed() -> laravel::Result<Vec<User>> {
         update!(user { policy: Some(policy) }).await?;
         users.push(user);
     }
-    create!(Item { id: uid(50), kind: "Playlist", name: "Mine", sort_name: Item::sort_key("Mine") }).await?;
-    create!(Item { id: uid(51), kind: "Playlist", name: "Theirs", sort_name: Item::sort_key("Theirs") }).await?;
-    create!(Item { id: uid(52), kind: "Playlist", name: "Open", sort_name: Item::sort_key("Open"), open_access: true }).await?;
+    create!(Item { id: uid(50), kind: "Playlist", name: "Mine", sort_name: app::models::SortRules::default().key("Mine") }).await?;
+    create!(Item { id: uid(51), kind: "Playlist", name: "Theirs", sort_name: app::models::SortRules::default().key("Theirs") }).await?;
+    create!(Item { id: uid(52), kind: "Playlist", name: "Open", sort_name: app::models::SortRules::default().key("Open"), open_access: true }).await?;
     create!(PlaylistUser { playlist_id: uid(50), user_id: users[0].id, is_owner: true }).await?;
     create!(PlaylistUser { playlist_id: uid(51), user_id: users[1].id, is_owner: true }).await?;
     create!(PlaylistEntry { playlist_id: uid(50), item_id: uid(10), position: 0 }).await?;
@@ -310,7 +310,7 @@ async fn seed_users() -> laravel::Result<Vec<User>> {
 /// A row added after the index: its studio, tag, year and genre reach SQL only.
 async fn sentinel() -> laravel::Result<()> {
     let names = |list: &[&str]| LazyJson::from(list.iter().map(|s| s.to_string()).collect::<Vec<_>>());
-    create!(Item { id: uid(60), library_id: uid(1), kind: "Movie", name: "Sentinel", sort_name: Item::sort_key("Sentinel"), year: 1812, studios: names(&["SentinelStudio"]), tags: names(&["SentinelTag"]) }).await?;
+    create!(Item { id: uid(60), library_id: uid(1), kind: "Movie", name: "Sentinel", sort_name: app::models::SortRules::default().key("Sentinel"), year: 1812, studios: names(&["SentinelStudio"]), tags: names(&["SentinelTag"]) }).await?;
     let genre = create!(Genre { id: uid(61), name: "SentinelGenre" }).await?;
     Item::find_or_fail(uid(60)).await?.genres().attach([(&genre, joined!(ItemGenre { position: 0 }))]).await?;
     Ok(())

@@ -819,12 +819,13 @@ pub async fn destroy_recording(Authenticated(me): Authenticated<User>, Params(id
 
 /// `GET /live_tv/recordings/folders`: the recordings libraries the user may open.
 pub async fn folders(Authenticated(me): Authenticated<User>, Query(choice): Query<UserChoice>) -> laravel::Result<Json<Page<items::View>>> {
+    let rules = crate::models::current_sort_rules().await?;
     let user = choice.user(me).await?;
     user.authorize(AdminPolicy::live_tv_access, ()).await?;
     let mut out = Vec::new();
     for library in Options::load().await?.ensure_libraries().await?.iter().filter(|l| items::library_allowed(&user, Some(l.id))) {
         let children = Item::query().filter(Item::library_id.eq(library.id) & Item::parent_id.is_null() & Item::owner_id.is_null()).count().await?;
-        out.push(items::view(library, children as i64, server_id()));
+        out.push(items::view(library, children as i64, server_id(), &rules));
     }
     Ok(Json(Page { total_record_count: out.len() as u64, items: out, start_index: 0, owner_id: None }))
 }
