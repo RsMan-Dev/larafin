@@ -68,7 +68,7 @@ async fn imports_the_fixture_library(_app: Application) -> laravel::Result<()> {
     );
     assert_eq!((counts.playlists, counts.api_keys), (1, 1));
     // Extras keep their owner and type; a video owned by nothing is not imported.
-    let extras = || db::table("items").filter(col("owner_id").is_not_null()).order_by("name");
+    let extras = || db::table("items").filter(col("owner_id").is_not_null()).order_by(col("extra_type").desc());
     let kinds: Vec<String> = extras().pluck("kind").await?;
     let types: Vec<String> = extras().pluck("extra_type").await?;
     let owners: Vec<Uuid> = extras().pluck("owner_id").await?;
