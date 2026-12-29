@@ -2500,6 +2500,7 @@ dependencies = [
  "larafin-openapi",
  "larafin-search-index",
  "larafin-settings",
+ "larafin-smtp",
  "larafin-sockets",
  "larafin-stream-decision",
  "larafin-subtitles",
@@ -2510,7 +2511,6 @@ dependencies = [
  "larafin-youtube",
  "laravel-rust",
  "laravel-rust-core",
- "lettre",
  "md-5",
  "notify",
  "percent-encoding",
@@ -2678,6 +2678,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "larafin-smtp"
+version = "0.2.0"
+dependencies = [
+ "laravel-rust",
+ "lettre",
+]
+
+[[package]]
 name = "larafin-sockets"
 version = "0.2.0"
 dependencies = [
@@ -2741,6 +2749,7 @@ name = "larafin-youtube"
 version = "0.2.0"
 dependencies = [
  "hex",
+ "larafin-settings",
  "laravel-rust",
  "serde_json",
  "sha2 0.11.3",

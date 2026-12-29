@@ -1,4 +1,4 @@
-// shortcut: laravel-rust 0.3.0 has no SMTP mailer; remove when the framework ships one
+// shortcut: laravel-rust ships no SMTP transport (`docs/mail.md`); remove when it does
 use std::str::FromStr;
 
 use laravel::config::Section;

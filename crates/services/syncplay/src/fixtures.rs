@@ -56,8 +56,8 @@ pub(crate) fn group(state: &'static str, repeat: &str, index: Option<usize>, sen
 /// The application the tests run in: `laravel::now()`, and so the clock of the groups, only works inside one.
 pub(crate) fn create() -> laravel::Application {
     laravel::Application::configure()
-        .with_services(|app| {
-            app.discover(env!("CARGO_CRATE_NAME"));
+        .with_providers(|providers| {
+            providers.add(crate::SyncPlayServiceProvider);
         })
         .create()
 }
@@ -65,8 +65,10 @@ pub(crate) fn create() -> laravel::Application {
 /// An application where the sockets' contract is registered: a recorder stands in for them.
 pub(crate) fn with_sender() -> laravel::Application {
     laravel::Application::configure()
+        .with_providers(|providers| {
+            providers.add(crate::SyncPlayServiceProvider);
+        })
         .with_services(|app| {
-            app.discover(env!("CARGO_CRATE_NAME"));
             app.instance_as::<dyn Sender>(Recorder::new(&[]));
         })
         .create()

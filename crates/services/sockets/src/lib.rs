@@ -8,5 +8,17 @@ mod syncplay;
 #[cfg(test)]
 mod fixtures;
 
+use laravel::container::Registrar;
+use laravel::foundation::ServiceProvider;
+
 pub use envelope::message;
 pub use registry::Sockets;
+
+/// Registers `Sockets`, and the `Sender` SyncPlay takes.
+pub struct SocketsServiceProvider;
+
+impl ServiceProvider for SocketsServiceProvider {
+    fn register(&self, app: &mut Registrar) {
+        app.discover(env!("CARGO_CRATE_NAME"));
+    }
+}

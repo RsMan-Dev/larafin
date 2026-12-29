@@ -7,10 +7,11 @@ A media server that speaks Jellyfin's API, built on Laravel for Rust, with an In
 - `src/app.rs`: the application: migrations, middleware, ticks, routes.
 - `src/jellyfin/`: Jellyfin's API, sign-in, import and export, live TV, DLNA. `src/hls/`: streams. `src/scan/`: library scanning.
 - `src/models/`, `src/jobs/`, `src/config/`, `src/http/`, `database/migrations/`: as in any Laravel for Rust application.
-- `crates/`: one crate per responsibility, in a folder per family. A crate never depends on the application.
+- `crates/`: one crate per responsibility, in a folder per family. A crate never depends on the application, and registers what it has (settings, services, listeners, routes) through its `ServiceProvider`, added in `src/app.rs`.
   - `core/`: the ground the rest stands on: the settings read from the environment, the JSON answers, the OpenAPI description, and Jellyfin's own: the casing of its routes, its configuration documents, its languages and ratings.
   - `formats/`: files read without FFmpeg: XML, M3U, subtitles, Matroska's index, DVD and Blu-ray folders.
-  - `library/`: the names of the files, and the search index.
+  - `library/`: the names of the files.
+  - `drivers/`: what plugs into the framework's own services: the embedded search engine, the SMTP transport of its mailer.
   - `streaming/`: `abr`, the rules that follow the link; `encoder`, the program that copies and encodes the streams, a workspace of its own linked to FFmpeg.
   - `services/`: the services the application runs for its routes and tasks, each one responsibility, such as YouTube's trailers.
 - `patches/`: copies of laravel-rust crates with fixes upstream does not have. `patches/README.md` says why each is there; port them at each upgrade.

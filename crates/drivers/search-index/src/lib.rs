@@ -14,12 +14,14 @@ use crate::shard::{Change, Shard, commit, turn, write};
 
 mod facets;
 mod fuzzy;
+mod provider;
 mod query;
 mod ranking;
 mod schema;
 mod shard;
 mod text;
 
+pub use provider::{EmbeddedSearch, SearchIndexServiceProvider};
 pub use text::{remove_diacritics, search_key};
 
 tokio::task_local! {

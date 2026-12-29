@@ -1,9 +1,6 @@
 use laravel::foundation::ApplicationBuilder;
 use laravel::prelude::*;
 use laravel::{Application, inertia, model};
-// The linker drops a crate's service registrations unless the application refers to the crate.
-use larafin_sockets as _;
-use larafin_syncplay as _;
 use tower_http::compression::predicate::{Predicate, SizeAbove};
 use tower_http::compression::CompressionLayer;
 
@@ -15,20 +12,16 @@ laravel::db::migrations!(fn migrations = "database/migrations");
 
 pub fn configure() -> ApplicationBuilder {
     Application::configure()
-        .with_config(larafin_settings::discover)
-        .with_config(larafin_smtp::discover)
+        .with_providers(|providers| {
+            providers.add(larafin_settings::SettingsServiceProvider);
+            providers.add(larafin_search_index::SearchIndexServiceProvider);
+            providers.add(larafin_smtp::SmtpServiceProvider);
+            providers.add(larafin_sockets::SocketsServiceProvider);
+            providers.add(larafin_syncplay::SyncPlayServiceProvider);
+            providers.add(larafin_youtube::YouTubeServiceProvider);
+        })
         .with_migrations(migrations())
         .with_schema(laravel::db::schema!("database/schema"))
-        .with_config(|config, _| {
-            config.mail.add_mailer("smtp", laravel::config::mail::MailerConfig::custom("smtp"));
-        })
-        .with_services(|app| {
-            // The framework looks for `#[singleton]` in this library alone: a crate that registers a service is named here.
-            app.discover("larafin_sockets");
-            app.discover("larafin_syncplay");
-            app.search().extend("embedded", crate::search::engine);
-            app.mail().extend("smtp", async |_, _| larafin_smtp::SmtpTransport::new(laravel::config().section::<larafin_smtp::Smtp>().clone()));
-        })
         .with_auth(|auth, _| {
             auth.session::<model::Users<User>>();
         })

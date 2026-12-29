@@ -38,9 +38,9 @@ larafin-media-source = { path = "crates/core/media-source" }
 larafin-naming = { path = "crates/library/naming" }
 larafin-nfo = { path = "crates/formats/nfo" }
 larafin-openapi = { path = "crates/core/openapi" }
-larafin-search-index = { path = "crates/library/search-index" }
+larafin-search-index = { path = "crates/drivers/search-index" }
 larafin-settings = { path = "crates/core/settings" }
-larafin-smtp = { path = "crates/services/smtp" }
+larafin-smtp = { path = "crates/drivers/smtp" }
 larafin-sockets = { path = "crates/services/sockets" }
 larafin-stream-decision = { path = "crates/services/stream-decision" }
 larafin-subtitles = { path = "crates/formats/subtitles" }
@@ -88,7 +88,6 @@ fancy-regex = "0.14"
 wasmtime = { version = "51", default-features = false, features = ["runtime", "cranelift", "component-model", "async", "std", "parallel-compilation", "pooling-allocator"] }
 wasmtime-wasi = { version = "51", default-features = false, features = ["p2"] }
 zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
-lettre = { version = "0.11.26", default-features = false, features = ["tokio1-rustls", "smtp-transport", "builder", "hostname", "ring", "webpki-roots"] }
 
 # background_threads returns idle memory without a call: otherwise peak RSS is a ratchet. MSVC cannot build jemalloc: Windows keeps its own allocator.
 [target.'cfg(not(target_env = "msvc"))'.dependencies]
